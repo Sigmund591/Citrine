@@ -25,11 +25,19 @@ class StatusBar(Widget):
         self._spinner_timer = None
 
     def compose(self) -> ComposeResult:
+        # Get the model name from the app's kernel config
+        model_name = "Unknown"
+        if hasattr(self, "app") and hasattr(self.app, "kernel"):
+            model_name = self.app.kernel.config.get("model_synthesizer", "Unknown") # type: ignore
+            
+        yield Label(f"⚡ {model_name}", id="status-model", classes="status-model-name")
+        yield Label("┊", classes="status-separator")
         yield Label("● Idle", id="status-state")
+        yield Label("┊", classes="status-separator")
+        yield Label("Ctx: [0%]", id="status-ctx")
         yield Label("┊", classes="status-separator")
         yield Label("TPS: 0.0", id="status-tps")
         yield Label("┊", classes="status-separator")
-        yield Label("Ctx: [0%]", id="status-ctx")
 
     def watch_state(self, new_state: str) -> None:
         """Start/stop the spinner animation when agent state changes."""

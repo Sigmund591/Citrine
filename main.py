@@ -106,14 +106,15 @@ class CitrineOS(UIBridgeMixin, App):
         self._user_scrolled_up = False
 
     def compose(self) -> ComposeResult:
-        yield StatusBar()
         with Horizontal(id="body"):
             yield AgentStatePanel()
             with Vertical(id="main-pane"):
                 yield VerticalScroll(id="chat-timeline")
                 from src.ui.widgets.slash_hints import SlashHints
                 yield SlashHints(id="slash-hints", classes="slash-hints")
-                yield HistoryInput(history_file=HISTORY_FILE, placeholder="Warden ❯ ")
+                with Horizontal(id="prompt-bar", classes="prompt-bar"):
+                    yield StatusBar()
+                    yield HistoryInput(history_file=HISTORY_FILE, placeholder="Warden ❯ ")
         yield Footer()
 
     def on_mount(self) -> None:
@@ -124,6 +125,23 @@ class CitrineOS(UIBridgeMixin, App):
         from src.ui.widgets.slash_hints import SlashHints
         self._slash_hints = self.query_one("#slash-hints", SlashHints)
         self._slash_hints.display = False
+
+        # Eager Session Initialization
+        self.session_id = datetime.now().strftime("%Y%m%d_%H%M%S")
+        self.scribe = MemoryScribe(WORKSPACE_ROOT, self.session_id)
+        
+        self.turns_folder = str(self.scribe.turns_dir)
+        self.output_folder = str(self.scribe.session_dir / "output")
+        os.makedirs(self.output_folder, exist_ok=True)
+        
+        # Initialize the agent with the session-specific folders
+        self.agent = ReActAgent(
+            self.kernel,
+            self.ui_bridge,
+            self.scribe,
+            tool_registry=self.tool_registry,
+            output_folder=self.output_folder,
+        )
 
         self._mount_welcome_banner()
         self._history_input.focus()
@@ -323,24 +341,6 @@ class CitrineOS(UIBridgeMixin, App):
         user_input = message.value.strip()
         if not user_input:
             return
-
-        # LAZY LOAD THE SESSION ON FIRST PROMPT
-        if not self.session_id:
-            self.session_id = datetime.now().strftime("%Y%m%d_%H%M%S")
-            self.scribe = MemoryScribe(WORKSPACE_ROOT, self.session_id)
-            
-            self.turns_folder = str(self.scribe.turns_dir)
-            self.output_folder = str(self.scribe.session_dir / "output")
-            os.makedirs(self.output_folder, exist_ok=True)
-            
-            # Now initialize the agent with the session-specific folders
-            self.agent = ReActAgent(
-                self.kernel,
-                self.ui_bridge,
-                self.scribe,
-                tool_registry=self.tool_registry,
-                output_folder=self.output_folder,
-            )
 
         if isinstance(message.input, HistoryInput):
             message.input.append_history(user_input)

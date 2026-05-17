@@ -26,9 +26,8 @@ Screen {
 /* ── Status Bar ──────────────────────────────────────────────────────── */
 
 StatusBar {
-    dock: top;
-    height: 1;
-    background: $alch-surface;
+    height: auto;
+    background: transparent;
     color: $alch-text;
     padding: 0 1;
     layout: horizontal;
@@ -45,14 +44,52 @@ StatusBar > Label {
     width: 1;
 }
 
+.status-model-name {
+    color: $alch-amber;
+    text-style: bold;
+}
+
 #status-state {
     width: auto;
-    min-width: 18;
+    min-width: 12;
     content-align: left middle;
 }
 
 #status-turn, #status-tools, #status-tps, #status-ctx {
     width: auto;
+}
+
+/* ── Prompt Bar ──────────────────────────────────────────────────────── */
+
+.prompt-bar {
+    height: auto;
+    min-height: 3;
+    layout: horizontal;
+    background: $alch-surface;
+    border-top: solid $alch-rule;
+    padding: 0 1;
+}
+
+.prompt-bar StatusBar {
+    width: auto;
+    padding: 1 0;
+}
+
+.prompt-bar HistoryInput {
+    border: none;
+    background: transparent;
+    width: 1fr;
+    min-height: 1;
+    padding: 1 1;
+}
+
+.prompt-bar HistoryInput:focus {
+    border: none;
+}
+
+.prompt-bar HistoryInput:disabled {
+    border: none;
+    opacity: 0.4;
 }
 
 /* ── Main Body Layout ────────────────────────────────────────────────── */
@@ -409,6 +446,58 @@ HistoryInput:focus {
 HistoryInput:disabled {
     border: tall $alch-surface;
     opacity: 0.4;
+}
+
+/* ── Dashboard Widget ────────────────────────────────────────────────── */
+
+#welcome-banner {
+    border: round $alch-amber;
+    margin: 1 2;
+    padding: 1 2;
+    background: $alch-surface;
+    height: auto;
+}
+
+#dashboard-container {
+    layout: horizontal;
+    height: auto;
+}
+
+#dashboard-left {
+    width: 1fr;
+    height: auto;
+    padding-right: 2;
+    border-right: solid $alch-rule;
+}
+
+#dashboard-right {
+    width: 1fr;
+    height: auto;
+    padding-left: 2;
+}
+
+.dashboard-ascii {
+    margin-bottom: 1;
+}
+
+.dashboard-info {
+    height: auto;
+}
+
+.dashboard-section-header {
+    border-bottom: solid $alch-rule;
+    width: 100%;
+    margin-bottom: 1;
+}
+
+.dashboard-list {
+    height: auto;
+    margin-bottom: 1;
+}
+
+.dashboard-footer {
+    height: auto;
+    margin-top: 1;
 }
 
 /* ── Footer ──────────────────────────────────────────────────────────── */

@@ -211,7 +211,7 @@ class ReActAgent:
                     context_window=self.context_window,
                     temperature=0.5,
                     enable_thinking=self.enable_thinking_synthesizer,
-                    tools=self.tool_registry.get_litellm_tools() if not budget_exhausted else None,
+                    tools=self.tool_registry.get_litellm_tools() if not budget_exhausted else None, # type: ignore
                 )
                 request = KernelRequest(**request_kwargs)
 
@@ -322,7 +322,7 @@ class ReActAgent:
                             # Update UI *before* dispatch so the user knows what is freezing the background thread
                             self.ui.update_status(state=f"Executing {tool_name}")
                             start_ts = time.monotonic()
-                            tool_result = self.tool_registry.dispatch(tool_name, arguments_raw)
+                            tool_result = self.tool_registry.dispatch(tool_name, arguments_raw) # type: ignore
                             duration_ms = int((time.monotonic() - start_ts) * 1000)
     
                             is_error = tool_result.startswith("[TOOL ERROR]") or tool_result.startswith("[ERROR]")
@@ -473,7 +473,7 @@ class ReActAgent:
             for tc in tool_calls:
                 if tc.get("type") == "function":
                     args = tc["function"].get("arguments", "{}")
-                    self.tool_registry.dispatch("write_file", args)
+                    self.tool_registry.dispatch("write_file", args) # type: ignore
                     self.ui.info("Trajectory analysis complete. Workflow staged for Librarian.")
         except Exception as e:
             self.ui.print_debug(f"Trajectory analysis failed: {e}")
