@@ -1,0 +1,479 @@
+# Citrine v0.0.1
+# src/agents/agent_loop.py
+# Version: 1
+# Purpose: Bounded ReAct loop with Pydantic-validated tools, hash-based loop
+#          detection, tool-result clearing, and streaming for terminal iterations.
+
+import hashlib
+import json
+import uuid
+import logging
+import time
+from datetime import datetime
+from typing import Any, Optional
+
+from pathlib import Path
+
+WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
+from src.kernel.kernel_adapter import KernelAdapter
+from src.core.schemas import KernelRequest
+from src.core.telemetry import TelemetryEmitter
+from src.tools.tool_executor import ToolExecutor, ToolRegistry, registry
+from src.core import llm_utils
+from src.memory.memory_scribe import MemoryScribe
+
+from src.agents.history import clear_old_tool_uses, trim_request_messages, append_history
+from src.agents.streaming import StreamHandler
+
+
+def _sig(name: str, args: Any) -> str:
+    """Stable hash of (tool_name, args) for repeat-call detection."""
+    if isinstance(args, str):
+        try:
+            args = json.loads(args) if args else {}
+        except json.JSONDecodeError:
+            args = {"_raw": args}
+    if not isinstance(args, dict):
+        args = {"_value": str(args)}
+    payload = f"{name}|{json.dumps(args, sort_keys=True, default=str)}"
+    return hashlib.sha1(payload.encode()).hexdigest()
+
+
+class ReActAgent:
+    def __init__(
+        self,
+        kernel: KernelAdapter,
+        ui: Any,
+        scribe: MemoryScribe,
+        tool_registry: Optional[ToolRegistry] = None,
+        output_folder: str = "output",
+    ):
+        self.kernel = kernel
+        self.ui = ui
+        self.scribe = scribe
+        self.output_folder = output_folder
+
+        if tool_registry is None:
+            tool_registry = registry
+        self.tool_registry = tool_registry
+
+        self.synthesizer_model = self.kernel.config["model_synthesizer"]
+        self.context_window = self.kernel.config.get("context_window", 8192)
+        self.enable_thinking_synthesizer = self.kernel.config.get("enable_thinking_synthesizer", False)
+
+        self.chat_tool_budget = self.kernel.config.get("chat_tool_budget", 15)
+        self.chat_max_iterations = self.kernel.config.get("chat_max_iterations", 20)
+
+        memory_cfg = self.kernel.config.get("memory", {}) or {}
+        self.keep_last_tools = int(memory_cfg.get("keep_last_tools", 4))
+        self.repeat_intercept_threshold = int(memory_cfg.get("repeat_intercept_threshold", 2))
+
+        self.stream_handler = StreamHandler(
+            kernel=self.kernel,
+            ui=self.ui,
+            synthesizer_model=self.synthesizer_model,
+            context_window=self.context_window
+        )
+
+    def _prepare_iteration_messages(self, chat_history: list[dict[str, Any]], system_content: str) -> list[dict]:
+        request_messages: list[dict] = []
+        for msg in chat_history:
+            content = msg["content"]
+            
+            # CRITICAL: Strip <think> blocks from previous assistant messages to prevent 
+            # models like Gemma 4 from emitting early stop tokens when tool_calls are present.
+            if msg["role"] == "assistant":
+                content = llm_utils.strip_internal_tags(content).strip()
+                
+            new_msg = {"role": msg["role"], "content": content}
+            
+            if "name" in msg:
+                new_msg["name"] = msg["name"]
+            if "tool_calls" in msg:
+                new_msg["tool_calls"] = msg["tool_calls"]
+            if "tool_call_id" in msg:
+                new_msg["tool_call_id"] = msg["tool_call_id"]
+            
+            if "_tokens" not in msg:
+                msg["_tokens"] = (len(content) // 3) + 50
+                
+            new_msg["_tokens"] = msg["_tokens"]
+            request_messages.append(new_msg)
+
+        if system_content:
+            request_messages.insert(0, {"role": "system", "content": system_content})
+
+        return request_messages
+
+    def _handle_stuck_agent(
+        self,
+        clean_text: str,
+        thinking: str,
+        budget_failure: bool,
+        thought_failure: bool,
+        active_tool_budget: int
+    ) -> tuple[dict, list[dict], int | None]:
+        MAX_THINKING_CHARS = 8000
+        
+        # Determine if this was purely a thinking block
+        is_pure_thought = not clean_text.strip()
+        base_text = clean_text if not is_pure_thought else thinking
+        
+        # Strip any tool calls that triggered the break so it doesn't repeat them
+        idx = base_text.find("<call_tool>")
+        if idx != -1:
+            base_text = base_text[:idx]
+                
+        # Preserve the beginning and end of the thought to maintain context
+        excerpt = llm_utils.truncate_output(base_text, max_chars=MAX_THINKING_CHARS)
+            
+        # Send the excerpt back as plain text to avoid early stop token issues with <think>
+        assistant_msg = {"role": "assistant", "content": excerpt}
+        
+        user_msgs = []
+        new_tools_used = None
+
+        if budget_failure:
+            user_msgs.append({
+                "role": "user",
+                "content": (
+                    "<system_notice>\nFAILED TO PROGRESS: ABSOLUTE TOOL BUDGET EXCEEDED. "
+                    "Do NOT use tools. Think carefully to finalize your reasoning. "
+                    "You MUST output a direct final response to the user NOW.\n</system_notice>"
+                ),
+            })
+            new_tools_used = active_tool_budget * 2
+        elif thought_failure:
+            user_msgs.append({
+                "role": "user",
+                "content": (
+                    "<system_notice>\nYou generated internal reasoning but did not output any tool calls or text to the user. "
+                    "If you need to gather information, use a tool now. "
+                    "If you have all the information you need, output your final response to the user in plain text.\n</system_notice>"
+                ),
+            })
+            
+        return assistant_msg, user_msgs, new_tools_used
+
+    def run_loop(
+        self,
+        turn_id: str,
+        user_goal: str,
+        telemetry: TelemetryEmitter,
+        chat_history: list[dict[str, Any]],
+        system_content: str,
+        selected_skill: str,
+    ) -> None:
+        """ReAct-style tool-aware chat agent loop."""
+        telemetry.emit("AGENT_LOOP_START")
+
+        request_messages = self._prepare_iteration_messages(chat_history, system_content)
+
+        tools_used = 0
+        cumulative_errors = 0
+        stranded_count = 0
+        last_sig: Optional[str] = None
+        repeat_count = 0
+        active_tool_budget = self.chat_tool_budget
+        active_max_iterations = self.chat_max_iterations
+
+        self.ui.update_tool_budget(tools_used, active_tool_budget)
+
+        try:
+            for iteration in range(active_max_iterations):
+                # Context hygiene: clear stale tool results, then trim if still over budget.
+                clear_old_tool_uses(request_messages, safe_token_threshold=max(4000, self.context_window - 1500))
+                trim_request_messages(
+                    request_messages,
+                    max_tokens=max(4000, self.context_window - 1000),
+                )
+
+                loop_messages = list(request_messages)
+                budget_exhausted = (
+                    iteration == active_max_iterations - 1
+                    or tools_used >= active_tool_budget * 2
+                )
+                
+                # Preventive: warn the model when tools are off the table.
+                if budget_exhausted:
+                    loop_messages.append({
+                        "role": "user",
+                        "content": (
+                            "<system_notice>\nABSOLUTE TOOL BUDGET OR MAX ITERATIONS REACHED. You may NOT call any more tools. "
+                            "Respond to the user NOW using ONLY the information you have already gathered.\n</system_notice>"
+                        ),
+                    })
+
+                request_kwargs = dict(
+                    messages=loop_messages,
+                    model=self.synthesizer_model,
+                    max_output_tokens=8192,
+                    context_window=self.context_window,
+                    temperature=0.5,
+                    enable_thinking=self.enable_thinking_synthesizer,
+                    tools=self.tool_registry.get_litellm_tools() if not budget_exhausted else None,
+                )
+                request = KernelRequest(**request_kwargs)
+
+                # ------------------------------------------------------
+                # Generate Response (Streaming)
+                # ------------------------------------------------------
+                if not budget_exhausted:
+                    self.ui.update_status(state="Thinking")
+                else:
+                    self.ui.update_status(state="Finalizing")
+                    
+                raw_text, response_telemetry, tool_calls, thinking, clean_text = self.stream_handler.stream_response(request)
+                
+                if not tool_calls:
+                    self.ui.update_status(state="Idle")
+
+                self.ui.print_simple_telemetry(response_telemetry)
+
+                timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                current_turn = chat_history[-1].get("turn", 0) if chat_history else 0
+
+                # ----------------------------------------------------------
+                # Tool-call branch
+                # ----------------------------------------------------------
+                if tool_calls and tools_used < active_tool_budget * 2:
+                    assistant_msg: dict = {
+                        "role": "assistant", 
+                        "content": llm_utils.strip_internal_tags(raw_text).strip(),
+                        "tool_calls": tool_calls
+                    }
+                    request_messages.append(assistant_msg)
+
+                    append_history(chat_history, "assistant", raw_text, raw_text, timestamp, current_turn, tool_calls=tool_calls)
+
+                    any_errors = False
+                    for tc in tool_calls:
+                        if tools_used >= active_tool_budget * 2:
+                            break
+
+                        if tc.get("type") == "error":
+                            tool_name = "system_parser"
+                            target = "Syntax"
+                            tool_result = f"[TOOL ERROR] {tc.get('error')}"
+                            status = "error"
+                            any_errors = True
+                            tools_used += 1
+                            budget_remaining = active_tool_budget - tools_used
+                            self.ui.print_tool_call(tool_name, target, len(tool_result), status, budget=budget_remaining, content=tool_result)
+                            self.ui.update_tool_budget(tools_used, active_tool_budget)
+                            last_sig = None
+                            repeat_count = 0
+                        else:
+                            tool_name = tc.get("function", {}).get("name", "")
+                            arguments_raw = tc.get("function", {}).get("arguments", "{}")
+    
+                            # Hash-based loop detector
+                            sig = _sig(tool_name, arguments_raw)
+                            if sig == last_sig:
+                                repeat_count += 1
+                                if repeat_count >= self.repeat_intercept_threshold:
+                                    self.ui.warn(f"Repeated tool call '{tool_name}' detected. Intercepting.")
+                                    request_messages.append({
+                                        "role": "tool",
+                                        "tool_call_id": tc.get("id"),
+                                        "name": tool_name,
+                                        "content": (
+                                            f"<observation tool=\"{tool_name}\">\n"
+                                            f"<system_notice>\nYou called '{tool_name}' with identical arguments "
+                                            f"{repeat_count + 1} times consecutively. This call was intercepted to prevent an infinite loop. "
+                                            "If you made a typo or syntax error previously, make sure you actually fixed it in your arguments before trying again. "
+                                            "If you are stuck, step back and rethink your approach.\n</system_notice>\n"
+                                            f"</observation>"
+                                        ),
+                                    })
+                                    last_sig = sig
+                                    repeat_count = 0
+                                    tools_used += 1
+                                    self.ui.update_tool_budget(tools_used, active_tool_budget)
+                                    any_errors = True
+                                    continue
+                            else:
+                                last_sig = sig
+                                repeat_count = 0
+    
+                            # Resolve a display target (path/dir/pattern/func) for the UI line.
+                            target = ""
+                            try:
+                                args_for_target = (
+                                    json.loads(arguments_raw) if isinstance(arguments_raw, str) else arguments_raw
+                                )
+                                if isinstance(args_for_target, dict):
+                                    if "path" in args_for_target:
+                                        target = str(args_for_target["path"])
+                                        s_line = args_for_target.get("start_line")
+                                        e_line = args_for_target.get("end_line")
+                                        if s_line is not None or e_line is not None:
+                                            target += f" (Lines {s_line or '?'}→{e_line or '?'})"
+                                    else:
+                                        target = str(
+                                            args_for_target.get("directory")
+                                            or args_for_target.get("pattern")
+                                            or args_for_target.get("func_name")
+                                            or ""
+                                        )
+                            except Exception:
+                                target = ""
+    
+                            # Update UI *before* dispatch so the user knows what is freezing the background thread
+                            self.ui.update_status(state=f"Executing {tool_name}")
+                            start_ts = time.monotonic()
+                            tool_result = self.tool_registry.dispatch(tool_name, arguments_raw)
+                            duration_ms = int((time.monotonic() - start_ts) * 1000)
+    
+                            is_error = tool_result.startswith("[TOOL ERROR]") or tool_result.startswith("[ERROR]")
+                            status = "error" if is_error else "success"
+                            if is_error:
+                                any_errors = True
+                                cumulative_errors += 1
+                            tools_used += 1
+    
+                            budget_remaining = active_tool_budget - tools_used
+                            self.ui.print_tool_call(tool_name, target, len(tool_result), status, budget=budget_remaining, content=tool_result, duration_ms=duration_ms)
+                            self.ui.update_tool_budget(tools_used, active_tool_budget)
+                            if tool_name == "list_dir" and status == "success":
+                                self.ui.print_directory_tree(target, tool_result)
+
+                        telemetry.emit(
+                            "CHAT_TOOL_CALL",
+                            tool_name=tool_name,
+                            target=target,
+                            status=status,
+                            output_char_count=len(tool_result),
+                        )
+
+                        # Calculate actual remaining token budget instead of hardcoded 6500
+                        current_tokens = sum(m.get("_tokens", len(str(m.get("content", ""))) // 3 + 50) for m in request_messages)
+                        safe_token_budget = max(1000, self.context_window - current_tokens - 1000)
+                        MAX_TOOL_RESULT_CHARS = min(12_000, safe_token_budget * 3)
+                        if len(tool_result) > MAX_TOOL_RESULT_CHARS:
+                            safe_name = f"tool_out_{tool_name}_{uuid.uuid4().hex[:8]}.txt"
+                            out_path = self.scribe.write_artifact(safe_name, tool_result, self.output_folder)
+                            
+                            tool_result_compact = llm_utils.truncate_output(tool_result, max_chars=MAX_TOOL_RESULT_CHARS)
+                            tool_result_compact += f"\n<system_notice>OUTPUT TOO LARGE: The full output ({len(tool_result)} chars) was saved to {out_path}. Do not re-run the same command. Instead, use grep/search tools, or read specific line ranges.</system_notice>\n" 
+                        else:
+                            tool_result_compact = tool_result
+
+                        request_messages.append({
+                            "role": "tool",
+                            "tool_call_id": tc.get("id"),
+                            "name": tool_name,
+                            "content": f"<observation tool=\"{tool_name}\">\n{tool_result_compact}\n</observation>",
+                        })
+
+                        tool_result_str = f"<observation tool=\"{tool_name}\">\n{tool_result_compact}\n</observation>"
+                        append_history(
+                            chat_history, "tool", tool_result_str, tool_result_str,
+                            timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id")
+                        )
+
+                    if any_errors:
+                        request_messages.append({
+                            "role": "user",
+                            "content": (
+                                "<system_notice>\nTOOL EXECUTION FAILED. "
+                                "One or more tools returned an error. Think carefully about WHY it failed. "
+                                "If it was a simple typo or syntax error, correct your arguments and try again. "
+                                "If the tool is the wrong approach entirely, attempt a different strategy.\n</system_notice>"
+                            ),
+                        })
+
+                    continue
+
+                # ----------------------------------------------------------
+                # Failed-to-progress fallback
+                # ----------------------------------------------------------
+                failed_to_progress = False
+                budget_failure = False
+                thought_failure = False
+
+                if tool_calls and tools_used >= active_tool_budget * 2:
+                    self.ui.warn("Absolute tool budget exceeded. Intercepting tool calls.")
+                    failed_to_progress = True
+                    budget_failure = True
+                elif not tool_calls and not clean_text.strip() and thinking.strip():
+                    self.ui.warn("Model stranded in thought. Nudging to continue.")
+                    failed_to_progress = True
+                    thought_failure = True
+
+                if failed_to_progress:
+                    stranded_count += 1
+                    if stranded_count > 3:
+                        self.ui.warn("Agent terminally stuck. Breaking loop.")
+                        break
+
+                    ast_msg, usr_msgs, new_tools = self._handle_stuck_agent(
+                        clean_text, thinking, budget_failure, thought_failure, active_tool_budget
+                    )
+                    request_messages.append(ast_msg)
+                    request_messages.extend(usr_msgs)
+                    if new_tools is not None:
+                        tools_used = new_tools
+
+                    continue
+
+                # ----------------------------------------------------------
+                # Normal termination
+                # ----------------------------------------------------------
+                append_history(chat_history, "assistant", raw_text, raw_text, timestamp, current_turn)
+                
+                # THE LEARNING LOOP
+                if cumulative_errors >= 3:
+                    self.ui.warn(f"Agent struggled ({cumulative_errors} errors). Triggering trajectory analysis...")
+                    self._run_trajectory_analysis(chat_history, user_goal)
+                    
+                break
+
+        except Exception as e:
+            self.ui.error(f"Chat Error: {e}")
+            telemetry.emit("AGENT_LOOP_ERROR", error=str(e))
+            return
+
+    def _run_trajectory_analysis(self, chat_history: list[dict], user_goal: str) -> None:
+        """Background extraction of lessons learned from a difficult turn."""
+        import re
+        import uuid
+        
+        # Format the recent struggle for the model
+        trajectory = "\n".join([m["content"] for m in chat_history[-10:]]) 
+        
+        prompt = (
+            f"<system_notice>\n"
+            f"You recently struggled with the following user goal: '{user_goal}'.\n"
+            f"You encountered multiple tool execution errors.\n\n"
+            f"=== RECENT TRAJECTORY ===\n{trajectory}\n\n"
+            f"Analyze your mistakes. What syntax or logical errors did you keep making? "
+            f"How did you eventually fix it (or how SHOULD you fix it)?\n\n"
+            f"You MUST output your findings to a new file in the workflows staging directory using the write_file tool.\n"
+            f"Path: `.citrine/memory/workflows/post_mortem_{uuid.uuid4().hex[:6]}.md`\n"
+            f"Write a step-by-step guide on how to avoid these specific errors next time.\n"
+            f"</system_notice>"
+        )
+        
+        # We run this silently, bypassing the UI stream
+        request = KernelRequest(
+            messages=[{"role": "user", "content": prompt}],
+            model=self.synthesizer_model,
+            max_output_tokens=2000,
+            context_window=self.context_window,
+            enable_thinking=True
+        )
+        
+        try:
+            response = self.kernel.generate(request)
+            raw_text = response.text or ""
+            tool_calls = response.tool_calls or []
+            
+            # Extract the tool call from the background thought and execute it
+            for tc in tool_calls:
+                if tc.get("type") == "function":
+                    args = tc["function"].get("arguments", "{}")
+                    self.tool_registry.dispatch("write_file", args)
+                    self.ui.info("Trajectory analysis complete. Workflow staged for Librarian.")
+        except Exception as e:
+            self.ui.print_debug(f"Trajectory analysis failed: {e}")

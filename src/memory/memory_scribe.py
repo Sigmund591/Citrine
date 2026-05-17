@@ -1,0 +1,96 @@
+# Citrine v0.0.1
+# src/memory/memory_scribe.py
+# Version: 1
+# Purpose: Writes structured session data (turns and artifacts) to the session directory.
+# Primary: MemoryScribe class managing session paths and file operations.
+
+import os
+import queue
+import threading
+from pathlib import Path
+from datetime import datetime
+from typing import Optional, Any
+
+class MemoryScribe:
+    def __init__(self, workspace_root: Path, session_id: str):
+        self.workspace_root = Path(workspace_root)
+        self.session_id = session_id
+        
+        # Route specifically to the session folder
+        self.global_memory_dir = self.workspace_root / ".citrine" / "memory"
+        self.session_dir = self.global_memory_dir / "sessions" / self.session_id
+        self.turns_dir = self.session_dir / "turns"
+        
+        self.global_memory_dir.mkdir(parents=True, exist_ok=True)
+        self.session_dir.mkdir(parents=True, exist_ok=True)
+        self.turns_dir.mkdir(parents=True, exist_ok=True)
+        
+        # Ensure Global INDEX.md exists
+        index_file = self.global_memory_dir / "INDEX.md"
+        if not index_file.exists():
+            index_file.write_text("# Master Memory Index\n\nNo memories consolidated yet.\n")
+            
+        # Ensure Global USER.md exists
+        user_file = self.global_memory_dir / "USER.md"
+        if not user_file.exists():
+            user_file.write_text("# User Profile\n\nNo psychological or operational data collected yet.\n")
+            
+        # Create Session Scratchpad
+        scratchpad = self.session_dir / "scratchpad.md"
+        if not scratchpad.exists():
+            scratchpad.write_text(f"# Session {self.session_id} Scratchpad\n\nShort-term memory for active tasks.\n")
+
+    def _format_chat_history(self, chat_history: list[dict]) -> str:
+        lines = []
+        lines.append("\n## Chat History")
+        for msg in chat_history:
+            if msg.get("role") == "system": continue
+            role = msg.get("role", "unknown").capitalize()
+            turn = msg.get("turn")
+            msg_timestamp = msg.get("timestamp")
+            content = msg.get("raw_content", msg.get("content", ""))
+            
+            if turn is not None and msg_timestamp:
+                lines.append(f"### [TURN {turn:02d}] [{msg_timestamp}] {role}")
+            else:
+                lines.append(f"### {role}")
+            
+            # Truncate extremely long tool outputs if they snuck into the timeline
+            content_str = str(content)
+            if role == "Tool" and len(content_str) > 500:
+                content_str = content_str[:500] + "... (truncated)"
+            
+            lines.append(f"{content_str}")
+        return "\n".join(lines)
+
+    def write_turn(self, turn_id: str, user_goal: str, chat_history: Optional[list[dict[str, Any]]] = None) -> None:
+        """Writes the turn state to a markdown log file."""
+        now = datetime.now()
+        timestamp = now.strftime("%Y-%m-%d_%H%M")
+        
+        filename = f"turn_{timestamp}_{turn_id}.md"
+        file_path = self.turns_dir / filename  # Use session-specific turns_dir
+        
+        # Snapshot for thread safety
+        chat_history_copy = list(chat_history) if chat_history else None
+        
+        lines = []
+        lines.append(f"# Turn {turn_id}")
+        lines.append(f"**Date:** {now.isoformat()}")
+        lines.append(f"**User Goal:** {user_goal}")
+        if chat_history_copy:
+            lines.append(self._format_chat_history(chat_history_copy))
+        try:
+            file_path.write_text("\n".join(lines), encoding="utf-8")
+        except OSError:
+            pass
+
+    def write_artifact(self, safe_name: str, content: str, output_folder: str) -> str:
+        """Writes a synthesized artifact to the output folder."""
+        artifact_path = os.path.join(output_folder, safe_name)
+        try:
+            with open(artifact_path, "w", encoding="utf-8") as f:
+                f.write(content)
+        except OSError:
+            pass
+        return artifact_path

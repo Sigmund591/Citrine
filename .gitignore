@@ -1,0 +1,53 @@
+# Citrine Generated Content
+output/
+grimoire/
+turns/
+hot_folder/*
+!hot_folder/.gitkeep
+scratch/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+venv/
+env/
+.venv/
+.env
+
+# IDEs
+.vscode/
+.idea/
+
+# Config
+config.yaml
+config.yaml.local
+
+# Docs & Exports
+Citrine - Complete Source Code.md
+Citrine-os prototype_Source_Code.md
+git_history.md
+
+# Scripts & Temp
+auto_update_megatext.py
+export_py_to_md.py
+test_ollama_raw.py
+test_qwen_rigor.py
+test_qwen_reasoning.py
+test_system_prompt.py
+raw_loop.py
+json_loop.py
+grok_test.py
+run_rigorous_tests.py
+rewrite_executor.py
+refactor_tools.py
+test_prompt.py
+test_schemas.py
+
+# Memory & State
+.citrine/
+scratch/
+snapshot/
+modelfiles/Modelfile.gpt-oss-vscode
+modelfiles/Modelfile.qwen3-vscode

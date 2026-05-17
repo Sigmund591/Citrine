@@ -1,0 +1,434 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+ * Citrine v0.0.1 — Textual CSS Design System
+ * ═══════════════════════════════════════════════════════════════════════════
+ */
+
+$alch-deep: #16161E;
+$alch-surface: #1F2335;
+$alch-surface-hover: #292E42;
+$alch-amber: #FF9E64;
+$alch-violet: #BB9AF7;
+$alch-cyan: #7AA2F7;
+$alch-green: #9ECE6A;
+$alch-red: #F7768E;
+$alch-yellow: #E0AF68;
+$alch-dim: #565F89;
+$alch-rule: #3B4261;
+$alch-text: #C0CAF5;
+
+/* ── Screen ──────────────────────────────────────────────────────────── */
+
+Screen {
+    background: $alch-deep;
+    color: $alch-text;
+}
+
+/* ── Status Bar ──────────────────────────────────────────────────────── */
+
+StatusBar {
+    dock: top;
+    height: 1;
+    background: $alch-surface;
+    color: $alch-text;
+    padding: 0 1;
+    layout: horizontal;
+}
+
+StatusBar > Label {
+    padding: 0 1;
+    height: 1;
+    content-align: center middle;
+}
+
+.status-separator {
+    color: $alch-rule;
+    width: 1;
+}
+
+#status-state {
+    width: auto;
+    min-width: 18;
+    content-align: left middle;
+}
+
+#status-turn, #status-tools, #status-tps, #status-ctx {
+    width: auto;
+}
+
+/* ── Main Body Layout ────────────────────────────────────────────────── */
+
+#body {
+    layout: horizontal;
+    height: 1fr;
+}
+
+#main-pane {
+    layout: vertical;
+    width: 1fr;
+    height: 1fr;
+}
+
+/* ── Agent State Panel (Sidebar) ─────────────────────────────────────── */
+
+AgentStatePanel {
+    width: 36;
+    background: $alch-surface;
+    border-right: solid $alch-rule;
+    overflow-y: auto;
+    padding: 1 2;
+    layout: vertical;
+}
+
+Screen.-narrow AgentStatePanel {
+    display: none;
+}
+
+.sidebar-section {
+    margin-bottom: 1;
+    height: auto;
+}
+
+.section-header {
+    color: $alch-amber;
+    text-style: bold;
+    margin-bottom: 1;
+    border-bottom: solid $alch-rule;
+    width: 100%;
+}
+
+.sidebar-grid {
+    layout: grid;
+    grid-size: 2;
+    grid-columns: 10 1fr;
+    grid-rows: auto;
+    grid-gutter: 0 1;
+    height: auto;
+}
+
+.memory-grid {
+    layout: grid;
+    grid-size: 3;
+    grid-columns: 3 8 1fr;
+    grid-rows: auto;
+    grid-gutter: 0 1;
+    height: auto;
+}
+
+.sidebar-row {
+    height: 1;
+    margin-bottom: 0;
+}
+
+.sidebar-label {
+    color: $alch-dim;
+}
+
+.sidebar-value {
+    color: $alch-text;
+}
+
+.sidebar-value-cyan {
+    color: $alch-cyan;
+}
+
+.sidebar-icon {
+    width: 3;
+    content-align: center middle;
+}
+
+.tools-section {
+    height: 1fr;
+}
+
+.tool-budget-row {
+    layout: horizontal;
+    height: 1;
+    margin-top: 1;
+}
+
+.budget-text {
+    width: auto;
+    margin-left: 1;
+}
+
+ProgressBar {
+    width: 1fr;
+    height: 1;
+}
+
+ProgressBar > .bar--bar {
+    color: $alch-rule;
+    background: $alch-surface;
+}
+
+ProgressBar > .bar--complete {
+    color: $alch-green;
+}
+
+ProgressBar.budget-healthy > .bar--complete {
+    color: $alch-green;
+}
+
+ProgressBar.budget-warning > .bar--complete {
+    color: $alch-yellow;
+}
+
+ProgressBar.budget-critical > .bar--complete {
+    color: $alch-red;
+}
+
+/* ── Chat Timeline ───────────────────────────────────────────────────── */
+
+#chat-timeline {
+    height: 1fr;
+    background: $alch-deep;
+    padding: 0 2;
+    scrollbar-color: $alch-rule;
+    scrollbar-color-hover: $alch-dim;
+    scrollbar-color-active: $alch-amber;
+}
+
+/* ── Turn Header (horizontal-rule separator) ─────────────────────────── */
+
+TurnHeader {
+    height: auto;
+    margin: 1 0 1 0;
+}
+
+.turn-marker {
+    height: 1;
+    color: $alch-dim;
+}
+
+TurnHeader Rule {
+    color: $alch-rule;
+    height: 1;
+    margin: 0;
+}
+
+/* ── Messages ────────────────────────────────────────────────────────── */
+
+UserMessage, AgentMessage, ThinkingMessage {
+    margin-bottom: 1;
+    height: auto;
+}
+
+.msg-header {
+    height: 1;
+    margin-bottom: 0;
+}
+
+.msg-author {
+    text-style: bold;
+    margin-right: 1;
+}
+
+.user-author {
+    color: $alch-green;
+}
+
+.msg-time {
+    color: $alch-dim;
+}
+
+.msg-suffix {
+    color: $alch-dim;
+    margin-left: 1;
+}
+
+.msg-body {
+    height: auto;
+    padding: 0 1;
+    margin-top: 0;
+    transition: border 200ms, background 200ms;
+}
+
+.user-body {
+    border-left: thick $alch-green;
+    padding: 0 0 0 2;
+    margin-left: 0;
+}
+
+.agent-body {
+    border-left: thick $alch-cyan;
+    padding: 0 0 0 2;
+    margin-left: 0;
+    background: $alch-deep;
+}
+
+.agent-body:hover {
+    border-left: thick $alch-amber;
+}
+
+.thinking-body {
+    border-left: thick $alch-rule;
+    padding: 0 0 0 2;
+    color: $alch-dim;
+    text-style: italic;
+}
+
+/* Dynamic Colors */
+.text-cyan { color: $alch-cyan; }
+.text-amber { color: $alch-amber; }
+.text-red { color: $alch-red; }
+.text-green { color: $alch-green; }
+.text-yellow { color: $alch-yellow; }
+.text-dim { color: $alch-dim; }
+
+.border-cyan { border: round $alch-cyan; }
+.border-amber { border: round $alch-amber; }
+.border-red { border: round $alch-red; }
+.border-green { border: round $alch-green; }
+.border-rule { border: round $alch-rule; }
+
+/* ── Tool Calls (expandable) ─────────────────────────────────────────── */
+
+ToolCallMessage {
+    layout: vertical;
+    height: auto;
+    margin-bottom: 0;
+    padding: 0;
+    transition: background 200ms;
+}
+
+ToolCallMessage:hover {
+    background: $alch-surface;
+}
+
+ToolCallMessage:focus {
+    background: $alch-surface;
+}
+
+ToolCallMessage:focus .tool-chevron {
+    color: $alch-amber;
+}
+
+.tool-header {
+    layout: horizontal;
+    height: 1;
+    width: 100%;
+}
+
+.tool-chevron {
+    width: 2;
+    color: $alch-dim;
+}
+
+.tool-icon {
+    width: 3;
+    content-align: center middle;
+}
+
+.tool-success { color: $alch-green; }
+.tool-error { color: $alch-red; }
+
+.tool-name {
+    width: 15;
+    color: $alch-cyan;
+}
+
+.tool-target {
+    color: $alch-yellow;
+    margin-right: 1;
+}
+
+.tool-length {
+    color: $alch-dim;
+    margin-right: 2;
+}
+
+.tool-budget {
+    color: $alch-dim;
+}
+
+.tool-body {
+    height: auto;
+    max-height: 40;
+    overflow-y: auto;
+    padding: 1 2;
+    margin: 0 0 1 4;
+    border-left: solid $alch-rule;
+    background: $alch-surface;
+    color: $alch-text;
+    scrollbar-size: 1 1;
+    scrollbar-color: $alch-rule;
+}
+
+/* ── System Messages ─────────────────────────────────────────────────── */
+
+SystemMessage {
+    layout: horizontal;
+    height: auto;
+    margin-bottom: 0;
+}
+
+.sys-icon { width: 3; }
+.sys-text { width: 1fr; }
+
+.sys-info { color: $alch-cyan; }
+.sys-info-text { color: $alch-dim; }
+
+.sys-error { 
+    border: round $alch-red;
+    padding: 0 1;
+    color: $alch-red; 
+    text-style: bold; 
+}
+.sys-error-text { color: $alch-red; }
+
+.sys-warning { color: $alch-yellow; }
+.sys-warning-text { color: $alch-yellow; }
+
+/* ── Slash command hints ─────────────────────────────────────────────── */
+
+.slash-hints {
+    height: auto;
+    max-height: 8;
+    padding: 1 2;
+    background: $alch-surface;
+    border-top: solid $alch-rule;
+    color: $alch-text;
+}
+
+/* ── Input ────────────────────────────────────────────────────────────── */
+
+HistoryInput {
+    border: tall $alch-rule;
+    min-height: 3;
+    height: auto;
+    max-height: 15;
+    padding: 0 1;
+    background: $alch-surface;
+    transition: border 300ms, opacity 300ms, border-title 300ms;
+}
+
+HistoryInput:focus {
+    border: tall $alch-amber;
+}
+
+HistoryInput:disabled {
+    border: tall $alch-surface;
+    opacity: 0.4;
+}
+
+/* ── Footer ──────────────────────────────────────────────────────────── */
+
+Footer {
+    background: $alch-surface;
+    color: $alch-dim;
+}
+
+Footer > .footer--key {
+    background: $alch-rule;
+    color: $alch-amber;
+}
+
+Footer > .footer--description {
+    color: $alch-text;
+}
+
+/* ── Scrollbar Styling ───────────────────────────────────────────────── */
+
+* {
+    scrollbar-size: 1 1;
+}

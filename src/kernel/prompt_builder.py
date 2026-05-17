@@ -1,0 +1,53 @@
+# Citrine v0.0.1
+# src/kernel/prompt_builder.py
+# Version: 1
+# Purpose: Builds the master system index by layering identity, context, and protocol prompts.
+
+import os
+from pathlib import Path
+from typing import Optional
+
+
+class PromptBuilder:
+    def __init__(self):
+        self._file_cache: dict[str, tuple[float, str]] = {}
+
+    def _read_optional(self, path: Path, tag_name: Optional[str] = None) -> str:
+        """Read a file, optionally wrapping its content in a <system_file> tag.
+        Returns empty string on any I/O or encoding failure. Caches based on mtime."""
+        try:
+            mtime = os.path.getmtime(path)
+            cache_key = str(path)
+            cached = self._file_cache.get(cache_key)
+            if cached and cached[0] == mtime:
+                content = cached[1]
+            else:
+                content = path.read_text(encoding="utf-8")
+                self._file_cache[cache_key] = (mtime, content)
+                
+            if tag_name:
+                return f'<system_file name="{tag_name}">\n{content}\n</system_file>\n\n'
+            return content + "\n\n"
+        except (OSError, UnicodeDecodeError):
+            return ""
+
+    def build_master_index_prompt(self, workspace_root: Path, required_context: Optional[list[str]] = None) -> str:
+        """Loads identity and auxiliary prompt files to build the Master Index."""
+        prompts_dir = workspace_root / "config" / "prompts"
+        memory_dir = workspace_root / ".citrine" / "memory"
+
+        # 1. Identity (Primacy) — always loaded first.
+        system_content = self._read_optional(prompts_dir / "identity.md")
+
+        # 2. Context (Body) — inject dynamic memories early.
+        system_content += self._read_optional(memory_dir / "INDEX.md", tag_name="INDEX.md")
+        system_content += self._read_optional(memory_dir / "USER.md", tag_name="USER.md")
+
+        # 3. Protocol & Format (Recency)
+        if required_context is None:
+            required_context = []
+            
+        for file_name in required_context:
+            system_content += self._read_optional(prompts_dir / file_name, tag_name=file_name)
+
+        return system_content

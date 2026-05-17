@@ -1,0 +1,7 @@
+agents
+core
+daemon
+kernel
+memory
+tools
+ui

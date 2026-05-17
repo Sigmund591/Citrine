@@ -1,0 +1,35 @@
+# Citrine — Runtime Dependencies
+# Mirrors pyproject.toml [project.dependencies]
+# Install: pip install -r requirements.txt
+
+# Schema validation and global state model (The Parser Firewall)
+pydantic>=2.7,<3
+
+# Universal API translation layer
+litellm>=1.0.0
+
+# config.yaml parsing
+PyYAML>=6.0,<7
+
+# Rich terminal rendering (Textual is built on top of Rich)
+rich>=13.0.0
+
+# Async TUI framework — replaces prompt_toolkit
+textual>=0.50.0
+
+# External tool integration pipeline
+# composio-core>=0.5.0
+# composio-langchain>=0.5.0
+
+# ── Optional Dependencies ──────────────────────────────────────────────────────
+# mem0ai>=0.1.1          # Long-term multi-agent memory (install via: pip install ".[memory]")
+ollama>=0.5.0
+duckduckgo-search>=6.0.0
+ddgs>=9.14.0
+trafilatura>=1.9.0
+
+# ── Dev / Testing ──────────────────────────────────────────────────────────────
+# Install with: pip install -r requirements.txt -r requirements-dev.txt
+# Or: pip install -e ".[dev]"
+# textual-dev>=1.0.0   # for `textual run --dev` and devtools
+numpy
