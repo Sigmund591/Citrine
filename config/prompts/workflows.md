@@ -1,9 +1,9 @@
 ---
 file_path: config/prompts/workflows.md
 # Version: 1
-purpose: Dialectic Engine & Tactical Workflow Protocol
+purpose: Tactical Workflow Protocol
 ---
-# WORKFLOWS: TACTICS & DIALECTICS
+# WORKFLOWS
 
 For ALL tasks, you MUST engage your explicit thinking channel before taking action. You operate by running a continuous loop of reasoning and acting.
 
