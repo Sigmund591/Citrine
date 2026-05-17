@@ -18,6 +18,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(WORKSPACE_ROOT))
 
 from src.core.schemas import KernelRequest, KernelResponse
+from src.kernel.drivers.factory import DriverFactory
 
 class KernelAdapter:
     def __init__(self, config_path: str = "config.yaml"):
@@ -32,64 +33,12 @@ class KernelAdapter:
         self.config = _raw["kernel"]
             
         self.backend = self.config.get("backend", "ollama")
-        self.base_url = self.config.get("base_url", "http://127.0.0.1:11434")
-        self.timeout = self.config.get("timeout_seconds", 120)
         litellm.suppress_debug_info = True
-        litellm.drop_params = (self.backend != "ollama")
+        
+        self.driver = DriverFactory.get_driver(self.backend, self.config)
 
     def _prepare_litellm_kwargs(self, request: KernelRequest, stream: bool = False) -> tuple[dict, list]:
-        model_name = request.model
-        api_base = self.base_url
-        
-        # Always route Ollama requests via its OpenAI compatibility layer
-        # The native /api/chat endpoint often strips reasoning/thinking blocks.
-        if self.backend == "ollama":
-            if model_name.startswith("ollama/") or model_name.startswith("ollama_chat/"):
-                model_name = model_name.split("/", 1)[1]
-            if not model_name.startswith("openai/"):
-                model_name = f"openai/{model_name}"
-            if not api_base.endswith("/v1"):
-                api_base = f"{api_base.rstrip('/')}/v1"
-            
-        messages = request.messages
-
-        advanced = self.config.get("advanced_options", {}).copy()
-        options = {**advanced}
-        
-        # Only inject native ollama options if we are using the native ollama_chat prefix
-        if self.backend == "ollama" and model_name.startswith("ollama"):
-            options["num_predict"] = request.max_output_tokens
-            if request.context_window:
-                options["num_ctx"] = request.context_window
-
-        kwargs = {
-            "model": model_name,
-            "messages": messages,
-            "temperature": request.temperature,
-            "max_tokens": request.max_output_tokens,
-            "timeout": self.timeout,
-            **options
-        }
-        
-        if api_base and self.backend != "gemini" and not model_name.startswith("gemini/"):
-            kwargs["api_base"] = api_base
-        
-        if self.backend == "ollama":
-            kwargs["api_key"] = "ollama" # Required bypass for LiteLLM using OpenAI compat
-        
-        if stream:
-            kwargs["stream"] = True
-            if "stream_options" not in kwargs:
-                kwargs["stream_options"] = {"include_usage": True}
-                
-
-        if request.enable_thinking and self.backend == "ollama":
-            kwargs["think"] = True
-
-        if request.tools:
-            kwargs["tools"] = request.tools
-            
-        return kwargs, messages
+        return self.driver.format_request(request, stream)
 
     def _calculate_telemetry_metrics(self, request: KernelRequest, messages: list) -> tuple[int, int]:
         try:
