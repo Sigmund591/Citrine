@@ -216,7 +216,7 @@ class DreamLoop:
 
                 destination = destination.lower()
                 for filename, artifact_content in artifacts:
-                    if destination == "skills":
+                    if destination == "tools":
                         target_dir = self.memory_dir / "tools"
                     else:
                         target_dir = self.memory_dir / "domain"
@@ -224,7 +224,7 @@ class DreamLoop:
                     target_dir.mkdir(parents=True, exist_ok=True)
                     target_path = target_dir / filename
 
-                    # Avoid overwriting existing grimoire artifacts
+                    # Avoid overwriting existing domain artifacts
                     if target_path.exists():
                         stem = target_path.stem
                         suffix = target_path.suffix
