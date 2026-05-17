@@ -65,12 +65,11 @@ Inside the unified cognitive shell, use standard natural language or try the sla
 
 Dive deep into the architecture of Citrine in the `docs/` folder:
 
-- [The Citrine Architecture](docs/01.%20The%20Citrine%20Architecture.md)
-- [The Cognitive Loop](docs/02.%20The%20Cognitive%20Loop.md)
 - [Memory & Telemetry](docs/03.%20Memory%20&%20Telemetry.md)
 - [Security Posture](docs/04.%20Security%20Posture.md)
 - [VS Code + GitHub Copilot Setup](docs/VS%20Code%20%2B%20GitHub%20Copilot%20Setup.md)
 
 ---
 *Citrine is an active prototype. Treat paths, commands, and requirements as rapidly evolving.*
+
 # Citrine
