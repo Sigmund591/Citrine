@@ -65,8 +65,9 @@ StatusBar > Label {
     height: auto;
     min-height: 3;
     layout: horizontal;
-    background: $alch-surface;
-    border-top: solid $alch-rule;
+    background: transparent;
+    border: round $alch-rule;
+    margin: 0 2 1 2;
     padding: 0 1;
 }
 

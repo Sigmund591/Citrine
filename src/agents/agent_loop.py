@@ -53,9 +53,10 @@ class ReActAgent:
         self.scribe = scribe
         self.output_folder = output_folder
 
+        from typing import cast
         if tool_registry is None:
             tool_registry = registry
-        self.tool_registry = tool_registry
+        self.tool_registry = cast(ToolRegistry, tool_registry)
 
         self.synthesizer_model = self.kernel.config["model_synthesizer"]
         self.context_window = self.kernel.config.get("context_window", 8192)

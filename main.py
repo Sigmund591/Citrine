@@ -114,7 +114,7 @@ class CitrineOS(UIBridgeMixin, App):
                 yield SlashHints(id="slash-hints", classes="slash-hints")
                 with Horizontal(id="prompt-bar", classes="prompt-bar"):
                     yield StatusBar()
-                    yield HistoryInput(history_file=HISTORY_FILE, placeholder="Warden ❯ ")
+                    yield HistoryInput(history_file=HISTORY_FILE, placeholder="❯ ")
         yield Footer()
 
     def on_mount(self) -> None:
@@ -448,7 +448,7 @@ class CitrineOS(UIBridgeMixin, App):
 
     def _reenable_input(self) -> None:
         if self._history_input:
-            self._history_input.placeholder = "Warden ❯ "
+            self._history_input.placeholder = "❯ "
             self._history_input.disabled = False
             self._history_input.focus()
 

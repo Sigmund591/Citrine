@@ -27,8 +27,10 @@ class StatusBar(Widget):
     def compose(self) -> ComposeResult:
         # Get the model name from the app's kernel config
         model_name = "Unknown"
-        if hasattr(self, "app") and hasattr(self.app, "kernel"):
-            model_name = self.app.kernel.config.get("model_synthesizer", "Unknown") # type: ignore
+        from typing import cast, Any
+        app = cast(Any, self.app)
+        if hasattr(app, "kernel") and app.kernel:
+            model_name = app.kernel.config.get("model_synthesizer", "Unknown")
             
         yield Label(f"⚡ {model_name}", id="status-model", classes="status-model-name")
         yield Label("┊", classes="status-separator")
@@ -87,5 +89,5 @@ class StatusBar(Widget):
 
         bar = f"[{bar_color}]{'█' * filled}[/{bar_color}][{RULE}]{'░' * empty}[/{RULE}]"
         self.query_one("#status-ctx", Label).update(
-            f"Ctx: {bar} [{bar_color}]{pct}%[/{bar_color}]"
+            f"Ctx: {bar} [{bar_color}]\\[{pct}%][/{bar_color}]"
         )

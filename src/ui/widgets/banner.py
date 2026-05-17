@@ -30,15 +30,18 @@ class DashboardWidget(Widget):
             with Vertical(id="dashboard-left"):
                 yield Static(f"[{theme.AMBER}]{WELCOME_HEADER}[/{theme.AMBER}]", classes="dashboard-ascii")
                 
+                from typing import cast, Any
+                app = cast(Any, self.app)
+                
                 model_name = "Unknown"
-                if hasattr(self.app, "kernel") and getattr(self.app, "kernel", None):
-                    model_name = self.app.kernel.config.get("model_synthesizer", "Unknown") # type: ignore
+                if hasattr(app, "kernel") and getattr(app, "kernel", None):
+                    model_name = app.kernel.config.get("model_synthesizer", "Unknown")
                 
                 workspace = "Unknown"
-                if hasattr(self.app, "scribe") and getattr(self.app, "scribe", None):
-                    workspace = str(self.app.scribe.workspace_root) # type: ignore
+                if hasattr(app, "scribe") and getattr(app, "scribe", None):
+                    workspace = str(app.scribe.workspace_root)
                 
-                session_id = getattr(self.app, "session_id", "Pending")
+                session_id = getattr(app, "session_id", "Pending")
                 if not session_id:
                     session_id = "Pending"
                 
@@ -55,8 +58,8 @@ class DashboardWidget(Widget):
                 tools_text = Text.from_markup(f"[bold {theme.AMBER}]Available Tools[/bold {theme.AMBER}]")
                 yield Static(tools_text, classes="dashboard-section-header")
                 
-                if hasattr(self.app, "tool_registry") and getattr(self.app, "tool_registry", None):
-                    tools = list(self.app.tool_registry.tools.keys()) # type: ignore
+                if hasattr(app, "tool_registry") and getattr(app, "tool_registry", None):
+                    tools = list(app.tool_registry.tools.keys())
                     grouped = {"file": [], "system": [], "other": []}
                     for t in tools:
                         if "file" in t or "dir" in t: grouped["file"].append(t)
@@ -77,8 +80,8 @@ class DashboardWidget(Widget):
                 yield Static(skills_text, classes="dashboard-section-header")
                 
                 skills = []
-                if hasattr(self.app, "scribe") and getattr(self.app, "scribe", None):
-                    tools_dir = self.app.scribe.global_memory_dir / "tools" # type: ignore
+                if hasattr(app, "scribe") and getattr(app, "scribe", None):
+                    tools_dir = app.scribe.global_memory_dir / "tools"
                     if tools_dir.exists():
                         for root, _, files in os.walk(tools_dir):
                             for f in files:
