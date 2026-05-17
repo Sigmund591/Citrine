@@ -33,8 +33,6 @@ class OllamaDriver(LLMDriver):
             
         if request.model.startswith("ollama"):
             kwargs["num_predict"] = request.max_output_tokens
-            if request.context_window:
-                kwargs["num_ctx"] = request.context_window
                 
         if request.enable_thinking:
             kwargs["think"] = True
