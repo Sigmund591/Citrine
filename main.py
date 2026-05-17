@@ -10,6 +10,10 @@ from datetime import datetime
 from collections import deque
 import threading
 import logging
+import os
+
+from dotenv import load_dotenv
+load_dotenv()
 
 # Suppress noisy warnings from third-party libraries (pydantic, litellm, etc.)
 warnings.filterwarnings("ignore", category=DeprecationWarning)

@@ -125,6 +125,10 @@ class StreamTagParser:
                                 search_start = i + 1
                                 continue
 
+                    if tag == "<think>" and not self._is_at_line_start(i):
+                        search_start = i + 1
+                        continue
+
                     if earliest == -1 or i < earliest:
                         earliest = i
                         which = tag
@@ -151,7 +155,7 @@ class StreamTagParser:
                 self._current_open = which
                 continue
 
-            hold = self._longest_pending_prefix(self.buffer, self._open_tags, check_line_start=False)
+            hold = self._longest_pending_prefix(self.buffer, self._open_tags, check_line_start=True)
             emit_len = len(self.buffer) - hold
             if emit_len > 0:
                 yield ("agent", self.buffer[:emit_len])

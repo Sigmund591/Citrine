@@ -35,6 +35,7 @@ class KernelAdapter:
         self.base_url = self.config.get("base_url", "http://127.0.0.1:11434")
         self.timeout = self.config.get("timeout_seconds", 120)
         litellm.suppress_debug_info = True
+        litellm.drop_params = (self.backend != "ollama")
 
     def _prepare_litellm_kwargs(self, request: KernelRequest, stream: bool = False) -> tuple[dict, list]:
         model_name = request.model
@@ -64,12 +65,14 @@ class KernelAdapter:
         kwargs = {
             "model": model_name,
             "messages": messages,
-            "api_base": api_base,
             "temperature": request.temperature,
             "max_tokens": request.max_output_tokens,
             "timeout": self.timeout,
             **options
         }
+        
+        if api_base and self.backend != "gemini" and not model_name.startswith("gemini/"):
+            kwargs["api_base"] = api_base
         
         if self.backend == "ollama":
             kwargs["api_key"] = "ollama" # Required bypass for LiteLLM using OpenAI compat

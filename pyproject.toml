@@ -12,6 +12,7 @@ dependencies = [
     "pydantic>=2.7,<3",       # Core data schemas and rigid XML tool validation
     "litellm>=1.0.0",         # Universal API translation layer
     "pyyaml>=6.0,<7",         # config.yaml parsing
+    "python-dotenv>=1.0.0",
     "rich>=13.0.0",           # Rich terminal rendering (used by Textual)
     "textual>=0.50.0",        # Async TUI framework — replaces prompt_toolkit
     "trafilatura>=1.9.0",     # Advanced HTML to Text parsing
