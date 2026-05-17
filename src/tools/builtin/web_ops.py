@@ -35,7 +35,7 @@ def web_search(query: str, max_results: int = 5, context: Any = None) -> str:
             for i, r in enumerate(results, 1):
                 formatted.append(f"{i}. {r.get('title', 'No Title')}\n   URL: {r.get('href', 'No URL')}\n   Snippet: {r.get('body', 'No Snippet')}")
             
-            return context._cap("\n\n".join(formatted))
+            return "\n\n".join(formatted)
     except ImportError:
         return "[ERROR] 'ddgs' library is not installed. Use 'pip install ddgs' to enable this tool."
     except Exception as e:
@@ -129,6 +129,6 @@ def fetch_url(url: str, context: Any = None) -> str:
             text = re.sub(r'<[^>]+>', ' ', text)
             text = re.sub(r'\s+', ' ', text).strip()
             
-        return context._cap(text)
+        return text
     except Exception as e:
         return f"[ERROR] fetch_url failed: {e}"

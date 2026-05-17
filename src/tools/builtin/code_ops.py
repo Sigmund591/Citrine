@@ -74,7 +74,7 @@ def read_symbol(path: str, symbol_name: str, context: Any = None) -> str:
         return f"[ERROR] {e}"
     if not resolved.is_file():
         return f"[ERROR] File not found: {path}"
-    return context._cap(context.ast_manager.read_symbol(str(path), symbol_name))
+    return context.ast_manager.read_symbol(str(path), symbol_name)
 
 class GetImportsArgs(BaseModel):
     path: str = Field(..., min_length=1, description="Workspace-relative file path to parse imports for.")
@@ -131,4 +131,4 @@ def type_check_file(path: str, context: Any = None) -> str:
     except FileNotFoundError:
         output.append("[ERROR] mypy is not installed or not in PATH.")
         
-    return context._cap("\n\n".join(output))
+    return "\n\n".join(output)

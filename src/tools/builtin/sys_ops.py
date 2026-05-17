@@ -52,9 +52,9 @@ sys.addaudithook(_hook)
             output += f"[STDERR]\n{result.stderr}"
 
         if result.returncode != 0:
-            return context._cap(f"[ERROR] Script exited with code {result.returncode}:\n{output}")
+            return f"[ERROR] Script exited with code {result.returncode}:\n{output}"
 
-        return context._cap(output or "(executed successfully with no output)")
+        return output or "(executed successfully with no output)"
     except subprocess.TimeoutExpired:
         return "[ERROR] Python snippet execution timed out after 10 seconds."
     except Exception as e:
@@ -83,7 +83,7 @@ def get_env(context: Any = None) -> str:
             env_vars.append(f"{k}=***MASKED***")
         else:
             env_vars.append(f"{k}={v}")
-    return context._cap("\n".join(env_vars))
+    return "\n".join(env_vars)
 
 class BashCommandArgs(BaseModel):
     command: str = Field(..., min_length=1, description="The bash command to run (e.g., 'pytest', 'npm run build').")
@@ -102,8 +102,8 @@ def run_bash_command(command: str, context: Any = None) -> str:
         if result.stderr:
             output += f"\n[STDERR]\n{result.stderr}"
         if result.returncode != 0:
-            return context._cap(f"[ERROR] Command exited with code {result.returncode}:\n{output}")
-        return context._cap(output or "(executed successfully with no output)")
+            return f"[ERROR] Command exited with code {result.returncode}:\n{output}"
+        return output or "(executed successfully with no output)"
     except subprocess.TimeoutExpired:
         return "[ERROR] Bash command timed out after 30 seconds."
     except Exception as e:

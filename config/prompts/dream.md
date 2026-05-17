@@ -40,7 +40,7 @@ Both INDEX.MD and USER.MD have strict 200-line hard caps. You must aggressively 
 
 Each row points to a staging file. Raw knowledge does not belong in INDEX.MD. The most critical cross-cutting operational rules (max 10) may appear as bullet points below the table.
 
-**Staging files** (tools/ and domain/) have a 150-line soft cap per file. Append new learnings — do not overwrite existing content. If the existing content for a staging file is provided in your context, merge new learnings into it cleanly.
+**Staging files** (tools/ and domain/) have a 100-line soft cap per file. Append new learnings — do not overwrite existing content. If the existing content for a staging file is provided in your context, merge new learnings into it cleanly.
 
 ## 4. OUTPUT CONSTRAINTS
 
@@ -59,7 +59,7 @@ Wrap each output block in strict XML tags exactly as follows:
 For each staging file you want to create or update, emit one block per file:
 
 <memory_file path="tools/ollama.md">
-(Full merged content for this staging file — existing content + new learnings, capped at 150 lines)
+(Full merged content for this staging file — existing content + new learnings, capped at 100 lines)
 </memory_file>
 
 <memory_file path="domain/agent_loop.md">

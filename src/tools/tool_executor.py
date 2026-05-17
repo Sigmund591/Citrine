@@ -23,9 +23,7 @@ try:
     with open(CONFIG_PATH, "r") as f:
         config = yaml.safe_load(f)
 except Exception:
-    config = {"output_cap": int(os.getenv("CITRINE_OUTPUT_CAP", "8000"))}
-
-_OUTPUT_CAP = config.get("output_cap", int(os.getenv("CITRINE_OUTPUT_CAP", "8000")))
+    config = {}
 
 # ---------------------------------------------------------------------------
 # Tool wrapper + Registry
@@ -161,6 +159,3 @@ class ToolExecutor:
             raise ValueError(f"Path traversal denied: '{rel_path}' resolves outside workspace root.")
         return resolved
 
-    def _cap(self, text: str) -> str:
-        from src.core.llm_utils import truncate_output
-        return truncate_output(text, max_chars=_OUTPUT_CAP)

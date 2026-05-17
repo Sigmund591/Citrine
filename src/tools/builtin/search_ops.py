@@ -43,9 +43,9 @@ def grep(pattern: str, path: str = ".", context: Any = None) -> str:
             cmd, capture_output=True, text=True, shell=False, timeout=10,
         )
         if result.returncode > 1:
-            return context._cap(f"[ERROR] search failed:\n{result.stderr}")
+            return f"[ERROR] search failed:\n{result.stderr}"
         output = result.stdout or result.stderr or "(no matches)"
-        return context._cap(output)
+        return output
     except subprocess.TimeoutExpired:
         return "[ERROR] search timed out."
     except OSError as e:
@@ -74,7 +74,7 @@ def find(pattern: str, directory: str = ".", context: Any = None) -> str:
         if not matches:
             return "(no files matched)"
         rel_matches = sorted(str(Path(m).relative_to(context.workspace_root)) for m in matches)
-        return context._cap("\n".join(rel_matches))
+        return "\n".join(rel_matches)
     except OSError as e:
         return f"[ERROR] find failed: {e}"
 

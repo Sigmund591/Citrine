@@ -36,9 +36,9 @@ Instead of relying on single-pass stochastic text generation, the agent relies o
 ## Quickstart / Installation
 >
 > [!WARNING]  
-> The system has currently only been validated on **Python 3.14.4**. Further compatibility updates may be required.
+> The system requires **Python 3.11+**.
 
-1. Ensure Python 3.14.4+ is installed.
+1. Ensure Python 3.11+ is installed.
 2. Install [Ollama](https://ollama.ai) locally and ensure it's running.
 3. Setup the environment:
 

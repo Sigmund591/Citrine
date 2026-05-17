@@ -69,7 +69,7 @@ def read_file(path: str, start_line: int | None = None, end_line: int | None = N
             numbered_lines.append(f"{s_idx + i + 1:4d} | {line}")
             
         header = f"--- {path} (Lines {s_idx + 1}-{s_idx + len(sliced_lines)} of {len(lines)}) ---\n"
-        return context._cap(header + "".join(numbered_lines))
+        return header + "".join(numbered_lines)
     except OSError as e:
         return f"[ERROR] Could not read file: {e}"
 
@@ -113,7 +113,7 @@ def list_dir(path: str, context: Any = None) -> str:
         return f"[ERROR] Directory not found: {path}"
     try:
         entries = sorted((e.name + "/" if e.is_dir() else e.name) for e in os.scandir(resolved))
-        return context._cap("\n".join(entries) if entries else "(empty directory)")
+        return "\n".join(entries) if entries else "(empty directory)"
     except OSError as e:
         return f"[ERROR] Could not list directory: {e}"
 

@@ -35,7 +35,7 @@ def git_log(path: str | None = None, n: int = 10, context: Any = None) -> str:
         result = subprocess.run(cmd, cwd=str(context.workspace_root), capture_output=True, text=True, timeout=10)
         if result.returncode != 0:
             return f"[ERROR] git log failed: {result.stderr}"
-        return context._cap(result.stdout or "No commits.")
+        return result.stdout or "No commits."
     except Exception as e:
         return f"[ERROR] git log failed: {e}"
 
@@ -57,7 +57,7 @@ def git_blame(path: str, context: Any = None) -> str:
         result = subprocess.run(cmd, cwd=str(context.workspace_root), capture_output=True, text=True, timeout=20)
         if result.returncode != 0:
             return f"[ERROR] git blame failed: {result.stderr}"
-        return context._cap(result.stdout or "No blame info.")
+        return result.stdout or "No blame info."
     except Exception as e:
         return f"[ERROR] git blame failed: {e}"
 
@@ -75,7 +75,7 @@ def git_commit(message: str, context: Any = None) -> str:
         result = subprocess.run(cmd, cwd=str(context.workspace_root), capture_output=True, text=True, timeout=10)
         if result.returncode != 0:
             return f"[ERROR] git commit failed: {result.stderr}"
-        return context._cap(result.stdout or "Committed.")
+        return result.stdout or "Committed."
     except Exception as e:
         return f"[ERROR] git commit failed: {e}"
 
@@ -93,7 +93,7 @@ def get_git_status(context: Any = None) -> str:
         result = subprocess.run(["git", "status", "-s"], cwd=str(context.workspace_root), capture_output=True, text=True, timeout=5)
         if result.returncode != 0:
             return f"[ERROR] git status failed: {result.stderr}"
-        return context._cap(result.stdout or "Working tree clean.")
+        return result.stdout or "Working tree clean."
     except Exception as e:
         return f"[ERROR] git status failed: {e}"
 
@@ -117,6 +117,6 @@ def get_git_diff(path: str | None = None, context: Any = None) -> str:
         result = subprocess.run(cmd, cwd=str(context.workspace_root), capture_output=True, text=True, timeout=10)
         if result.returncode != 0:
             return f"[ERROR] git diff failed: {result.stderr}"
-        return context._cap(result.stdout or "No differences.")
+        return result.stdout or "No differences."
     except Exception as e:
         return f"[ERROR] git diff failed: {e}"

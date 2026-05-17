@@ -114,6 +114,6 @@ def recall_past_session(offset: int = 1, context: Any = None) -> str:
                     else:
                         output += f"Artifact [{art.name}]: {len(art.read_bytes())} bytes\n"
 
-        return context._cap(output)
+        return output
     except Exception as e:
         return f"[ERROR] Could not recall last session: {e}"
