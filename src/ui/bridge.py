@@ -180,7 +180,7 @@ class UIBridgeMixin(BaseClass):
             if line.endswith("/"):
                 tree.add(Text.from_markup(f"[bold blue]📁 {escape(line[:-1])}[/bold blue]"))
             else:
-                tree.add(Text.from_markup(f"[{theme.DIM}]📄 {escape(line)}[/{theme.DIM}]"))
+                tree.add(Text.from_markup(f"[{theme.TEXT_DIM}]📄 {escape(line)}[/{theme.TEXT_DIM}]"))
         def _do():
             if getattr(self, "_timeline", None):
                 self._timeline.mount(Static(tree, classes="msg-body"))
