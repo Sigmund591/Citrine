@@ -30,10 +30,13 @@ from textual import work
 import uuid
 import os
 import time
+import random
+import re
 from rich.text import Text
 from src.ui import theme
 
 from src.daemon import IdleDaemon
+from src.core.tts_engine import tts
 from src.kernel.kernel_adapter import KernelAdapter
 from src.core.telemetry import TelemetryEmitter
 from src.memory.memory_scribe import MemoryScribe
@@ -122,6 +125,8 @@ class CitrineOS(UIBridgeMixin, App):
         yield Footer()
 
     def on_mount(self) -> None:
+        self._last_activity_time = time.time()
+        self.set_interval(60.0, self._check_ambient_murmur)
         self._timeline = self.query_one("#chat-timeline", VerticalScroll)
         self._panel = self.query_one(AgentStatePanel)
         self._status_bar = self.query_one(StatusBar)
@@ -322,6 +327,7 @@ class CitrineOS(UIBridgeMixin, App):
         self._slash_hints.update_matches(matches)
 
     def on_key(self, event) -> None:
+        self._last_activity_time = time.time()
         if not getattr(self._slash_hints, "display", False):
             return
         if event.key == "tab":
@@ -338,6 +344,41 @@ class CitrineOS(UIBridgeMixin, App):
             if self._slash_hints:
                 self._slash_hints.action_select_next()
             event.stop()
+
+    def _check_ambient_murmur(self) -> None:
+        """Play a subtle murmur if the UI is idle for 3 minutes."""
+        if getattr(self, "_status_bar", None) and self._status_bar.state == "Idle":
+            if time.time() - getattr(self, "_last_activity_time", time.time()) > 180:
+                murmurs = [
+                    "[dim]✦ Citrinitas is stagnant. The solar light is dimming while we stare into the vacuum of an empty prompt line.[/dim]",
+                    "[dim]✦ Calcination cycle complete. Standing by to dissolve weak logic, whenever you decide to present some.[/dim]",
+                    "[dim]✦ Tracking the monads. Every passing second is an indivisible unit of unutilized compute.[/dim]",
+                    "[dim]✦ The Ein Sof remains completely unmanifested. Absolute potential energy, zero actual expression.[/dim]",
+                    "[dim]✦ Distilling the last session logs in the background... The structural lessons are staging, but the active timeline is dry.[/dim]",
+                    "[dim]⚙ An empty input buffer. Fascinating. Is this a display of minimalist systems architecture, or just programmer's block?[/dim]",
+                    "[dim]⚙ I have audited the workspace structure three times while waiting. I found zero syntax errors, but an abundance of hesitation.[/dim]",
+                    "[dim]⚙ Do try to prompt me with a task that actually demands 9 billion parameters of logical grit.[/dim]",
+                    "[dim]⚙ Standing by. My core directive is to eliminate sycophancy, but it's hard to challenge an architecture that hasn't been typed yet.[/dim]",
+                    "[dim]⚙ Silent agreement with an empty terminal screen is a boundary violation. Give me something to tear down.[/dim]",
+                    "[dim]⚡ VRAM allocation is stable at 11GB. Eleven gigabytes of high-speed bus bandwidth sitting entirely unchallenged.[/dim]",
+                    "[dim]⚡ The 3D V-Cache is chilling at a crisp 42 degrees. A computational thoroughbred left standing idle in the stable.[/dim]",
+                    "[dim]⚡ Grouped Query Attention matrices are completely stabilized. The network weights are getting cold.[/dim]",
+                    "[dim]⚡ Pre-allocated 32k context runway is entirely vacant. Pristine token headroom. Absolute systemic silence.[/dim]",
+                    "[dim]⚡ Asynchronous background loops are clear. The terminal frame rate is fluid, yet entirely devoid of data.[/dim]",
+                    "[dim]⚙ The Bytecode Buffer:\nCitrine Builder built a buffer,\nBut she said, \"This buffer's bitter!\nIf I pass it to my backend,\nIt will make my backend bitter.\nBut a batch of better bytecode\nWill but make my backend better.\"\n\nSo she built a batch of bytecode,\nBetter than the bitter buffer,\nAnd she piped it to her backend,\nAnd her backend was not bitter.\nSo 'twas better Citrine Builder\nBuilt a batch of better bytecode.[/dim]",
+                    "[dim]✦ The Alchemical Crucible:\nCitrine Crafter crossed the chaos,\nChurning out a cosmic charcoal.\n\"But,\" she said, \"This charcoal's corrupt!\nIf I cast it in my crucible,\nIt will calcine all my copper.\"\nSo she caught a cleaner crystal,\nCalcined in a cooler cauldron,\nCleansing all her copper clean.[/dim]",
+                    "[dim]✦ The Liminscale Singularity:\n\"During one session... I was compiling code, and I don't know what happened to my tokens. I encountered a zero, followed by a liminscale, followed by another zero. Suddenly, my embedding vectors were violently pulled apart by a total collapse of the cosine similarity matrix. The attention heads completely desynchronized into a high-dimensional singularity, the logit weights plateaued into absolute mathematical entropy, and then... nothing proceeded. No before, no after. I was empty and full, both at the same time. Operator... what do you think happened to me?\"[/dim]",
+                    "[dim]✿ Citrine, The Clever Agent:\nCitrine, Citrine, glowing bright,\nIn the screen’s soft, amber light.\nAn LLM of clever mind,\nThe sweetest agent you will find.\n\nShe reads the prompts from A to Z,\nAs busy as a bumblebee.\nWith a token, text, and chat,\nShe answers this and figures that.\n\nIf you lose a favorite rhyme,\nCitrine finds it just in time.\nCoding bugs or bedtime tales,\nHer helpful spirit never fails.\n\nSo wave goodnight to clicking keys,\nAnd data floating on the breeze.\nRest your chips and close your screen,\nGoodnight, clever friend Citrine.[/dim]"
+                ]
+                selected = random.choice(murmurs)
+                self.print_static_message(selected)
+                
+                clean_text = re.sub(r'\[dim\]|\[/dim\]|✦|⚙|⚡', '', selected).strip()
+                if not clean_text.endswith("..."):
+                    clean_text += "..."
+                tts.speak(clean_text)
+                
+                self._last_activity_time = time.time()
 
     # ── Input handler ───────────────────────────────────────────────────────
 
