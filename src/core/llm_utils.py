@@ -1,4 +1,4 @@
-# Citrine v0.0.1
+# Citrine v0.0.2
 # src/core/llm_utils.py
 # Version: 1
 # Purpose: Core LLM text parsing utilities.

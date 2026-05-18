@@ -1,4 +1,4 @@
-# Citrine v0.0.1
+# Citrine v0.0.2
 # src/ui/widgets/banner.py
 # Version: 2
 # Purpose: Dynamic Hermes-style boot dashboard for Citrine.

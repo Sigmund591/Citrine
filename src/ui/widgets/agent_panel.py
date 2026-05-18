@@ -1,4 +1,4 @@
-# Citrine v0.0.1
+# Citrine v0.0.2
 # src/ui/widgets/agent_panel.py
 # Version: 1
 # Purpose: Sidebar showing live agent state using a modern Grid layout and ProgressBar.

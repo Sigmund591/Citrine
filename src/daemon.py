@@ -1,4 +1,4 @@
-# Citrine v0.0.1
+# Citrine v0.0.2
 # src/daemon.py
 # Version: 1
 # Purpose: Runs the Dream Loop and Librarian daemon in a background thread.

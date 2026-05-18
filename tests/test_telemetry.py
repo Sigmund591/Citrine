@@ -1,4 +1,4 @@
-# Citrine v0.0.1
+# Citrine v0.0.2
 # tests/test_telemetry.py
 # Version: 1
 # Purpose: Verifies telemetry sidecar creation, append semantics, and failure isolation.

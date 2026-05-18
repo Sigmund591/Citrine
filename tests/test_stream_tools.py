@@ -32,7 +32,7 @@ def run():
         messages=messages,
         tools=tools,
         stream=True,
-        api_base="http://127.0.0.1:11434"
+        api_base="http://127.0.0.2:11434"
     )
     
     for chunk in response:

@@ -1,4 +1,4 @@
-# Citrine v0.0.1
+# Citrine v0.0.2
 # src/agents/history.py
 # Version: 1
 # Purpose: Context hygiene, token-aware trimming, and history management.

@@ -1,4 +1,4 @@
-# Citrine v0.0.1
+# Citrine v0.0.2
 # src/kernel/drivers/base_driver.py
 
 from abc import ABC, abstractmethod
@@ -11,7 +11,7 @@ class LLMDriver(ABC):
     
     def __init__(self, config: dict[str, Any]):
         self.config = config
-        self.base_url = self.config.get("base_url", "http://127.0.0.1:11434")
+        self.base_url = self.config.get("base_url", "http://127.0.0.2:11434")
         self.timeout = self.config.get("timeout_seconds", 120)
 
     @abstractmethod

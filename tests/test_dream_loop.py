@@ -1,4 +1,4 @@
-# Citrine v0.0.1
+# Citrine v0.0.2
 # tests/test_dream_loop.py
 # Version: 1
 # Purpose: Verifies DreamLoop helper methods that do not require a live LLM.

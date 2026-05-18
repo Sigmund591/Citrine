@@ -1,4 +1,4 @@
-# Citrine v0.0.1
+# Citrine v0.0.2
 # src/memory/semantic_search.py
 # Version: 1
 # Purpose: Provides zero-dependency vector semantic search over the codebase.
@@ -31,11 +31,11 @@ class SemanticSearchManager:
         self.kernel = kernel_adapter
         if self.kernel:
             self.model = self.kernel.config.get("model_embedding", "nomic-embed-text:latest")
-            self.base_url = self.kernel.config.get("base_url", "http://127.0.0.1:11434")
+            self.base_url = self.kernel.config.get("base_url", "http://127.0.0.2:11434")
             self.backend = self.kernel.config.get("backend", "ollama")
         else:
             self.model = "nomic-embed-text:latest"
-            self.base_url = "http://127.0.0.1:11434"
+            self.base_url = "http://127.0.0.2:11434"
             self.backend = "ollama"
 
         # Correctly format the model name for LiteLLM if using Ollama

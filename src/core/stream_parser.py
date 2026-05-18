@@ -1,4 +1,4 @@
-# Citrine v0.0.1
+# Citrine v0.0.2
 # src/core/stream_parser.py
 # Version: 1
 # Purpose: Incremental parser for <think>/<reasoning>/etc. tags arriving in chunks.
