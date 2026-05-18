@@ -387,11 +387,10 @@ class CitrineOS(UIBridgeMixin, App):
                 
                 murmur_msg = ThinkingMessage(title="Citrinitas (Ambient)")
                 
-                def _mount_murmur():
-                    if getattr(self, "_timeline", None):
-                        self._timeline.mount(murmur_msg)
-                    self.ui_bridge._throttled_scroll(force=True)
-                self.call_from_thread(_mount_murmur)
+                # We are in the main UI thread (via set_interval), so just mount it directly
+                if getattr(self, "_timeline", None):
+                    self._timeline.mount(murmur_msg)
+                self.ui_bridge._throttled_scroll(force=True)
                 
                 @work(thread=True)
                 def _stream_murmur():
