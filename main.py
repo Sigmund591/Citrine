@@ -373,7 +373,12 @@ class CitrineOS(UIBridgeMixin, App):
                 selected = random.choice(murmurs)
                 self.print_static_message(selected)
                 
-                clean_text = re.sub(r'\[dim\]|\[/dim\]|✦|⚙|⚡', '', selected).strip()
+                clean_text = re.sub(r'\[dim\]|\[/dim\]|✦|⚙|⚡|✿', '', selected).strip()
+                if '\n' in clean_text:
+                    first_line, rest = clean_text.split('\n', 1)
+                    if first_line.strip().endswith(':'):
+                        clean_text = rest.strip()
+
                 if not clean_text.endswith("..."):
                     clean_text += "..."
                 tts.speak(clean_text)
