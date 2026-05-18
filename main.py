@@ -393,16 +393,16 @@ class CitrineOS(UIBridgeMixin, App):
                 self.ui_bridge._throttled_scroll(force=True)
                 
                 @work(thread=True)
-                def _stream_murmur():
+                def _stream_murmur(app):
                     for char in clean_text:
                         murmur_msg.append_chunk(char)
                         time.sleep(0.015)
                     def _finalize():
                         murmur_msg.finalize_stream()
-                        self.ui_bridge._throttled_scroll(force=True)
-                    self.call_from_thread(_finalize)
+                        app.ui_bridge._throttled_scroll(force=True)
+                    app.call_from_thread(_finalize)
                 
-                _stream_murmur()
+                _stream_murmur(self)
                 tts.speak(clean_text)
                 
                 self._last_activity_time = time.time()
