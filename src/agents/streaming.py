@@ -6,9 +6,11 @@
 import time
 from typing import Optional, Any
 
+import re
 from src.core.schemas import KernelRequest
 from src.kernel.kernel_adapter import KernelAdapter
 from src.core.stream_parser import StreamTagParser
+from src.core.tts_engine import tts
 
 # Min interval between UI flushes during streaming (50ms = 20fps update rate).
 _STREAM_FLUSH_MS = 150
@@ -43,6 +45,8 @@ class StreamHandler:
         last_flush = start_time
         pending_text = ""
         pending_kind: Optional[str] = None
+        in_code_block = False
+        tts_buffer = ""
 
         def open_panel(kind: str) -> None:
             if kind == "thinking":
@@ -63,6 +67,7 @@ class StreamHandler:
         def dispatch_event(kind: str, text: str) -> None:
             """Route a (kind, text) event from the parser to the UI, batching chunks."""
             nonlocal current_kind, pending_text, pending_kind, last_flush
+            nonlocal in_code_block, tts_buffer
             if not text:
                 return
 
@@ -74,6 +79,14 @@ class StreamHandler:
                     # Mode switch — flush any buffered text under the OLD kind first,
                     # then close the old panel and open a new one.
                     flush_pending()
+                    
+                    if current_kind == "agent" and tts_buffer.strip():
+                        clean_text = re.sub(r'[*_~`#]+', '', tts_buffer)
+                        clean_text = re.sub(r'\[([^\]]+)\]\([^\)]+\)', r'\1', clean_text)
+                        if clean_text.strip():
+                            tts.speak(clean_text)
+                        tts_buffer = ""
+                        
                     if current_kind is not None and current_kind != "hidden":
                         self.ui.stream_finalize()
                         
@@ -91,6 +104,32 @@ class StreamHandler:
                 pass # tool_calls are extracted from raw text later, no need to save here
             elif kind == "agent":
                 agent_list.append(text)
+                
+                # Toggle code block tracking so she doesn't read Python aloud
+                if "```" in text:
+                    in_code_block = not in_code_block
+                    
+                if not in_code_block and "```" not in text:
+                    tts_buffer += text
+                    
+                    # Flush to audio queue on sentence boundaries or newlines
+                    # Loop in case multiple sentences arrive in one chunk
+                    while True:
+                        # Negative lookbehinds prevent premature flushing on list items (1. ) and abbreviations.
+                        match = re.search(r'(?<!\bMr)(?<!\bMrs)(?<!\bDr)(?<!\d)[.?!]\s+|\n', tts_buffer)
+                        if not match:
+                            break
+                            
+                        end_index = match.end()
+                        sentence = tts_buffer[:end_index]
+                        tts_buffer = tts_buffer[end_index:]
+                        
+                        # Clean markdown formatting so the TTS doesn't try to pronounce it
+                        clean_text = re.sub(r'[*_~`#]+', '', sentence)
+                        clean_text = re.sub(r'\[([^\]]+)\]\([^\)]+\)', r'\1', clean_text)
+                        
+                        if clean_text.strip():
+                            tts.speak(clean_text)
 
             if kind not in ("hidden", "tool_call"):
                 pending_text += text
@@ -127,6 +166,14 @@ class StreamHandler:
             for kind, text in parser.flush():
                 dispatch_event(kind, text)
             flush_pending()
+            
+            if tts_buffer.strip():
+                clean_text = re.sub(r'[*_~`#]+', '', tts_buffer)
+                clean_text = re.sub(r'\[([^\]]+)\]\([^\)]+\)', r'\1', clean_text)
+                if clean_text.strip():
+                    tts.speak(clean_text)
+                tts_buffer = ""
+                
             if current_kind is not None and current_kind != "hidden":
                 self.ui.stream_finalize()
 
