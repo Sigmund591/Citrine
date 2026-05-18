@@ -28,7 +28,7 @@ class DashboardWidget(Widget):
         with Horizontal(id="dashboard-container"):
             # Left Pane: Identity & State
             with Vertical(id="dashboard-left"):
-                yield Static(f"[{theme.AMBER}]{WELCOME_HEADER}[/{theme.AMBER}]", classes="dashboard-ascii")
+                yield Static(f"[{theme.PRIMARY}]{WELCOME_HEADER}[/{theme.PRIMARY}]", classes="dashboard-ascii")
                 
                 from typing import cast, Any
                 app = cast(Any, self.app)
@@ -46,16 +46,16 @@ class DashboardWidget(Widget):
                     session_id = "Pending"
                 
                 info_text = Text.from_markup(
-                    f"\n[{theme.AMBER}]{model_name}[/{theme.AMBER}] [{theme.DIM}]· Model Synthesizer[/{theme.DIM}]\n"
-                    f"[{theme.DIM}]{workspace}[/{theme.DIM}]\n"
-                    f"[{theme.DIM}]Session: {session_id}[/{theme.DIM}]"
+                    f"\n[{theme.PRIMARY}]{model_name}[/{theme.PRIMARY}] [{theme.TEXT_DIM}]· Model Synthesizer[/{theme.TEXT_DIM}]\n"
+                    f"[{theme.TEXT_DIM}]{workspace}[/{theme.TEXT_DIM}]\n"
+                    f"[{theme.TEXT_DIM}]Session: {session_id}[/{theme.TEXT_DIM}]"
                 )
                 yield Static(info_text, classes="dashboard-info")
 
             # Right Pane: Capabilities
             with Vertical(id="dashboard-right"):
                 # Tools
-                tools_text = Text.from_markup(f"[bold {theme.AMBER}]Available Tools[/bold {theme.AMBER}]")
+                tools_text = Text.from_markup(f"[bold {theme.PRIMARY}]Available Tools[/bold {theme.PRIMARY}]")
                 yield Static(tools_text, classes="dashboard-section-header")
                 
                 if hasattr(app, "tool_registry") and getattr(app, "tool_registry", None):
@@ -67,16 +67,16 @@ class DashboardWidget(Widget):
                         else: grouped["other"].append(t)
                     
                     tool_lines = []
-                    if grouped["file"]: tool_lines.append(f"[{theme.DIM}]file:[/{theme.DIM}] " + ", ".join(grouped["file"]))
-                    if grouped["system"]: tool_lines.append(f"[{theme.DIM}]system:[/{theme.DIM}] " + ", ".join(grouped["system"]))
-                    if grouped["other"]: tool_lines.append(f"[{theme.DIM}]other:[/{theme.DIM}] " + ", ".join(grouped["other"][:8]) + ("..." if len(grouped["other"]) > 8 else ""))
+                    if grouped["file"]: tool_lines.append(f"[{theme.TEXT_DIM}]file:[/{theme.TEXT_DIM}] " + ", ".join(grouped["file"]))
+                    if grouped["system"]: tool_lines.append(f"[{theme.TEXT_DIM}]system:[/{theme.TEXT_DIM}] " + ", ".join(grouped["system"]))
+                    if grouped["other"]: tool_lines.append(f"[{theme.TEXT_DIM}]other:[/{theme.TEXT_DIM}] " + ", ".join(grouped["other"][:8]) + ("..." if len(grouped["other"]) > 8 else ""))
                     
                     yield Static("\n".join(tool_lines), classes="dashboard-list")
                 else:
                     yield Static("Loading tools...", classes="dashboard-list")
                 
                 # Skills
-                skills_text = Text.from_markup(f"\n[bold {theme.AMBER}]Available Skills[/bold {theme.AMBER}]")
+                skills_text = Text.from_markup(f"\n[bold {theme.PRIMARY}]Available Skills[/bold {theme.PRIMARY}]")
                 yield Static(skills_text, classes="dashboard-section-header")
                 
                 skills = []
@@ -90,11 +90,11 @@ class DashboardWidget(Widget):
                 
                 if skills:
                     # Group them broadly by alphabet or just list them if few
-                    yield Static(f"[{theme.DIM}]learned:[/{theme.DIM}] " + ", ".join(skills), classes="dashboard-list")
+                    yield Static(f"[{theme.TEXT_DIM}]learned:[/{theme.TEXT_DIM}] " + ", ".join(skills), classes="dashboard-list")
                 else:
-                    yield Static(f"[{theme.DIM}]No skills permanently encoded yet.[/{theme.DIM}]", classes="dashboard-list")
+                    yield Static(f"[{theme.TEXT_DIM}]No skills permanently encoded yet.[/{theme.TEXT_DIM}]", classes="dashboard-list")
                 
-                yield Static(f"\n[{theme.DIM}]Type /help for commands.[/{theme.DIM}]", classes="dashboard-footer")
+                yield Static(f"\n[{theme.TEXT_DIM}]Type /help for commands.[/{theme.TEXT_DIM}]", classes="dashboard-footer")
 
 
 def create_banner_widget(width: int) -> Widget:

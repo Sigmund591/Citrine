@@ -7,7 +7,7 @@ from textual.app import ComposeResult
 from textual.reactive import reactive
 from textual.widgets import Label
 from textual.widget import Widget
-from src.ui.theme import GREEN, YELLOW, DIM, RED, RULE, phase_style
+from src.ui.theme import BORDER, phase_style, status_color
 
 
 class StatusBar(Widget):
@@ -69,7 +69,8 @@ class StatusBar(Widget):
         )
 
     def watch_tps(self, new_tps: float) -> None:
-        tps_color = GREEN if new_tps >= 10 else (YELLOW if new_tps >= 3 else DIM)
+        ratio = 1.0 - min(new_tps / 15.0, 1.0) if new_tps > 0 else 1.0
+        tps_color = status_color(ratio)
         self.query_one("#status-tps", Label).update(
             f"TPS: [{tps_color}][bold]{new_tps:.1f}[/bold][/{tps_color}]"
         )
@@ -80,14 +81,9 @@ class StatusBar(Widget):
         filled = int(gauge_width * min(new_pct, 1.0))
         empty = gauge_width - filled
 
-        if pct < 60:
-            bar_color = GREEN
-        elif pct < 85:
-            bar_color = YELLOW
-        else:
-            bar_color = RED
+        bar_color = status_color(new_pct)
 
-        bar = f"[{bar_color}]{'█' * filled}[/{bar_color}][{RULE}]{'░' * empty}[/{RULE}]"
+        bar = f"[{bar_color}]{'█' * filled}[/{bar_color}][{BORDER}]{'░' * empty}[/{BORDER}]"
         self.query_one("#status-ctx", Label).update(
             f"Ctx: {bar} [{bar_color}]\\[{pct}%][/{bar_color}]"
         )

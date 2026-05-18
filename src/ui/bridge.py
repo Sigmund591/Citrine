@@ -114,7 +114,7 @@ class UIBridgeMixin(BaseClass):
                 self._timeline.mount(TurnHeader(int(turn_number), str(timestamp)))
         self._invoke(_do)
 
-    def stream_begin(self, title: str, kind: str = "agent", style: str = "cyan") -> None:
+    def stream_begin(self, title: str, kind: str = "agent", style: str = "accent") -> None:
         def _do():
             if kind == "thinking":
                 self._active_stream = ThinkingMessage(title=title)
@@ -173,7 +173,7 @@ class UIBridgeMixin(BaseClass):
     def print_directory_tree(self, path: str, content: str) -> None:
         if content == "(empty directory)" or content.startswith("[ERROR]") or "[TRUNCATED]" in content:
             return
-        tree = Tree(Text.from_markup(f"[bold {theme.CYAN}]📁 {escape(str(path))}[/bold {theme.CYAN}]"))
+        tree = Tree(Text.from_markup(f"[bold {theme.ACCENT}]📁 {escape(str(path))}[/bold {theme.ACCENT}]"))
         for line in content.split("\n"):
             line = line.strip()
             if not line: continue

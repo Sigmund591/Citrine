@@ -24,7 +24,7 @@ warnings.filterwarnings("ignore", module=".*pydantic.*")
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, VerticalScroll, Vertical
-from textual.widgets import Input, Footer, Static
+from textual.widgets import Input, Footer, Static, TextArea
 from textual import work
 
 import uuid
@@ -119,8 +119,8 @@ class CitrineOS(UIBridgeMixin, App):
                 yield VerticalScroll(id="chat-timeline")
                 from src.ui.widgets.slash_hints import SlashHints
                 yield SlashHints(id="slash-hints", classes="slash-hints")
+                yield StatusBar()
                 with Horizontal(id="prompt-bar", classes="prompt-bar"):
-                    yield StatusBar()
                     yield HistoryInput(history_file=HISTORY_FILE, placeholder="❯ ")
         yield Footer()
 
@@ -178,8 +178,8 @@ class CitrineOS(UIBridgeMixin, App):
             try:
                 if self._banner_widget:
                     self._banner_widget.remove()
-            except Exception:
-                pass
+            except Exception as e:
+                logger.debug(f"Failed to remove banner: {e}", exc_info=True)
             self._banner_widget = None
 
     def on_resize(self, event) -> None:
@@ -278,9 +278,9 @@ class CitrineOS(UIBridgeMixin, App):
         return True
 
     def _cmd_help(self, _arg: str) -> None:
-        lines = [f"[bold {theme.AMBER}]Available commands:[/bold {theme.AMBER}]"]
+        lines = [f"[bold {theme.PRIMARY}]Available commands:[/bold {theme.PRIMARY}]"]
         for cmd, (desc, _) in self.slash_commands.items():
-            lines.append(f"  [{theme.CYAN}]{cmd:<10}[/{theme.CYAN}] [{theme.DIM}]{desc}[/{theme.DIM}]")
+            lines.append(f"  [{theme.ACCENT}]{cmd:<10}[/{theme.ACCENT}] [{theme.TEXT_DIM}]{desc}[/{theme.TEXT_DIM}]")
         self.print_static_message(Text.from_markup("\n".join(lines)))
 
     def _cmd_clear(self, _arg: str) -> None:
@@ -308,12 +308,12 @@ class CitrineOS(UIBridgeMixin, App):
 
     # ── Slash hint dropdown ─────────────────────────────────────────────────
 
-    def on_input_changed(self, event: Input.Changed) -> None:
+    def on_text_area_changed(self, event: TextArea.Changed) -> None:
         """Show/hide the slash-hint dropdown as the user types."""
-        if not isinstance(event.input, HistoryInput) or not self._slash_hints:
+        if not isinstance(event.text_area, HistoryInput) or not self._slash_hints:
             return
 
-        value = event.value
+        value = event.text_area.text
         if not value.startswith("/"):
             self._slash_hints.hide()
             return
@@ -329,6 +329,8 @@ class CitrineOS(UIBridgeMixin, App):
     def on_key(self, event) -> None:
         self._last_activity_time = time.time()
         if not getattr(self._slash_hints, "display", False):
+            return
+        if not (self._history_input and self._history_input.has_focus):
             return
         if event.key == "tab":
             if self._slash_hints:
@@ -485,8 +487,8 @@ class CitrineOS(UIBridgeMixin, App):
         try:
             if getattr(self, "_active_stream", None) is not None:
                 self.stream_finalize()
-        except RuntimeError:
-            pass
+        except RuntimeError as e:
+            logger.debug(f"Stream finalize aborted: {e}", exc_info=True)
 
     def _increment_turn(self) -> None:
         self.turn_count += 1

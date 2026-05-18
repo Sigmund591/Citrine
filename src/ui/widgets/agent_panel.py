@@ -9,12 +9,13 @@ from textual.reactive import reactive
 from textual.widgets import Label, ProgressBar
 from rich.markup import escape
 from pathlib import Path
+from textual import work
 from src.ui.theme import (
-    CYAN as _CYAN,
-    GREEN as _GREEN,
-    RED as _RED,
-    VIOLET as _VIOLET,
-    DIM as _DIM,
+    ACCENT as _CYAN,
+    SUCCESS as _GREEN,
+    DANGER as _RED,
+    THINKING as _VIOLET,
+    TEXT_DIM as _DIM,
 )
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[3]
@@ -77,6 +78,7 @@ class AgentStatePanel(Vertical):
         self.refresh_memory_status()
         self.set_interval(3.0, self.refresh_memory_status)
 
+    @work(thread=True)
     def refresh_memory_status(self) -> None:
         memory_dir = WORKSPACE_ROOT / ".citrine" / "memory"
 

@@ -10,6 +10,7 @@ from textual.widgets import Static, Markdown, Label, Rule
 from textual.reactive import reactive
 from rich.text import Text
 import time
+from src.ui import theme
 
 
 class TurnHeader(Vertical):
@@ -21,11 +22,10 @@ class TurnHeader(Vertical):
         self.timestamp = timestamp
 
     def compose(self) -> ComposeResult:
-        from src.ui import theme
         marker = Text.from_markup(
-            f"[{theme.DIM}]── [/{theme.DIM}]"
-            f"[bold {theme.AMBER}]TURN {self.turn_number:02d}[/bold {theme.AMBER}]"
-            f" [{theme.DIM}]· {self.timestamp}[/{theme.DIM}]"
+            f"[{theme.TEXT_DIM}]── [/{theme.TEXT_DIM}]"
+            f"[bold {theme.PRIMARY}]TURN {self.turn_number:02d}[/bold {theme.PRIMARY}]"
+            f" [{theme.TEXT_DIM}]· {self.timestamp}[/{theme.TEXT_DIM}]"
         )
         yield Static(marker, classes="turn-marker")
         yield Rule(line_style="dashed")
@@ -46,6 +46,7 @@ class UserMessage(Vertical):
 
 class AgentMessage(Vertical):
     content = reactive("")
+    _FLUSH_MS = 100
 
     def __init__(self, content: str = "", title: str = "Agent", style: str = "cyan", **kwargs):
         super().__init__(**kwargs)
@@ -53,6 +54,7 @@ class AgentMessage(Vertical):
         self.title = title
         self.border_style_class = style
         self._is_finalized = False
+        self._dirty = False
         self._live_static = Static(
             self._initial_content,
             classes=f"msg-body agent-body border-{self.border_style_class}",
@@ -61,9 +63,19 @@ class AgentMessage(Vertical):
         self._chunks = [content] if content else []
         self.content = content
 
+    def on_mount(self) -> None:
+        self._timer = self.set_interval(self._FLUSH_MS / 1000, self._flush)
+
     def append_chunk(self, chunk: str) -> None:
         self._chunks.append(chunk)
-        self.content = "".join(self._chunks)
+        self._dirty = True
+
+    def _flush(self) -> None:
+        if self._dirty and not self._is_finalized:
+            self.content = "".join(self._chunks)
+            if hasattr(self, "_live_static"):
+                self._live_static.update(self.content + " ▊")
+            self._dirty = False
 
     def compose(self) -> ComposeResult:
         with Horizontal(classes="msg-header"):
@@ -74,15 +86,15 @@ class AgentMessage(Vertical):
         yield self._markdown
 
     def watch_content(self, new_content: str) -> None:
-        if not self._is_finalized and hasattr(self, "_live_static"):
-            self._live_static.update(new_content + " ▊")
-        else:
-            self._initial_content = new_content
+        pass  # Handled by _flush
 
     def finalize_stream(self) -> None:
         if self._is_finalized:
             return
         self._is_finalized = True
+        if hasattr(self, "_timer"):
+            self._timer.stop()
+        self.content = "".join(self._chunks)
         self._live_static.display = False
         self._markdown.update(self.content)
         self._markdown.display = True
@@ -91,6 +103,7 @@ class AgentMessage(Vertical):
 class ThinkingMessage(Vertical):
     content = reactive("")
     expanded = reactive(True)
+    _FLUSH_MS = 100
 
     can_focus = True
 
@@ -104,6 +117,7 @@ class ThinkingMessage(Vertical):
         self._initial_content = content
         self.title = title
         self._is_finalized = False
+        self._dirty = False
         self._start_time = time.monotonic()
         self._live_static = Static(
             self._initial_content,
@@ -113,9 +127,19 @@ class ThinkingMessage(Vertical):
         self._chunks = [content] if content else []
         self.content = content
 
+    def on_mount(self) -> None:
+        self._timer = self.set_interval(self._FLUSH_MS / 1000, self._flush)
+
     def append_chunk(self, chunk: str) -> None:
         self._chunks.append(chunk)
-        self.content = "".join(self._chunks)
+        self._dirty = True
+
+    def _flush(self) -> None:
+        if self._dirty and not self._is_finalized:
+            self.content = "".join(self._chunks)
+            if hasattr(self, "_live_static"):
+                self._live_static.update(self.content + " ▊")
+            self._dirty = False
 
     def compose(self) -> ComposeResult:
         with Horizontal(classes="msg-header"):
@@ -125,15 +149,15 @@ class ThinkingMessage(Vertical):
         yield self._live_static
 
     def watch_content(self, new_content: str) -> None:
-        if hasattr(self, "_live_static"):
-            self._live_static.update(new_content + " ▊")
-        else:
-            self._initial_content = new_content
+        pass  # Handled by _flush
 
     def finalize_stream(self) -> None:
         if self._is_finalized:
             return
         self._is_finalized = True
+        if hasattr(self, "_timer"):
+            self._timer.stop()
+        self.content = "".join(self._chunks)
         elapsed = time.monotonic() - self._start_time
         chars = len(self.content)
         self.expanded = False

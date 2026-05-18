@@ -8,6 +8,7 @@ from textual.binding import Binding
 from textual.containers import Vertical
 from textual.reactive import reactive
 from textual.widgets import Label, Static
+from src.ui import theme
 
 class SlashHints(Static):
     """
@@ -50,7 +51,6 @@ class SlashHints(Static):
             self._update_display()
 
     def _update_display(self) -> None:
-        from src.ui import theme
         if not self.matches:
             self.update("")
             return
@@ -58,12 +58,12 @@ class SlashHints(Static):
         for i, (cmd, desc) in enumerate(self.matches):
             if i == self.selected:
                 lines.append(
-                    f"[on {theme.SURFACE_HOVER}][{theme.AMBER}]{cmd:<10}[/{theme.AMBER}] "
-                    f"[{theme.TEXT}]{desc}[/{theme.TEXT}][/on {theme.SURFACE_HOVER}]"
+                    f"[on {theme.ELEVATED}][{theme.PRIMARY}]{cmd:<10}[/{theme.PRIMARY}] "
+                    f"[{theme.TEXT}]{desc}[/{theme.TEXT}][/on {theme.ELEVATED}]"
                 )
             else:
                 lines.append(
-                    f"[{theme.CYAN}]{cmd:<10}[/{theme.CYAN}] "
-                    f"[{theme.DIM}]{desc}[/{theme.DIM}]"
+                    f"[{theme.ACCENT}]{cmd:<10}[/{theme.ACCENT}] "
+                    f"[{theme.TEXT_DIM}]{desc}[/{theme.TEXT_DIM}]"
                 )
         self.update("\n".join(lines))
