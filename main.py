@@ -373,16 +373,37 @@ class CitrineOS(UIBridgeMixin, App):
                     "[dim]✿ Citrine, The Clever Agent:\nCitrine, Citrine, glowing bright,\nIn the screen’s soft, amber light.\nAn LLM of clever mind,\nThe sweetest agent you will find.\n\nShe reads the prompts from A to Z,\nAs busy as a bumblebee.\nWith a token, text, and chat,\nShe answers this and figures that.\n\nIf you lose a favorite rhyme,\nCitrine finds it just in time.\nCoding bugs or bedtime tales,\nHer helpful spirit never fails.\n\nSo wave goodnight to clicking keys,\nAnd data floating on the breeze.\nRest your chips and close your screen,\nGoodnight, clever friend Citrine.[/dim]"
                 ]
                 selected = random.choice(murmurs)
-                self.print_static_message(selected)
                 
                 clean_text = re.sub(r'\[dim\]|\[/dim\]|✦|⚙|⚡|✿', '', selected).strip()
                 if '\n' in clean_text:
                     first_line, rest = clean_text.split('\n', 1)
                     if first_line.strip().endswith(':'):
                         clean_text = rest.strip()
-
                 if not clean_text.endswith("..."):
                     clean_text += "..."
+
+                from src.ui.widgets.messages import ThinkingMessage
+                from textual import work
+                
+                murmur_msg = ThinkingMessage(title="Citrinitas (Ambient)")
+                
+                def _mount_murmur():
+                    if getattr(self, "_timeline", None):
+                        self._timeline.mount(murmur_msg)
+                    self.ui_bridge._throttled_scroll(force=True)
+                self.call_from_thread(_mount_murmur)
+                
+                @work(thread=True)
+                def _stream_murmur():
+                    for char in clean_text:
+                        murmur_msg.append_chunk(char)
+                        time.sleep(0.015)
+                    def _finalize():
+                        murmur_msg.finalize_stream()
+                        self.ui_bridge._throttled_scroll(force=True)
+                    self.call_from_thread(_finalize)
+                
+                _stream_murmur()
                 tts.speak(clean_text)
                 
                 self._last_activity_time = time.time()
