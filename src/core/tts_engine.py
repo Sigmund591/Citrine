@@ -36,7 +36,7 @@ class KokoroTTS:
 
             try:
                 # Generate the audio chunks for the whole sentence (speed bumped to 1.2x)
-                generator = self.pipeline(text, voice=self.voice, speed=1.2)
+                generator = self.pipeline(text, voice=self.voice, speed=1.2)  # type: ignore
                 audio_chunks = []
                 for i, (gs, ps, audio) in enumerate(generator):
                     if audio is not None:

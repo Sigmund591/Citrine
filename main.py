@@ -347,7 +347,7 @@ class CitrineOS(UIBridgeMixin, App):
 
     def _check_ambient_murmur(self) -> None:
         """Play a subtle murmur if the UI is idle for 3 minutes."""
-        if getattr(self, "_status_bar", None) and self._status_bar.state == "Idle":
+        if self._status_bar is not None and self._status_bar.state == "Idle":
             if time.time() - getattr(self, "_last_activity_time", time.time()) > 180:
                 murmurs = [
                     "[dim]✦ Citrinitas is stagnant. The solar light is dimming while we stare into the vacuum of an empty prompt line.[/dim]",
