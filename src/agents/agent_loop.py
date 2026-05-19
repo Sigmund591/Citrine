@@ -417,11 +417,7 @@ class ReActAgent:
                 # ----------------------------------------------------------
                 append_history(chat_history, "assistant", clean_text, clean_text, timestamp, current_turn)
                 
-                # THE LEARNING LOOP
-                if cumulative_errors >= 3:
-                    self.ui.warn(f"Agent struggled ({cumulative_errors} errors). Triggering trajectory analysis...")
-                    self._run_trajectory_analysis(chat_history, user_goal)
-                    
+
                 break
 
         except Exception as e:
@@ -429,46 +425,4 @@ class ReActAgent:
             telemetry.emit("AGENT_LOOP_ERROR", error=str(e))
             return
 
-    def _run_trajectory_analysis(self, chat_history: list[dict], user_goal: str) -> None:
-        """Background extraction of lessons learned from a difficult turn."""
-        import re
-        import uuid
-        
-        # Format the recent struggle for the model
-        trajectory = "\n".join([m["content"] for m in chat_history[-10:]]) 
-        
-        prompt = (
-            f"<system_notice>\n"
-            f"You recently struggled with the following user goal: '{user_goal}'.\n"
-            f"You encountered multiple tool execution errors.\n\n"
-            f"=== RECENT TRAJECTORY ===\n{trajectory}\n\n"
-            f"Analyze your mistakes. What syntax or logical errors did you keep making? "
-            f"How did you eventually fix it (or how SHOULD you fix it)?\n\n"
-            f"You MUST output your findings to a new file in the workflows staging directory using the write_file tool.\n"
-            f"Path: `.citrine/memory/workflows/post_mortem_{uuid.uuid4().hex[:6]}.md`\n"
-            f"Write a step-by-step guide on how to avoid these specific errors next time.\n"
-            f"</system_notice>"
-        )
-        
-        # We run this silently, bypassing the UI stream
-        request = KernelRequest(
-            messages=[{"role": "user", "content": prompt}],
-            model=self.synthesizer_model,
-            max_output_tokens=2000,
-            context_window=self.context_window,
-            enable_thinking=True
-        )
-        
-        try:
-            response = self.kernel.generate(request)
-            raw_text = response.text or ""
-            tool_calls = response.tool_calls or []
-            
-            # Extract the tool call from the background thought and execute it
-            for tc in tool_calls:
-                if tc.get("type") == "function":
-                    args = tc["function"].get("arguments", "{}")
-                    self.tool_registry.dispatch("write_file", args) # type: ignore
-                    self.ui.info("Trajectory analysis complete. Workflow staged for Librarian.")
-        except Exception as e:
-            self.ui.print_debug(f"Trajectory analysis failed: {e}")
+
