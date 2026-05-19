@@ -38,8 +38,7 @@ def clear_old_tool_uses(messages: list[dict], safe_token_threshold: int) -> None
     tool_idxs = [i for i, m in enumerate(messages) if m.get("role") == "tool" and i < last_assistant_idx]
             
     for i in tool_idxs:
-        name = messages[i].get("name", "?")
-        messages[i]["content"] = f"<observation tool=\"{name}\">\n<system_notice>Result cleared to save context space. If you critically need this exact data again, you must re-run the tool.</system_notice>\n</observation>"
+        messages[i]["content"] = "<system_notice>Result cleared to save context space. If you critically need this exact data again, you must re-run the tool.</system_notice>"
         messages[i].pop("_tokens", None)
         
         # Check if we've saved enough tokens
