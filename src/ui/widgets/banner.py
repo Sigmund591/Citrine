@@ -10,6 +10,7 @@ from textual.containers import Horizontal, Vertical
 from textual.widget import Widget
 from rich.text import Text
 from src.ui import theme
+from typing import cast, Any
 
 WELCOME_HEADER = """\
    █████████   ███   █████               ███                     
@@ -30,7 +31,6 @@ class DashboardWidget(Widget):
             with Vertical(id="dashboard-left"):
                 yield Static(f"[{theme.PRIMARY}]{WELCOME_HEADER}[/{theme.PRIMARY}]", classes="dashboard-ascii")
                 
-                from typing import cast, Any
                 app = cast(Any, self.app)
                 
                 model_name = "Unknown"

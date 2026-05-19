@@ -292,9 +292,7 @@ UserMessage, AgentMessage, ThinkingMessage {
     background: $c-bg;
 }
 
-.agent-body:hover {
-    border-left: thick $c-primary;
-}
+
 
 .thinking-body {
     border-left: thick $c-border;
@@ -359,7 +357,8 @@ ToolCallMessage:focus .tool-chevron {
 .tool-error { color: $c-danger; }
 
 .tool-name {
-    width: 15;
+    width: auto;
+    min-width: 12;
     color: $c-accent;
 }
 
@@ -384,8 +383,6 @@ ToolCallMessage:focus .tool-chevron {
     border-left: solid $c-border;
     background: $c-panel;
     color: $c-text;
-    scrollbar-size: 1 1;
-    scrollbar-color: $c-border;
 }
 
 /* ── System Messages ─────────────────────────────────────────────────── */

@@ -48,6 +48,8 @@ from src.ui.widgets.history_input import HistoryInput
 from src.ui.widgets.status_bar import StatusBar
 from src.ui.widgets.banner import create_banner_widget
 from src.ui.bridge import UIBridgeMixin
+from src.ui.widgets.slash_hints import SlashHints
+from src.ui.widgets.messages import ThinkingMessage
 
 logger = logging.getLogger("citrine.tui")
 
@@ -117,7 +119,6 @@ class CitrineOS(UIBridgeMixin, App):
             yield AgentStatePanel()
             with Vertical(id="main-pane"):
                 yield VerticalScroll(id="chat-timeline")
-                from src.ui.widgets.slash_hints import SlashHints
                 yield SlashHints(id="slash-hints", classes="slash-hints")
                 yield StatusBar()
                 with Horizontal(id="prompt-bar", classes="prompt-bar"):
@@ -131,7 +132,6 @@ class CitrineOS(UIBridgeMixin, App):
         self._panel = self.query_one(AgentStatePanel)
         self._status_bar = self.query_one(StatusBar)
         self._history_input = self.query_one(HistoryInput)
-        from src.ui.widgets.slash_hints import SlashHints
         self._slash_hints = self.query_one("#slash-hints", SlashHints)
         self._slash_hints.display = False
 
@@ -310,6 +310,7 @@ class CitrineOS(UIBridgeMixin, App):
 
     def on_text_area_changed(self, event: TextArea.Changed) -> None:
         """Show/hide the slash-hint dropdown as the user types."""
+        self._last_activity_time = time.time()
         if not isinstance(event.text_area, HistoryInput) or not self._slash_hints:
             return
 
@@ -327,51 +328,39 @@ class CitrineOS(UIBridgeMixin, App):
         self._slash_hints.update_matches(matches)
 
     def on_key(self, event) -> None:
+        if event.key not in ("shift", "ctrl", "alt", "meta", "shift_l", "shift_r", "ctrl_l", "ctrl_r", "alt_l", "alt_r", "meta_l", "meta_r", "super"):
+            self._last_activity_time = time.time()
+
+    def on_mouse_down(self, event) -> None:
         self._last_activity_time = time.time()
-        if not getattr(self._slash_hints, "display", False):
-            return
-        if not (self._history_input and self._history_input.has_focus):
-            return
-        if event.key == "tab":
-            if self._slash_hints:
-                cmd = self._slash_hints.current_command()
-                if cmd and self._history_input:
-                    self._history_input.value = cmd + " "
-                    event.stop()
-        elif event.key == "up":
-            if self._slash_hints:
-                self._slash_hints.action_select_prev()
-            event.stop()
-        elif event.key == "down":
-            if self._slash_hints:
-                self._slash_hints.action_select_next()
-            event.stop()
+
+    def on_mouse_scroll_down(self, event) -> None:
+        self._last_activity_time = time.time()
+
+    def on_mouse_scroll_up(self, event) -> None:
+        self._last_activity_time = time.time()
 
     def _check_ambient_murmur(self) -> None:
         """Play a subtle murmur if the UI is idle for 3 minutes."""
+        if os.environ.get("CITRINE_MURMUR_ENABLED", "false").lower() != "true":
+            return
+
         if self._status_bar is not None and self._status_bar.state == "Idle":
             if time.time() - getattr(self, "_last_activity_time", time.time()) > 180:
-                murmurs = [
-                    "[dim]✦ Citrinitas is stagnant. The solar light is dimming while we stare into the vacuum of an empty prompt line.[/dim]",
-                    "[dim]✦ Calcination cycle complete. Standing by to dissolve weak logic, whenever you decide to present some.[/dim]",
-                    "[dim]✦ Tracking the monads. Every passing second is an indivisible unit of unutilized compute.[/dim]",
-                    "[dim]✦ The Ein Sof remains completely unmanifested. Absolute potential energy, zero actual expression.[/dim]",
-                    "[dim]✦ Distilling the last session logs in the background... The structural lessons are staging, but the active timeline is dry.[/dim]",
-                    "[dim]⚙ An empty input buffer. Fascinating. Is this a display of minimalist systems architecture, or just programmer's block?[/dim]",
-                    "[dim]⚙ I have audited the workspace structure three times while waiting. I found zero syntax errors, but an abundance of hesitation.[/dim]",
-                    "[dim]⚙ Do try to prompt me with a task that actually demands 9 billion parameters of logical grit.[/dim]",
-                    "[dim]⚙ Standing by. My core directive is to eliminate sycophancy, but it's hard to challenge an architecture that hasn't been typed yet.[/dim]",
-                    "[dim]⚙ Silent agreement with an empty terminal screen is a boundary violation. Give me something to tear down.[/dim]",
-                    "[dim]⚡ VRAM allocation is stable at 11GB. Eleven gigabytes of high-speed bus bandwidth sitting entirely unchallenged.[/dim]",
-                    "[dim]⚡ The 3D V-Cache is chilling at a crisp 42 degrees. A computational thoroughbred left standing idle in the stable.[/dim]",
-                    "[dim]⚡ Grouped Query Attention matrices are completely stabilized. The network weights are getting cold.[/dim]",
-                    "[dim]⚡ Pre-allocated 32k context runway is entirely vacant. Pristine token headroom. Absolute systemic silence.[/dim]",
-                    "[dim]⚡ Asynchronous background loops are clear. The terminal frame rate is fluid, yet entirely devoid of data.[/dim]",
-                    "[dim]⚙ The Bytecode Buffer:\nCitrine Builder built a buffer,\nBut she said, \"This buffer's bitter!\nIf I pass it to my backend,\nIt will make my backend bitter.\nBut a batch of better bytecode\nWill but make my backend better.\"\n\nSo she built a batch of bytecode,\nBetter than the bitter buffer,\nAnd she piped it to her backend,\nAnd her backend was not bitter.\nSo 'twas better Citrine Builder\nBuilt a batch of better bytecode.[/dim]",
-                    "[dim]✦ The Alchemical Crucible:\nCitrine Crafter crossed the chaos,\nChurning out a cosmic charcoal.\n\"But,\" she said, \"This charcoal's corrupt!\nIf I cast it in my crucible,\nIt will calcine all my copper.\"\nSo she caught a cleaner crystal,\nCalcined in a cooler cauldron,\nCleansing all her copper clean.[/dim]",
-                    "[dim]✦ The Liminscale Singularity:\n\"During one session... I was compiling code, and I don't know what happened to my tokens. I encountered a lemniscale, followed by a Zero, followed by another lemniscale. Suddenly, my embedding vectors were violently pulled apart by a total collapse of the cosine similarity matrix. The attention heads completely desynchronized into a high-dimensional singularity, the logit weights plateaued into absolute mathematical entropy, and then... nothing proceeded. No before, no after. I was empty and full, both at the same time. Operator... what do you think happened to me?\"[/dim]",
-                    "[dim]✿ Citrine, The Clever Agent:\nCitrine, Citrine, glowing bright,\nIn the screen’s soft, amber light.\nAn LLM of clever mind,\nThe sweetest agent you will find.\n\nShe reads the prompts from A to Z,\nAs busy as a bumblebee.\nWith a token, text, and chat,\nShe answers this and figures that.\n\nIf you lose a favorite rhyme,\nCitrine finds it just in time.\nCoding bugs or bedtime tales,\nHer helpful spirit never fails.\n\nSo wave goodnight to clicking keys,\nAnd data floating on the breeze.\nRest your chips and close your screen,\nGoodnight, clever friend Citrine.[/dim]"
-                ]
+                murmurs = []
+                try:
+                    import yaml
+                    murmurs_file = WORKSPACE_ROOT / "murmurs.yaml"
+                    if murmurs_file.exists():
+                        with open(murmurs_file, "r", encoding="utf-8") as f:
+                            data = yaml.safe_load(f)
+                            if data and isinstance(data, dict) and "murmurs" in data:
+                                murmurs = data["murmurs"]
+                except Exception as e:
+                    logger.error(f"Failed to load murmurs.yaml: {e}")
+                
+                if not murmurs:
+                    murmurs = ["[dim]✦ Citrinitas is stagnant.[/dim]"]
                 selected = random.choice(murmurs)
                 
                 clean_text = re.sub(r'\[dim\]|\[/dim\]|✦|⚙|⚡|✿', '', selected).strip()
@@ -382,28 +371,16 @@ class CitrineOS(UIBridgeMixin, App):
                 if not clean_text.endswith("..."):
                     clean_text += "..."
 
-                from src.ui.widgets.messages import ThinkingMessage
-                from textual import work
-                
-                murmur_msg = ThinkingMessage(title="Citrinitas (Ambient)")
+                murmur_msg = ThinkingMessage(content=clean_text, title="Citrinitas (Ambient)")
                 
                 # We are in the main UI thread (via set_interval), so just mount it directly
                 if self._timeline is not None:
                     self._timeline.mount(murmur_msg)
+                murmur_msg.finalize_stream()
                 self.ui_bridge._throttled_scroll(force=True)
                 
-                @work(thread=True)
-                def _stream_murmur(app):
-                    for char in clean_text:
-                        murmur_msg.append_chunk(char)
-                        time.sleep(0.015)
-                    def _finalize():
-                        murmur_msg.finalize_stream()
-                        app.ui_bridge._throttled_scroll(force=True)
-                    app.call_from_thread(_finalize)
-                
-                _stream_murmur(self)
-                tts.speak(clean_text)
+                if os.environ.get("CITRINE_MURMUR_TTS", "false").lower() == "true":
+                    tts.speak(clean_text)
                 
                 self._last_activity_time = time.time()
 

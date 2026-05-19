@@ -41,9 +41,9 @@ def phase_style(phase: str) -> tuple[str, str]:
     """
     Map a phase string to (color_hex, icon).
 
-    Single source of truth for both StatusBar and AgentStatePanel so the same
-    phase reads the same color in both places. Icons here are the static
-    "sidebar" icons; StatusBar substitutes its spinner icon when not idle.
+    Single source of truth for the StatusBar so the phase reads the correct
+    color. Icons here are the static "sidebar" icons; StatusBar substitutes 
+    its spinner icon when not idle.
 
     Tolerant of phase strings that carry suffixes ("Executing read_file",
     "Thinking..."): we match on a normalized prefix.

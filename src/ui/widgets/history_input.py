@@ -49,6 +49,16 @@ class HistoryInput(TextArea):
             event.stop()
             # Textual TextArea uses insert to add text
             self.replace("\n", self.cursor_location, self.cursor_location)
+        elif event.key == "tab":
+            slash_hints = getattr(self.app, "_slash_hints", None)
+            if slash_hints and getattr(slash_hints, "display", False):
+                cmd = slash_hints.current_command()
+                if cmd:
+                    self.value = cmd + " "
+                    event.prevent_default()
+                    event.stop()
+                    return
+            await super()._on_key(event)
         else:
             await super()._on_key(event)
 
@@ -80,6 +90,11 @@ class HistoryInput(TextArea):
         self.history_index = len(self.prompt_history)
 
     def action_history_prev(self) -> None:
+        slash_hints = getattr(self.app, "_slash_hints", None)
+        if slash_hints and getattr(slash_hints, "display", False):
+            slash_hints.action_select_prev()
+            return
+
         if not self.prompt_history:
             return
         if self.history_index == len(self.prompt_history):
@@ -90,6 +105,11 @@ class HistoryInput(TextArea):
             self.move_cursor((self.document.line_count, 0))
 
     def action_history_next(self) -> None:
+        slash_hints = getattr(self.app, "_slash_hints", None)
+        if slash_hints and getattr(slash_hints, "display", False):
+            slash_hints.action_select_next()
+            return
+
         if self.history_index < len(self.prompt_history):
             self.history_index += 1
             if self.history_index == len(self.prompt_history):
