@@ -52,61 +52,13 @@ class FetchUrlArgs(BaseModel):
 def fetch_url(url: str, context: Any = None) -> str:
     import urllib.request
     import urllib.error
-    import urllib.parse
-    import socket
-    import ipaddress
-
-    def check_ssrf(check_url: str) -> str | None:
-        parsed = urllib.parse.urlparse(check_url)
-        if parsed.scheme not in ('http', 'https'):
-            return f"Disallowed scheme '{parsed.scheme}'. Only http and https are allowed."
-        
-        hostname = parsed.hostname
-        if not hostname:
-            return "Invalid URL: missing hostname."
-        
-        try:
-            addrinfo = socket.getaddrinfo(hostname, None)
-        except socket.gaierror as e:
-            return f"DNS resolution failed for {hostname}: {e}"
-            
-        for res in addrinfo:
-            ip_str = res[4][0]
-            ip = ipaddress.ip_address(ip_str)
-            if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
-                ip = ip.ipv4_mapped
-                
-            is_blocked = (
-                ip.is_private or ip.is_loopback or ip.is_link_local
-                or ip.is_reserved or ip.is_multicast or ip.is_unspecified
-                or ip in ipaddress.ip_network("100.64.0.0/10")
-            )
-            if is_blocked:
-                return f"SSRF blocked: {hostname} resolves to restricted IP {ip}."
-        return None
-
-    class _SSRFSafeRedirectHandler(urllib.request.HTTPRedirectHandler):
-        def redirect_request(self, req, fp, code, msg, headers, newurl):
-            err = check_ssrf(newurl)
-            if err:
-                raise urllib.error.HTTPError(newurl, code, f"SSRF-blocked redirect: {err}", headers, fp)
-            return super().redirect_request(req, fp, code, msg, headers, newurl)
-
     try:
-        err = check_ssrf(url)
-        if err:
-            return f"[ERROR] {err}"
-
-        # Setup proxy bypass and custom opener
-        proxy_handler = urllib.request.ProxyHandler({})
-        redirect_handler = _SSRFSafeRedirectHandler()
-        opener = urllib.request.build_opener(proxy_handler, redirect_handler)
         req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
         timeout = 60
         
         MAX_FETCH_BYTES = 5_000_000
         
-        with opener.open(req, timeout=timeout) as response:
+        with urllib.request.urlopen(req, timeout=timeout) as response:
             ctype = response.headers.get("Content-Type", "").lower()
             if any(t in ctype for t in ("image/", "video/", "audio/", "application/octet-stream", "application/pdf")):
                 return f"[ERROR] Refusing to fetch non-text content-type: {ctype}"
