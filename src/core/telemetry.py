@@ -65,27 +65,4 @@ class TelemetryEmitter:
         """No-op. Thread has been removed."""
         pass
 
-class RotatingJsonlLogger:
-    """Thread-safe, rotating JSONL sidecar writer. Prevents disk bloat from infinite appending."""
-    def __init__(self, filepath: Path, max_bytes: int = 5 * 1024 * 1024):
-        self.filepath = Path(filepath)
-        self.max_bytes = max_bytes
-        self._lock = threading.Lock()
 
-    def log(self, **data) -> None:
-        if "timestamp" not in data:
-            data["timestamp"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
-        line = json.dumps(data) + "\n"
-        
-        with self._lock:
-            try:
-                if self.filepath.exists() and self.filepath.stat().st_size >= self.max_bytes:
-                    backup = self.filepath.with_suffix(".jsonl.1")
-                    if backup.exists():
-                        backup.unlink()
-                    self.filepath.rename(backup)
-                
-                with open(self.filepath, "a", encoding="utf-8") as f:
-                    f.write(line)
-            except OSError:
-                pass

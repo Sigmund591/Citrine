@@ -75,9 +75,11 @@ class IdleDaemon(threading.Thread):
                             loop.run_librarian(candidates)
                     except Exception as e:
                         try:
-                            from src.core.telemetry import RotatingJsonlLogger
-                            logger = RotatingJsonlLogger(self.memory_dir / "daemon_telemetry.jsonl")
-                            logger.log(event="DAEMON_ERROR", error=str(e))
+                            import logging
+                            from logging.handlers import RotatingFileHandler
+                            logger = logging.getLogger("daemon")
+                            logger.addHandler(RotatingFileHandler(self.memory_dir / "daemon_telemetry.log", maxBytes=5*1024*1024, backupCount=1))
+                            logger.error(f"DAEMON_ERROR: {e}")
                         except Exception:
                             pass
                     finally:

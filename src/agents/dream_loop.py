@@ -5,11 +5,12 @@
 
 import re
 import itertools
+import logging
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from src.kernel.kernel_adapter import KernelAdapter
 from src.core.schemas import KernelRequest
 from src.core import llm_utils
-from src.core.telemetry import RotatingJsonlLogger
 
 class DreamLoop:
     def __init__(self, workspace_root: Path):
@@ -27,7 +28,11 @@ class DreamLoop:
         self.model = self.kernel.config["model_synthesizer"]
         mem_cfg = self.kernel.config.get("memory", {})
         self.promotion_threshold = int(mem_cfg.get("promotion_threshold", 100))
-        self.telemetry = RotatingJsonlLogger(self.memory_dir / "dream_telemetry.jsonl")
+        
+        self.logger = logging.getLogger("dream_loop")
+        self.logger.setLevel(logging.INFO)
+        handler = RotatingFileHandler(self.memory_dir / "dream_telemetry.log", maxBytes=5*1024*1024, backupCount=1)
+        self.logger.addHandler(handler)
         
 
     def run(self, turn_files: list[Path]):
@@ -102,7 +107,7 @@ class DreamLoop:
             raw_text = response.text or ""
             
             # Log the raw text for debugging
-            self.telemetry.log(event="DREAM_RUN", raw_text=raw_text)
+            self.logger.info(f"DREAM_RUN: {raw_text}")
                 
             # Extract clean text from <think> tags if present
             _, clean_text = llm_utils.extract_thinking(raw_text)
@@ -144,7 +149,7 @@ class DreamLoop:
                     
         except Exception as e:
             # Silently handle errors since this runs in the background
-            self.telemetry.log(event="DREAM_ERROR", error=str(e))
+            self.logger.error(f"DREAM_ERROR: {e}")
 
     def get_promotion_candidates(self) -> list[Path]:
         """Return staging files whose line count meets or exceeds the promotion threshold."""
@@ -201,7 +206,7 @@ class DreamLoop:
             response = self.kernel.generate(request)
             raw_text = response.text or ""
 
-            self.telemetry.log(event="LIBRARIAN_BATCH_RUN", raw_text=raw_text)
+            self.logger.info(f"LIBRARIAN_BATCH_RUN: {raw_text}")
 
             _, clean_text = llm_utils.extract_thinking(raw_text)
 
@@ -255,4 +260,4 @@ class DreamLoop:
                     pass
 
         except Exception as e:
-            self.telemetry.log(event="LIBRARIAN_BATCH_ERROR", error=str(e))
+            self.logger.error(f"LIBRARIAN_BATCH_ERROR: {e}")
