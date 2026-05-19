@@ -352,78 +352,8 @@ def apply_edits(edit_blocks: str, context: Any = None) -> str:
                     new_content = new_content.replace(search_text, replace_text)
                     continue
                     
-                # 2. Whitespace-normalized match
-                def normalize_ws(text):
-                    # Collapse leading space/tabs into generic indent marker, strip trailing
-                    lines = []
-                    for line in text.splitlines():
-                        stripped = line.strip()
-                        if not stripped: continue
-                        lines.append(stripped)
-                    return "\n".join(lines)
-                    
-                norm_search = normalize_ws(search_text)
-                if not norm_search:
-                    return f"[ERROR] Empty search block in {path}. Aborting."
-                    
-                # Build map of normalized file lines to original
-                file_lines = new_content.splitlines()
-                norm_to_orig = {}
-                norm_file = []
-                for i, line in enumerate(file_lines):
-                    stripped = line.strip()
-                    if stripped:
-                        norm_file.append(stripped)
-                        norm_to_orig[len(norm_file) - 1] = i
-                
-                norm_file_text = "\n".join(norm_file)
-                
-                if norm_search in norm_file_text:
-                    # Attempt to find which lines it mapped to
-                    count = norm_file_text.count(norm_search)
-                    if count == 1:
-                        # Reconstruct exact match from original lines
-                        idx = norm_file_text.index(norm_search)
-                        preceding = norm_file_text[:idx]
-                        start_norm_idx = preceding.count('\n')
-                        end_norm_idx = start_norm_idx + len(norm_search.splitlines()) - 1
-                        
-                        start_orig = norm_to_orig.get(start_norm_idx)
-                        end_orig = norm_to_orig.get(end_norm_idx)
-                        
-                        if start_orig is not None and end_orig is not None:
-                            actual_search_text = "\n".join(file_lines[start_orig:end_orig+1]) + ("\n" if end_orig < len(file_lines)-1 or new_content.endswith("\n") else "")
-                            # Apply
-                            new_content = new_content.replace(actual_search_text, replace_text)
-                            results.append(f"Fuzzy (whitespace) match succeeded for block in {path}.")
-                            continue
-                            
-                # 3. Anchor match (first and last non-empty line)
-                search_lines = [l for l in search_text.splitlines() if l.strip()]
-                if len(search_lines) >= 2:
-                    first_line = search_lines[0].strip()
-                    last_line = search_lines[-1].strip()
-                    
-                    # Find all occurrences of first line and last line in norm_file
-                    potential_matches = []
-                    for i, line in enumerate(norm_file):
-                        if line == first_line:
-                            for j in range(i + 1, min(i + 200, len(norm_file))): # Search ahead up to 200 lines
-                                if norm_file[j] == last_line:
-                                    potential_matches.append((i, j))
-                                    break
-                                    
-                    if len(potential_matches) == 1:
-                        start_norm_idx, end_norm_idx = potential_matches[0]
-                        start_orig = norm_to_orig.get(start_norm_idx)
-                        end_orig = norm_to_orig.get(end_norm_idx)
-                        if start_orig is not None and end_orig is not None:
-                            actual_search_text = "\n".join(file_lines[start_orig:end_orig+1]) + ("\n" if end_orig < len(file_lines)-1 or new_content.endswith("\n") else "")
-                            new_content = new_content.replace(actual_search_text, replace_text)
-                            results.append(f"Anchor match succeeded for block in {path}.")
-                            continue
-                            
-                return f"[ERROR] Could not match SEARCH block in {path}. Either the text doesn't exist, or the anchor lines (first/last) are >200 lines apart. Try smaller blocks.\nRequested Search:\n{search_text}\n"
+                else:
+                    return f"[ERROR] Could not match SEARCH block in {path}. Exact match failed. Ensure spacing and indents are perfect. Try smaller blocks, use patch_file, or use read_symbol to get the exact lines first.\nRequested Search:\n{search_text}\n"
                 
             # All edits for this file matched in memory. Stage for atomic write.
             staged[resolved] = new_content
