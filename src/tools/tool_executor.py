@@ -52,24 +52,7 @@ class Tool:
             }
         return self._cached_schema
 
-    def to_xml_schema(self) -> str:
-        schema = self.schema.model_json_schema()
-        xml = [f'<tool name="{self.name}">']
-        xml.append(f'  <description>{self.description}</description>')
-        if "properties" in schema and schema["properties"]:
-            xml.append('  <parameters>')
-            required = set(schema.get("required", []))
-            for param_name, param_details in schema["properties"].items():
-                req_str = "true" if param_name in required else "false"
-                param_type = param_details.get("type", "string")
-                desc = param_details.get("description", "")
-                xml.append(f'    <parameter name="{param_name}" type="{param_type}" required="{req_str}">')
-                if desc:
-                    xml.append(f'      <description>{desc}</description>')
-                xml.append('    </parameter>')
-            xml.append('  </parameters>')
-        xml.append('</tool>')
-        return "\n".join(xml)
+
 
     def execute(self, raw_args: dict | str) -> str:
         """Validate args via Pydantic; surface any failure as an observation, not an exception."""
@@ -112,8 +95,7 @@ class ToolRegistry:
             return fn
         return decorator
 
-    def get_schemas(self) -> List[str]:
-        return [t.to_xml_schema() for t in self.tools.values()]
+
 
     def get_litellm_tools(self) -> List[dict]:
         return [t.to_litellm() for t in self.tools.values()]
