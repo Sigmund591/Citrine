@@ -42,11 +42,13 @@ Instead of relying on single-pass stochastic text generation, the agent relies o
 1. Ensure Python 3.11+ is installed.
 2. Install [Ollama](https://ollama.ai) locally and ensure it's running.
 3. Install system dependencies for TTS:
+
 ```bash
 # Ubuntu/Debian
 sudo apt-get install -y espeak-ng
 ```
-4. Setup the environment:
+
+1. Setup the environment:
 
 ```bash
 python -m venv .venv
