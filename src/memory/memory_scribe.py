@@ -35,10 +35,16 @@ class MemoryScribe:
         if not user_file.exists():
             user_file.write_text("# User Profile\n\nNo psychological or operational data collected yet.\n")
             
-        # Create Session Scratchpad
-        scratchpad = self.session_dir / "scratchpad.md"
-        if not scratchpad.exists():
-            scratchpad.write_text(f"# Session {self.session_id} Scratchpad\n\nShort-term memory for active tasks.\n")
+        # Level 2 Memory Structure
+        general_file = self.global_memory_dir / "general.md"
+        if not general_file.exists():
+            general_file.write_text("# General Memory\n\nCross-project facts, preferences, and environment setups.\n")
+            
+        tools_dir = self.global_memory_dir / "tools"
+        tools_dir.mkdir(parents=True, exist_ok=True)
+        
+        domains_dir = self.global_memory_dir / "domains"
+        domains_dir.mkdir(parents=True, exist_ok=True)
 
     def _format_chat_history(self, chat_history: list[dict]) -> str:
         lines = []

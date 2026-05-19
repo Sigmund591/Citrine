@@ -89,7 +89,7 @@ class CitrineOS(UIBridgeMixin, App):
         self.kernel = KernelAdapter()
         self.prompt_builder = PromptBuilder()
         from src.tools.tool_executor import registry, ToolExecutor
-        self.tool_executor = ToolExecutor(WORKSPACE_ROOT)
+        self.tool_executor = ToolExecutor(WORKSPACE_ROOT, kernel=self.kernel)
         self.tool_registry = registry
         self.tool_registry.discover_builtin_tools()
         
@@ -451,6 +451,14 @@ class CitrineOS(UIBridgeMixin, App):
                 WORKSPACE_ROOT, 
                 required_context=["soul.md", selected_skill]
             )
+            
+            # Level 3: Semantic Auto-Injection
+            if len(user_goal) > 5:
+                self.tool_executor.semantic_manager.sync_index()
+                semantic_results = self.tool_executor.semantic_manager.search(user_goal, top_k=3)
+                if not semantic_results.startswith("Error") and not semantic_results.startswith("No semantic results"):
+                    system_content += f"\n<semantic_memory_injection>\n{semantic_results}\n</semantic_memory_injection>\n"
+            
             self.set_turn(turn_id, selected_skill)
             
             self.agent.run_loop(turn_id, user_goal, telemetry, self.chat_history, system_content, selected_skill)

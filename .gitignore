@@ -52,3 +52,6 @@ snapshot/
 modelfiles/Modelfile.gpt-oss-vscode
 modelfiles/Modelfile.qwen3-vscode
 docs/Test Prompts for Citrine.md
+docs/Video Transcript.txt
+.gitignore
+docs/Video Transcript 2.txt
