@@ -68,7 +68,7 @@ For each staging file you want to create or update, emit one block per file:
 
 Rules:
 
-- You MUST think step-by-step before formatting your final output. Wrap all your reasoning in `<think>...</think>` tags.
+- You MUST think step-by-step before formatting your final output utilizing your native reasoning capabilities.
 - Do not output JSON.
 - Do not wrap the XML tags inside markdown code blocks.
 - The `path` attribute in `<memory_file>` must be a relative path under the memory directory, starting with `tools/` or `domain/`.

@@ -84,7 +84,7 @@ class ReActAgent:
             # CRITICAL: Strip <think> blocks from previous assistant messages to prevent 
             # models like Gemma 4 from emitting early stop tokens when tool_calls are present.
             if msg["role"] == "assistant":
-                content = llm_utils.strip_internal_tags(content).strip()
+                content = content.strip()
                 
             new_msg = {"role": msg["role"], "content": content}
             
@@ -240,12 +240,12 @@ class ReActAgent:
                 if tool_calls and tools_used < active_tool_budget * 2:
                     assistant_msg: dict = {
                         "role": "assistant", 
-                        "content": llm_utils.strip_internal_tags(raw_text).strip(),
+                        "content": clean_text.strip(),
                         "tool_calls": tool_calls
                     }
                     request_messages.append(assistant_msg)
 
-                    append_history(chat_history, "assistant", raw_text, raw_text, timestamp, current_turn, tool_calls=tool_calls)
+                    append_history(chat_history, "assistant", clean_text, clean_text, timestamp, current_turn, tool_calls=tool_calls)
 
                     any_errors = False
                     for tc in tool_calls:
@@ -421,7 +421,7 @@ class ReActAgent:
                 # ----------------------------------------------------------
                 # Normal termination
                 # ----------------------------------------------------------
-                append_history(chat_history, "assistant", raw_text, raw_text, timestamp, current_turn)
+                append_history(chat_history, "assistant", clean_text, clean_text, timestamp, current_turn)
                 
                 # THE LEARNING LOOP
                 if cumulative_errors >= 3:

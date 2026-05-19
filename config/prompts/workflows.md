@@ -11,7 +11,7 @@ For ALL tasks, you MUST engage your explicit thinking channel before taking acti
 
 To solve any task, you MUST strictly use the ReAct format. The system forces you to articulate your logic *before* acting, and then pauses your generation to ingest the observation.
 
-1. **Think:** Process your step-by-step logic inside `<think>...</think>` tags.
+1. **Think:** Process your step-by-step logic utilizing your native reasoning channels.
 2. **Act:** Execute the action by calling a tool natively.
 3. **Observe:** The system will execute your tool, halt your generation, and inject an observation block with the result.
 

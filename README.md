@@ -21,7 +21,7 @@ The name "Citrine" is inspired by **Citrinitas**, the classical alchemical stage
 
 Citrine is a highly unique, local-first prototype. It is not a sycophantic assistant, but an adversarial structural partner that is deeply terminal and file-system aware.
 
-Instead of relying on single-pass stochastic text generation, the agent relies on a robust **Model-Agnostic ReAct loop** for planning. By leveraging LiteLLM's native function calling architecture alongside strict reasoning pipelines (`<think>`), the system forces models like Gemma 4 and Qwen into a rigorous tool-aware reasoning process. The environment is completely stateless at runtime, using direct signal dispatch and asynchronous loops to persist and analyze context without freezing your UI.
+Instead of relying on single-pass stochastic text generation, the agent relies on a robust **Model-Agnostic ReAct loop** for planning. By leveraging LiteLLM's native function calling architecture alongside native reasoning pipelines, the system forces models like Gemma 4 and Qwen into a rigorous tool-aware reasoning process. The environment is completely stateless at runtime, using direct signal dispatch and asynchronous loops to persist and analyze context without freezing your UI.
 
 ## Key Features
 

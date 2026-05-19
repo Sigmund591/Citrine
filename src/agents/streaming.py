@@ -9,7 +9,6 @@ from typing import Optional, Any
 import re
 from src.core.schemas import KernelRequest
 from src.kernel.kernel_adapter import KernelAdapter
-from src.core.stream_parser import StreamTagParser
 from src.core.tts_engine import tts
 
 # Min interval between UI flushes during streaming (50ms = 20fps update rate).
@@ -34,7 +33,7 @@ class StreamHandler:
         (thinking → agent → ...), finalizing each into the chat log as a
         complete Panel before opening the next.
         """
-        parser = StreamTagParser()
+
         raw_buffer_list = []
         thinking_list = []
         agent_list = []
@@ -149,10 +148,14 @@ class StreamHandler:
                 if not chunk:
                     continue
 
-                raw_buffer_list.append(chunk)
+                if isinstance(chunk, tuple) and len(chunk) == 2:
+                    raw_buffer_list.append(chunk[1])
+                else:
+                    raw_buffer_list.append(chunk)
                 chunks_seen += 1
 
-                for kind, text in parser.feed(chunk):
+                if isinstance(chunk, tuple) and len(chunk) == 2:
+                    kind, text = chunk
                     dispatch_event(kind, text)
 
                 # Live token-rate updates during the stream.
@@ -162,9 +165,7 @@ class StreamHandler:
                         tps = chunks_seen / elapsed if elapsed > 0 else 0.0
                         self.ui.update_status(tps=tps)
 
-            # End of stream — drain the parser and flush.
-            for kind, text in parser.flush():
-                dispatch_event(kind, text)
+            # End of stream — flush.
             flush_pending()
             
             if tts_buffer.strip():

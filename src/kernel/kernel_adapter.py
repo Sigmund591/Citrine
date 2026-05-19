@@ -77,14 +77,8 @@ class KernelAdapter:
             choices = getattr(response, "choices", [])
             choice = choices[0].message if choices else None
             
-            thinking = getattr(choice, "reasoning_content", None) or getattr(choice, "thinking", None) or "" if choice else ""
             content  = choice.content or "" if choice else ""
-            if thinking and not content:
-                text = f"<think>{thinking}</think>"
-            elif thinking:
-                text = f"<think>{thinking}</think>{content}"
-            else:
-                text = content
+            text = content
                 
             # Native tool calling for non-streaming response
             tool_calls = None
@@ -128,7 +122,6 @@ class KernelAdapter:
             start_time = None
             completion_tokens = 0
             response = litellm.completion(**kwargs)
-            in_thinking = False
             tool_calls_buffer = {}
             
             for chunk in response:
@@ -168,23 +161,13 @@ class KernelAdapter:
                                 if hasattr(func, "arguments") and func.arguments:
                                     tool_calls_buffer[idx]["function"]["arguments"] += func.arguments
 
-                # Thinking content arrives in reasoning_content for Ollama thinking models.
-                # Wrap in <think> tags so the orchestrator state machine can handle it.
                 thinking_chunk = getattr(delta, "reasoning_content", None) or getattr(delta, "thinking", None)
                 if thinking_chunk:
-                    if not in_thinking:
-                        yield "<think>"
-                        in_thinking = True
-                    yield thinking_chunk
+                    yield ("thinking", thinking_chunk)
                 
                 content_chunk = getattr(delta, "content", None)
                 if content_chunk:
-                    if in_thinking:
-                        yield "</think>"
-                        in_thinking = False
-                    yield content_chunk
-            if in_thinking:
-                yield "</think>"
+                    yield ("agent", content_chunk)
                 
             end_time = time.perf_counter()
             duration = end_time - start_time if start_time else 0
