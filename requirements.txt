@@ -5,8 +5,8 @@
 # Schema validation and global state model (The Parser Firewall)
 pydantic>=2.7,<3
 
-# Universal API translation layer
-litellm>=1.0.0
+# Universal API translation layer (Version pinned to patch Gemma 4 tool loop bug)
+litellm>=1.83.7
 
 # config.yaml parsing
 PyYAML>=6.0,<7

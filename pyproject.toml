@@ -10,7 +10,7 @@ requires-python = ">=3.11"
 
 dependencies = [
     "pydantic>=2.7,<3",       # Core data schemas and rigid XML tool validation
-    "litellm>=1.0.0",         # Universal API translation layer
+    "litellm>=1.83.7",        # Universal API translation layer (Pinned for Gemma 4 bug)
     "pyyaml>=6.0,<7",         # config.yaml parsing
     "python-dotenv>=1.0.0",
     "rich>=13.0.0",           # Rich terminal rendering (used by Textual)
