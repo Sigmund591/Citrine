@@ -120,11 +120,7 @@ class ReActAgent:
         is_pure_thought = not clean_text.strip()
         base_text = clean_text if not is_pure_thought else thinking
         
-        # Strip any tool calls that triggered the break so it doesn't repeat them
-        idx = base_text.find("<call_tool>")
-        if idx != -1:
-            base_text = base_text[:idx]
-                
+
         # Preserve the beginning and end of the thought to maintain context
         excerpt = llm_utils.truncate_output(base_text, max_chars=MAX_THINKING_CHARS)
             
@@ -279,12 +275,10 @@ class ReActAgent:
                                         "tool_call_id": tc.get("id"),
                                         "name": tool_name,
                                         "content": (
-                                            f"<observation tool=\"{tool_name}\">\n"
                                             f"<system_notice>\nYou called '{tool_name}' with identical arguments "
                                             f"{repeat_count + 1} times consecutively. This call was intercepted to prevent an infinite loop. "
                                             "If you made a typo or syntax error previously, make sure you actually fixed it in your arguments before trying again. "
-                                            "If you are stuck, step back and rethink your approach.\n</system_notice>\n"
-                                            f"</observation>"
+                                            "If you are stuck, step back and rethink your approach.\n</system_notice>"
                                         ),
                                     })
                                     last_sig = sig
@@ -364,10 +358,10 @@ class ReActAgent:
                             "role": "tool",
                             "tool_call_id": tc.get("id"),
                             "name": tool_name,
-                            "content": f"<observation tool=\"{tool_name}\">\n{tool_result_compact}\n</observation>",
+                            "content": tool_result_compact,
                         })
 
-                        tool_result_str = f"<observation tool=\"{tool_name}\">\n{tool_result_compact}\n</observation>"
+                        tool_result_str = tool_result_compact
                         append_history(
                             chat_history, "tool", tool_result_str, tool_result_str,
                             timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id")
