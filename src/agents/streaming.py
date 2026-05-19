@@ -50,10 +50,13 @@ class StreamHandler:
         def open_panel(kind: str) -> None:
             if kind == "thinking":
                 title, style = "Thinking", "dim"
+                self.ui.update_status(state="Thinking")
             elif kind == "tool_call":
                 title, style = "Preparing Tool", "yellow"
+                self.ui.update_status(state="Preparing Tool")
             else:
                 title, style = self.synthesizer_model, "cyan"
+                self.ui.update_status(state="Generating")
             self.ui.stream_begin(title, kind=kind, style=style)
 
         def flush_pending() -> None:
