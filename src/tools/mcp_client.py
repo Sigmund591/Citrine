@@ -19,8 +19,9 @@ logger = logging.getLogger("mcp_client")
 
 class MCPClientManager:
     """Manages the lifecycle of the MCP server subprocess and client connection."""
-    def __init__(self, workspace_root: Path):
+    def __init__(self, workspace_root: Path, session_id: Optional[str] = None):
         self.workspace_root = workspace_root
+        self.session_id = session_id
         self.session: Optional[ClientSession] = None
         self._loop_task: Optional[asyncio.Task] = None
         self._started_event = asyncio.Event()
@@ -54,14 +55,18 @@ class MCPClientManager:
 
     async def _run_client_loop(self) -> None:
         """Background task running the context managers in the same asyncio task context."""
+        env = {
+            "CITRINE_WORKSPACE_ROOT": str(self.workspace_root),
+            "PATH": os.environ.get("PATH", ""),
+            "PYTHONPATH": str(self.workspace_root),
+        }
+        if self.session_id:
+            env["CITRINE_SESSION_ID"] = self.session_id
+
         server_params = StdioServerParameters(
             command=sys.executable,
             args=["-m", "src.tools.mcp_server"],
-            env={
-                "CITRINE_WORKSPACE_ROOT": str(self.workspace_root),
-                "PATH": os.environ.get("PATH", ""),
-                "PYTHONPATH": str(self.workspace_root),
-            }
+            env=env
         )
         try:
             async with stdio_client(server_params) as (read, write):

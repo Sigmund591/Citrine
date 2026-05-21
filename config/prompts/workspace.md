@@ -10,7 +10,7 @@ You are operating within a specific local filesystem. All actions must conform t
 ## 1. DYNAMIC ANCHOR
 
 - **Language & Version:** Python 3.11+
-- **Paradigm Rules:** Strict synchronous logic; no async overhead unless explicitly required.
+- **Paradigm Rules:** Async-First codebase structure (asyncio, native Textual coroutines). Avoid introducing synchronous blocks that freeze the event loop.
 - **Testing Standard:** Pytest (Focus on integration coverage over mock-heavy unit tests).
 
 ### 2. BOUNDARY RULES

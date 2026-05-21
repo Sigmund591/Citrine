@@ -37,6 +37,11 @@ class KernelAdapter:
         
         self.driver = DriverFactory.get_driver(self.backend, self.config)
 
+    @property
+    def base_url(self) -> str:
+        """Expose the base URL of the active driver."""
+        return getattr(self.driver, "base_url", "")
+
     def _prepare_litellm_kwargs(self, request: KernelRequest, stream: bool = False) -> tuple[dict, list]:
         return self.driver.format_request(request, stream)
 

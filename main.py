@@ -143,9 +143,13 @@ class CitrineOS(UIBridgeMixin, App):
         self.output_folder = str(self.scribe.session_dir / "output")
         os.makedirs(self.output_folder, exist_ok=True)
 
+        # Attach active session context to the tool executor
+        self.tool_executor.session_id = self.session_id
+        self.tool_executor.session_dir = self.scribe.session_dir
+
         # Initialize and start MCP Client
         from src.tools.mcp_client import MCPClientManager
-        self.mcp_client_manager = MCPClientManager(WORKSPACE_ROOT)
+        self.mcp_client_manager = MCPClientManager(WORKSPACE_ROOT, session_id=self.session_id)
         await self.mcp_client_manager.start()
         self.tool_registry = self.mcp_client_manager
         

@@ -32,7 +32,7 @@ async def test_kernel_returns_non_empty_response(live_kernel):
     request = KernelRequest(
         messages=[{"role": "user", "content": "Reply with exactly: Hello World"}],
         model=live_kernel.config.get("model_synthesizer", "gpt-oss:20b"),
-        max_output_tokens=50,
+        max_output_tokens=1024,
         context_window=2048,
     )
     response = await live_kernel.generate(request)

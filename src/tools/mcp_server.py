@@ -30,6 +30,10 @@ logger.info(f"MCP Server starting with workspace root: {workspace_root}")
 
 # Initialize workspace context
 executor = ToolExecutor(workspace_root)
+session_id_env = os.environ.get("CITRINE_SESSION_ID")
+if session_id_env:
+    executor.session_id = session_id_env
+    executor.session_dir = executor.workspace_root / ".citrine" / "memory" / "sessions" / session_id_env
 registry.context = executor
 registry.discover_builtin_tools()
 
