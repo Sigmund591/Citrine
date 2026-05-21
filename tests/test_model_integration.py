@@ -37,7 +37,8 @@ def live_kernel():
 # --- Tests ---
 
 @pytest.mark.llm
-def test_chat_tool_emission(live_kernel):
+@pytest.mark.asyncio
+async def test_chat_tool_emission(live_kernel):
     """Verifies the chat model successfully emits the @@TOOL_CALL: ...@@ marker or native tool calls."""
     model_name = live_kernel.config.get("model_synthesizer", "gpt-oss:20b")
     
@@ -65,7 +66,7 @@ def test_chat_tool_emission(live_kernel):
         temperature=0.0
     )
     
-    response = live_kernel.generate(request)
+    response = await live_kernel.generate(request)
     
     # Regex to detect <call_tool name="...">...</call_tool>
     tool_call_re = re.compile(r'<call_tool\s+name=[\"\']([^\"\']+)[\"\'][^>]*>(.*?)</call_tool>', re.DOTALL | re.IGNORECASE)

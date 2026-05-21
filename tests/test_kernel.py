@@ -26,7 +26,8 @@ def live_kernel():
 
 
 @pytest.mark.llm
-def test_kernel_returns_non_empty_response(live_kernel):
+@pytest.mark.asyncio
+async def test_kernel_returns_non_empty_response(live_kernel):
     """A minimal prompt must come back with a non-empty text field."""
     request = KernelRequest(
         messages=[{"role": "user", "content": "Reply with exactly: Hello World"}],
@@ -34,13 +35,14 @@ def test_kernel_returns_non_empty_response(live_kernel):
         max_output_tokens=50,
         context_window=2048,
     )
-    response = live_kernel.generate(request)
+    response = await live_kernel.generate(request)
     assert isinstance(response.text, str)
     assert len(response.text.strip()) > 0
 
 
 @pytest.mark.llm
-def test_kernel_token_counts_are_non_negative(live_kernel):
+@pytest.mark.asyncio
+async def test_kernel_token_counts_are_non_negative(live_kernel):
     """Completion token count must be a non-negative integer when reported."""
     request = KernelRequest(
         messages=[{"role": "user", "content": "Say hi."}],
@@ -48,7 +50,7 @@ def test_kernel_token_counts_are_non_negative(live_kernel):
         max_output_tokens=20,
         context_window=2048,
     )
-    response = live_kernel.generate(request)
+    response = await live_kernel.generate(request)
     if response.completion_tokens is not None:
         assert response.completion_tokens >= 0
 
