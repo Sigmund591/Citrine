@@ -1,4 +1,4 @@
-# Citrine v0.0.2
+# Citrine v0.0.5
 # src/kernel/drivers/base_driver.py
 
 from abc import ABC, abstractmethod

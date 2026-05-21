@@ -1,4 +1,4 @@
-# Citrine v0.0.2
+# Citrine v0.0.5
 # src/kernel/drivers/ollama_driver.py
 
 import litellm

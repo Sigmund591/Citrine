@@ -1,4 +1,4 @@
-# Citrine v1.0.1
+# Citrine v0.0.5
 # tests/test_kernel.py
 # Version: 1
 # Purpose: Live connectivity smoke-check for KernelAdapter. Auto-skipped when Ollama is offline.

@@ -1,4 +1,4 @@
-# Citrine v1.0.1
+# Citrine v0.0.5
 # tests/test_model_integration.py
 # Version: 1
 # Purpose: Live LLM integration tests verifying model compliance with schemas, dialectic reasoning, and tool calls.
