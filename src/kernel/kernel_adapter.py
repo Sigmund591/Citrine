@@ -55,7 +55,7 @@ class KernelAdapter:
             
         return limit, current_tokens
 
-    def generate(self, request: KernelRequest) -> KernelResponse:
+    async def generate(self, request: KernelRequest) -> KernelResponse:
         """
         Sends the request to the configured backend using LiteLLM.
         """
@@ -67,7 +67,7 @@ class KernelAdapter:
         limit, current_tokens = self._calculate_telemetry_metrics(request, messages)
 
         try:
-            response = litellm.completion(**kwargs)
+            response = await litellm.acompletion(**kwargs)
             end_time = time.perf_counter()
             duration = end_time - start_time
             usage = getattr(response, "usage", None)
@@ -107,7 +107,7 @@ class KernelAdapter:
         except Exception as e:
             raise Exception(f"LiteLLM Transport Failure: {str(e)}")
 
-    def generate_stream(self, request: KernelRequest):
+    async def generate_stream(self, request: KernelRequest):
         """
         Yields raw text chunks from the model as they are generated.
         Uses the same kwargs as generate() with stream=True added.
@@ -121,10 +121,10 @@ class KernelAdapter:
         try:
             start_time = None
             completion_tokens = 0
-            response = litellm.completion(**kwargs)
+            response = await litellm.acompletion(**kwargs)
             tool_calls_buffer = {}
             
-            for chunk in response:
+            async for chunk in response:
                 if start_time is None:
                     start_time = time.perf_counter()
                     

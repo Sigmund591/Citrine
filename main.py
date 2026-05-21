@@ -429,9 +429,9 @@ class CitrineOS(UIBridgeMixin, App):
             self._history_input.disabled = True
         self._active_worker = self.run_orchestrator_turn()
 
-    @work(thread=True, exclusive=True)
-    def run_orchestrator_turn(self) -> None:
-        """ReAct agent runs here, off the UI thread."""
+    @work(exclusive=True)
+    async def run_orchestrator_turn(self) -> None:
+        """ReAct agent runs here natively in the async event loop."""
         assert self.turns_folder is not None
         assert self.agent is not None
         assert self.scribe is not None
@@ -461,7 +461,7 @@ class CitrineOS(UIBridgeMixin, App):
             
             self.set_turn(turn_id, selected_skill)
             
-            self.agent.run_loop(turn_id, user_goal, telemetry, self.chat_history, system_content, selected_skill)
+            await self.agent.run_loop(turn_id, user_goal, telemetry, self.chat_history, system_content, selected_skill)
             
             # Finalize turn
             MAX_HISTORY_TURNS = 5
@@ -477,16 +477,16 @@ class CitrineOS(UIBridgeMixin, App):
             self.scribe.write_turn(turn_id, user_goal, self.chat_history or [])
             telemetry.emit("TURN_END")
             
-            self.call_from_thread(self._increment_turn)
+            self._increment_turn()
         except Exception as e:
             import traceback
             tb = traceback.format_exc()
             logger.error("Orchestrator turn failed: %s", e, exc_info=True)
             self.error(f"System Error: {e}\n{tb}")
         finally:
-            self.call_from_thread(self._safe_finalize_stream)
+            self._safe_finalize_stream()
             self.update_status("Idle")
-            self.call_from_thread(self._reenable_input)
+            self._reenable_input()
 
     def _safe_finalize_stream(self) -> None:
         try:

@@ -152,7 +152,7 @@ class ReActAgent:
             
         return assistant_msg, user_msgs, new_tools_used
 
-    def run_loop(
+    async def run_loop(
         self,
         turn_id: str,
         user_goal: str,
@@ -220,7 +220,7 @@ class ReActAgent:
                 else:
                     self.ui.update_status(state="Finalizing")
                     
-                raw_text, response_telemetry, tool_calls, thinking, clean_text = self.stream_handler.stream_response(request)
+                raw_text, response_telemetry, tool_calls, thinking, clean_text = await self.stream_handler.stream_response(request)
                 
                 if not tool_calls:
                     self.ui.update_status(state="Idle")

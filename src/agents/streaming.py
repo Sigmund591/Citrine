@@ -23,7 +23,7 @@ class StreamHandler:
         self.synthesizer_model = synthesizer_model
         self.context_window = context_window
 
-    def stream_response(self, request: KernelRequest) -> tuple[str, dict, list | None, str, str]:
+    async def stream_response(self, request: KernelRequest) -> tuple[str, dict, list | None, str, str]:
         """
         Stream a response into the UI. Returns (raw_text, telemetry_dict, tool_calls, thinking_text, agent_text).
 
@@ -143,7 +143,7 @@ class StreamHandler:
         pending_kind = None
 
         try:
-            for chunk in self.kernel.generate_stream(request):
+            async for chunk in self.kernel.generate_stream(request):
                 # generate_stream yields the telemetry dict as its final item.
                 if isinstance(chunk, dict):
                     telemetry_data = chunk
