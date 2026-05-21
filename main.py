@@ -125,7 +125,7 @@ class CitrineOS(UIBridgeMixin, App):
                     yield HistoryInput(history_file=HISTORY_FILE, placeholder="❯ ")
         yield Footer()
 
-    def on_mount(self) -> None:
+    async def on_mount(self) -> None:
         self._last_activity_time = time.time()
         self.set_interval(60.0, self._check_ambient_murmur)
         self._timeline = self.query_one("#chat-timeline", VerticalScroll)
@@ -142,6 +142,12 @@ class CitrineOS(UIBridgeMixin, App):
         self.turns_folder = str(self.scribe.turns_dir)
         self.output_folder = str(self.scribe.session_dir / "output")
         os.makedirs(self.output_folder, exist_ok=True)
+
+        # Initialize and start MCP Client
+        from src.tools.mcp_client import MCPClientManager
+        self.mcp_client_manager = MCPClientManager(WORKSPACE_ROOT)
+        await self.mcp_client_manager.start()
+        self.tool_registry = self.mcp_client_manager
         
         # Initialize the agent with the session-specific folders
         self.agent = ReActAgent(
@@ -161,6 +167,10 @@ class CitrineOS(UIBridgeMixin, App):
             status_callback=lambda s: self.call_from_thread(self.update_status, s),
         )
         self.daemon_thread.start()
+
+    async def on_unmount(self) -> None:
+        if hasattr(self, "mcp_client_manager") and self.mcp_client_manager:
+            await self.mcp_client_manager.stop()
 
     def _mount_welcome_banner(self) -> None:
         try:

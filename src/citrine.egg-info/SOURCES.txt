@@ -14,10 +14,15 @@ src/core/commands.py
 src/core/file_utils.py
 src/core/llm_utils.py
 src/core/schemas.py
-src/core/stream_parser.py
 src/core/telemetry.py
+src/core/tts_engine.py
 src/kernel/kernel_adapter.py
 src/kernel/prompt_builder.py
+src/kernel/drivers/__init__.py
+src/kernel/drivers/base_driver.py
+src/kernel/drivers/factory.py
+src/kernel/drivers/gemini_driver.py
+src/kernel/drivers/ollama_driver.py
 src/memory/memory_scribe.py
 src/memory/semantic_search.py
 src/tools/code_intelligence.py
@@ -26,6 +31,7 @@ src/tools/builtin/__init__.py
 src/tools/builtin/code_ops.py
 src/tools/builtin/file_ops.py
 src/tools/builtin/git_ops.py
+src/tools/builtin/memory_ops.py
 src/tools/builtin/search_ops.py
 src/tools/builtin/sys_ops.py
 src/tools/builtin/web_ops.py

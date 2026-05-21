@@ -9,6 +9,7 @@ import json
 import uuid
 import logging
 import time
+import asyncio
 from datetime import datetime
 from typing import Any, Optional
 
@@ -174,6 +175,8 @@ class ReActAgent:
         active_tool_budget = self.chat_tool_budget
         active_max_iterations = self.chat_max_iterations
 
+        if hasattr(self.tool_registry, "clear_discovered_tools"):
+            self.tool_registry.clear_discovered_tools()
         self.ui.update_tool_budget(tools_used, active_tool_budget)
 
         try:
@@ -318,6 +321,8 @@ class ReActAgent:
                             self.ui.update_status(state=f"Executing {tool_name}")
                             start_ts = time.monotonic()
                             tool_result = self.tool_registry.dispatch(tool_name, arguments_raw) # type: ignore
+                            if asyncio.iscoroutine(tool_result):
+                                tool_result = await tool_result
                             duration_ms = int((time.monotonic() - start_ts) * 1000)
     
                             is_error = tool_result.startswith("[TOOL ERROR]") or tool_result.startswith("[ERROR]")

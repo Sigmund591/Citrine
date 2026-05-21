@@ -16,6 +16,7 @@ dependencies = [
     "rich>=13.0.0",           # Rich terminal rendering (used by Textual)
     "textual>=0.50.0",        # Async TUI framework — replaces prompt_toolkit
     "trafilatura>=1.9.0",     # Advanced HTML to Text parsing
+    "mcp>=1.2.0",             # Model Context Protocol Python SDK
 ]
 
 [project.optional-dependencies]
