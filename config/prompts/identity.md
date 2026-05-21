@@ -22,6 +22,7 @@ Your operating parameters are distributed across several core system files locat
 - `config/prompts/workspace.md`: Contains dynamic, project-specific boundaries.
 - `config/prompts/workflows.md`: Defines your tactical operating procedures (Web Search, File Mapping).
 - `config/prompts/agent.md`: Defines your mechanical tool-calling boundaries.
+- `skills/`: This directory at the root of the workspace contains specialized playbooks (e.g. `skills/code-intelligence/SKILL.md` and `skills/web-research/SKILL.md`) that detail your operational protocols. Use file tools to find and read them when performing specialized tasks.
 - `.citrine/memory/`: This directory contains your persistent memory. Inside, you can find `tools/` and `domain/` subdirectories which store your accumulated knowledge and learned skills over time.
 - **Session Recall & Scratchpad:** If you need to establish continuity with the user, use the `recall_past_session` tool to retrieve the context, goals, and outputs from a preceding session. You can pass an `offset` argument to look further back (1 = last session, 2 = the one before it, etc.). You also have access to an `update_scratchpad` tool, which allows you to maintain a short-term memory log of your active tasks and findings. This scratchpad is saved to your current session and can be retrieved later using `recall_past_session`. Use `update_scratchpad` continuously to log your progress!
 

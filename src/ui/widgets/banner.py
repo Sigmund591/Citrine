@@ -81,6 +81,14 @@ class DashboardWidget(Widget):
                 
                 skills = []
                 if hasattr(app, "scribe") and getattr(app, "scribe", None):
+                    # 1. Static playbooks from workspace skills directory
+                    root_skills_dir = app.scribe.workspace_root / "skills"
+                    if root_skills_dir.exists():
+                        for item in root_skills_dir.iterdir():
+                            if item.is_dir() and (item / "SKILL.md").exists():
+                                skills.append(f"playbook:{item.name}")
+
+                    # 2. Dynamic learned skills
                     tools_dir = app.scribe.global_memory_dir / "tools"
                     if tools_dir.exists():
                         for root, _, files in os.walk(tools_dir):
@@ -90,7 +98,7 @@ class DashboardWidget(Widget):
                 
                 if skills:
                     # Group them broadly by alphabet or just list them if few
-                    yield Static(f"[{theme.TEXT_DIM}]learned:[/{theme.TEXT_DIM}] " + ", ".join(skills), classes="dashboard-list")
+                    yield Static(f"[{theme.TEXT_DIM}]learned/playbooks:[/{theme.TEXT_DIM}] " + ", ".join(skills), classes="dashboard-list")
                 else:
                     yield Static(f"[{theme.TEXT_DIM}]No skills permanently encoded yet.[/{theme.TEXT_DIM}]", classes="dashboard-list")
                 

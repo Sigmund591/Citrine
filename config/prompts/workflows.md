@@ -19,7 +19,7 @@ To solve any task, you MUST strictly use the ReAct format. The system forces you
 
 ## 2. DYNAMIC SKILLS & DISCOVERY
 
-For specialized workflows (such as codebase exploration, code modification, or web research), you MUST use the `search_tools` gateway to search for and unlock the appropriate tools and instructions. Do not guess tool signatures; discover them dynamically.
+For specialized workflows (such as codebase exploration, code modification, or web research), you MUST locate the relevant playbook in the `skills/` folder (e.g. read `skills/code-intelligence/SKILL.md`) to guide your tactical procedures. You must also use the `search_tools` gateway to search for and unlock the appropriate tools. Do not guess tool signatures; discover them dynamically.
 
 ## 3. CONCURRENT GATHERING
 
