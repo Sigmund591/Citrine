@@ -3,6 +3,7 @@
 # Version: 1
 # Purpose: Runs the Dream Loop and Librarian daemon in a background thread.
 
+import asyncio
 import threading
 import time
 from pathlib import Path
@@ -68,11 +69,11 @@ class IdleDaemon(threading.Thread):
                         if self._status_callback:
                             self._status_callback("Dreaming")
                         loop = DreamLoop(self.workspace_root)
-                        loop.run(turns)
+                        asyncio.run(loop.run(turns))
                         
                         candidates = loop.get_promotion_candidates()
                         if candidates:
-                            loop.run_librarian(candidates)
+                            asyncio.run(loop.run_librarian(candidates))
                     except Exception as e:
                         try:
                             import logging

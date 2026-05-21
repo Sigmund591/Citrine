@@ -35,7 +35,7 @@ class DreamLoop:
         self.logger.addHandler(handler)
         
 
-    def run(self, turn_files: list[Path]):
+    async def run(self, turn_files: list[Path]):
         if not turn_files:
             return
             
@@ -103,7 +103,7 @@ class DreamLoop:
         
         try:
             # Generate markdown directly
-            response = self.kernel.generate(request)
+            response = await self.kernel.generate(request)
             raw_text = response.text or ""
             
             # Log the raw text for debugging
@@ -167,7 +167,7 @@ class DreamLoop:
                     pass
         return candidates
 
-    def run_librarian(self, flagged: list[Path]):
+    async def run_librarian(self, flagged: list[Path]):
         """Synthesize flagged staging files into permanent grimoire or skills artifacts in a batch."""
         librarian_prompt_file = self.prompts_dir / "librarian.md"
         if not librarian_prompt_file.exists() or not flagged:
@@ -203,7 +203,7 @@ class DreamLoop:
         )
 
         try:
-            response = self.kernel.generate(request)
+            response = await self.kernel.generate(request)
             raw_text = response.text or ""
 
             self.logger.info(f"LIBRARIAN_BATCH_RUN: {raw_text}")
