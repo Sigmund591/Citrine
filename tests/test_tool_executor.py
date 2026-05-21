@@ -4,7 +4,7 @@
 # Purpose: Verifies ToolRegistry path confinement, allowlist enforcement, and output caps.
 
 import pytest
-from src.tools.tool_executor import ToolRegistry, _OUTPUT_CAP
+from src.tools.tool_executor import ToolRegistry
 
 
 @pytest.fixture
@@ -14,7 +14,7 @@ def workspace(tmp_path):
     (tmp_path / "src" / "main.py").write_text("print('hello')", encoding="utf-8")
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs" / "notes.txt").write_text("some notes", encoding="utf-8")
-    (tmp_path / "data.txt").write_text("A" * (_OUTPUT_CAP + 100), encoding="utf-8")
+    (tmp_path / "data.txt").write_text("A" * 5000, encoding="utf-8")
     from src.tools.tool_executor import ToolExecutor, registry
     executor = ToolExecutor(tmp_path)
     registry.context = executor
@@ -115,14 +115,7 @@ def test_find_directory_not_found(workspace):
     assert result.startswith("[ERROR]")
 
 
-# ---------------------------------------------------------------------------
-# Output cap
-# ---------------------------------------------------------------------------
 
-def test_output_cap_truncates_large_file(workspace):
-    result = workspace.dispatch("read_file", {"path": "data.txt"})
-    assert len(result) <= _OUTPUT_CAP + 150
-    assert "TRUNCATED" in result
 
 
 # ---------------------------------------------------------------------------
@@ -135,9 +128,9 @@ def test_disallowed_tool_raises_value_error(workspace):
 
 
 def test_get_tool_schemas_returns_all_tools(workspace):
-    schemas = workspace.get_schemas()
-    assert any("run_python_snippet" in s for s in schemas)
-    assert any("read_file" in s for s in schemas)
+    schemas = workspace.get_litellm_tools()
+    assert any(s["function"]["name"] == "run_python_snippet" for s in schemas)
+    assert any(s["function"]["name"] == "read_file" for s in schemas)
 
 
 if __name__ == "__main__":

@@ -48,4 +48,5 @@ def run():
         else:
             print(f"Content chunk -> {getattr(delta, 'content', None)} | {getattr(delta, 'reasoning_content', None)}")
 
-run()
+if __name__ == "__main__":
+    run()

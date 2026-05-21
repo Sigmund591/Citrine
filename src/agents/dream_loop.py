@@ -31,6 +31,7 @@ class DreamLoop:
         
         self.logger = logging.getLogger("dream_loop")
         self.logger.setLevel(logging.INFO)
+        self.memory_dir.mkdir(parents=True, exist_ok=True)
         handler = RotatingFileHandler(self.memory_dir / "dream_telemetry.log", maxBytes=5*1024*1024, backupCount=1)
         self.logger.addHandler(handler)
         
