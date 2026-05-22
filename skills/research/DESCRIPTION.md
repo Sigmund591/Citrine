@@ -1,3 +1,3 @@
 ---
-description: Playbooks for web research, literature review, and academic/technical information lookup.
+description: Skills for academic research, paper discovery, literature review, domain reconnaissance, market data, content monitoring, and scientific knowledge retrieval.
 ---

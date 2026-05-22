@@ -79,15 +79,22 @@ class DashboardWidget(Widget):
                 skills_text = Text.from_markup(f"\n[bold {theme.PRIMARY}]Available Skills[/bold {theme.PRIMARY}]")
                 yield Static(skills_text, classes="dashboard-section-header")
                 
-                skills = []
+                categories = {}
                 if hasattr(app, "scribe") and getattr(app, "scribe", None):
                     # 1. Static playbooks from workspace skills directory
                     root_skills_dir = app.scribe.workspace_root / "skills"
                     if root_skills_dir.exists():
                         for skill_md in root_skills_dir.glob("**/SKILL.md"):
                             rel_path = skill_md.parent.relative_to(root_skills_dir)
-                            playbook_name = str(rel_path).replace("\\", "/")
-                            skills.append(f"playbook:{playbook_name}")
+                            parts = rel_path.parts
+                            if not parts: continue
+                            
+                            cat = parts[0].replace("-", " ").title()
+                            skill_name = "/".join(parts[1:]) if len(parts) > 1 else parts[0]
+                            
+                            if cat not in categories:
+                                categories[cat] = []
+                            categories[cat].append(skill_name)
 
                     # 2. Dynamic learned skills
                     tools_dir = app.scribe.global_memory_dir / "tools"
@@ -95,11 +102,14 @@ class DashboardWidget(Widget):
                         for root, _, files in os.walk(tools_dir):
                             for f in files:
                                 if f.endswith(".md"):
-                                    skills.append(f.replace(".md", ""))
+                                    cat = "Dynamic"
+                                    if cat not in categories:
+                                        categories[cat] = []
+                                    categories[cat].append(f.replace(".md", ""))
                 
-                if skills:
-                    # Group them broadly by alphabet or just list them if few
-                    yield Static(f"[{theme.TEXT_DIM}]learned/playbooks:[/{theme.TEXT_DIM}] " + ", ".join(skills), classes="dashboard-list")
+                if categories:
+                    for cat, cat_skills in sorted(categories.items()):
+                        yield Static(f"[{theme.TEXT_DIM}]{cat}:[/{theme.TEXT_DIM}] " + ", ".join(sorted(cat_skills)), classes="dashboard-list")
                 else:
                     yield Static(f"[{theme.TEXT_DIM}]No skills permanently encoded yet.[/{theme.TEXT_DIM}]", classes="dashboard-list")
                 
