@@ -46,7 +46,7 @@ class ReActAgent:
         kernel: KernelAdapter,
         ui: Any,
         scribe: MemoryScribe,
-        tool_registry: Optional[ToolRegistry] = None,
+        tool_registry: Any = None,
         output_folder: str = "output",
     ):
         self.kernel = kernel

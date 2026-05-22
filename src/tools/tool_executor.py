@@ -128,6 +128,9 @@ class ToolExecutor:
 
     def __init__(self, workspace_root: "str | Path", kernel=None):
         self.workspace_root = Path(workspace_root).resolve()
+        self.session_id: str | None = None
+        self.session_dir: Path | None = None
+        
         self.ast_manager = ASTManager(self.workspace_root)
         from src.memory.semantic_search import SemanticSearchManager
         self.semantic_manager = SemanticSearchManager(self.workspace_root, kernel)

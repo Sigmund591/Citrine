@@ -24,11 +24,10 @@ warnings.filterwarnings("ignore", module=".*pydantic.*")
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, VerticalScroll, Vertical
-from textual.widgets import Input, Footer, Static, TextArea
+from textual.widgets import Footer, TextArea
 from textual import work
 
 import uuid
-import os
 import time
 import random
 import re
@@ -41,7 +40,6 @@ from src.kernel.kernel_adapter import KernelAdapter
 from src.core.telemetry import TelemetryEmitter
 from src.memory.memory_scribe import MemoryScribe
 from src.kernel.prompt_builder import PromptBuilder
-from src.tools.tool_executor import ToolExecutor
 from src.agents.agent_loop import ReActAgent
 from src.ui.widgets.agent_panel import AgentStatePanel
 from src.ui.widgets.history_input import HistoryInput
@@ -90,15 +88,15 @@ class CitrineOS(UIBridgeMixin, App):
         self.prompt_builder = PromptBuilder()
         from src.tools.tool_executor import registry, ToolExecutor
         self.tool_executor = ToolExecutor(WORKSPACE_ROOT, kernel=self.kernel)
-        self.tool_registry = registry
+        self.tool_registry: Any = registry
         self.tool_registry.discover_builtin_tools()
         
         # State variables to be lazy-loaded
-        self.session_id = None
-        self.scribe = None
-        self.agent = None
-        self.output_folder = None
-        self.turns_folder = None
+        self.session_id: str | None = None
+        self.scribe: MemoryScribe | None = None
+        self.agent: ReActAgent | None = None
+        self.output_folder: str | None = None
+        self.turns_folder: str | None = None
         
         self.chat_history: list[dict[str, Any]] = []
         self.turn_count = 1
@@ -113,6 +111,7 @@ class CitrineOS(UIBridgeMixin, App):
         self._history_input: HistoryInput | None = None
         self._slash_hints: Any | None = None
         self._user_scrolled_up = False
+        self._banner_widget: Any = None
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="body"):
@@ -188,10 +187,10 @@ class CitrineOS(UIBridgeMixin, App):
 
     def _dismiss_banner(self) -> None:
         """Remove the welcome banner. Called on first user submission."""
-        if getattr(self, "_banner_widget", None) is not None:
+        banner = getattr(self, "_banner_widget", None)
+        if banner is not None:
             try:
-                if self._banner_widget:
-                    self._banner_widget.remove()
+                banner.remove()
             except Exception as e:
                 logger.debug(f"Failed to remove banner: {e}", exc_info=True)
             self._banner_widget = None
@@ -324,7 +323,7 @@ class CitrineOS(UIBridgeMixin, App):
     @work(exclusive=True)
     async def _summarize_and_exit(self) -> None:
         try:
-            if self.chat_history:
+            if self.chat_history and self.scribe is not None:
                 from src.core.schemas import KernelRequest
                 
                 history_text = self.scribe._format_chat_history(self.chat_history)
@@ -492,7 +491,7 @@ class CitrineOS(UIBridgeMixin, App):
             self.update_status("Working", None, None)
             
             last = self.chat_history[-1] if self.chat_history else {}
-            user_goal = last.get("raw_content", last.get("content", "Chat"))
+            user_goal = str(last.get("raw_content", last.get("content", "Chat")))
             telemetry.emit("TURN_START", user_goal=user_goal, mode="execution")
             
             selected_skill = "workflows.md"
@@ -502,7 +501,7 @@ class CitrineOS(UIBridgeMixin, App):
             )
             
             # Level 3: Semantic Auto-Injection
-            if len(user_goal) > 5:
+            if len(user_goal) > 5 and self.tool_executor.semantic_manager is not None:
                 self.tool_executor.semantic_manager.sync_index()
                 semantic_results = self.tool_executor.semantic_manager.search(user_goal, top_k=3)
                 if not semantic_results.startswith("Error") and not semantic_results.startswith("No semantic results"):
