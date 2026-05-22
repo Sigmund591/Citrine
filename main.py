@@ -460,7 +460,7 @@ class CitrineOS(UIBridgeMixin, App):
             user_goal = last.get("raw_content", last.get("content", "Chat"))
             telemetry.emit("TURN_START", user_goal=user_goal, mode="execution")
             
-            selected_skill = "agent.md"
+            selected_skill = "workflows.md"
             system_content = self.prompt_builder.build_master_index_prompt(
                 WORKSPACE_ROOT, 
                 required_context=["soul.md", selected_skill]

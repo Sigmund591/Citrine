@@ -22,10 +22,13 @@ async def test_mcp_client_manager_lifecycle(tmp_path):
         assert "list_dir" in manager.server_tools
         assert manager.tools == manager.server_tools
         
-        # Verify only search_tools is returned by default
+        # Verify search_tools and always-on primitives are returned by default
         initial_tools = manager.get_litellm_tools()
-        assert len(initial_tools) == 1
-        assert initial_tools[0]["function"]["name"] == "search_tools"
+        assert len(initial_tools) == 3
+        tool_names = {t["function"]["name"] for t in initial_tools}
+        assert "search_tools" in tool_names
+        assert "update_scratchpad" in tool_names
+        assert "recall_past_session" in tool_names
         
     finally:
         await manager.stop()

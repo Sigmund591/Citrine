@@ -135,8 +135,23 @@ class MCPClientManager:
         }
         
         tools = [search_tools_schema]
-        for name in self.discovered_tools:
+        
+        # Prepend always-on memory primitives so they are immediately available
+        always_on = ["update_scratchpad", "recall_past_session"]
+        for name in always_on:
             if name in self.server_tools:
+                t = self.server_tools[name]
+                tools.append({
+                    "type": "function",
+                    "function": {
+                        "name": t["name"],
+                        "description": t["description"],
+                        "parameters": t["inputSchema"]
+                    }
+                })
+
+        for name in self.discovered_tools:
+            if name not in always_on and name in self.server_tools:
                 t = self.server_tools[name]
                 tools.append({
                     "type": "function",

@@ -235,7 +235,11 @@ class UIBridgeMixin(BaseClass):
         def _do():
             panel = getattr(self, "_panel", None)
             if panel:
-                panel.skill = skill
+                # If the skill is the default workflow wrapper, render empty
+                if skill in ("workflows.md", "agent.md", ""):
+                    panel.skill = "—"
+                else:
+                    panel.skill = skill
                 panel.turn_count = getattr(self, "turn_count", 1)
         self._invoke(_do)
 

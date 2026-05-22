@@ -335,6 +335,20 @@ class ReActAgent:
                             budget_remaining = active_tool_budget - tools_used
                             self.ui.print_tool_call(tool_name, target, len(tool_result), status, budget=budget_remaining, content=tool_result, duration_ms=duration_ms)
                             self.ui.update_tool_budget(tools_used, active_tool_budget)
+                            
+                            if tool_name == "read_file" and status == "success":
+                                path_str = target.replace("\\", "/")
+                                if "skills/" in path_str and path_str.endswith("SKILL.md"):
+                                    parts = path_str.split("/")
+                                    try:
+                                        idx = parts.index("skills")
+                                        if len(parts) > idx + 1:
+                                            skill_name = parts[idx + 1]
+                                            formatted_skill = skill_name.replace("-", " ").replace("_", " ").title()
+                                            self.ui.set_turn(turn_id, formatted_skill)
+                                    except Exception:
+                                        pass
+
                             if tool_name == "list_dir" and status == "success":
                                 self.ui.print_directory_tree(target, tool_result)
 

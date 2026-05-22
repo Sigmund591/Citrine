@@ -27,3 +27,15 @@ This skill provides the execution protocols for exploring, understanding, and mo
 3. **Deep Directory Mapping**:
    - Do NOT spam `list_dir` to map out deep directory structures recursively.
    - Instead, use `run_bash_command` with commands like `tree` or `find` to capture the entire structure efficiently in a single step.
+
+## Codebase Environment Standards
+
+- **Language & Runtime:** Python 3.11+
+- **Architecture:** Async-First codebase structure (`asyncio`, native Textual coroutines). Do not introduce blocking synchronous calls.
+- **Testing Standard:** Pytest. Always run `pytest` (using `run_bash_command`) to verify your code modifications before responding to the user.
+
+## Boundaries & Safety
+
+- **Workspace Confinement:** Do not modify or read files outside the active workspace directory.
+- **Hidden Environments:** Hidden system paths or environment configuration folders (e.g. `.venv`, `.git`) are strictly off-limits.
+- **Surgical Edits:** Verify edits via type-checking or running tests. Because changes are written directly to disk, act carefully as there is no automated rollback.
