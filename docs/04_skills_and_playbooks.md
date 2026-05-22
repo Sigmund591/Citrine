@@ -18,7 +18,7 @@ Under the new philosophy:
 
 ## 2. Playbook File Structure
 
-Each skill resides in its own sub-folder and contains a `SKILL.md` file featuring a structured YAML frontmatter:
+Each skill resides in its own sub-folder under a category directory and contains a `SKILL.md` file featuring a structured YAML frontmatter:
 
 ```markdown
 ---
@@ -26,11 +26,17 @@ name: code-intelligence
 description: Use when investigating codebase structure, mapping out files, reading code symbols, or modifying source code.
 allowed-tools: get_file_outline get_imports get_imported_by read_symbol patch_file list_dir run_bash_command
 compatibility: ">=gpt-4o, >=claude-3-5-sonnet"
+version: 1.0.0
+author: Citrine Core
+license: MIT
+platforms: [linux, macos, windows]
 metadata:
   author: "Citrine Core"
   version: "1.0.0"
+  hermes:
+    tags: [codebase, refactoring, navigation, static-analysis, python]
+    related_skills: [writing-plans]
 ---
-
 # Code Intelligence Skill
 
 This skill provides the execution protocols for exploring, understanding, and modifying codebases...
@@ -49,13 +55,14 @@ When Citrine starts a new turn, the active skill state defaults to `"workflows.m
 When the agent executes a `read_file` or `view_file` tool call during its ReAct loop:
 
 1. The orchestrator's success hook intercepts the filepath.
-2. If the path matches a skill playbook (e.g. `skills/code-intelligence/SKILL.md`), it parses the frontmatter or folder name.
+2. If the path matches a skill playbook (e.g. `skills/software-development/code-intelligence/SKILL.md`), it parses the frontmatter or folder name.
 3. The orchestrator calls the TUI bridge:
 
    ```python
    # Inside src/agents/agent_loop.py
-   if "skills/code-intelligence" in path:
-       self.ui.set_turn_skill("Code Intelligence")
+   if "skills/" in path_str and path_str.endswith("SKILL.md"):
+       skill_name = parts[-2]
+       self.ui.set_turn(turn_id, formatted_skill)
    ```
 
 4. The TUI panel dynamically updates to display `"Code Intelligence"`, providing real-time feedback to the user that the agent has loaded the playbook, oriented itself to the specialized guidelines, and unlocked the corresponding capabilities.
@@ -64,5 +71,5 @@ When the agent executes a `read_file` or `view_file` tool call during its ReAct 
 
 ## 4. Active Playbooks
 
-* **Code Intelligence (`skills/code-intelligence/SKILL.md`)**: Contains instructions for mapping imports, resolving path hierarchies, surgical code editing via `patch_file`, and running `pytest` assertions.
-* **Web Research (`skills/web-research/SKILL.md`)**: Contains instructions for web queries using `web_search` and fetching documentation using `fetch_url`.
+* **Code Intelligence (`skills/software-development/code-intelligence/SKILL.md`)**: Contains instructions for mapping imports, resolving path hierarchies, surgical code editing via `patch_file`, and running `pytest` assertions.
+* **Web Research (`skills/research/web-research/SKILL.md`)**: Contains instructions for web queries using `web_search` and fetching documentation using `fetch_url`.

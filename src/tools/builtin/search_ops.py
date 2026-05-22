@@ -104,3 +104,99 @@ def sync_semantic_index(context: Any = None) -> str:
         return context.semantic_manager.sync_index()
     except Exception as e:
         return f"[ERROR] Failed to sync semantic index: {e}"
+
+
+def _parse_frontmatter(content: str) -> tuple[dict, str]:
+    stripped = content.lstrip()
+    if not stripped.startswith("---"):
+        return {}, content
+    parts = stripped.split("---", 2)
+    if len(parts) >= 3:
+        try:
+            import yaml
+            meta = yaml.safe_load(parts[1]) or {}
+            return meta, parts[2]
+        except Exception:
+            return {}, content
+    return {}, content
+
+
+class SearchSkillsArgs(BaseModel):
+    query: Optional[str] = Field(default=None, description="Optional text query to filter skills by name, description, or tags.")
+    category: Optional[str] = Field(default=None, description="Optional category folder to filter skills.")
+
+
+@registry.register(
+    name="search_skills",
+    description="Search for available operational playbooks in the skills/ directory.",
+    schema=SearchSkillsArgs
+)
+def search_skills(query: Optional[str] = None, category: Optional[str] = None, context: Any = None) -> str:
+    if context is None or not hasattr(context, "workspace_root"):
+        return "[ERROR] No valid execution context available."
+        
+    skills_dir = context.workspace_root / "skills"
+    if not skills_dir.exists():
+        return "[ERROR] skills directory not found in workspace."
+        
+    results = []
+    for skill_md in skills_dir.glob("**/SKILL.md"):
+        try:
+            rel_path = skill_md.relative_to(skills_dir)
+            content = skill_md.read_text(encoding="utf-8")
+        except Exception:
+            continue
+            
+        meta, _ = _parse_frontmatter(content)
+        skill_folder_name = rel_path.parent.name
+        name = meta.get("name", skill_folder_name)
+        description = meta.get("description", "")
+        
+        tags = []
+        if "metadata" in meta and isinstance(meta["metadata"], dict):
+            hermes = meta["metadata"].get("hermes", {})
+            if isinstance(hermes, dict):
+                tags = hermes.get("tags", [])
+        elif "hermes" in meta and isinstance(meta["hermes"], dict):
+            tags = meta["hermes"].get("tags", [])
+            
+        category_path = str(rel_path.parent.parent) if len(rel_path.parent.parts) > 1 else ""
+        if not category_path:
+            category_path = str(rel_path.parent)
+            
+        if category and category.lower() not in str(rel_path.parent).lower():
+            continue
+            
+        if query:
+            q = query.lower()
+            match = (
+                q in name.lower() or
+                q in description.lower() or
+                q in str(rel_path.parent).lower() or
+                any(q in t.lower() for t in tags)
+            )
+            if not match:
+                continue
+                
+        results.append({
+            "name": name,
+            "category": category_path.replace("\\", "/"),
+            "description": description,
+            "tags": tags,
+            "path": f"skills/{str(rel_path.parent).replace('\\', '/')}/SKILL.md"
+        })
+        
+    if not results:
+        return "No matching skills found."
+        
+    results.sort(key=lambda x: (x["category"], x["name"]))
+    
+    lines = [
+        "| Skill Name | Category | Description | Tags | Path |",
+        "| :--- | :--- | :--- | :--- | :--- |"
+    ]
+    for r in results:
+        tags_str = ", ".join(f"`{t}`" for t in r["tags"]) if r["tags"] else "-"
+        lines.append(f"| **{r['name']}** | {r['category']} | {r['description']} | {tags_str} | `{r['path']}` |")
+        
+    return "\n".join(lines)

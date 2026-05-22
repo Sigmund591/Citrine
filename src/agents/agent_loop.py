@@ -341,9 +341,8 @@ class ReActAgent:
                                 if "skills/" in path_str and path_str.endswith("SKILL.md"):
                                     parts = path_str.split("/")
                                     try:
-                                        idx = parts.index("skills")
-                                        if len(parts) > idx + 1:
-                                            skill_name = parts[idx + 1]
+                                        if len(parts) >= 2:
+                                            skill_name = parts[-2]
                                             formatted_skill = skill_name.replace("-", " ").replace("_", " ").title()
                                             self.ui.set_turn(turn_id, formatted_skill)
                                     except Exception:

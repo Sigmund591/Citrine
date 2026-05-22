@@ -84,9 +84,10 @@ class DashboardWidget(Widget):
                     # 1. Static playbooks from workspace skills directory
                     root_skills_dir = app.scribe.workspace_root / "skills"
                     if root_skills_dir.exists():
-                        for item in root_skills_dir.iterdir():
-                            if item.is_dir() and (item / "SKILL.md").exists():
-                                skills.append(f"playbook:{item.name}")
+                        for skill_md in root_skills_dir.glob("**/SKILL.md"):
+                            rel_path = skill_md.parent.relative_to(root_skills_dir)
+                            playbook_name = str(rel_path).replace("\\", "/")
+                            skills.append(f"playbook:{playbook_name}")
 
                     # 2. Dynamic learned skills
                     tools_dir = app.scribe.global_memory_dir / "tools"
