@@ -22,8 +22,8 @@ This folder operates as a fully decoupled, nested Git repository. By maintaining
 The memory system is structured hierarchically to control what context enters the LLM's active prompt:
 
 * **Level 1: Ephemeral Scratchpad (Short-Term Memory)**
-  * The model uses the `update_scratchpad(content)` tool to keep notes of its active goals, findings, and current sub-tasks.
-  * This is saved into the transient session folder and can be queried or updated throughout the active run.
+  * A scratchpad summarizing the active goals, findings, and current sub-tasks is automatically generated when the session is closed via `/exit`.
+  * This is saved into the transient session workspace and can be queried in future sessions.
 * **Level 2: Hierarchical Profile & General Memory**
   * `INDEX.md`: Maps out the structure of the active workspace.
   * `USER.md`: Stores consolidated preferences, interaction styles, and credentials safely.

@@ -318,7 +318,37 @@ class CitrineOS(UIBridgeMixin, App):
         self.info(f"Active skill switched to {skill_name}")
 
     def _cmd_exit(self, _arg: str) -> None:
-        self.exit()
+        self.update_status("Summarizing session before exit...", None, None)
+        self._summarize_and_exit()
+
+    @work(exclusive=True)
+    async def _summarize_and_exit(self) -> None:
+        try:
+            if self.chat_history:
+                from src.core.schemas import KernelRequest
+                
+                history_text = self.scribe._format_chat_history(self.chat_history)
+                prompt = "Summarize the key events, goals, and findings from this session into a concise scratchpad log. Output ONLY the markdown text for the scratchpad."
+                
+                request = KernelRequest(
+                    messages=[
+                        {"role": "system", "content": prompt},
+                        {"role": "user", "content": history_text}
+                    ],
+                    model=self.agent.synthesizer_model if self.agent else self.kernel.config.get("model", "gpt-4o"),
+                    max_output_tokens=2000,
+                    context_window=8192,
+                    temperature=0.3
+                )
+                
+                response = await self.kernel.generate(request)
+                
+                scratchpad_file = self.scribe.session_dir / "scratchpad.md"
+                scratchpad_file.write_text(response.text, encoding="utf-8")
+        except Exception as e:
+            logger.error("Failed to summarize session: %s", e)
+        finally:
+            self.exit()
 
     # ── Slash hint dropdown ─────────────────────────────────────────────────
 
@@ -452,7 +482,12 @@ class CitrineOS(UIBridgeMixin, App):
         assert self.output_folder is not None
 
         turn_id = str(uuid.uuid4())
-        telemetry = TelemetryEmitter(turn_id, self.turns_folder)
+        
+        turn_dir = self.scribe.create_turn_context(turn_id)
+        self.tool_executor.session_dir = turn_dir / "tool_results"
+        self.agent.output_folder = str(turn_dir / "Artifacts")
+        
+        telemetry = TelemetryEmitter(turn_id, str(turn_dir))
         try:
             self.update_status("Working", None, None)
             
@@ -485,10 +520,10 @@ class CitrineOS(UIBridgeMixin, App):
                 self.chat_history[:] = [m for m in self.chat_history if m.get("turn", 0) >= cutoff]
                 
                 final_raw = self.chat_history[-1].get("raw_content", "")
-                chat_path = self.scribe.write_artifact(f"chat_{turn_id}.txt", final_raw, self.output_folder)
+                chat_path = self.scribe.write_artifact(f"chat_{turn_id}.txt", final_raw, self.agent.output_folder)
                 telemetry.emit("AGENT_LOOP_COMPLETE", output=chat_path)
             
-            self.scribe.write_turn(turn_id, user_goal, self.chat_history or [])
+            self.scribe.write_turn(turn_dir, turn_id, user_goal, self.chat_history or [])
             telemetry.emit("TURN_END")
             
             self._increment_turn()

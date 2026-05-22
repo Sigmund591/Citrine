@@ -12,35 +12,6 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-class UpdateScratchpadArgs(BaseModel):
-    content: str = Field(..., description="The content to write to your scratchpad. This overwrites the existing content.")
-
-@registry.register(
-    name="update_scratchpad",
-    description="Write to your current session's scratchpad. This is your short-term memory that will be preserved for future sessions.",
-    schema=UpdateScratchpadArgs
-)
-def update_scratchpad(content: str, context: Any = None) -> str:
-    try:
-        session_dir = getattr(context, "session_dir", None)
-        if not session_dir:
-            sessions_dir = context.workspace_root / ".citrine" / "memory" / "sessions"
-            sessions_dir.mkdir(parents=True, exist_ok=True)
-            session_dirs = sorted([d for d in sessions_dir.iterdir() if d.is_dir()])
-            if session_dirs:
-                session_dir = session_dirs[-1]
-            else:
-                from datetime import datetime
-                session_id = datetime.now().strftime("%Y%m%d_%H%M%S")
-                session_dir = sessions_dir / session_id
-                session_dir.mkdir(parents=True, exist_ok=True)
-        
-        session_dir.mkdir(parents=True, exist_ok=True)
-        scratchpad = session_dir / "scratchpad.md"
-        scratchpad.write_text(content, encoding="utf-8")
-        return "Scratchpad successfully updated."
-    except Exception as e:
-        return f"[ERROR] Could not update scratchpad: {e}"
 
 
 class RecallSessionArgs(BaseModel):

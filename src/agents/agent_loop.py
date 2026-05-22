@@ -365,7 +365,8 @@ class ReActAgent:
                         MAX_TOOL_RESULT_CHARS = min(12_000, safe_token_budget * 3)
                         if len(tool_result) > MAX_TOOL_RESULT_CHARS:
                             safe_name = f"tool_out_{tool_name}_{uuid.uuid4().hex[:8]}.txt"
-                            out_path = self.scribe.write_artifact(safe_name, tool_result, self.output_folder)
+                            tool_results_path = str(Path(self.output_folder).parent / "tool_results")
+                            out_path = self.scribe.write_artifact(safe_name, tool_result, tool_results_path)
                             
                             tool_result_compact = llm_utils.truncate_output(tool_result, max_chars=MAX_TOOL_RESULT_CHARS)
                             tool_result_compact += f"\n<system_notice>OUTPUT TOO LARGE: The full output ({len(tool_result)} chars) was saved to {out_path}. Do not re-run the same command. Instead, use grep/search tools, or read specific line ranges.</system_notice>\n" 

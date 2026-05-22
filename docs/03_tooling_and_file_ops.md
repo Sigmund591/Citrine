@@ -20,7 +20,6 @@ Turn Start
    ▼
 [Bootstrap Baseline State]
  - search_tools (meta-tool)
- - update_scratchpad (memory primitive)
  - recall_past_session (memory primitive)
    │
    ▼  (Agent decides to read files or run tests)
@@ -38,7 +37,7 @@ Turn Complete -> clear_discovered_tools() called (State reset to Bootstrap Basel
 
 At the start of every user request:
 
-* The model is sent only 3 tools: `search_tools` (the gateway meta-tool) and the always-on memory primitives (`update_scratchpad`, `recall_past_session`).
+* The model is sent only 3 tools: `search_tools` (the gateway meta-tool) and the always-on memory primitives (`recall_past_session`).
 * To read files, execute shell commands, or perform AST analysis, the model must first execute `search_tools` with a query (e.g. `search_tools(query="read_file patch_file")`).
 * The MCP client intercepts the search call, finds the schemas in its tool cache, registers them in `discovered_tools`, and returns the parameter schemas as the tool observation.
 * On the next iteration of the ReAct loop, these newly registered schemas are merged into the LLM's active tools list, allowing direct invocation.
@@ -50,7 +49,6 @@ At the start of every user request:
 
 The agent retains immediate control of its cognitive state at the beginning of each turn:
 
-* **`update_scratchpad(content)`**: Allows the agent to write a persistent, short-term memory block containing active sub-goals and observations.
 * **`recall_past_session(offset)`**: Allows the agent to look backwards in time to read the scratchpad, active goals, and final outcomes of previous interactive sessions.
 
 ---

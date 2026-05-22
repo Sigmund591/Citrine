@@ -136,11 +136,11 @@ class MCPClientManager:
         
         tools = [search_tools_schema]
         
-        # Prepend always-on memory primitives so they are immediately available
-        always_on = ["update_scratchpad", "recall_past_session"]
-        for name in always_on:
-            if name in self.server_tools:
-                t = self.server_tools[name]
+        # 2. Inject Built-in Always-On Primitives
+        always_on = ["recall_past_session"]
+        for t_name in always_on:
+            if t_name in self.server_tools:
+                t = self.server_tools[t_name]
                 tools.append({
                     "type": "function",
                     "function": {

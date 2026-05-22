@@ -24,10 +24,9 @@ async def test_mcp_client_manager_lifecycle(tmp_path):
         
         # Verify search_tools and always-on primitives are returned by default
         initial_tools = manager.get_litellm_tools()
-        assert len(initial_tools) == 3
+        assert len(initial_tools) == 2
         tool_names = {t["function"]["name"] for t in initial_tools}
         assert "search_tools" in tool_names
-        assert "update_scratchpad" in tool_names
         assert "recall_past_session" in tool_names
         
     finally:

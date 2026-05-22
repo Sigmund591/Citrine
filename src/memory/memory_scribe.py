@@ -16,9 +16,9 @@ class MemoryScribe:
         self.workspace_root = Path(workspace_root)
         self.session_id = session_id
         
-        # Route specifically to the session folder
+        # Route specifically to the session workspace folder
         self.global_memory_dir = self.workspace_root / ".citrine" / "memory"
-        self.session_dir = self.global_memory_dir / "sessions" / self.session_id
+        self.session_dir = self.workspace_root / ".citrine" / "workspace" / self.session_id
         self.turns_dir = self.session_dir / "turns"
         
         self.global_memory_dir.mkdir(parents=True, exist_ok=True)
@@ -69,13 +69,28 @@ class MemoryScribe:
             lines.append(f"{content_str}")
         return "\n".join(lines)
 
-    def write_turn(self, turn_id: str, user_goal: str, chat_history: Optional[list[dict[str, Any]]] = None) -> None:
-        """Writes the turn state to a markdown log file."""
+    def create_turn_context(self, turn_id: str) -> Path:
+        """Creates the directory structure for a new turn and returns the turn directory path."""
         now = datetime.now()
         timestamp = now.strftime("%Y-%m-%d_%H%M")
+        turn_dir_name = f"turn_{timestamp}_{turn_id}"
+        turn_dir = self.turns_dir / turn_dir_name
+        turn_dir.mkdir(parents=True, exist_ok=True)
         
-        filename = f"turn_{timestamp}_{turn_id}.md"
-        file_path = self.turns_dir / filename  # Use session-specific turns_dir
+        tool_results_dir = turn_dir / "tool_results"
+        tool_results_dir.mkdir(parents=True, exist_ok=True)
+        
+        artifacts_dir = turn_dir / "Artifacts"
+        artifacts_dir.mkdir(parents=True, exist_ok=True)
+        
+        return turn_dir
+
+    def write_turn(self, turn_dir: Path, turn_id: str, user_goal: str, chat_history: Optional[list[dict[str, Any]]] = None) -> None:
+        """Writes the turn state to a markdown log file."""
+        now = datetime.now()
+        
+        filename = "turn.md"
+        file_path = turn_dir / filename
         
         # Snapshot for thread safety
         chat_history_copy = list(chat_history) if chat_history else None
