@@ -25,7 +25,7 @@ Instead of relying on single-pass stochastic text generation, the agent relies o
 
 ## Key Features
 
-- 🧠 **Local-First Inference**: Fully model-agnostic integration powered by Ollama and LiteLLM, optimized for highly capable native reasoners (e.g. `gemma4-aos:latest` and `qwen3.5-aos:9b`).
+- 🧠 **Local-First Inference**: Fully model-agnostic integration powered by Ollama and LiteLLM, optimized for highly capable native reasoners (e.g. `gemma4-citrine:latest` and `qwen3.5-citrine:9b`).
 - ⚡ **Textual TUI**: A production-grade, asynchronous terminal user interface. Features a reactive component-driven architecture, a unified Tokyo Night semantic CSS and Python design system, and a robust zero-latency streaming pipeline that seamlessly parses thought processes.
 - 🗣️ **Seamless Zero-Latency TTS**: A fully localized, non-blocking audio engine powered by Kokoro. Enjoy real-time, gapless voice synthesis featuring smart markdown-stripping, background PyTorch throttling, and intelligent punctuation boundaries to deliver a perfectly natural voice.
 - 🛡️ **Native Tooling Engine**: Utilizes LiteLLM's native JSON Schema validation and `role: tool` message structures. The `ToolExecutor` calculates dynamic execution budgets and handles contextual truncation to protect against context window poisoning.
