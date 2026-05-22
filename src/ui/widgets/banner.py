@@ -1,7 +1,7 @@
 # Citrine v0.0.5
 # src/ui/widgets/banner.py
 # Version: 2
-# Purpose: Dynamic Hermes-style boot dashboard for Citrine.
+# Purpose: Dynamic categorized boot dashboard for Citrine.
 
 import os
 from textual.app import ComposeResult
@@ -23,7 +23,7 @@ WELCOME_HEADER = """\
   ░░░░░░░░░  ░░░░░    ░░░░░  ░░░░░     ░░░░░ ░░░░ ░░░░░  ░░░░░░  """
 
 class DashboardWidget(Widget):
-    """Dynamic Hermes-style boot dashboard."""
+    """Dynamic categorized boot dashboard."""
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="dashboard-container"):

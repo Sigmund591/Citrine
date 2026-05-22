@@ -23,7 +23,7 @@ class StreamHandler:
         self.synthesizer_model = synthesizer_model
         self.context_window = context_window
 
-    async def stream_response(self, request: KernelRequest) -> tuple[str, dict, list | None, str, str]:
+    async def stream_response(self, request: KernelRequest) -> tuple[str, dict[str, Any], list | None, str, str]:
         """
         Stream a response into the UI. Returns (raw_text, telemetry_dict, tool_calls, thinking_text, agent_text).
 
@@ -37,7 +37,7 @@ class StreamHandler:
         raw_buffer_list = []
         thinking_list = []
         agent_list = []
-        telemetry_data: dict = {}
+        telemetry_data: dict[str, Any] = {}
         current_kind: Optional[str] = None
         chunks_seen = 0
         start_time = time.monotonic()
@@ -61,7 +61,7 @@ class StreamHandler:
 
         def flush_pending() -> None:
             nonlocal pending_text, pending_kind, last_flush
-            if pending_text and pending_kind is not None and pending_kind != "hidden":
+            if pending_text and pending_kind is not None and pending_kind != "hidden":  # type: ignore
                 self.ui.stream_chunk(pending_text)
                 pending_text = ""
             last_flush = time.monotonic()
@@ -181,7 +181,7 @@ class StreamHandler:
             if current_kind is not None and current_kind != "hidden":
                 self.ui.stream_finalize()
 
-        except Exception as e:
+        except Exception:
             # If streaming fails partway through, finalize whatever's in the
             # panel so the UI doesn't get stuck.
             try:
@@ -196,4 +196,4 @@ class StreamHandler:
         raw_buffer = "".join(raw_buffer_list)
         thinking_text = "".join(thinking_list)
         agent_text = "".join(agent_list)
-        return raw_buffer, telemetry_data, tool_calls, thinking_text, agent_text
+        return raw_buffer, telemetry_data, tool_calls, thinking_text, agent_text  # type: ignore

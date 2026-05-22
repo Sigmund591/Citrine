@@ -17,8 +17,8 @@ if __package__ in (None, ""):
     import sys
     sys.path.insert(0, str(WORKSPACE_ROOT))
 
-from src.core.schemas import KernelRequest, KernelResponse
-from src.kernel.drivers.factory import DriverFactory
+from src.core.schemas import KernelRequest, KernelResponse  # type: ignore
+from src.kernel.drivers.factory import DriverFactory  # type: ignore
 
 class KernelAdapter:
     def __init__(self, config_path: str = "config.yaml"):
@@ -72,7 +72,7 @@ class KernelAdapter:
         limit, current_tokens = self._calculate_telemetry_metrics(request, messages)
 
         try:
-            response = await litellm.acompletion(**kwargs)
+            response = await litellm.acompletion(**kwargs)  # type: ignore
             end_time = time.perf_counter()
             duration = end_time - start_time
             usage = getattr(response, "usage", None)
@@ -126,7 +126,7 @@ class KernelAdapter:
         try:
             start_time = None
             completion_tokens = 0
-            response = await litellm.acompletion(**kwargs)
+            response = await litellm.acompletion(**kwargs)  # type: ignore
             tool_calls_buffer = {}
             
             async for chunk in response:

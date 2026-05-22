@@ -10,7 +10,7 @@ platforms: [linux, macos, windows]
 metadata:
   author: "Citrine Core"
   version: "1.0.0"
-  hermes:
+  citrine:
     tags: [search, research, documentation, browsing]
     related_skills: []
 ---

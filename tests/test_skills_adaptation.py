@@ -41,7 +41,8 @@ def test_dashboard_discovery_relative_formatting():
     
     formatted = []
     for p in mock_paths:
-        formatted.append(f"playbook:{str(p).replace('\\', '/')}")
+        clean_path = str(p).replace('\\', '/')
+        formatted.append(f"playbook:{clean_path}")
         
     assert formatted == [
         "playbook:software-development/code-intelligence",
@@ -56,7 +57,7 @@ def test_parse_frontmatter():
 name: test-skill
 description: A mock skill.
 metadata:
-  hermes:
+  citrine:
     tags: [mock, test]
 ---
 # Body content
@@ -64,7 +65,7 @@ metadata:
     meta, body = _parse_frontmatter(content)
     assert meta["name"] == "test-skill"
     assert meta["description"] == "A mock skill."
-    assert meta["metadata"]["hermes"]["tags"] == ["mock", "test"]
+    assert meta["metadata"]["citrine"]["tags"] == ["mock", "test"]
 
 
 def test_search_skills_integration(tmp_path):
@@ -80,7 +81,7 @@ def test_search_skills_integration(tmp_path):
 name: code-intelligence
 description: Use when investigating code.
 metadata:
-  hermes:
+  citrine:
     tags: [refactoring, static-analysis]
 ---
 """, encoding="utf-8")
@@ -92,7 +93,7 @@ metadata:
 name: web-research
 description: Use when researching.
 metadata:
-  hermes:
+  citrine:
     tags: [search, docs]
 ---
 """, encoding="utf-8")

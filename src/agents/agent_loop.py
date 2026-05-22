@@ -7,7 +7,7 @@
 import hashlib
 import json
 import uuid
-import logging
+
 import time
 import asyncio
 from datetime import datetime
@@ -16,15 +16,15 @@ from typing import Any, Optional
 from pathlib import Path
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
-from src.kernel.kernel_adapter import KernelAdapter
-from src.core.schemas import KernelRequest
-from src.core.telemetry import TelemetryEmitter
-from src.tools.tool_executor import ToolExecutor, ToolRegistry, registry
-from src.core import llm_utils
-from src.memory.memory_scribe import MemoryScribe
+from src.kernel.kernel_adapter import KernelAdapter  # noqa: E402
+from src.core.schemas import KernelRequest  # noqa: E402
+from src.core.telemetry import TelemetryEmitter  # noqa: E402
+from src.tools.tool_executor import ToolRegistry, registry  # noqa: E402
+from src.core import llm_utils  # noqa: E402
+from src.memory.memory_scribe import MemoryScribe  # noqa: E402
 
-from src.agents.history import clear_old_tool_uses, trim_request_messages, append_history
-from src.agents.streaming import StreamHandler
+from src.agents.history import clear_old_tool_uses, trim_request_messages, append_history  # noqa: E402
+from src.agents.streaming import StreamHandler  # noqa: E402
 
 
 def _sig(name: str, args: Any) -> str:
@@ -57,7 +57,7 @@ class ReActAgent:
         from typing import cast
         if tool_registry is None:
             tool_registry = registry
-        self.tool_registry = cast(ToolRegistry, tool_registry)
+        self.tool_registry = tool_registry
 
         self.synthesizer_model = self.kernel.config["model_synthesizer"]
         self.context_window = self.kernel.config.get("context_window", 8192)

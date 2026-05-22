@@ -95,7 +95,7 @@ def append_history(
     tool_calls: Optional[list] = None,
     tool_call_id: Optional[str] = None,
 ) -> None:
-    entry = {
+    entry: dict[str, Any] = {
         "role": role,
         "content": content,
         "raw_content": raw_content,

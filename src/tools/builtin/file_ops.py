@@ -5,7 +5,7 @@
 # Primary: read_file, write_file, list_dir, stat_file, patch_file.
 
 from src.tools.tool_executor import registry
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, AliasChoices
 from typing import Optional, Any
 import os
 import glob
@@ -33,7 +33,7 @@ def _maybe_commit_memory(context: Any, resolved_path: Path, action: str):
 
 
 class ReadFileArgs(BaseModel):
-    path: str = Field(..., min_length=1, description="Workspace-relative file path to read.")
+    path: str = Field(..., validation_alias=AliasChoices('path', 'file_path'), min_length=1, description="Workspace-relative file path to read.")
     start_line: int | None = Field(None, description="Optional 1-indexed line number to start reading from.")
     end_line: int | None = Field(None, description="Optional 1-indexed line number to stop reading at (inclusive).")
 
@@ -74,7 +74,7 @@ def read_file(path: str, start_line: int | None = None, end_line: int | None = N
         return f"[ERROR] Could not read file: {e}"
 
 class WriteFileArgs(BaseModel):
-    path: str = Field(..., min_length=1, description="Workspace-relative file path to write.")
+    path: str = Field(..., validation_alias=AliasChoices('path', 'file_path'), min_length=1, description="Workspace-relative file path to write.")
     content: str = Field(..., description="Content to write to the file.")
 
 @registry.register(
@@ -118,7 +118,7 @@ def list_dir(path: str, context: Any = None) -> str:
         return f"[ERROR] Could not list directory: {e}"
 
 class StatFileArgs(BaseModel):
-    path: str = Field(..., min_length=1, description="Workspace-relative file path to stat.")
+    path: str = Field(..., validation_alias=AliasChoices('path', 'file_path'), min_length=1, description="Workspace-relative file path to stat.")
 
 @registry.register(
     name="stat_file",

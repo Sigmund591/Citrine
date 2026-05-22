@@ -7,7 +7,7 @@ import os
 import sys
 import logging
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, cast
 
 # Ensure workspace root is in path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -32,8 +32,8 @@ logger.info(f"MCP Server starting with workspace root: {workspace_root}")
 executor = ToolExecutor(workspace_root)
 session_id_env = os.environ.get("CITRINE_SESSION_ID")
 if session_id_env:
-    executor.session_id = session_id_env
-    executor.session_dir = executor.workspace_root / ".citrine" / "memory" / "sessions" / session_id_env
+    executor.session_id = session_id_env  # type: ignore
+    executor.session_dir = executor.workspace_root / ".citrine" / "memory" / "sessions" / session_id_env  # type: ignore
 registry.context = executor
 registry.discover_builtin_tools()
 
@@ -86,9 +86,9 @@ def {tool_name}({params_str}) -> str:
     \"\"\"{cleaned_doc}\"\"\"
     return registry.dispatch({repr(tool_name)}, {{{args_str}}})
 """
-    local_vars = {"registry": registry, "Any": Any}
+    local_vars: dict[str, Any] = {"registry": registry, "Any": Any}
     exec(fn_code, globals(), local_vars)
-    return local_vars[tool_name]
+    return cast(Callable, local_vars[tool_name])
 
 # Wrap and register all tools in registry
 for name in sorted(registry.tools.keys()):

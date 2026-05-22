@@ -33,7 +33,7 @@ platforms: [linux, macos, windows]
 metadata:
   author: "Citrine Core"
   version: "1.0.0"
-  hermes:
+  citrine:
     tags: [codebase, refactoring, navigation, static-analysis, python]
     related_skills: [writing-plans]
 ---

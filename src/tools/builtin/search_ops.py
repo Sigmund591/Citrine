@@ -149,16 +149,18 @@ def search_skills(query: Optional[str] = None, category: Optional[str] = None, c
             
         meta, _ = _parse_frontmatter(content)
         skill_folder_name = rel_path.parent.name
-        name = meta.get("name", skill_folder_name)
-        description = meta.get("description", "")
+        name = str(meta.get("name") or skill_folder_name)
+        description = str(meta.get("description") or "")
         
         tags = []
         if "metadata" in meta and isinstance(meta["metadata"], dict):
-            hermes = meta["metadata"].get("hermes", {})
-            if isinstance(hermes, dict):
-                tags = hermes.get("tags", [])
-        elif "hermes" in meta and isinstance(meta["hermes"], dict):
-            tags = meta["hermes"].get("tags", [])
+            citrine = meta["metadata"].get("citrine", {})
+            if isinstance(citrine, dict):
+                tags = citrine.get("tags", [])
+        elif "citrine" in meta and isinstance(meta["citrine"], dict):
+            tags = meta["citrine"].get("tags", [])
+        elif "tags" in meta:
+            tags = meta["tags"]
             
         category_path = str(rel_path.parent.parent) if len(rel_path.parent.parts) > 1 else ""
         if not category_path:
@@ -178,12 +180,13 @@ def search_skills(query: Optional[str] = None, category: Optional[str] = None, c
             if not match:
                 continue
                 
+        safe_rel_path = str(rel_path.parent).replace('\\', '/')
         results.append({
             "name": name,
             "category": category_path.replace("\\", "/"),
             "description": description,
             "tags": tags,
-            "path": f"skills/{str(rel_path.parent).replace('\\', '/')}/SKILL.md"
+            "path": f"skills/{safe_rel_path}/SKILL.md"
         })
         
     if not results:
