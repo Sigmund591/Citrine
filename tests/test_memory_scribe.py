@@ -22,7 +22,7 @@ def scribe(tmp_path):
 
 def test_init_creates_memory_directories(tmp_path):
     MemoryScribe(workspace_root=tmp_path, session_id="test_session")
-    assert (tmp_path / ".citrine" / "memory" / "sessions" / "test_session" / "turns").is_dir()
+    assert (tmp_path / ".citrine" / "workspace" / "test_session" / "turns").is_dir()
     assert (tmp_path / ".citrine" / "memory").is_dir()
 
 
@@ -53,42 +53,42 @@ def test_init_does_not_overwrite_existing_index(tmp_path):
 # ---------------------------------------------------------------------------
 
 def test_write_turn_creates_markdown_file(scribe, tmp_path):
-    scribe.write_turn("sess1", "Do something")
+    turn_dir = scribe.create_turn_context("sess1")
+    scribe.write_turn(turn_dir, "sess1", "Do something")
     time.sleep(0.05)
-    session_files = list((tmp_path / ".citrine" / "memory" / "sessions" / "test_session" / "turns").glob("*.md"))
-    assert len(session_files) == 1
+    assert (turn_dir / "turn.md").is_file()
 
 
 def test_write_turn_contains_turn_id(scribe, tmp_path):
-    scribe.write_turn("abc-123", "Goal")
+    turn_dir = scribe.create_turn_context("abc-123")
+    scribe.write_turn(turn_dir, "abc-123", "Goal")
     time.sleep(0.05)
-    session_file = next((tmp_path / ".citrine" / "memory" / "sessions" / "test_session" / "turns").glob("*.md"))
-    content = session_file.read_text(encoding="utf-8")
+    content = (turn_dir / "turn.md").read_text(encoding="utf-8")
     assert "abc-123" in content
 
 
 def test_write_turn_with_chat_history(scribe, tmp_path):
+    turn_dir = scribe.create_turn_context("s3")
     history = [
         {"role": "user", "content": "Hello!", "raw_content": "Hello!", "turn": 1, "timestamp": "2024-01-01"},
         {"role": "assistant", "content": "Hi there!", "raw_content": "Hi there!", "turn": 1, "timestamp": "2024-01-01"},
     ]
-    scribe.write_turn("s3", "hi", chat_history=history)
+    scribe.write_turn(turn_dir, "s3", "hi", chat_history=history)
     time.sleep(0.05)
-    session_file = next((tmp_path / ".citrine" / "memory" / "sessions" / "test_session" / "turns").glob("*.md"))
-    content = session_file.read_text(encoding="utf-8")
+    content = (turn_dir / "turn.md").read_text(encoding="utf-8")
     assert "Hello!" in content
     assert "Hi there!" in content
 
 
 def test_write_turn_skips_system_messages(scribe, tmp_path):
+    turn_dir = scribe.create_turn_context("s4")
     history = [
         {"role": "system", "content": "SYSTEM PROMPT", "turn": 0},
         {"role": "user", "content": "User says hi", "turn": 1},
     ]
-    scribe.write_turn("s4", "hi", chat_history=history)
+    scribe.write_turn(turn_dir, "s4", "hi", chat_history=history)
     time.sleep(0.05)
-    session_file = next((tmp_path / ".citrine" / "memory" / "sessions" / "test_session" / "turns").glob("*.md"))
-    content = session_file.read_text(encoding="utf-8")
+    content = (turn_dir / "turn.md").read_text(encoding="utf-8")
     assert "SYSTEM PROMPT" not in content
     assert "User says hi" in content
 

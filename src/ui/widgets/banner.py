@@ -58,7 +58,7 @@ class DashboardWidget(Widget):
                 tools_text = Text.from_markup(f"[bold {theme.PRIMARY}]Available Tools[/bold {theme.PRIMARY}]")
                 yield Static(tools_text, classes="dashboard-section-header")
                 
-                if hasattr(app, "tool_registry") and getattr(app, "tool_registry", None):
+                if hasattr(app, "tool_registry") and getattr(app, "tool_registry", None) and getattr(app.tool_registry, "tools", None):
                     tools = list(app.tool_registry.tools.keys())
                     grouped = {"file": [], "system": [], "other": []}
                     for t in tools:

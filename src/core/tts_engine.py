@@ -1,32 +1,53 @@
 import queue
 import threading
-import torch
-import numpy as np
-import sounddevice as sd
-from kokoro import KPipeline
-
-# Limit PyTorch CPU threads so the TTS generation doesn't starve the Textual UI
-torch.set_num_threads(4)
 
 class KokoroTTS:
     def __init__(self, voice='af_heart'):
-        # Load the pipeline (lang_code 'a' = American English)
-        self.pipeline = KPipeline(lang_code='a') 
         self.voice = voice
         self.text_queue = queue.Queue()
         self._stop_event = threading.Event()
         
-        # Start the background worker
-        self.worker = threading.Thread(target=self._process_queue, daemon=True, name="TTS_Worker")
-        self.worker.start()
+        self.pipeline = None
+        self.worker = None
+        self._initialized = False
+        self._lock = threading.Lock()
+
+    def _ensure_initialized(self):
+        with self._lock:
+            if self._initialized:
+                return
+            
+            # Import heavy libraries here
+            global torch, np, sd, KPipeline
+            import torch
+            import numpy as np
+            import sounddevice as sd
+            from kokoro import KPipeline
+
+            # Limit PyTorch CPU threads so the TTS generation doesn't starve the Textual UI
+            torch.set_num_threads(4)
+
+            # Load the pipeline (lang_code 'a' = American English)
+            self.pipeline = KPipeline(lang_code='a') 
+
+            # Start the background worker
+            self.worker = threading.Thread(target=self._process_queue, daemon=True, name="TTS_Worker")
+            self.worker.start()
+            
+            self._initialized = True
 
     def speak(self, text: str):
         """Pushes text chunks to the audio engine."""
         if text.strip():
+            self._ensure_initialized()
             self.text_queue.put(text)
 
     def _process_queue(self):
         """Consumes text, generates audio, and plays it live."""
+        # Ensure imports are available inside the thread context (already imported globally in main thread)
+        import numpy as np
+        import sounddevice as sd
+
         while not self._stop_event.is_set():
             try:
                 # Wait for text from the agent
@@ -35,6 +56,8 @@ class KokoroTTS:
                 continue
 
             try:
+                if self.pipeline is None:
+                    continue
                 # Generate the audio chunks for the whole sentence (speed bumped to 1.2x)
                 generator = self.pipeline(text, voice=self.voice, speed=1.2)  # type: ignore
                 audio_chunks = []
