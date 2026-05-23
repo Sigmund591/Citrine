@@ -108,12 +108,13 @@ class AgentStatePanel(Vertical):
             self.user_lines = 0
             self._last_user_mtime = 0.0
 
-        sessions_dir = memory_dir / "sessions"
+        workspace_dir = WORKSPACE_ROOT / ".citrine" / "workspace"
         try:
-            # Check the mtime of the sessions dir to avoid heavy rglobs on every tick
-            mtime = sessions_dir.stat().st_mtime
+            # Get the max mtime across the workspace dir and all turns subdirs
+            t_dirs = list(workspace_dir.glob("*/turns"))
+            mtime = max([d.stat().st_mtime for d in t_dirs] + [workspace_dir.stat().st_mtime]) if t_dirs else workspace_dir.stat().st_mtime
             if mtime > self._last_turns_mtime:
-                self.turn_files = len(list(sessions_dir.rglob("turn_*.md")))
+                self.turn_files = len([p for p in workspace_dir.rglob("turn.md") if p.parent.name.startswith("turn_")])
                 self._last_turns_mtime = mtime
         except OSError:
             self.turn_files = 0

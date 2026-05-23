@@ -31,11 +31,16 @@ class IdleDaemon(threading.Thread):
             pass
 
     def get_unconsolidated_turns(self) -> list[Path]:
-        sessions_dir = self.memory_dir / "sessions"
-        if not sessions_dir.exists():
+        workspace_dir = self.workspace_root / ".citrine" / "workspace"
+        if not workspace_dir.exists():
             return []
         # Find all turns across all sessions that haven't been dreamed yet
-        return list(sessions_dir.rglob("turn_*.md"))
+        # The structure is workspace_dir / <session_id> / "turns" / "turn_<timestamp>_<turn_id>" / "turn.md"
+        turns = []
+        for p in workspace_dir.rglob("turn.md"):
+            if p.parent.name.startswith("turn_"):
+                turns.append(p)
+        return turns
 
     def run(self):
         from src.agents.dream_loop import DreamLoop

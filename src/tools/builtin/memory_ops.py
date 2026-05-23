@@ -27,7 +27,7 @@ def recall_past_session(offset: int = 1, context: Any = None) -> str:
         if not hasattr(context, "workspace_root"):
             return "[ERROR] ToolExecutor context missing workspace_root."
             
-        sessions_dir = context.workspace_root / ".citrine" / "memory" / "sessions"
+        sessions_dir = context.workspace_root / ".citrine" / "workspace"
         if not sessions_dir.exists():
             return "[SYSTEM NOTICE] No previous sessions found."
         
@@ -55,7 +55,7 @@ def recall_past_session(offset: int = 1, context: Any = None) -> str:
         # Read the telemetry/turns to get the final goal
         turns_dir = target_session / "turns"
         if turns_dir.exists():
-            turns = sorted([f for f in turns_dir.iterdir() if f.name.endswith("_telemetry.jsonl")])
+            turns = sorted(list(turns_dir.rglob("*_telemetry.jsonl")))
             if turns:
                 goals = []
                 for turn_file in turns:

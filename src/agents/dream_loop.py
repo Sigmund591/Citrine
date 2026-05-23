@@ -69,7 +69,8 @@ class DreamLoop:
         turns_content = ""
         for file in turn_files:
             try:
-                turns_content += f"\n\n--- {file.name} ---\n"
+                header_name = file.parent.name if file.name == "turn.md" else file.name
+                turns_content += f"\n\n--- {header_name} ---\n"
                 turns_content += file.read_text(encoding="utf-8")
             except Exception:
                 pass
