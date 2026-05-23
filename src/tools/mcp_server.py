@@ -15,16 +15,27 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src.tools.tool_executor import ToolExecutor, registry
 from mcp.server.fastmcp import FastMCP
 
-# Configure logger
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger("mcp_server")
-
 # Load workspace root
 workspace_root_env = os.environ.get("CITRINE_WORKSPACE_ROOT")
 if workspace_root_env:
     workspace_root = Path(workspace_root_env).resolve()
 else:
     workspace_root = Path.cwd().resolve()
+
+# Configure logger to write to file instead of stderr to prevent TUI corruption
+log_dir = workspace_root / ".citrine" / "logs"
+try:
+    log_dir.mkdir(parents=True, exist_ok=True)
+    handlers = [logging.FileHandler(log_dir / "mcp_server.log")]
+except Exception:
+    handlers = [logging.NullHandler()]
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    handlers=handlers
+)
+logger = logging.getLogger("mcp_server")
 
 logger.info(f"MCP Server starting with workspace root: {workspace_root}")
 
