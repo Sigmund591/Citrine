@@ -24,7 +24,7 @@ from src.tools.tool_executor import ToolRegistry, registry  # noqa: E402
 from src.core import llm_utils  # noqa: E402
 from src.memory.memory_scribe import MemoryScribe  # noqa: E402
 
-from src.agents.history import clear_old_tool_uses, trim_request_messages, append_history  # noqa: E402
+from src.agents.history import clear_old_tool_uses, trim_request_messages, append_history, get_compressible_slice, apply_compression  # noqa: E402
 from src.agents.streaming import StreamHandler  # noqa: E402
 
 
@@ -158,6 +158,41 @@ class ReActAgent:
             
         return assistant_msg, user_msgs, new_tools_used
 
+    async def _compress_history_if_needed(self, chat_history: list[dict[str, Any]]):
+        start_idx, end_idx, text_to_compress = get_compressible_slice(chat_history, self.context_window, threshold_pct=0.5, compress_pct=0.7)
+        if start_idx == -1:
+            return
+            
+        self.ui.update_status(state="Compressing Context (50% threshold reached)")
+        
+        prompt = (
+            "You are a context-compression engine. Summarize the following chronological conversation events and tool results into a dense, highly detailed technical summary.\n"
+            "Preserve exact file paths, critical code snippets, error messages, and the current overall goal.\n"
+            "Do not output pleasantries. Output ONLY the summary.\n\n"
+            "=== CONVERSATION LOG TO COMPRESS ===\n"
+            f"{text_to_compress}\n"
+        )
+        
+        request_kwargs = dict(
+            messages=[{"role": "user", "content": prompt}],
+            model=self.synthesizer_model,
+            max_output_tokens=4096,
+            context_window=self.context_window,
+            temperature=0.3,
+        )
+        request = KernelRequest(**request_kwargs)
+        
+        try:
+            response = await self.kernel.generate(request)
+            summary = response.text or "Compression failed."
+            timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            current_turn = chat_history[-1].get("turn", 0) if chat_history else 0
+            
+            apply_compression(chat_history, start_idx, end_idx, summary, current_turn, timestamp)
+            self.ui.warn(f"Context window reached 50%. Compressed {end_idx - start_idx + 1} older messages into a dense summary block.")
+        except Exception as e:
+            self.ui.error(f"Failed to compress history: {e}")
+
     async def run_loop(
         self,
         turn_id: str,
@@ -169,6 +204,9 @@ class ReActAgent:
     ) -> None:
         """ReAct-style tool-aware chat agent loop."""
         telemetry.emit("AGENT_LOOP_START")
+        
+        # Check and compress mid-session context if we've hit 50% capacity
+        await self._compress_history_if_needed(chat_history)
 
         request_messages = self._prepare_iteration_messages(chat_history, system_content)
 

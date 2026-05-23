@@ -122,3 +122,64 @@ def append_history(
     except Exception:
         entry["_tokens"] = (len(content) // 3) + 50
     chat_history.append(entry)
+
+def get_compressible_slice(chat_history: list[dict[str, Any]], context_window: int, threshold_pct: float = 0.5, compress_pct: float = 0.7) -> tuple[int, int, str]:
+    """
+    Checks if chat_history exceeds threshold_pct of context_window.
+    If so, returns the start and end indices of the slice to compress, and the raw text of that slice.
+    Returns (-1, -1, "") if no compression is needed.
+    """
+    total_tokens = sum(estimate_tokens(m) for m in chat_history)
+    threshold = int(context_window * threshold_pct)
+    
+    if total_tokens <= threshold:
+        return -1, -1, ""
+        
+    target_tokens = int(total_tokens * compress_pct)
+    
+    start_idx = 0
+    end_idx = 0
+    accumulated = 0
+    text_to_compress = ""
+    
+    for i in range(len(chat_history)):
+        # Don't compress the very last message just in case
+        if i == len(chat_history) - 1:
+            break
+            
+        m = chat_history[i]
+        cost = estimate_tokens(m)
+        accumulated += cost
+        end_idx = i
+        
+        role = m.get("role", "unknown")
+        content = str(m.get("content", ""))
+        text_to_compress += f"[{role.upper()}]: {content}\n\n"
+        
+        if accumulated >= target_tokens:
+            break
+            
+    if end_idx <= start_idx:
+        return -1, -1, ""
+        
+    return start_idx, end_idx, text_to_compress
+
+def apply_compression(chat_history: list[dict[str, Any]], start_idx: int, end_idx: int, summary: str, turn: int, timestamp: str) -> None:
+    """
+    Replaces the slice [start_idx, end_idx] with a single compressed notice.
+    """
+    compressed_msg = {
+        "role": "user",
+        "content": f"<compressed_history>\n{summary}\n</compressed_history>",
+        "raw_content": summary,
+        "timestamp": timestamp,
+        "turn": turn
+    }
+    try:
+        enc = tiktoken.get_encoding("cl100k_base")
+        compressed_msg["_tokens"] = len(enc.encode(compressed_msg["content"])) + 50
+    except Exception:
+        compressed_msg["_tokens"] = (len(compressed_msg["content"]) // 3) + 50
+        
+    del chat_history[start_idx:end_idx+1]
+    chat_history.insert(start_idx, compressed_msg)
