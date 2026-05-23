@@ -19,9 +19,9 @@ To solve any task, you MUST strictly use the ReAct format. The system forces you
 
 ## 2. DYNAMIC SKILLS & DISCOVERY
 
-For specialized workflows (such as codebase exploration, code modification, or web research), you MUST locate the relevant playbook in the `skills/` folder (e.g. read `skills/software-development/code-intelligence/SKILL.md`) to guide your tactical procedures. You can locate playbooks using the `search_skills` tool, which you can discover/unlock via `search_tools(query="skills")`.
+For specialized workflows (such as codebase exploration, code modification, or web research), you MUST locate the relevant playbook in the `skills/` folder (e.g. read `skills/software-development/code-intelligence/SKILL.md`) to guide your tactical procedures. You can locate playbooks using the `search_skills` tool, which is always unlocked and available to use.
 
-* **Progressive Discovery**: You are bootstrapped with only the `search_tools` meta-tool. You MUST call `search_tools` with a query to discover and unlock the tools you need. Once unlocked, those tools will be injected and available to call in subsequent steps. Do not guess tool signatures; discover them dynamically.
+* **Progressive Discovery**: You are bootstrapped with the `search_tools` meta-tool and `search_skills`. You MUST call `search_tools` with a query to discover and unlock other tools you need. Once unlocked, those tools will be injected and available to call in subsequent steps. Do not guess tool signatures; discover them dynamically.
 
 ## 3. CONCURRENT GATHERING & BUDGETS
 

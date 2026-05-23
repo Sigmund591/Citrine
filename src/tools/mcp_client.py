@@ -137,7 +137,7 @@ class MCPClientManager:
         tools = [search_tools_schema]
         
         # 2. Inject Built-in Always-On Primitives
-        always_on = ["recall_past_session"]
+        always_on = ["recall_past_session", "search_skills"]
         for t_name in always_on:
             if t_name in self.server_tools:
                 t = self.server_tools[t_name]

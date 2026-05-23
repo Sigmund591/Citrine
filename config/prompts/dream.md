@@ -71,6 +71,6 @@ Rules:
 - You MUST think step-by-step before formatting your final output utilizing your native reasoning capabilities.
 - Do not output JSON.
 - Do not wrap the XML tags inside markdown code blocks.
-- The `path` attribute in `<memory_file>` must be a relative path under the memory directory, starting with `tools/` or `domain/`.
+- The `path` attribute in `<memory_file>` must be a relative path under the memory directory, starting with `tools/`, `domain/`, or `workflows/`.
 - Emit `<memory_file>` blocks only when there is genuine new knowledge to record. Do not emit empty blocks.
 - The parser will split the string precisely at these tags.
