@@ -20,25 +20,17 @@ Turn Start
    ▼
 [Bootstrap Baseline State]
  - search_tools (meta-tool)
- - recall_past_session (memory primitive)
-   │
-   ▼  (Agent decides to read files or run tests)
-Model executes search_tools(query="...")
-   │
-   ▼
-MCP Client unlocks matching tool schemas
-   │
-   ▼  (Subsequent ReAct Iterations)
-Unlocked tools are injected into the active tools list
-   │
-   ▼
-Turn Complete -> clear_discovered_tools() called (State reset to Bootstrap Baseline)
-```
+### The Tool Pipeline
 
-At the start of every user request:
+The tool pipeline runs over an MCP connection. When the agent starts:
+1. It requests all available tools from the FastMCP server.
+2. Tools marked with `[LOCKED]` in their description are filtered into a `locked_tools` set and hidden from the agent's schema.
+3. The agent is booted up with only permanently unlocked tools (like `read_file` and `search_skills`).
 
-* The model is sent only 3 tools: `search_tools` (the gateway meta-tool) and the always-on memory primitives (`recall_past_session`).
-* To read files, execute shell commands, or perform AST analysis, the model must first execute `search_tools` with a query (e.g. `search_tools(query="read_file patch_file")`).
+### Unlocking Tools
+
+To unlock a specific tool (e.g., `web_search`), the model must read the corresponding skill playbook using `read_file(path="skills/...")`.
+When the python backend detects a successful read of a `SKILL.md` file, it parses the `allowed-tools` YAML frontmatter, removes those tools from the `locked_tools` set, and instantly updates the agent's LiteLLM schema.
 * The MCP client intercepts the search call, finds the schemas in its tool cache, registers them in `discovered_tools`, and returns the parameter schemas as the tool observation.
 * On the next iteration of the ReAct loop, these newly registered schemas are merged into the LLM's active tools list, allowing direct invocation.
 * Upon finalizing the user response, `clear_discovered_tools()` is called. The model resets to the bootstrap baseline, ensuring a clean, low-context starting point for the next turn.

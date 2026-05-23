@@ -13,7 +13,7 @@ For ALL tasks, you MUST engage your explicit thinking channel before taking acti
 
 For specialized workflows (such as codebase exploration, code modification, or web research), you are physically blocked from using specialized tools until you read their corresponding `SKILL.md` (e.g. `skills/software-development/code-intelligence/SKILL.md`). You can locate playbooks using the `search_skills` tool, which is always unlocked and available to use.
 
-* **Progressive Discovery**: You are bootstrapped with the `search_tools` meta-tool and `search_skills`. You MUST call `search_skills` or `search_tools` first. Once you `read_file` a skill playbook, its locked tools will dynamically unlock and become available in your schema for subsequent steps. Do not guess tool signatures.
+* **Progressive Discovery**: You MUST call `search_skills` first to discover which workflows exist. Once you `read_file(path="...")` a skill playbook, its locked tools will dynamically unlock and become available in your schema for subsequent steps. Do not guess tool signatures.
 
 ## 2. CONCURRENT GATHERING & BUDGETS
 

@@ -119,49 +119,11 @@ class MCPClientManager:
 
     def get_litellm_tools(self) -> List[Dict[str, Any]]:
         """
-        Return the schemas for the search_tools meta-tool, plus any tools
-        discovered during the current run.
+        Return the schemas for all available (unlocked) tools.
         """
-        search_tools_schema = {
-            "type": "function",
-            "function": {
-                "name": "search_tools",
-                "description": (
-                    "Discover available tools by topic/keyword (e.g. 'read file', 'grep', 'git'). "
-                    "You MUST use this meta-tool to search for and unlock tools before you can invoke them."
-                ),
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "query": {
-                            "type": "string",
-                            "description": "Topic or keyword matching the needed tool (e.g. 'read', 'directory', 'git')"
-                        }
-                    },
-                    "required": ["query"]
-                }
-            }
-        }
-        
-        tools = [search_tools_schema]
-        
-        # 2. Inject Built-in Always-On Primitives
-        always_on = ["recall_past_session", "search_skills"]
-        for t_name in always_on:
-            if t_name in self.server_tools:
-                t = self.server_tools[t_name]
-                tools.append({
-                    "type": "function",
-                    "function": {
-                        "name": t["name"],
-                        "description": t["description"],
-                        "parameters": t["inputSchema"]
-                    }
-                })
-
-        for name in self.discovered_tools:
-            if name not in always_on and name in self.server_tools and name not in self.locked_tools:
-                t = self.server_tools[name]
+        tools = []
+        for name, t in self.server_tools.items():
+            if name not in self.locked_tools:
                 tools.append({
                     "type": "function",
                     "function": {
@@ -174,19 +136,8 @@ class MCPClientManager:
 
     async def dispatch(self, name: str, raw_args: Any) -> str:
         """
-        Dispatch a tool call. Run search_tools client-side,
-        otherwise delegate execution to the MCP Server.
+        Dispatch a tool call to the MCP Server.
         """
-        if name == "search_tools":
-            if isinstance(raw_args, str):
-                try:
-                    args = json.loads(raw_args) if raw_args else {}
-                except Exception:
-                    args = {}
-            else:
-                args = raw_args
-            query = args.get("query", "")
-            return self.search_tools(query)
             
         if name in self.locked_tools:
             return f"[TOOL ERROR] Tool '{name}' is physically locked by the security matrix. You MUST use 'read_file' to read its corresponding SKILL.md playbook before the environment will allow you to execute it."
@@ -220,29 +171,3 @@ class MCPClientManager:
             
         except Exception as e:
             return f"[TOOL ERROR] Execution of '{name}' failed: {e}"
-
-    def search_tools(self, query: str) -> str:
-        """Search available server tools by query, register matches, and return descriptions."""
-        query_words = query.lower().split()
-        if not query_words:
-            return "Please provide a non-empty query for search_tools."
-            
-        matched_tools = []
-        for name, t in self.server_tools.items():
-            content = f"{name} {t['description']}".lower()
-            if all(w in content for w in query_words):
-                matched_tools.append(t)
-                self.discovered_tools.add(name)
-                
-        if not matched_tools:
-            return f"No tools found matching query: '{query}'."
-            
-        lines = [f"=== TOOLS DISCOVERED FOR QUERY: '{query}' ==="]
-        for t in matched_tools:
-            lines.append(f"\nTool: {t['name']}")
-            lines.append(f"Description: {t['description']}")
-            # Format parameters nicely for the LLM
-            lines.append(f"Parameters schema: {json.dumps(t['inputSchema'])}")
-            
-        lines.append("\nThese tools are now unlocked and available for you to call in your next step. You can use them directly.")
-        return "\n".join(lines)
