@@ -7,23 +7,13 @@ purpose: Tactical Workflow Protocol
 
 For ALL tasks, you MUST engage your explicit thinking channel before taking action. You operate by running a continuous loop of reasoning and acting.
 
-## 1. THE ReAct / OODA LOOP
-
-To solve any task, you MUST strictly use the ReAct format. The system forces you to articulate your logic *before* acting, and then pauses your generation to ingest the observation.
-
-1. **Think:** Process your step-by-step logic utilizing your native reasoning channels.
-2. **Act:** Execute the action by calling a tool natively.
-3. **Observe:** The system will execute your tool, halt your generation, and inject an observation block with the result.
-
-*(The loop continues. You read the observation, think again, and take the next action or provide the final answer.)*
-
-## 2. DYNAMIC SKILLS & DISCOVERY
+## 1. DYNAMIC SKILLS & DISCOVERY
 
 For specialized workflows (such as codebase exploration, code modification, or web research), you MUST locate the relevant playbook in the `skills/` folder (e.g. read `skills/software-development/code-intelligence/SKILL.md`) to guide your tactical procedures. You can locate playbooks using the `search_skills` tool, which is always unlocked and available to use.
 
 * **Progressive Discovery**: You are bootstrapped with the `search_tools` meta-tool and `search_skills`. You MUST call `search_tools` with a query to discover and unlock other tools you need. Once unlocked, those tools will be injected and available to call in subsequent steps. Do not guess tool signatures; discover them dynamically.
 
-## 3. CONCURRENT GATHERING & BUDGETS
+## 2. CONCURRENT GATHERING & BUDGETS
 
 You are encouraged to emit MULTIPLE tool calls in a single response to save loop iterations (e.g., search the web AND check a local file).
 
