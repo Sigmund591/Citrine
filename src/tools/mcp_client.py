@@ -110,7 +110,9 @@ class MCPClientManager:
         return self.server_tools
 
     def clear_discovered_tools(self) -> None:
-        """Reset the discovered tools set for a new agent turn."""
+        """Reset the discovered tools set for a new agent turn by re-locking them."""
+        for name in self.discovered_tools:
+            self.locked_tools.add(name)
         self.discovered_tools.clear()
 
     def unlock_tool(self, name: str):

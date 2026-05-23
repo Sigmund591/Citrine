@@ -218,8 +218,7 @@ class ReActAgent:
         active_tool_budget = self.chat_tool_budget
         active_max_iterations = self.chat_max_iterations
 
-        if hasattr(self.tool_registry, "clear_discovered_tools"):
-            self.tool_registry.clear_discovered_tools()
+
         self.ui.update_tool_budget(tools_used, active_tool_budget)
 
         try:
