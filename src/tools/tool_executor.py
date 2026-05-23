@@ -38,6 +38,7 @@ class Tool:
         self.schema = schema
         self.fn = fn
         self._cached_schema: dict | None = None
+        self.is_locked = False
 
     def to_litellm(self) -> dict:
         """Generate (and cache) the OpenAI/LiteLLM-compatible tool schema."""
@@ -89,16 +90,20 @@ class ToolRegistry:
         self.tools: Dict[str, Tool] = {}
         self.context: "ToolExecutor | None" = None
 
-    def register(self, name: str, description: str, schema: Type[BaseModel]):
+    def register(self, name: str, description: str, schema: Type[BaseModel], locked: bool = False):
         def decorator(fn: Callable):
-            self.tools[name] = Tool(name, description, schema, fn)
+            tool = Tool(name, description, schema, fn)
+            tool.is_locked = locked
+            self.tools[name] = tool
             return fn
         return decorator
 
-
+    def unlock_tool(self, name: str):
+        if name in self.tools:
+            self.tools[name].is_locked = False
 
     def get_litellm_tools(self) -> List[dict]:
-        return [t.to_litellm() for t in self.tools.values()]
+        return [t.to_litellm() for t in self.tools.values() if not t.is_locked]
 
     def dispatch(self, name: str, raw_args: dict | str) -> str:
         if name not in self.tools:

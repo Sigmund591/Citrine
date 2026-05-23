@@ -21,7 +21,8 @@ class WebSearchArgs(BaseModel):
 @registry.register(
     name="web_search",
     description="Search the internet for real-time information or external documentation.",
-    schema=WebSearchArgs
+    schema=WebSearchArgs,
+    locked=True
 )
 def web_search(query: str, max_results: int = 5, context: Any = None) -> str:
     try:
@@ -47,7 +48,8 @@ class FetchUrlArgs(BaseModel):
 @registry.register(
     name="fetch_url",
     description="Fetch and read the text content of a URL (e.g., docs, StackOverflow).",
-    schema=FetchUrlArgs
+    schema=FetchUrlArgs,
+    locked=True
 )
 def fetch_url(url: str, context: Any = None) -> str:
     import urllib.request

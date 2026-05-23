@@ -21,7 +21,8 @@ class RunPythonArgs(BaseModel):
 @registry.register(
     name="run_python_snippet",
     description="Execute arbitrary Python code in a sandboxed environment.",
-    schema=RunPythonArgs
+    schema=RunPythonArgs,
+    locked=True
 )
 def run_python_snippet(code: str, context: Any = None) -> str:
     if "identity.md" in code or "soul.md" in code:
@@ -84,7 +85,8 @@ class BashCommandArgs(BaseModel):
 @registry.register(
     name="run_bash_command",
     description="Execute a bash command in the workspace (e.g., pytest). 30s timeout.",
-    schema=BashCommandArgs
+    schema=BashCommandArgs,
+    locked=True
 )
 def run_bash_command(command: str, context: Any = None) -> str:
     if "identity.md" in command or "soul.md" in command:

@@ -388,6 +388,16 @@ class ReActAgent:
                                             skill_name = parts[-2]
                                             formatted_skill = skill_name.replace("-", " ").replace("_", " ").title()
                                             self.ui.set_turn(turn_id, formatted_skill)
+                                            
+                                        # Parse tool_result for allowed-tools
+                                        import re
+                                        match = re.search(r"allowed-tools:\s*([^\n]+)", tool_result)
+                                        if match:
+                                            allowed_tools = match.group(1).split()
+                                            for t_name in allowed_tools:
+                                                if hasattr(self.tool_registry, "unlock_tool"):
+                                                    self.tool_registry.unlock_tool(t_name.strip())
+                                                    self.ui.warn(f"Skill Unlocked Tool: {t_name.strip()}")
                                     except Exception:
                                         pass
 

@@ -21,7 +21,8 @@ class GitLogArgs(BaseModel):
 @registry.register(
     name="git_log",
     description="Get the commit history for the workspace or a specific file.",
-    schema=GitLogArgs
+    schema=GitLogArgs,
+    locked=True
 )
 def git_log(path: str | None = None, n: int = 10, context: Any = None) -> str:
     cmd = ["git", "log", f"-n{n}", "--oneline"]
@@ -45,7 +46,8 @@ class GitBlameArgs(BaseModel):
 @registry.register(
     name="git_blame",
     description="Get git blame for a file, showing who changed each line and when.",
-    schema=GitBlameArgs
+    schema=GitBlameArgs,
+    locked=True
 )
 def git_blame(path: str, context: Any = None) -> str:
     try:
@@ -67,7 +69,8 @@ class GitCommitArgs(BaseModel):
 @registry.register(
     name="git_commit",
     description="Record changes to the repository with a commit message.",
-    schema=GitCommitArgs
+    schema=GitCommitArgs,
+    locked=True
 )
 def git_commit(message: str, context: Any = None) -> str:
     cmd = ["git", "commit", "-m", message]
@@ -86,7 +89,8 @@ class NoArgs(BaseModel):
 @registry.register(
     name="get_git_status",
     description="Get the current git status of the workspace (modified, untracked, staged files).",
-    schema=NoArgs
+    schema=NoArgs,
+    locked=True
 )
 def get_git_status(context: Any = None) -> str:
     try:
@@ -103,7 +107,8 @@ class GitDiffArgs(BaseModel):
 @registry.register(
     name="get_git_diff",
     description="Get the git diff for the workspace or a specific file.",
-    schema=GitDiffArgs
+    schema=GitDiffArgs,
+    locked=True
 )
 def get_git_diff(path: str | None = None, context: Any = None) -> str:
     cmd = ["git", "diff"]
