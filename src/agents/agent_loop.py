@@ -1,4 +1,4 @@
-# Citrine v0.0.5
+# Citrine v0.0.6
 # src/agents/agent_loop.py
 # Version: 1
 # Purpose: Bounded ReAct loop with Pydantic-validated tools, hash-based loop

@@ -1,4 +1,4 @@
-# Citrine v0.0.5
+# Citrine v0.0.6
 # src/core/telemetry.py
 # Version: 1
 # Purpose: Records structured session events to JSONL telemetry sidecar files.

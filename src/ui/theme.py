@@ -1,4 +1,4 @@
-# Citrine v0.0.5
+# Citrine v0.0.6
 # src/ui/theme.py
 # Version: 1
 # Purpose: Centralized design tokens for the Textual TUI and Rich markup.

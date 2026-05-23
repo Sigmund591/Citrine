@@ -11,7 +11,7 @@ A major bottleneck in typical LLM agent loops is **Tool Overloading**. When an a
 2. It suffers from context dilution (struggling to remember instructions located in the middle of a massive tool schema payload).
 3. It hallucinates parameter values or mixes up names of similar tools.
 
-Citrine v0.0.5 resolves this through **Progressive Discovery**. The agent is booted up with only permanently unlocked tools (like `read_file` and `list_skills`), and must dynamically unlock the tools it needs.
+Citrine v0.0.6 resolves this through **Progressive Discovery**. The agent is booted up with only permanently unlocked tools (like `read_file` and `list_skills`), and must dynamically unlock the tools it needs.
 
 ```mermaid
 graph TD
