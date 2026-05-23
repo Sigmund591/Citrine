@@ -68,8 +68,8 @@ metadata:
     assert meta["metadata"]["citrine"]["tags"] == ["mock", "test"]
 
 
-def test_search_skills_integration(tmp_path):
-    from src.tools.builtin.search_ops import search_skills
+def test_list_skills_integration(tmp_path):
+    from src.tools.builtin.search_ops import list_skills
     # Create a mock skills structure in tmp_path
     skills_dir = tmp_path / "skills"
     skills_dir.mkdir()
@@ -80,9 +80,11 @@ def test_search_skills_integration(tmp_path):
     (ci_dir / "SKILL.md").write_text("""---
 name: code-intelligence
 description: Use when investigating code.
-metadata:
-  citrine:
-    tags: [refactoring, static-analysis]
+---
+""", encoding="utf-8")
+    
+    (skills_dir / "software-development" / "DESCRIPTION.md").write_text("""---
+description: Software dev skills
 ---
 """, encoding="utf-8")
 
@@ -92,9 +94,6 @@ metadata:
     (wr_dir / "SKILL.md").write_text("""---
 name: web-research
 description: Use when researching.
-metadata:
-  citrine:
-    tags: [search, docs]
 ---
 """, encoding="utf-8")
 
@@ -104,18 +103,7 @@ metadata:
     context = MockContext()
     
     # Test listing all
-    res = search_skills(context=context)
+    res = list_skills(context=context)
     assert "code-intelligence" in res
     assert "web-research" in res
-    assert "software-development" in res
-    assert "research" in res
-
-    # Test filtering by query
-    res_q = search_skills(query="search", context=context)
-    assert "web-research" in res_q
-    assert "code-intelligence" not in res_q
-
-    # Test filtering by category
-    res_cat = search_skills(category="software-development", context=context)
-    assert "code-intelligence" in res_cat
-    assert "web-research" not in res_cat
+    assert "Software dev skills" in res

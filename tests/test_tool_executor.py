@@ -129,8 +129,10 @@ def test_disallowed_tool_raises_value_error(workspace):
 
 def test_get_tool_schemas_returns_all_tools(workspace):
     schemas = workspace.get_litellm_tools()
-    assert any(s["function"]["name"] == "run_python_snippet" for s in schemas)
+    # run_python_snippet is locked, so it should NOT be returned by default
+    assert not any(s["function"]["name"] == "run_python_snippet" for s in schemas)
     assert any(s["function"]["name"] == "read_file" for s in schemas)
+    assert any(s["function"]["name"] == "list_skills" for s in schemas)
 
 
 if __name__ == "__main__":

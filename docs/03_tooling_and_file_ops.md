@@ -25,15 +25,12 @@ Turn Start
 The tool pipeline runs over an MCP connection. When the agent starts:
 1. It requests all available tools from the FastMCP server.
 2. Tools marked with `[LOCKED]` in their description are filtered into a `locked_tools` set and hidden from the agent's schema.
-3. The agent is booted up with only permanently unlocked tools (like `read_file` and `search_skills`).
+3. The agent is booted up with only permanently unlocked tools (like `read_file` and `list_skills`).
 
 ### Unlocking Tools
 
 To unlock a specific tool (e.g., `web_search`), the model must read the corresponding skill playbook using `read_file(path="skills/...")`.
 When the python backend detects a successful read of a `SKILL.md` file, it parses the `allowed-tools` YAML frontmatter, removes those tools from the `locked_tools` set, and instantly updates the agent's LiteLLM schema.
-* The MCP client intercepts the search call, finds the schemas in its tool cache, registers them in `discovered_tools`, and returns the parameter schemas as the tool observation.
-* On the next iteration of the ReAct loop, these newly registered schemas are merged into the LLM's active tools list, allowing direct invocation.
-* Upon finalizing the user response, `clear_discovered_tools()` is called. The model resets to the bootstrap baseline, ensuring a clean, low-context starting point for the next turn.
 
 ---
 

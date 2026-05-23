@@ -123,17 +123,15 @@ def _parse_frontmatter(content: str) -> tuple[dict, str]:
     return {}, content
 
 
-class SearchSkillsArgs(BaseModel):
-    query: Optional[str] = Field(default=None, description="Optional text query to filter skills by name, description, or tags.")
-    category: Optional[str] = Field(default=None, description="Optional category folder to filter skills.")
-
+class ListSkillsArgs(BaseModel):
+    pass
 
 @registry.register(
-    name="search_skills",
-    description="Search for available operational playbooks in the skills/ directory.",
-    schema=SearchSkillsArgs
+    name="list_skills",
+    description="List all available operational playbooks in the skills/ directory, grouped by category.",
+    schema=ListSkillsArgs
 )
-def search_skills(query: Optional[str] = None, category: Optional[str] = None, context: Any = None) -> str:
+def list_skills(context: Any = None) -> str:
     if context is None or not hasattr(context, "workspace_root"):
         return "[ERROR] No valid execution context available."
         
@@ -141,7 +139,21 @@ def search_skills(query: Optional[str] = None, category: Optional[str] = None, c
     if not skills_dir.exists():
         return "[ERROR] skills directory not found in workspace."
         
-    results = []
+    category_descriptions = {}
+    for desc_md in skills_dir.glob("**/DESCRIPTION.md"):
+        try:
+            content = desc_md.read_text(encoding="utf-8")
+            meta, _ = _parse_frontmatter(content)
+            cat_desc = meta.get("description")
+            if cat_desc:
+                rel = desc_md.relative_to(skills_dir)
+                cat = "/".join(rel.parts[:-1]) if len(rel.parts) > 1 else "general"
+                category_descriptions[cat] = str(cat_desc).strip()
+        except Exception:
+            continue
+            
+    skills_by_category = {}
+    
     for skill_md in skills_dir.glob("**/SKILL.md"):
         try:
             rel_path = skill_md.relative_to(skills_dir)
@@ -154,54 +166,27 @@ def search_skills(query: Optional[str] = None, category: Optional[str] = None, c
         name = str(meta.get("name") or skill_folder_name)
         description = str(meta.get("description") or "")
         
-        tags = []
-        if "metadata" in meta and isinstance(meta["metadata"], dict):
-            citrine = meta["metadata"].get("citrine", {})
-            if isinstance(citrine, dict):
-                tags = citrine.get("tags", [])
-        elif "citrine" in meta and isinstance(meta["citrine"], dict):
-            tags = meta["citrine"].get("tags", [])
-        elif "tags" in meta:
-            tags = meta["tags"]
+        category_path = str(rel_path.parent.parent) if len(rel_path.parent.parts) > 1 else "general"
+        category_path = category_path.replace("\\", "/")
+        
+        skills_by_category.setdefault(category_path, []).append((name, description))
+        
+    if not skills_by_category:
+        return "No skills found."
+        
+    index_lines = ["<available_skills>"]
+    for category in sorted(skills_by_category.keys()):
+        cat_desc = category_descriptions.get(category, "")
+        if cat_desc:
+            index_lines.append(f"  {category}: {cat_desc}")
+        else:
+            index_lines.append(f"  {category}:")
             
-        category_path = str(rel_path.parent.parent) if len(rel_path.parent.parts) > 1 else ""
-        if not category_path:
-            category_path = str(rel_path.parent)
-            
-        if category and category.lower() not in str(rel_path.parent).lower():
-            continue
-            
-        if query:
-            q = query.lower()
-            match = (
-                q in name.lower() or
-                q in description.lower() or
-                q in str(rel_path.parent).lower() or
-                any(q in t.lower() for t in tags)
-            )
-            if not match:
-                continue
+        for name, desc in sorted(skills_by_category[category], key=lambda x: x[0]):
+            if desc:
+                index_lines.append(f"    - {name}: {desc}")
+            else:
+                index_lines.append(f"    - {name}")
                 
-        safe_rel_path = str(rel_path.parent).replace('\\', '/')
-        results.append({
-            "name": name,
-            "category": category_path.replace("\\", "/"),
-            "description": description,
-            "tags": tags,
-            "path": f"skills/{safe_rel_path}/SKILL.md"
-        })
-        
-    if not results:
-        return "No matching skills found."
-        
-    results.sort(key=lambda x: (x["category"], x["name"]))
-    
-    lines = [
-        "| Skill Name | Category | Description | Tags | Path |",
-        "| :--- | :--- | :--- | :--- | :--- |"
-    ]
-    for r in results:
-        tags_str = ", ".join(f"`{t}`" for t in r["tags"]) if r["tags"] else "-"
-        lines.append(f"| **{r['name']}** | {r['category']} | {r['description']} | {tags_str} | `{r['path']}` |")
-        
-    return "\n".join(lines)
+    index_lines.append("</available_skills>")
+    return "\n".join(index_lines)

@@ -9,11 +9,11 @@ For ALL tasks, you MUST engage your explicit thinking channel before taking acti
 
 ## 1. DYNAMIC SKILLS & DISCOVERY
 
-**CRITICAL RULE:** Before executing ANY file-system operations (like `list_dir`, `read_file`, or `grep`) on the project, you MUST first locate and read the relevant playbook in the `skills/` directory using the `search_skills` tool.
+**CRITICAL RULE:** Before executing ANY file-system operations (like `list_dir`, `read_file`, or `grep`) on the project, you MUST first locate and read the relevant playbook in the `skills/` directory using the `list_skills` tool.
 
-For specialized workflows (such as codebase exploration, code modification, or web research), you are physically blocked from using specialized tools until you read their corresponding `SKILL.md` (e.g. `skills/software-development/code-intelligence/SKILL.md`). You can locate playbooks using the `search_skills` tool, which is always unlocked and available to use.
+For specialized workflows (such as codebase exploration, code modification, or web research), you are physically blocked from using specialized tools until you read their corresponding `SKILL.md` (e.g. `skills/software-development/code-intelligence/SKILL.md`). You can locate playbooks using the `list_skills` tool, which is always unlocked and available to use.
 
-* **Progressive Discovery**: You MUST call `search_skills` first to discover which workflows exist. Once you `read_file(path="...")` a skill playbook, its locked tools will dynamically unlock and become available in your schema for subsequent steps. Do not guess tool signatures.
+* **Progressive Discovery**: You MUST call `list_skills` first to discover which workflows exist. Once you `read_file(path="...")` a skill playbook, its locked tools will dynamically unlock and become available in your schema for subsequent steps. Do not guess tool signatures.
 
 ## 2. CONCURRENT GATHERING & BUDGETS
 

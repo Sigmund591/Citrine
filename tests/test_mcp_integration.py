@@ -27,7 +27,7 @@ async def test_mcp_client_manager_lifecycle(tmp_path):
         tool_names = [t["function"]["name"] for t in tools]
         assert "read_file" in tool_names
         assert "recall_past_session" in tool_names
-        assert "search_skills" in tool_names
+        assert "list_skills" in tool_names
         
     finally:
         await manager.stop()
