@@ -190,3 +190,42 @@ def list_skills(context: Any = None) -> str:
                 
     index_lines.append("</available_skills>")
     return "\n".join(index_lines)
+
+class SessionSearchArgs(BaseModel):
+    query: str = Field(..., min_length=1, description="Exact keyword search query for past conversational turns.")
+
+@registry.register(
+    name="session_search",
+    description="Exact keyword search across all past conversational turns and artifacts.",
+    schema=SessionSearchArgs
+)
+def session_search(query: str, context: Any = None) -> str:
+    if context is None or not hasattr(context, "workspace_root"):
+        return "[ERROR] No valid execution context available."
+        
+    try:
+        from src.memory.database import DatabaseManager
+        db = DatabaseManager(context.workspace_root)
+        
+        cursor = db.conn.cursor()
+        cursor.execute('''
+            SELECT turn_id, timestamp, snippet(turns_fts, -1, '[', ']', '...', 64) as snippet
+            FROM turns_fts 
+            WHERE turns_fts MATCH ? 
+            ORDER BY rank 
+            LIMIT 5;
+        ''', (query,))
+        
+        results = cursor.fetchall()
+        if not results:
+            return f"No results found in past sessions for '{query}'."
+            
+        out = [f"=== SESSION SEARCH RESULTS FOR: '{query}' ==="]
+        for row in results:
+            out.append(f"\n[Turn {row['turn_id']}] ({row['timestamp']})")
+            out.append(f"  {row['snippet']}")
+            
+        return "\n".join(out)
+    except Exception as e:
+        return f"[ERROR] Session search failed: {e}"
+

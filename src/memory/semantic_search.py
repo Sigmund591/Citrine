@@ -4,28 +4,26 @@
 # Purpose: Provides zero-dependency vector semantic search over the codebase.
 
 import ast
-import json
 import logging
 from pathlib import Path
 from typing import List, Dict, Any
-import numpy as np
 from src.core.file_utils import iter_workspace_files, safe_parse_ast
+from src.memory.database import DatabaseManager
 
-# We'll use litellm for embedding
 import litellm
-import os
 
 logger = logging.getLogger(__name__)
 
 class SemanticSearchManager:
     """
-    Provides zero-dependency vector semantic search over the codebase.
-    Uses Ollama/LiteLLM for embeddings and numpy for cosine similarity.
+    Provides vector semantic search over the codebase using sqlite-vec natively.
+    Uses Ollama/LiteLLM for embeddings.
     """
     def __init__(self, workspace_root: Path, kernel_adapter=None):
         self.root = workspace_root
-        self.memory_dir = self.root / ".citrine" / "memory"
-        self.cache_file = self.memory_dir / "vector_cache.json"
+        
+        # Initialize native SQLite database
+        self.db = DatabaseManager(self.root)
         
         # Pull embedding model from config
         self.kernel = kernel_adapter
@@ -43,44 +41,6 @@ class SemanticSearchManager:
             self.litellm_model = f"ollama/{self.model}"
         else:
             self.litellm_model = self.model
-
-        # The cache structure: { path_hash: { "timestamp": float, "chunks": [{"text": str, "vector": list[float], "line": int}] } }
-        self.cache: Dict[str, Any] = self._load_cache()
-        self._build_in_memory_index()
-
-    def _build_in_memory_index(self):
-        self._in_memory_chunks = []
-        for rel_path, file_data in self.cache.items():
-            for chunk in file_data.get("chunks", []):
-                vec = chunk.get("vector")
-                if vec:
-                    vec_np = np.array(vec)
-                    norm = np.linalg.norm(vec_np)
-                    if norm > 0:
-                        vec_np = vec_np / norm
-                    self._in_memory_chunks.append({
-                        "path": rel_path,
-                        "line": chunk["line"],
-                        "text": chunk["text"],
-                        "vector": vec_np
-                    })
-
-    def _load_cache(self) -> Dict[str, Any]:
-        if self.cache_file.exists():
-            try:
-                with open(self.cache_file, "r", encoding="utf-8") as f:
-                    return json.load(f)
-            except Exception as e:
-                logger.error(f"Failed to load vector cache: {e}")
-        return {}
-
-    def _save_cache(self):
-        self.memory_dir.mkdir(parents=True, exist_ok=True)
-        try:
-            with open(self.cache_file, "w", encoding="utf-8") as f:
-                json.dump(self.cache, f)
-        except Exception as e:
-            logger.error(f"Failed to save vector cache: {e}")
 
     def _get_embeddings(self, texts: List[str]) -> List[List[float]]:
         """Call LiteLLM to get vectors for a list of strings."""
@@ -145,11 +105,7 @@ class SemanticSearchManager:
         chunks = []
         try:
             content = path.read_text(encoding="utf-8", errors="replace")
-            # Very simple chunking: split by paragraphs, group into larger blocks if needed.
-            # For simplicity, split by double newline and keep chunks > 50 chars.
             paragraphs = [p.strip() for p in content.split("\n\n") if len(p.strip()) > 50]
-            # Since we don't have accurate line numbers for this simple split, we default to 1.
-            # A more robust parser could track lines.
             for i, p in enumerate(paragraphs):
                 chunks.append({
                     "text": f"From {path.name}:\n{p}",
@@ -166,85 +122,115 @@ class SemanticSearchManager:
         files_indexed = 0
         chunks_added = 0
         
+        # Fetch current index state
+        current_mtimes = {}
+        for row in self.db.conn.execute("SELECT id, path, mtime FROM indexed_files"):
+            current_mtimes[row["path"]] = {"id": row["id"], "mtime": row["mtime"]}
+            
+        active_paths = set()
+        
         for path in iter_workspace_files(self.root, extensions):
             ext = path.suffix
             rel_path = str(path.relative_to(self.root))
             mtime = path.stat().st_mtime
-                
-            # Check cache
-            if rel_path in self.cache and self.cache[rel_path].get("timestamp") == mtime:
-                continue # Up to date
+            active_paths.add(rel_path)
             
-            # Needs update
+            # Check if up to date
+            if rel_path in current_mtimes and current_mtimes[rel_path]["mtime"] == mtime:
+                continue
+                
+            # Needs update - delete existing first so cascade clears chunks
+            if rel_path in current_mtimes:
+                self.db.conn.execute("DELETE FROM indexed_files WHERE path = ?", (rel_path,))
+                
+            # Chunk file
             chunks = []
             if ext == ".py":
                 chunks = self._chunk_python_file(path)
             elif ext == ".md":
                 chunks = self._chunk_markdown_file(path)
                 
-            # Vectorize chunks
-            vectorized_chunks = []
             valid_chunks = [c for c in chunks if c["text"].strip()]
-            texts_to_embed = [c["text"] for c in valid_chunks]
+            if not valid_chunks:
+                continue
+                
+            # Insert new file record
+            cursor = self.db.conn.cursor()
+            cursor.execute("INSERT INTO indexed_files (path, mtime) VALUES (?, ?)", (rel_path, mtime))
+            file_id = cursor.lastrowid
             
-            batch_size = 50
+            # Vectorize chunks
+            texts_to_embed = [c["text"] for c in valid_chunks]
             all_embeddings = []
+            batch_size = 50
             for i in range(0, len(texts_to_embed), batch_size):
                 batch_texts = texts_to_embed[i:i+batch_size]
                 batch_embeddings = self._get_embeddings(batch_texts)
                 all_embeddings.extend(batch_embeddings)
                 
-            # LiteLLM should return same number of embeddings as texts, but let's be safe
+            # Insert chunks into sqlite and virtual table
             for chunk, vec in zip(valid_chunks, all_embeddings):
                 if vec:
-                    vectorized_chunks.append({
-                        "text": chunk["text"],
-                        "line": chunk["line"],
-                        "vector": vec
-                    })
+                    cursor.execute(
+                        "INSERT INTO semantic_chunks (file_id, chunk_text, line_number) VALUES (?, ?, ?)",
+                        (file_id, chunk["text"], chunk["line"])
+                    )
+                    chunk_id = cursor.lastrowid
+                    
+                    vec_bytes = self.db.serialize_vector(vec)
+                    cursor.execute(
+                        "INSERT INTO vec_chunks(rowid, chunk_embedding) VALUES (?, ?)",
+                        (chunk_id, vec_bytes)
+                    )
             
-            self.cache[rel_path] = {
-                "timestamp": mtime,
-                "chunks": vectorized_chunks
-            }
+            self.db.conn.commit()
             files_indexed += 1
-            chunks_added += len(vectorized_chunks)
+            chunks_added += len(valid_chunks)
             dirty = True
             
+        # Clean up deleted files from DB
+        deleted_paths = set(current_mtimes.keys()) - active_paths
+        for rel_path in deleted_paths:
+            self.db.conn.execute("DELETE FROM indexed_files WHERE path = ?", (rel_path,))
+            dirty = True
+            
+        if deleted_paths:
+            self.db.conn.commit()
+            
         if dirty:
-            self._save_cache()
-            self._build_in_memory_index()
             return f"Successfully synced semantic index. Indexed {files_indexed} files and created {chunks_added} chunks."
         return "Semantic index is already up to date."
+
     def search(self, query: str, top_k: int = 5) -> str:
-        """Embeds the query and returns the top k closest chunks across the workspace."""
+        """Embeds the query and returns the top k closest chunks via sqlite-vec."""
         query_vec = self._get_embedding(query)
         if not query_vec:
             return "Error: Failed to embed search query."
             
-        q_np = np.array(query_vec)
-        q_norm = np.linalg.norm(q_np)
-        if q_norm > 0:
-            q_np = q_np / q_norm
+        vec_bytes = self.db.serialize_vector(query_vec)
         
-        import heapq
-        results = []
-        for chunk in self._in_memory_chunks:
-            c_np = chunk["vector"]
-            sim = np.dot(q_np, c_np)
-            results.append((sim, chunk["path"], chunk["line"], chunk["text"]))
-                
+        cursor = self.db.conn.cursor()
+        cursor.execute('''
+            SELECT s.path, c.chunk_text, c.line_number, v.distance
+            FROM vec_chunks v
+            JOIN semantic_chunks c ON c.id = v.rowid
+            JOIN indexed_files s ON s.id = c.file_id
+            WHERE v.chunk_embedding MATCH ? AND k = ?
+            ORDER BY v.distance
+        ''', (vec_bytes, top_k))
+        
+        results = cursor.fetchall()
         if not results:
             return "No semantic results found. Ensure your workspace has .py or .md files."
             
-        # Use heapq.nlargest for top_k
-        top_results = heapq.nlargest(top_k, results, key=lambda x: x[0])
-        
         out = [f"=== SEMANTIC SEARCH RESULTS FOR: '{query}' ==="]
-        for i, (sim, path, line, text) in enumerate(top_results):
-            score = round(float(sim), 3)
-            out.append(f"\n[{i+1}] {path} (Line {line}) [Sim: {score}]")
-            # Truncate text if it's extremely long, but allow enough context
+        for i, row in enumerate(results):
+            path = row["path"]
+            line = row["line_number"]
+            text = row["chunk_text"]
+            score = round(float(row["distance"]), 3)
+            
+            out.append(f"\n[{i+1}] {path} (Line {line}) [Distance: {score}]")
             display_text = text if len(text) < 1500 else text[:1500] + "..."
             out.append(f"  {display_text}")
             

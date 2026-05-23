@@ -10,11 +10,13 @@ import threading
 from pathlib import Path
 from datetime import datetime
 from typing import Optional, Any
+from src.memory.database import DatabaseManager
 
 class MemoryScribe:
     def __init__(self, workspace_root: Path, session_id: str):
         self.workspace_root = Path(workspace_root)
         self.session_id = session_id
+        self.db = DatabaseManager(self.workspace_root)
         
         # Route specifically to the session workspace folder
         self.global_memory_dir = self.workspace_root / ".citrine" / "memory"
@@ -140,6 +142,17 @@ class MemoryScribe:
         except OSError:
             pass
 
+        try:
+            history_text = self._format_chat_history(chat_history_copy) if chat_history_copy else ""
+            self.db.conn.execute(
+                "INSERT INTO turns_fts (turn_id, timestamp, user_goal, chat_history) VALUES (?, ?, ?, ?)",
+                (turn_id, now.isoformat(), user_goal, history_text)
+            )
+            self.db.conn.commit()
+        except Exception as e:
+            import logging
+            logging.getLogger(__name__).error(f"Failed to log turn to FTS: {e}")
+
     def write_artifact(self, safe_name: str, content: str, output_folder: str) -> str:
         """Writes a synthesized artifact to the output folder."""
         artifact_path = os.path.join(output_folder, safe_name)
@@ -148,4 +161,16 @@ class MemoryScribe:
                 f.write(content)
         except OSError:
             pass
+
+        try:
+            category = Path(output_folder).name
+            self.db.conn.execute(
+                "INSERT INTO artifacts_fts (path, category, content) VALUES (?, ?, ?)",
+                (str(artifact_path), category, content)
+            )
+            self.db.conn.commit()
+        except Exception as e:
+            import logging
+            logging.getLogger(__name__).error(f"Failed to log artifact to FTS: {e}")
+
         return artifact_path
