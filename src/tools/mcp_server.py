@@ -91,6 +91,8 @@ def build_tool_wrapper(tool_name: str) -> Callable:
     params_str = ", ".join(params_parts)
     args_str = ", ".join(args_parts)
     cleaned_doc = tool_obj.description.replace('"""', '\\"\\"\\"')
+    if tool_obj.is_locked:
+        cleaned_doc = "[LOCKED] " + cleaned_doc
     
     fn_code = f"""
 def {tool_name}({params_str}) -> str:

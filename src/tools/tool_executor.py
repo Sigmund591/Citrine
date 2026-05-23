@@ -106,9 +106,8 @@ class ToolRegistry:
         return [t.to_litellm() for t in self.tools.values() if not t.is_locked]
 
     def dispatch(self, name: str, raw_args: dict | str) -> str:
-        if name not in self.tools or self.tools[name].is_locked:
-            available = sorted(k for k, v in self.tools.items() if not v.is_locked)
-            return f"[TOOL ERROR] Unknown or locked tool '{name}'. Available: {available}"
+        if name not in self.tools:
+            return f"[TOOL ERROR] Unknown tool '{name}'. Available: {sorted(self.tools)}"
         return self.tools[name].execute(raw_args)
 
     def discover_builtin_tools(self):

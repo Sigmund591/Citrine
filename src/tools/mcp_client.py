@@ -32,6 +32,7 @@ class MCPClientManager:
         
         # Set of tools discovered by the agent during the current turn/session
         self.discovered_tools: Set[str] = set()
+        self.locked_tools: Set[str] = set()
 
     async def start(self) -> None:
         """Start the MCP server subprocess and connect the client session."""
@@ -81,6 +82,9 @@ class MCPClientManager:
                         name = getattr(t, "name", "")
                         desc = getattr(t, "description", "")
                         schema = getattr(t, "inputSchema", {})
+                        if desc.startswith("[LOCKED] "):
+                            self.locked_tools.add(name)
+                            desc = desc.replace("[LOCKED] ", "", 1)
                         self.server_tools[name] = {
                             "name": name,
                             "description": desc,
@@ -107,6 +111,11 @@ class MCPClientManager:
     def clear_discovered_tools(self) -> None:
         """Reset the discovered tools set for a new agent turn."""
         self.discovered_tools.clear()
+
+    def unlock_tool(self, name: str):
+        if name in self.locked_tools:
+            self.locked_tools.remove(name)
+            self.discovered_tools.add(name)
 
     def get_litellm_tools(self) -> List[Dict[str, Any]]:
         """
@@ -151,7 +160,7 @@ class MCPClientManager:
                 })
 
         for name in self.discovered_tools:
-            if name not in always_on and name in self.server_tools:
+            if name not in always_on and name in self.server_tools and name not in self.locked_tools:
                 t = self.server_tools[name]
                 tools.append({
                     "type": "function",
@@ -179,6 +188,9 @@ class MCPClientManager:
             query = args.get("query", "")
             return self.search_tools(query)
             
+        if name in self.locked_tools:
+            return f"[TOOL ERROR] Tool '{name}' is physically locked by the security matrix. You MUST use 'read_file' to read its corresponding SKILL.md playbook before the environment will allow you to execute it."
+
         if name not in self.server_tools:
             return f"[TOOL ERROR] Unknown tool '{name}'."
             
