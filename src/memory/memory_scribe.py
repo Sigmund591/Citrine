@@ -36,15 +36,49 @@ class MemoryScribe:
             user_file.write_text("# User Profile\n\nNo psychological or operational data collected yet.\n")
             
         # Level 2 Memory Structure
-        general_file = self.global_memory_dir / "general.md"
-        if not general_file.exists():
-            general_file.write_text("# General Memory\n\nCross-project facts, preferences, and environment setups.\n")
+        self.general_file = self.global_memory_dir / "general.md"
+        if not self.general_file.exists():
+            self.general_file.write_text("# General Memory\n\nCross-project facts, preferences, and environment setups.\n")
             
         tools_dir = self.global_memory_dir / "tools"
         tools_dir.mkdir(parents=True, exist_ok=True)
         
-        domains_dir = self.global_memory_dir / "domains"
-        domains_dir.mkdir(parents=True, exist_ok=True)
+        domain_dir = self.global_memory_dir / "domain"
+        domain_dir.mkdir(parents=True, exist_ok=True)
+        
+        workflows_dir = self.global_memory_dir / "workflows"
+        workflows_dir.mkdir(parents=True, exist_ok=True)
+        
+        # Build the index dynamically on init
+        self.rebuild_index()
+
+    def rebuild_index(self) -> None:
+        """Dynamically rebuilds INDEX.md by scanning staging directories."""
+        index_file = self.global_memory_dir / "INDEX.md"
+        
+        lines = [
+            "# Master Memory Index",
+            "",
+            "| File | Description | Lines | Last Updated |",
+            "|------|-------------|-------|--------------|"
+        ]
+        
+        for category in ["domain", "tools", "workflows"]:
+            cat_dir = self.global_memory_dir / category
+            if not cat_dir.exists():
+                continue
+            for f in sorted(cat_dir.glob("*.md")):
+                try:
+                    stat = f.stat()
+                    import datetime
+                    mtime_str = datetime.datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d")
+                    line_count = sum(1 for _ in open(f, "r", encoding="utf-8"))
+                    desc = f"{category.capitalize()} artifact"
+                    lines.append(f"| {category}/{f.name} | {desc} | {line_count} | {mtime_str} |")
+                except Exception:
+                    pass
+                    
+        index_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     def _format_chat_history(self, chat_history: list[dict]) -> str:
         lines = []

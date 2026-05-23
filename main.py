@@ -95,7 +95,6 @@ class CitrineOS(UIBridgeMixin, App):
         self.session_id: str | None = None
         self.scribe: MemoryScribe | None = None
         self.agent: ReActAgent | None = None
-        self.output_folder: str | None = None
         self.turns_folder: str | None = None
         
         self.chat_history: list[dict[str, Any]] = []
@@ -139,8 +138,6 @@ class CitrineOS(UIBridgeMixin, App):
         self.scribe = MemoryScribe(WORKSPACE_ROOT, self.session_id)
         
         self.turns_folder = str(self.scribe.turns_dir)
-        self.output_folder = str(self.scribe.session_dir / "output")
-        os.makedirs(self.output_folder, exist_ok=True)
 
         # Attach active session context to the tool executor
         self.tool_executor.session_id = self.session_id
@@ -157,7 +154,6 @@ class CitrineOS(UIBridgeMixin, App):
             self.ui_bridge,
             self.scribe,
             tool_registry=self.tool_registry,
-            output_folder=self.output_folder,
         )
 
         self._mount_welcome_banner()
@@ -505,7 +501,6 @@ class CitrineOS(UIBridgeMixin, App):
         assert self.turns_folder is not None
         assert self.agent is not None
         assert self.scribe is not None
-        assert self.output_folder is not None
 
         turn_id = str(uuid.uuid4())
         

@@ -40,12 +40,13 @@ def test_init_creates_user_md(tmp_path):
     assert "User Profile" in user.read_text(encoding="utf-8")
 
 
-def test_init_does_not_overwrite_existing_index(tmp_path):
+def test_init_rebuilds_existing_index(tmp_path):
     index = tmp_path / ".citrine" / "memory"
     index.mkdir(parents=True)
     (index / "INDEX.md").write_text("# Custom Index", encoding="utf-8")
     MemoryScribe(workspace_root=tmp_path, session_id="test_session")
-    assert (index / "INDEX.md").read_text(encoding="utf-8") == "# Custom Index"
+    assert (index / "INDEX.md").read_text(encoding="utf-8") != "# Custom Index"
+    assert "Master Memory Index" in (index / "INDEX.md").read_text(encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------

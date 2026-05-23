@@ -60,30 +60,7 @@ def strip_markdown_wrappers(text: str) -> str:
     text = re.sub(r'\r?\n?\s*```\s*$', '', text)
     return text
 
-def extract_xml_tag(text: str, tag_name: str) -> str | None:
-    """Extracts the content of the first matched XML tag."""
-    if not text:
-        return None
-    pattern = rf"<{tag_name}[^>]*>\s*(.*?)\s*</{tag_name}>"
-    match = re.search(pattern, text, flags=re.DOTALL | re.IGNORECASE)
-    return match.group(1).strip() if match else None
 
-def extract_xml_tags_with_attr(text: str, tag_name: str, attr_name: str) -> list[tuple[str, str]]:
-    """Extracts all matched XML tags and their specified attribute. Returns list of (attr_value, content)."""
-    if not text:
-        return []
-    
-    # Matches <tag attr="value">content</tag> or <tag attr='value'>content</tag> or <tag attr=value>content</tag>
-    pattern = rf'<{tag_name}[^>]*?\s+{attr_name}=(?:[\"\'](.*?)[\"\']|([^\s>]+))[^>]*>(?:\r?\n)?(.*?)(?:\r?\n)?</{tag_name}>'
-    matches = re.finditer(pattern, text, flags=re.DOTALL | re.IGNORECASE)
-    
-    results = []
-    for match in matches:
-        attr_val = match.group(1) or match.group(2)
-        content = match.group(3)
-        results.append((attr_val.strip(), content))
-        
-    return results
 
 def truncate_output(text: str, max_lines: int | None = None, max_chars: int | None = None) -> str:
     """Centralized truncation utility."""

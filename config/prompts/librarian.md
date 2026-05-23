@@ -42,34 +42,9 @@ If in doubt, prefer `domain`.
 
 ## OUTPUT FORMAT
 
-For each artifact you create, you MUST output exactly two XML tags consecutively. Do not wrap them in markdown code blocks.
+For each artifact you create, you MUST call the `promote_memory_artifact` tool.
 
-```xml
-<destination>domain</destination>
-```
+The `filename` parameter must be lowercase with underscores, ending in `.md`. Choose a name that describes the knowledge domain, not the session history (e.g., `ollama_integration.md`, not `docker_session_notes.md`).
+The `destination` parameter must be either `domain` or `tools`.
 
-or
-
-```xml
-<destination>tools</destination>
-```
-
-Then immediately:
-
-```xml
-<artifact filename="topic_best_practices.md">
-# Topic Name
-
-## Section One
-
-...clean content...
-
-## Section Two
-
-...
-</artifact>
-```
-
-The `filename` attribute must be lowercase with underscores, ending in `.md`. Choose a name that describes the knowledge domain, not the session history (e.g., `ollama_integration.md`, not `docker_session_notes.md`).
-
-You must repeat this `<destination>` and `<artifact>` pairing for EVERY artifact you produce in the batch. Do not output anything outside these XML tags, EXCEPT for your native internal reasoning process which will be automatically parsed.
+You must call this tool for EVERY artifact you produce in the batch.

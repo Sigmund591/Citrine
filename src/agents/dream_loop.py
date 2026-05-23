@@ -23,6 +23,7 @@ class DreamLoop:
         ]
         self.index_file = self.memory_dir / "INDEX.md"
         self.user_file = self.memory_dir / "USER.md"
+        self.general_file = self.memory_dir / "general.md"
         self.prompts_dir = self.workspace_root / "config" / "prompts"
         self.kernel = KernelAdapter()
         self.model = self.kernel.config["model_synthesizer"]
@@ -95,6 +96,52 @@ class DreamLoop:
             f"=== PROTOCOL & OUTPUT FORMAT ===\n{dream_system}\n\n"
         )
         
+        tools = [
+            {
+                "type": "function",
+                "function": {
+                    "name": "update_general_memory",
+                    "description": "Update the cross-project facts and operational rules in general.md.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "content": {"type": "string", "description": "The full updated markdown content for general.md"}
+                        },
+                        "required": ["content"]
+                    }
+                }
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "update_user_profile",
+                    "description": "Update the persistent psychological dossier on the user.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "content": {"type": "string", "description": "The full updated markdown content for USER.md"}
+                        },
+                        "required": ["content"]
+                    }
+                }
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "append_staging_memory",
+                    "description": "Append new topic-specific knowledge to a staging file.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "path": {"type": "string", "description": "Relative path under memory directory (e.g. tools/ollama.md or domain/agent.md)"},
+                            "content": {"type": "string", "description": "The new knowledge to append"}
+                        },
+                        "required": ["path", "content"]
+                    }
+                }
+            }
+        ]
+        
         request = KernelRequest(
             messages=[{"role": "user", "content": prompt}],
             model=self.model,
@@ -102,46 +149,48 @@ class DreamLoop:
             context_window=self.kernel.config.get("context_window", 8192),
             enable_thinking=True, # Allow the Dreamer to reason through the consolidation
             temperature=0.7,
+            tools=tools
         )
         
         try:
-            # Generate markdown directly
             response = await self.kernel.generate(request)
-            raw_text = response.text or ""
             
-            # Log the raw text for debugging
-            self.logger.info(f"DREAM_RUN: {raw_text}")
-                
-            # Extract clean text from <think> tags if present
-            _, clean_text = llm_utils.extract_thinking(raw_text)
-
-            # Parse <index_update>
-            index_content_match = llm_utils.extract_xml_tag(clean_text, "index_update")
-            if index_content_match:
-                new_index = llm_utils.strip_markdown_wrappers(index_content_match)
-                if new_index:
-                    self.index_file.write_text(new_index, encoding="utf-8")
-                    
-            # Parse <user_update>
-            user_content_match = llm_utils.extract_xml_tag(clean_text, "user_update")
-            if user_content_match:
-                new_user = llm_utils.strip_markdown_wrappers(user_content_match)
-                if new_user:
-                    self.user_file.write_text(new_user, encoding="utf-8")
-
-            # Parse <memory_file path="..."> staging file blocks
-            for rel_path, content in llm_utils.extract_xml_tags_with_attr(clean_text, "memory_file", "path"):
-                if not content:
-                    continue
-                # Restrict writes to tools/, domain/, and workflows/ subdirs only (security boundary)
-                if not (rel_path.startswith("tools/") or rel_path.startswith("domain/") or rel_path.startswith("workflows/")):
-                    continue
-                target = (self.memory_dir / rel_path).resolve()
-                # Guard against path traversal — resolved target must stay inside memory_dir
-                if not target.is_relative_to(self.memory_dir.resolve()):
-                    continue
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(content.strip(), encoding="utf-8")
+            if hasattr(response, "tool_calls") and response.tool_calls:
+                import json
+                for tc in response.tool_calls:
+                    try:
+                        name = tc.get("function", {}).get("name")
+                        args = json.loads(tc.get("function", {}).get("arguments", "{}"))
+                        
+                        if name == "update_general_memory":
+                            self.general_file.write_text(args.get("content", ""), encoding="utf-8")
+                        elif name == "update_user_profile":
+                            self.user_file.write_text(args.get("content", ""), encoding="utf-8")
+                        elif name == "append_staging_memory":
+                            rel_path = args.get("path", "")
+                            content = args.get("content", "")
+                            if not content or not rel_path:
+                                continue
+                            if not (rel_path.startswith("tools/") or rel_path.startswith("domain/") or rel_path.startswith("workflows/")):
+                                continue
+                            target = (self.memory_dir / rel_path).resolve()
+                            if not target.is_relative_to(self.memory_dir.resolve()):
+                                continue
+                            target.parent.mkdir(parents=True, exist_ok=True)
+                            
+                            existing = target.read_text(encoding="utf-8") + "\n\n" if target.exists() else ""
+                            target.write_text(existing + content.strip(), encoding="utf-8")
+                    except Exception as ex:
+                        self.logger.error(f"DREAM_TOOL_ERROR: {ex}")
+            
+            # Rebuild index via python logic
+            try:
+                from src.memory.memory_scribe import MemoryScribe
+                # Just use a throwaway session id to call rebuild_index
+                temp_scribe = MemoryScribe(self.workspace_root, "system")
+                temp_scribe.rebuild_index()
+            except Exception:
+                pass
             
             # Cleanup processed turns
             for file in turn_files:
@@ -195,8 +244,37 @@ class DreamLoop:
             f"=== PROTOCOL & OUTPUT FORMAT ===\n"
             f"{librarian_system}\n\n"
             f"Synthesize the staging files above into clean, permanent knowledge documents.\n"
-            f"For EACH staging file (or logical group), output a <destination> and an <artifact filename=\"...\">...</artifact> tag."
+            f"Use the `promote_memory_artifact` tool for each artifact you want to create."
         )
+
+        tools = [
+            {
+                "type": "function",
+                "function": {
+                    "name": "promote_memory_artifact",
+                    "description": "Create a permanent domain or tools artifact from synthesized staging knowledge.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "destination": {
+                                "type": "string", 
+                                "enum": ["domain", "tools"],
+                                "description": "The category folder for this knowledge."
+                            },
+                            "filename": {
+                                "type": "string",
+                                "description": "The target filename, e.g. ollama_integration.md"
+                            },
+                            "content": {
+                                "type": "string",
+                                "description": "The synthesized markdown content."
+                            }
+                        },
+                        "required": ["destination", "filename", "content"]
+                    }
+                }
+            }
+        ]
 
         request = KernelRequest(
             messages=[{"role": "user", "content": prompt}],
@@ -207,40 +285,44 @@ class DreamLoop:
         )
 
         try:
+            request.tools = tools
             response = await self.kernel.generate(request)
-            raw_text = response.text or ""
-
-            self.logger.info(f"LIBRARIAN_BATCH_RUN: {raw_text}")
-
-            _, clean_text = llm_utils.extract_thinking(raw_text)
-
+            
             extracted_any = False
-            blocks = re.split(r"(?=<destination>)", clean_text)
-            for block in blocks:
-                destination = llm_utils.extract_xml_tag(block, "destination")
-                artifacts = llm_utils.extract_xml_tags_with_attr(block, "artifact", "filename")
+            if hasattr(response, "tool_calls") and response.tool_calls:
+                import json
+                for tc in response.tool_calls:
+                    try:
+                        name = tc.get("function", {}).get("name")
+                        if name != "promote_memory_artifact":
+                            continue
+                            
+                        args = json.loads(tc.get("function", {}).get("arguments", "{}"))
+                        destination = args.get("destination", "").lower()
+                        filename = args.get("filename", "")
+                        artifact_content = args.get("content", "")
+                        
+                        if not destination or not filename or not artifact_content:
+                            continue
 
-                if not destination or not artifacts:
-                    continue
+                        if destination == "tools":
+                            target_dir = self.memory_dir / "tools"
+                        else:
+                            target_dir = self.memory_dir / "domain"
 
-                destination = destination.lower()
-                for filename, artifact_content in artifacts:
-                    if destination == "tools":
-                        target_dir = self.memory_dir / "tools"
-                    else:
-                        target_dir = self.memory_dir / "domain"
+                        target_dir.mkdir(parents=True, exist_ok=True)
+                        target_path = target_dir / filename
 
-                    target_dir.mkdir(parents=True, exist_ok=True)
-                    target_path = target_dir / filename
+                        # Avoid overwriting existing artifacts
+                        if target_path.exists():
+                            stem = target_path.stem
+                            suffix = target_path.suffix
+                            target_path = target_dir / f"{stem}_v2{suffix}"
 
-                    # Avoid overwriting existing domain artifacts
-                    if target_path.exists():
-                        stem = target_path.stem
-                        suffix = target_path.suffix
-                        target_path = target_dir / f"{stem}_v2{suffix}"
-
-                    target_path.write_text(artifact_content, encoding="utf-8")
-                    extracted_any = True
+                        target_path.write_text(artifact_content, encoding="utf-8")
+                        extracted_any = True
+                    except Exception as ex:
+                        self.logger.error(f"LIBRARIAN_TOOL_ERROR: {ex}")
 
             # Replace all flagged staging files with pointers if we extracted artifacts
             if extracted_any:
