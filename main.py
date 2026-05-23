@@ -527,7 +527,9 @@ class CitrineOS(UIBridgeMixin, App):
                 self.tool_executor.semantic_manager.sync_index()
                 semantic_results = self.tool_executor.semantic_manager.search(user_goal, top_k=3)
                 if not semantic_results.startswith("Error") and not semantic_results.startswith("No semantic results"):
-                    system_content += f"\n<semantic_memory_injection>\n{semantic_results}\n</semantic_memory_injection>\n"
+                    if self.chat_history and self.chat_history[-1].get("role") == "user":
+                        self.chat_history[-1]["content"] += f"\n\n<semantic_memory_injection>\n{semantic_results}\n</semantic_memory_injection>\n"
+                        self.chat_history[-1].pop("_tokens", None)
             
             self.set_turn(turn_id, selected_skill)
             
