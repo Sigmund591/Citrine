@@ -101,8 +101,9 @@ class ListDirArgs(BaseModel):
 
 @registry.register(
     name="list_dir",
-    description="List the immediate contents of a directory.",
-    schema=ListDirArgs
+    description="List all files and subdirectories in a directory.",
+    schema=ListDirArgs,
+    locked=True
 )
 def list_dir(path: str, context: Any = None) -> str:
     try:

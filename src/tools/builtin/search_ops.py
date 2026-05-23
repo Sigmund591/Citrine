@@ -21,7 +21,8 @@ class GrepArgs(BaseModel):
 @registry.register(
     name="grep",
     description="Search file contents recursively for a text pattern.",
-    schema=GrepArgs
+    schema=GrepArgs,
+    locked=True
 )
 def grep(pattern: str, path: str = ".", context: Any = None) -> str:
     try:
@@ -58,7 +59,8 @@ class FindArgs(BaseModel):
 @registry.register(
     name="find",
     description="Locate files matching a glob pattern.",
-    schema=FindArgs
+    schema=FindArgs,
+    locked=True
 )
 def find(pattern: str, directory: str = ".", context: Any = None) -> str:
     try:

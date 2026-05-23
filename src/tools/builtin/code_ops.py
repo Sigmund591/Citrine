@@ -52,8 +52,9 @@ class GetFileOutlineArgs(BaseModel):
 
 @registry.register(
     name="get_file_outline",
-    description="Parse a Python file and return a highly detailed AST map including classes, functions, and docstrings.",
-    schema=GetFileOutlineArgs
+    description="Get the structural outline (classes, functions, methods) of a Python file.",
+    schema=GetFileOutlineArgs,
+    locked=True
 )
 def get_file_outline(path: str, context: Any = None) -> str:
     return context.ast_manager.get_file_outline(path)
@@ -64,8 +65,9 @@ class ReadSymbolArgs(BaseModel):
 
 @registry.register(
     name="read_symbol",
-    description="Read the exact source code block of a specific class or function.",
-    schema=ReadSymbolArgs
+    description="Read the full source code of a specific class or function.",
+    schema=ReadSymbolArgs,
+    locked=True
 )
 def read_symbol(path: str, symbol_name: str, context: Any = None) -> str:
     try:
@@ -81,8 +83,9 @@ class GetImportsArgs(BaseModel):
 
 @registry.register(
     name="get_imports",
-    description="Get all external and internal modules imported by a file.",
-    schema=GetImportsArgs
+    description="Get all modules that the target file imports.",
+    schema=GetImportsArgs,
+    locked=True
 )
 def get_imports(path: str, context: Any = None) -> str:
     return context.ast_manager.get_imports(path)
@@ -92,8 +95,9 @@ class GetImportedByArgs(BaseModel):
 
 @registry.register(
     name="get_imported_by",
-    description="Find all files in the workspace that import a specific module.",
-    schema=GetImportedByArgs
+    description="Find all files in the workspace that import the target module.",
+    schema=GetImportedByArgs,
+    locked=True
 )
 def get_imported_by(module: str, context: Any = None) -> str:
     return context.ast_manager.get_imported_by(module)
