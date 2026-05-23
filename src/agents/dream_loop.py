@@ -101,6 +101,7 @@ class DreamLoop:
             max_output_tokens=8192,
             context_window=self.kernel.config.get("context_window", 8192),
             enable_thinking=True, # Allow the Dreamer to reason through the consolidation
+            temperature=0.7,
         )
         
         try:
@@ -202,6 +203,7 @@ class DreamLoop:
             model=self.model,
             max_output_tokens=8192,
             context_window=self.kernel.config.get("context_window", 8192),
+            temperature=0.7,
         )
 
         try:
