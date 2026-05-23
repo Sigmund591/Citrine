@@ -5,12 +5,18 @@
 
 from typing import Any, Optional
 
+import tiktoken
+
 def estimate_tokens(msg: dict) -> int:
     if "_tokens" in msg:
         return msg["_tokens"]
     content_str = str(msg.get("content", ""))
     overhead = 50 + (100 if "tool_calls" in msg else 0)
-    tokens = (len(content_str) // 3) + overhead
+    try:
+        enc = tiktoken.get_encoding("cl100k_base")
+        tokens = len(enc.encode(content_str)) + overhead
+    except Exception:
+        tokens = (len(content_str) // 3) + overhead
     msg["_tokens"] = tokens
     return tokens
 
@@ -110,5 +116,9 @@ def append_history(
         entry["tool_call_id"] = tool_call_id
         
     # Pre-compute token estimate once upon insertion
-    entry["_tokens"] = (len(content) // 3) + 50
+    try:
+        enc = tiktoken.get_encoding("cl100k_base")
+        entry["_tokens"] = len(enc.encode(content)) + 50
+    except Exception:
+        entry["_tokens"] = (len(content) // 3) + 50
     chat_history.append(entry)

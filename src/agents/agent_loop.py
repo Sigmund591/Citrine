@@ -12,6 +12,7 @@ import time
 import asyncio
 from datetime import datetime
 from typing import Any, Optional
+import litellm
 
 from pathlib import Path
 
@@ -97,7 +98,11 @@ class ReActAgent:
                 new_msg["tool_call_id"] = msg["tool_call_id"]
             
             if "_tokens" not in msg:
-                msg["_tokens"] = (len(content) // 3) + 50
+                try:
+                    # Accurately count tokens using the model's actual tokenizer
+                    msg["_tokens"] = litellm.token_counter(model=self.synthesizer_model, text=content)
+                except Exception:
+                    msg["_tokens"] = (len(content) // 3) + 50
                 
             new_msg["_tokens"] = msg["_tokens"]
             request_messages.append(new_msg)
