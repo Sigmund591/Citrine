@@ -2,7 +2,6 @@
 # src/tools/mcp_client.py
 # Version: 1
 # Purpose: MCP Client managing subprocess server lifecycle, schemas mapping,
-#          and Progressive Discovery via the search_tools meta-tool.
 
 import os
 import sys
@@ -17,8 +16,10 @@ from mcp.client.stdio import stdio_client
 
 logger = logging.getLogger("mcp_client")
 
+
 class MCPClientManager:
     """Manages the lifecycle of the MCP server subprocess and client connection."""
+
     def __init__(self, workspace_root: Path, session_id: Optional[str] = None):
         self.workspace_root = workspace_root
         self.session_id = session_id
@@ -26,10 +27,10 @@ class MCPClientManager:
         self._loop_task: Optional[asyncio.Task] = None
         self._started_event = asyncio.Event()
         self._stop_event = asyncio.Event()
-        
+
         # Server tools cache: { name: { "name": str, "description": str, "inputSchema": dict } }
         self.server_tools: Dict[str, Dict[str, Any]] = {}
-        
+
         # Set of tools discovered by the agent during the current turn/session
         self.discovered_tools: Set[str] = set()
         self.locked_tools: Set[str] = set()
@@ -65,16 +66,14 @@ class MCPClientManager:
             env["CITRINE_SESSION_ID"] = self.session_id
 
         server_params = StdioServerParameters(
-            command=sys.executable,
-            args=["-m", "src.tools.mcp_server"],
-            env=env
+            command=sys.executable, args=["-m", "src.tools.mcp_server"], env=env
         )
         try:
             async with stdio_client(server_params) as (read, write):
                 async with ClientSession(read, write) as session:
                     await session.initialize()
                     self.session = session
-                    
+
                     # Populate the server tools cache
                     tools_result = await self.session.list_tools()
                     self.server_tools = {}
@@ -88,12 +87,14 @@ class MCPClientManager:
                         self.server_tools[name] = {
                             "name": name,
                             "description": desc,
-                            "inputSchema": schema
+                            "inputSchema": schema,
                         }
-                        
-                    logger.info(f"MCP Client session started. Discovered {len(self.server_tools)} tools on server.")
+
+                    logger.info(
+                        f"MCP Client session started. Discovered {len(self.server_tools)} tools on server."
+                    )
                     self._started_event.set()
-                    
+
                     # Keep active until stop() is called
                     await self._stop_event.wait()
         except Exception as e:
@@ -124,27 +125,29 @@ class MCPClientManager:
         tools = []
         for name, t in self.server_tools.items():
             if name not in self.locked_tools:
-                tools.append({
-                    "type": "function",
-                    "function": {
-                        "name": t["name"],
-                        "description": t["description"],
-                        "parameters": t["inputSchema"]
+                tools.append(
+                    {
+                        "type": "function",
+                        "function": {
+                            "name": t["name"],
+                            "description": t["description"],
+                            "parameters": t["inputSchema"],
+                        },
                     }
-                })
+                )
         return tools
 
     async def dispatch(self, name: str, raw_args: Any) -> str:
         """
         Dispatch a tool call to the MCP Server.
         """
-            
+
         if name in self.locked_tools:
             return f"[TOOL ERROR] Tool '{name}' is physically locked by the security matrix. You MUST use 'read_file' to read its corresponding SKILL.md playbook before the environment will allow you to execute it."
 
         if name not in self.server_tools:
             return f"[TOOL ERROR] Unknown tool '{name}'."
-            
+
         if isinstance(raw_args, str):
             try:
                 args = json.loads(raw_args) if raw_args else {}
@@ -152,22 +155,26 @@ class MCPClientManager:
                 return f"[TOOL ERROR] Invalid arguments JSON: {e}"
         else:
             args = raw_args
-            
+
         try:
             if not self.session:
                 return "[TOOL ERROR] MCP Client Session is not connected."
-                
+
             result = await self.session.call_tool(name, arguments=args)
-            
+
             # Combine text content from the result Content objects
             text_contents = []
             for item in getattr(result, "content", []):
-                t_type = getattr(item, "type", "") or (item.get("type") if isinstance(item, dict) else "")
+                t_type = getattr(item, "type", "") or (
+                    item.get("type") if isinstance(item, dict) else ""
+                )
                 if t_type == "text":
-                    text_text = getattr(item, "text", "") or (item.get("text", "") if isinstance(item, dict) else "")
+                    text_text = getattr(item, "text", "") or (
+                        item.get("text", "") if isinstance(item, dict) else ""
+                    )
                     text_contents.append(text_text)
-                    
+
             return "\n".join(text_contents)
-            
+
         except Exception as e:
             return f"[TOOL ERROR] Execution of '{name}' failed: {e}"
