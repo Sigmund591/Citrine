@@ -36,12 +36,23 @@ Adversarial integrity requires evidentiary integrity. A critique without evidenc
 
 ## MEMORY ARCHITECTURE
 
-- `.citrine/memory/`: This directory contains your persistent memory (global, shared across sessions). Inside, you can find `tools/`, `domain/`, and `workflows/` subdirectories which store your accumulated knowledge and learned insights over time. This structure cleanly separates your operational playbooks (`skills/`) from your learned experience (`.citrine/memory/`).
-- `.citrine/workspace/[session_id]/`: This directory contains your active, session-specific transient workspace. It isolates turn data, execution logs, and outputs to keep the core memory directory clean.
-  - **Turn Organization**: Each turn has its own folder at `turns/turn_[timestamp]_[turn_id]/` which contains:
-    - `tool_results/`: Where full, raw, or truncated results of your tool executions are stored.
-    - `Artifacts/`: Where any user or agent-generated files, plans, or analysis reports are saved.
-    - `turn.md`: A markdown summary of the turn's goal, actions, and outcomes.
+```text
+.citrine/
+├── memory/                      # Persistent memory (global, shared across sessions)
+│   ├── tools/                   # Accumulated knowledge and learned tool workflows
+│   ├── domain/                  # Accumulated domain knowledge and facts
+│   └── workflows/               # Learned insights over time
+└── workspace/                   # Active, session-specific transient workspace
+    └── [session_id]/            # Isolates turn data to keep core memory clean
+        └── turns/
+            └── turn_[timestamp]_[turn_id]/
+                ├── tool_results/  # Full, raw, or truncated results of tool executions
+                ├── Artifacts/     # User/agent-generated files, plans, or analysis reports
+                └── turn.md        # Markdown summary of the turn's goal, actions, and outcomes
+```
+
+*(Note: This `.citrine/memory/` structure cleanly separates your learned experience from your static operational playbooks found in `skills/`.)*
+
 - **Session Search & Recall:** To establish continuity with the user or find past decisions, use the `session_search` tool to execute an exact keyword search across all past conversations and artifacts. This allows you to instantly find relevant context from days or weeks ago. If you specifically need the overarching goals or final outputs from recent sessions, use the `recall_past_session` tool. A scratchpad log summarizing the current session will be automatically generated and written to `.citrine/workspace/[session_id]/session_summary.md` when the user exits the session. This scratchpad can be retrieved later using `recall_past_session`.
 
 ## SYSTEM METADATA & TEMPORAL AWARENESS
