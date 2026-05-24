@@ -1,4 +1,4 @@
-# Citrine v0.0.6
+# Citrine v0.0.7
 # tests/test_mcp_integration.py
 # Version: 1
 # Purpose: Verifies MCPClientManager, subprocess launching, Progressive Discovery, and dispatching.

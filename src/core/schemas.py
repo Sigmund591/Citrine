@@ -1,4 +1,4 @@
-# Citrine v0.0.6
+# Citrine v0.0.7
 # src/core/schemas.py
 # Version: 1
 # Purpose: Defines the global state and strict schemas for agent and kernel payloads.

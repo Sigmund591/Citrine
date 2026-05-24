@@ -1,4 +1,4 @@
-# Citrine v0.0.6
+# Citrine v0.0.7
 # src/memory/memory_scribe.py
 # Version: 1
 # Purpose: Writes structured session data (turns and artifacts) to the session directory.

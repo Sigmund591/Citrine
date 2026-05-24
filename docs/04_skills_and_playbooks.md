@@ -1,6 +1,6 @@
 # Modular Skills & Playbooks
 
-Citrine v0.0.6 implements a decoupled, play-on-demand skill architecture. General cognitive capability is separated from specialized task guidelines to preserve model context and keep instructions targeted.
+Citrine v0.0.7 implements a decoupled, play-on-demand skill architecture. General cognitive capability is separated from specialized task guidelines to preserve model context and keep instructions targeted.
 
 ---
 

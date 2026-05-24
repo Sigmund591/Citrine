@@ -1,4 +1,4 @@
-# Citrine v0.0.6
+# Citrine v0.0.7
 # tests/test_tool_executor.py
 # Version: 1
 # Purpose: Verifies ToolRegistry path confinement, allowlist enforcement, and output caps.

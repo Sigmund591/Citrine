@@ -1,4 +1,4 @@
-# Citrine v0.0.6
+# Citrine v0.0.7
 # src/tools/builtin/code_ops.py
 # Version: 1
 # Purpose: Built-in tools for code structure analysis and file operations.

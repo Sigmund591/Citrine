@@ -1,4 +1,4 @@
-# Citrine v0.0.6
+# Citrine v0.0.7
 # src/kernel/drivers/factory.py
 
 from typing import Any
