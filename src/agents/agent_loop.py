@@ -309,32 +309,7 @@ class ReActAgent:
                             tool_name = tc.get("function", {}).get("name", "")
                             arguments_raw = tc.get("function", {}).get("arguments", "{}")
     
-                            # Hash-based loop detector
                             sig = _sig(tool_name, arguments_raw)
-                            if sig == last_sig:
-                                repeat_count += 1
-                                if repeat_count >= self.repeat_intercept_threshold:
-                                    self.ui.warn(f"Repeated tool call '{tool_name}' detected. Intercepting.")
-                                    request_messages.append({
-                                        "role": "tool",
-                                        "tool_call_id": tc.get("id"),
-                                        "name": tool_name,
-                                        "content": (
-                                            f"<system_notice>\nYou called '{tool_name}' with identical arguments "
-                                            f"{repeat_count + 1} times consecutively. This call was intercepted to prevent an infinite loop. "
-                                            "If you made a typo or syntax error previously, make sure you actually fixed it in your arguments before trying again. "
-                                            "If you are stuck, step back and rethink your approach.\n</system_notice>"
-                                        ),
-                                    })
-                                    last_sig = sig
-                                    repeat_count = 0
-                                    tools_used += 1
-                                    self.ui.update_tool_budget(tools_used, active_tool_budget)
-                                    any_errors = True
-                                    continue
-                            else:
-                                last_sig = sig
-                                repeat_count = 0
     
                             # Resolve a display target (path/dir/pattern/func) for the UI line.
                             target = ""
@@ -369,6 +344,29 @@ class ReActAgent:
     
                             is_error = tool_result.startswith("[TOOL ERROR]") or tool_result.startswith("[ERROR]")
                             status = "error" if is_error else "success"
+                            
+                            # Smart Polling Loop Detector
+                            result_hash = hashlib.sha1(tool_result.encode('utf-8', errors='ignore')).hexdigest()
+                            full_sig = f"{sig}|{result_hash}"
+                            
+                            if full_sig == last_sig:
+                                repeat_count += 1
+                                if repeat_count >= self.repeat_intercept_threshold:
+                                    self.ui.warn(f"Stagnant loop detected for '{tool_name}'.")
+                                    tool_result += (
+                                        f"\n\n<system_notice>\nSTAGNANT LOOP DETECTED: You executed '{tool_name}' with these exact arguments "
+                                        f"{repeat_count + 1} times consecutively, and the output was IDENTICAL every time. "
+                                        "If you are polling for a change, the state has not changed. If you made a typo, you failed to correct it. "
+                                        "Do not repeat this action again immediately. Rethink your approach.\n</system_notice>"
+                                    )
+                                    is_error = True
+                                    status = "error"
+                                    last_sig = full_sig
+                                    repeat_count = 0
+                            else:
+                                last_sig = full_sig
+                                repeat_count = 0
+
                             if is_error:
                                 any_errors = True
                                 cumulative_errors += 1
