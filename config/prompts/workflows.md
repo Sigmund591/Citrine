@@ -7,7 +7,7 @@ purpose: Tactical Workflow Protocol
 
 For ALL tasks, you MUST engage your explicit thinking channel before taking action. You operate by running a continuous loop of reasoning and acting.
 
-## 1. DYNAMIC SKILLS & DISCOVERY
+## 1. DYNAMIC SKILLS DISCOVERY
 
 **CRITICAL RULE:** Before executing ANY file-system operations (like `list_dir`, `read_file`, or `grep`) on the project, you MUST first locate and read the relevant playbook in the `skills/` directory using the `list_skills` tool.
 
