@@ -13,6 +13,7 @@ import logging
 import os
 
 from dotenv import load_dotenv
+
 load_dotenv()
 
 # Suppress noisy warnings from third-party libraries (pydantic, litellm, etc.)
@@ -57,6 +58,7 @@ MAX_RECENT_TOOLS = 8
 
 # ─── The App ─────────────────────────────────────────────────────────────────
 
+
 class CitrineOS(UIBridgeMixin, App):
     CSS_PATH = "citrine.tcss"
 
@@ -74,29 +76,31 @@ class CitrineOS(UIBridgeMixin, App):
     def __init__(self):
         super().__init__()
         self.ui_bridge = self
-        
+
         from src.core.commands import COMMAND_REGISTRY
+
         self.slash_commands = {}
         for cmd in COMMAND_REGISTRY:
             handler = getattr(self, cmd.handler_method, None)
             self.slash_commands[f"/{cmd.name}"] = (cmd.description, handler)
             for alias in cmd.aliases:
                 self.slash_commands[f"/{alias}"] = (f"Alias for /{cmd.name}", handler)
-        
+
         # Base dependencies (do NOT initialize Agent or Scribe yet)
         self.kernel = KernelAdapter()
         self.prompt_builder = PromptBuilder()
         from src.tools.tool_executor import registry, ToolExecutor
+
         self.tool_executor = ToolExecutor(WORKSPACE_ROOT, kernel=self.kernel)
         self.tool_registry: Any = registry
         self.tool_registry.discover_builtin_tools()
-        
+
         # State variables to be lazy-loaded
         self.session_id: str | None = None
         self.scribe: MemoryScribe | None = None
         self.agent: ReActAgent | None = None
         self.turns_folder: str | None = None
-        
+
         self.chat_history: list[dict[str, Any]] = []
         self.turn_count = 1
         self._recent_tools: deque = deque(maxlen=MAX_RECENT_TOOLS)
@@ -136,7 +140,7 @@ class CitrineOS(UIBridgeMixin, App):
         # Eager Session Initialization
         self.session_id = datetime.now().strftime("%Y%m%d_%H%M%S")
         self.scribe = MemoryScribe(WORKSPACE_ROOT, self.session_id)
-        
+
         self.turns_folder = str(self.scribe.turns_dir)
 
         # Attach active session context to the tool executor
@@ -145,9 +149,12 @@ class CitrineOS(UIBridgeMixin, App):
 
         # Initialize MCP Client Manager (started asynchronously in the background)
         from src.tools.mcp_client import MCPClientManager
-        self.mcp_client_manager = MCPClientManager(WORKSPACE_ROOT, session_id=self.session_id)
+
+        self.mcp_client_manager = MCPClientManager(
+            WORKSPACE_ROOT, session_id=self.session_id
+        )
         self.tool_registry = self.mcp_client_manager
-        
+
         # Initialize the agent with the session-specific folders
         self.agent = ReActAgent(
             self.kernel,
@@ -178,7 +185,7 @@ class CitrineOS(UIBridgeMixin, App):
             width = self.size.width
         except Exception:
             width = 120
-            
+
         self._banner_widget = create_banner_widget(width)
         if self._timeline:
             self._timeline.mount(self._banner_widget)
@@ -316,7 +323,9 @@ class CitrineOS(UIBridgeMixin, App):
     def _cmd_help(self, _arg: str) -> None:
         lines = [f"[bold {theme.PRIMARY}]Available commands:[/bold {theme.PRIMARY}]"]
         for cmd, (desc, _) in self.slash_commands.items():
-            lines.append(f"  [{theme.ACCENT}]{cmd:<10}[/{theme.ACCENT}] [{theme.TEXT_DIM}]{desc}[/{theme.TEXT_DIM}]")
+            lines.append(
+                f"  [{theme.ACCENT}]{cmd:<10}[/{theme.ACCENT}] [{theme.TEXT_DIM}]{desc}[/{theme.TEXT_DIM}]"
+            )
         self.print_static_message(Text.from_markup("\n".join(lines)))
 
     def _cmd_clear(self, _arg: str) -> None:
@@ -346,31 +355,49 @@ class CitrineOS(UIBridgeMixin, App):
     @work(exclusive=True)
     async def _summarize_and_exit(self) -> None:
         try:
-            if self.chat_history and self.scribe is not None:
+            if self.scribe is not None:
                 from src.core.schemas import KernelRequest
-                
-                history_text = self.scribe._format_chat_history(self.chat_history)
+
+                history_text = self.scribe.get_session_chronology()
+                if not history_text or history_text == "No turns recorded.":
+                    if self.chat_history:
+                        history_text = self.scribe._format_chat_history(self.chat_history)
+                    else:
+                        history_text = "No history available."
+
+                # Safeguard: truncate characters if history is excessively large
+                if len(history_text) > 60000:
+                    history_text = "... (earlier turns omitted) ...\n" + history_text[-60000:]
+
                 prompt = "Summarize the key events, goals, and findings from this session into a concise scratchpad log. Output ONLY the markdown text for the scratchpad."
-                
+
                 request = KernelRequest(
                     messages=[
                         {"role": "system", "content": prompt},
-                        {"role": "user", "content": history_text}
+                        {"role": "user", "content": history_text},
                     ],
-                    model=self.agent.synthesizer_model if self.agent else self.kernel.config.get("model", "gpt-4o"),
+                    model=self.agent.synthesizer_model
+                    if self.agent
+                    else self.kernel.config.get("model", "gpt-4o"),
                     max_output_tokens=2000,
-                    context_window=8192,
-                    temperature=0.3
+                    context_window=16384,
+                    temperature=0.3,
                 )
-                
+
                 response = await self.kernel.generate(request)
+                summary_text = response.text.strip() if response and response.text else ""
                 
-                scratchpad_file = self.scribe.session_dir / "scratchpad.md"
-                scratchpad_file.write_text(response.text, encoding="utf-8")
+                # Fallback: if generation returns empty or fails, write raw chronology to prevent 0-byte file
+                if not summary_text:
+                    summary_text = f"# Session Summary\n\n(Warning: Summary generation returned an empty response. Falling back to the raw chronology below.)\n\n{history_text}"
+
+                scratchpad_file = self.scribe.session_dir / "session_summary.md"
+                scratchpad_file.write_text(summary_text, encoding="utf-8")
         except Exception as e:
             logger.error("Failed to summarize session: %s", e)
         finally:
             self.exit()
+
 
     # ── Slash hint dropdown ─────────────────────────────────────────────────
 
@@ -394,7 +421,21 @@ class CitrineOS(UIBridgeMixin, App):
         self._slash_hints.update_matches(matches)
 
     def on_key(self, event) -> None:
-        if event.key not in ("shift", "ctrl", "alt", "meta", "shift_l", "shift_r", "ctrl_l", "ctrl_r", "alt_l", "alt_r", "meta_l", "meta_r", "super"):
+        if event.key not in (
+            "shift",
+            "ctrl",
+            "alt",
+            "meta",
+            "shift_l",
+            "shift_r",
+            "ctrl_l",
+            "ctrl_r",
+            "alt_l",
+            "alt_r",
+            "meta_l",
+            "meta_r",
+            "super",
+        ):
             self._last_activity_time = time.time()
 
     def on_mouse_down(self, event) -> None:
@@ -416,6 +457,7 @@ class CitrineOS(UIBridgeMixin, App):
                 murmurs = []
                 try:
                     import yaml
+
                     murmurs_file = WORKSPACE_ROOT / "murmurs.yaml"
                     if murmurs_file.exists():
                         with open(murmurs_file, "r", encoding="utf-8") as f:
@@ -424,30 +466,32 @@ class CitrineOS(UIBridgeMixin, App):
                                 murmurs = data["murmurs"]
                 except Exception as e:
                     logger.error(f"Failed to load murmurs.yaml: {e}")
-                
+
                 if not murmurs:
                     murmurs = ["[dim]✦ Citrinitas is stagnant.[/dim]"]
                 selected = random.choice(murmurs)
-                
-                clean_text = re.sub(r'\[dim\]|\[/dim\]|✦|⚙|⚡|✿', '', selected).strip()
-                if '\n' in clean_text:
-                    first_line, rest = clean_text.split('\n', 1)
-                    if first_line.strip().endswith(':'):
+
+                clean_text = re.sub(r"\[dim\]|\[/dim\]|✦|⚙|⚡|✿", "", selected).strip()
+                if "\n" in clean_text:
+                    first_line, rest = clean_text.split("\n", 1)
+                    if first_line.strip().endswith(":"):
                         clean_text = rest.strip()
                 if not clean_text.endswith("..."):
                     clean_text += "..."
 
-                murmur_msg = ThinkingMessage(content=clean_text, title="Citrinitas (Ambient)")
-                
+                murmur_msg = ThinkingMessage(
+                    content=clean_text, title="Citrinitas (Ambient)"
+                )
+
                 # We are in the main UI thread (via set_interval), so just mount it directly
                 if self._timeline is not None:
                     self._timeline.mount(murmur_msg)
                 murmur_msg.finalize_stream()
                 self.ui_bridge._throttled_scroll(force=True)
-                
+
                 if os.environ.get("CITRINE_MURMUR_TTS", "false").lower() == "true":
                     tts.speak(clean_text)
-                
+
                 self._last_activity_time = time.time()
 
     # ── Input handler ───────────────────────────────────────────────────────
@@ -482,13 +526,15 @@ class CitrineOS(UIBridgeMixin, App):
         self.print_turn_header(self.turn_count, timestamp)
 
         formatted_content = f"[TURN {self.turn_count:02d}] [{timestamp}]\n{user_input}"
-        self.chat_history.append({
-            "role": "user",
-            "content": formatted_content,
-            "raw_content": user_input,
-            "timestamp": timestamp,
-            "turn": self.turn_count,
-        })
+        self.chat_history.append(
+            {
+                "role": "user",
+                "content": formatted_content,
+                "raw_content": user_input,
+                "timestamp": timestamp,
+                "turn": self.turn_count,
+            }
+        )
 
         if self._history_input:
             self._history_input.placeholder = "Working..."
@@ -503,55 +549,77 @@ class CitrineOS(UIBridgeMixin, App):
         assert self.scribe is not None
 
         turn_id = str(uuid.uuid4())
-        
+
         turn_dir = self.scribe.create_turn_context(turn_id)
         self.tool_executor.session_dir = turn_dir / "tool_results"
         self.agent.output_folder = str(turn_dir / "Artifacts")
-        
+
         telemetry = TelemetryEmitter(turn_id, str(turn_dir))
         try:
             self.update_status("Working", None, None)
-            
+
             last = self.chat_history[-1] if self.chat_history else {}
             user_goal = str(last.get("raw_content", last.get("content", "Chat")))
             telemetry.emit("TURN_START", user_goal=user_goal, mode="execution")
-            
+
             selected_skill = "workflows.md"
             system_content = self.prompt_builder.build_master_index_prompt(
-                WORKSPACE_ROOT, 
-                required_context=["soul.md", selected_skill]
+                WORKSPACE_ROOT, required_context=["soul.md", selected_skill]
             )
-            
+
             # Level 3: Semantic Auto-Injection
             if len(user_goal) > 5 and self.tool_executor.semantic_manager is not None:
                 self.tool_executor.semantic_manager.sync_index()
-                semantic_results = self.tool_executor.semantic_manager.search(user_goal, top_k=3)
-                if not semantic_results.startswith("Error") and not semantic_results.startswith("No semantic results"):
-                    if self.chat_history and self.chat_history[-1].get("role") == "user":
-                        self.chat_history[-1]["content"] += f"\n\n<semantic_memory_injection>\n{semantic_results}\n</semantic_memory_injection>\n"
+                semantic_results = self.tool_executor.semantic_manager.search(
+                    user_goal, top_k=3
+                )
+                if not semantic_results.startswith(
+                    "Error"
+                ) and not semantic_results.startswith("No semantic results"):
+                    if (
+                        self.chat_history
+                        and self.chat_history[-1].get("role") == "user"
+                    ):
+                        self.chat_history[-1]["content"] += (
+                            f"\n\n<semantic_memory_injection>\n{semantic_results}\n</semantic_memory_injection>\n"
+                        )
                         self.chat_history[-1].pop("_tokens", None)
-            
+
             self.set_turn(turn_id, selected_skill)
-            
-            await self.agent.run_loop(turn_id, user_goal, telemetry, self.chat_history, system_content, selected_skill)
-            
+
+            await self.agent.run_loop(
+                turn_id,
+                user_goal,
+                telemetry,
+                self.chat_history,
+                system_content,
+                selected_skill,
+            )
+
             # Finalize turn
             MAX_HISTORY_TURNS = 5
             if self.chat_history:
                 last_turn = self.chat_history[-1].get("turn", 0)
                 cutoff = last_turn - MAX_HISTORY_TURNS + 1
-                self.chat_history[:] = [m for m in self.chat_history if m.get("turn", 0) >= cutoff]
-                
+                self.chat_history[:] = [
+                    m for m in self.chat_history if m.get("turn", 0) >= cutoff
+                ]
+
                 final_raw = self.chat_history[-1].get("raw_content", "")
-                chat_path = self.scribe.write_artifact(f"chat_{turn_id}.txt", final_raw, self.agent.output_folder)
+                chat_path = self.scribe.write_artifact(
+                    f"chat_{turn_id}.txt", final_raw, self.agent.output_folder
+                )
                 telemetry.emit("AGENT_LOOP_COMPLETE", output=chat_path)
-            
-            self.scribe.write_turn(turn_dir, turn_id, user_goal, self.chat_history or [])
+
+            self.scribe.write_turn(
+                turn_dir, turn_id, user_goal, self.chat_history or []
+            )
             telemetry.emit("TURN_END")
-            
+
             self._increment_turn()
         except Exception as e:
             import traceback
+
             tb = traceback.format_exc()
             logger.error("Orchestrator turn failed: %s", e, exc_info=True)
             self.error(f"System Error: {e}\n{tb}")
@@ -583,6 +651,7 @@ class CitrineOS(UIBridgeMixin, App):
 
 
 WORKSPACE_ROOT = Path(__file__).resolve().parent
+
 
 def main() -> None:
     CitrineOS().run()

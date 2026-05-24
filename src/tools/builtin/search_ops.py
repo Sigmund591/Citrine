@@ -12,6 +12,7 @@ import glob
 import subprocess
 import json
 import sys
+import asyncio
 from pathlib import Path
 
 class GrepArgs(BaseModel):
@@ -24,7 +25,7 @@ class GrepArgs(BaseModel):
     schema=GrepArgs,
     locked=True
 )
-def grep(pattern: str, path: str = ".", context: Any = None) -> str:
+async def grep(pattern: str, path: str = ".", context: Any = None) -> str:
     try:
         resolved = context._resolve_path(path)
     except ValueError as e:
@@ -40,15 +41,25 @@ def grep(pattern: str, path: str = ".", context: Any = None) -> str:
         else:
             cmd = ["grep", "-r", "-n", "-C", "1", "-e", pattern, str(resolved)]
             
-        result = subprocess.run(
-            cmd, capture_output=True, text=True, shell=False, timeout=10,
+        process = await asyncio.create_subprocess_exec(
+            *cmd,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE
         )
-        if result.returncode > 1:
-            return f"[ERROR] search failed:\n{result.stderr}"
-        output = result.stdout or result.stderr or "(no matches)"
+        
+        try:
+            stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=10)
+        except asyncio.TimeoutError:
+            process.kill()
+            return "[ERROR] search timed out."
+            
+        if process.returncode > 1:
+            return f"[ERROR] search failed:\n{stderr.decode('utf-8')}"
+            
+        out_str = stdout.decode('utf-8') if stdout else ""
+        err_str = stderr.decode('utf-8') if stderr else ""
+        output = out_str or err_str or "(no matches)"
         return output
-    except subprocess.TimeoutExpired:
-        return "[ERROR] search timed out."
     except OSError as e:
         return f"[ERROR] search failed: {e}"
 

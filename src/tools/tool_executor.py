@@ -55,7 +55,7 @@ class Tool:
 
 
 
-    def execute(self, raw_args: dict | str) -> str:
+    async def execute(self, raw_args: dict | str) -> str:
         """Validate args via Pydantic; surface any failure as an observation, not an exception."""
         # 1. Parse JSON if needed
         try:
@@ -80,7 +80,12 @@ class Tool:
             sig = inspect.signature(self.fn)
             if 'context' in sig.parameters:
                 kwargs['context'] = registry.context
-            result = self.fn(**kwargs)
+            
+            if inspect.iscoroutinefunction(self.fn):
+                result = await self.fn(**kwargs)
+            else:
+                result = self.fn(**kwargs)
+            
             return str(result) if result is not None else ""
         except Exception as e:
             return f"[TOOL ERROR] Execution of '{self.name}' failed: {type(e).__name__}: {e}"
@@ -105,10 +110,10 @@ class ToolRegistry:
     def get_litellm_tools(self) -> List[dict]:
         return [t.to_litellm() for t in self.tools.values() if not t.is_locked]
 
-    def dispatch(self, name: str, raw_args: dict | str) -> str:
+    async def dispatch(self, name: str, raw_args: dict | str) -> str:
         if name not in self.tools:
             return f"[TOOL ERROR] Unknown tool '{name}'. Available: {sorted(self.tools)}"
-        return self.tools[name].execute(raw_args)
+        return await self.tools[name].execute(raw_args)
 
     def discover_builtin_tools(self):
         """Dynamically imports everything in src/tools/builtin/"""

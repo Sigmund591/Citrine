@@ -174,3 +174,52 @@ class MemoryScribe:
             logging.getLogger(__name__).error(f"Failed to log artifact to FTS: {e}")
 
         return artifact_path
+
+    def get_session_chronology(self) -> str:
+        """
+        Scans the turns directory, reads turn.md files chronologically,
+        and builds a compact summary of goals and final assistant responses for all turns.
+        """
+        import re
+        if not self.turns_dir.exists():
+            return "No turns recorded."
+            
+        turn_dirs = sorted(self.turns_dir.glob("turn_*"))
+        if not turn_dirs:
+            return "No turns recorded."
+            
+        digest_parts = []
+        for idx, td in enumerate(turn_dirs):
+            turn_file = td / "turn.md"
+            if not turn_file.exists():
+                continue
+                
+            try:
+                content = turn_file.read_text(encoding="utf-8")
+                
+                # Extract goal
+                goal_match = re.search(r"\*\*User Goal:\*\*\s*(.*)", content)
+                goal = goal_match.group(1).strip() if goal_match else "Unknown Goal"
+                
+                # Extract last Assistant response
+                assistant_headers = list(re.finditer(r"^###\s+.*Assistant.*$", content, re.MULTILINE))
+                if assistant_headers:
+                    last_header = assistant_headers[-1]
+                    assistant_response = content[last_header.end():].strip()
+                else:
+                    assistant_response = "No response recorded."
+                    
+                # Truncate assistant response to prevent overflowing context
+                if len(assistant_response) > 1500:
+                    assistant_response = assistant_response[:1500] + "... (truncated)"
+                    
+                digest_parts.append(
+                    f"### Turn {idx + 1}\n"
+                    f"**User Goal:** {goal}\n"
+                    f"**Assistant Response:**\n{assistant_response}\n"
+                )
+            except Exception as e:
+                digest_parts.append(f"### Turn {idx + 1}\n[Error reading turn: {e}]\n")
+                
+        return "\n".join(digest_parts)
+

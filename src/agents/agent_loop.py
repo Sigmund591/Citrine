@@ -415,7 +415,7 @@ class ReActAgent:
                         current_tokens = sum(m.get("_tokens", len(str(m.get("content", ""))) // 3 + 50) for m in request_messages)
                         safe_token_budget = max(1000, self.context_window - current_tokens - 1000)
                         MAX_TOOL_RESULT_CHARS = min(12_000, safe_token_budget * 3)
-                        if len(tool_result) > MAX_TOOL_RESULT_CHARS:
+                        if len(tool_result) > MAX_TOOL_RESULT_CHARS and tool_name != "read_file":
                             safe_name = f"tool_out_{tool_name}_{uuid.uuid4().hex[:8]}.txt"
                             tool_results_path = str(Path(self.output_folder).parent / "tool_results")
                             out_path = self.scribe.write_artifact(safe_name, tool_result, tool_results_path)

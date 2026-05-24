@@ -37,8 +37,8 @@ class DreamLoop:
         self.logger.addHandler(handler)
         
 
-    async def run(self, turn_files: list[Path]):
-        if not turn_files:
+    async def run(self, session_files: list[Path]):
+        if not session_files:
             return
             
         # Step 1: Orient (Read the Index & User Profile)
@@ -66,13 +66,13 @@ class DreamLoop:
                     except Exception:
                         pass
                 
-        # Step 2: Consolidate (Read the Scribe Logs)
-        turns_content = ""
-        for file in turn_files:
+        # Step 2: Consolidate (Read the Session Logs)
+        sessions_content = ""
+        for file in session_files:
             try:
-                header_name = file.parent.name if file.name == "turn.md" else file.name
-                turns_content += f"\n\n--- {header_name} ---\n"
-                turns_content += file.read_text(encoding="utf-8")
+                header_name = file.parent.name if file.name == "session_summary.md" else file.name
+                sessions_content += f"\n\n--- {header_name} ---\n"
+                sessions_content += file.read_text(encoding="utf-8")
             except Exception:
                 pass
                 
@@ -88,11 +88,11 @@ class DreamLoop:
 
         prompt = (
             f"[SYSTEM: MASTER PROMPT]\n"
-            f"You are performing a dream - a reflective, asynchronous pass over your recent turn memory files.\n\n"
+            f"You are performing a dream - a reflective, asynchronous pass over your recent session memory files.\n\n"
             f"=== CURRENT INDEX.MD ===\n{index_content}\n\n"
             f"=== CURRENT USER.MD ===\n{user_content}"
             f"{staging_section}\n\n"
-            f"=== RECENT TURN LOGS ===\n{turns_content}\n\n"
+            f"=== RECENT SESSION LOGS ===\n{sessions_content}\n\n"
             f"=== PROTOCOL & OUTPUT FORMAT ===\n{dream_system}\n\n"
         )
         
@@ -192,10 +192,13 @@ class DreamLoop:
             except Exception:
                 pass
             
-            # Cleanup processed turns
-            for file in turn_files:
+            # Cleanup processed sessions
+            for file in session_files:
                 try:
                     file.unlink()
+                    import shutil
+                    if file.parent.exists() and not any(file.parent.iterdir()):
+                        shutil.rmtree(file.parent)
                 except OSError:
                     pass
                     

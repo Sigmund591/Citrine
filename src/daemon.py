@@ -30,17 +30,14 @@ class IdleDaemon(threading.Thread):
         except OSError:
             pass
 
-    def get_unconsolidated_turns(self) -> list[Path]:
+    def get_unconsolidated_sessions(self) -> list[Path]:
         workspace_dir = self.workspace_root / ".citrine" / "workspace"
         if not workspace_dir.exists():
             return []
-        # Find all turns across all sessions that haven't been dreamed yet
-        # The structure is workspace_dir / <session_id> / "turns" / "turn_<timestamp>_<turn_id>" / "turn.md"
-        turns = []
-        for p in workspace_dir.rglob("turn.md"):
-            if p.parent.name.startswith("turn_"):
-                turns.append(p)
-        return turns
+        sessions = []
+        for p in workspace_dir.rglob("session_summary.md"):
+            sessions.append(p)
+        return sessions
 
     def run(self):
         from src.agents.dream_loop import DreamLoop
@@ -48,19 +45,19 @@ class IdleDaemon(threading.Thread):
         while True:
             time.sleep(self.check_interval)
             
-            turns = self.get_unconsolidated_turns()
-            count = len(turns)
+            sessions = self.get_unconsolidated_sessions()
+            count = len(sessions)
             
             if count == 0:
                 continue
                 
             current_time = time.time()
-            # Find the most recently modified turn file to determine inactivity
-            latest_turn = max(turns, key=lambda p: p.stat().st_mtime)
-            age_of_last_turn = current_time - latest_turn.stat().st_mtime
+            # Find the most recently modified session file to determine inactivity
+            latest_session = max(sessions, key=lambda p: p.stat().st_mtime)
+            age_of_last_turn = current_time - latest_session.stat().st_mtime
 
-            # THE DREAM LOOP TRIGGER: 15+ turns OR 24 hours (86400s) of inactivity
-            if count >= 15 or age_of_last_turn > 86400:
+            # THE DREAM LOOP TRIGGER: 7+ sessions OR 24 hours (86400s) of inactivity
+            if count >= 7 or age_of_last_turn > 86400:
                 self._try_clear_stale_lock()
                 try:
                     with open(self.lock_file, "x") as f:
@@ -74,7 +71,7 @@ class IdleDaemon(threading.Thread):
                         if self._status_callback:
                             self._status_callback("Dreaming")
                         loop = DreamLoop(self.workspace_root)
-                        asyncio.run(loop.run(turns))
+                        asyncio.run(loop.run(sessions))
                         
                         candidates = loop.get_promotion_candidates()
                         if candidates:

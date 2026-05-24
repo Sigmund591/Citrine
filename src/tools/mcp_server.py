@@ -95,9 +95,9 @@ def build_tool_wrapper(tool_name: str) -> Callable:
         cleaned_doc = "[LOCKED] " + cleaned_doc
     
     fn_code = f"""
-def {tool_name}({params_str}) -> str:
+async def {tool_name}({params_str}) -> str:
     \"\"\"{cleaned_doc}\"\"\"
-    return registry.dispatch({repr(tool_name)}, {{{args_str}}})
+    return await registry.dispatch({repr(tool_name)}, {{{args_str}}})
 """
     local_vars: dict[str, Any] = {"registry": registry, "Any": Any}
     exec(fn_code, globals(), local_vars)

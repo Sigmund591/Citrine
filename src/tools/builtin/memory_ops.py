@@ -48,7 +48,7 @@ def recall_past_session(offset: int = 1, context: Any = None) -> str:
         output = f"--- Previous Session: {target_session.name} (Offset: {offset}) ---\n\n"
         
         # Look for scratchpad
-        scratchpad = target_session / "scratchpad.md"
+        scratchpad = target_session / "session_summary.md"
         if scratchpad.exists():
             output += f"--- Scratchpad ---\n{scratchpad.read_text(encoding='utf-8')}\n\n"
             

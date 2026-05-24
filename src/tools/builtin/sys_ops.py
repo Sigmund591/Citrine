@@ -13,6 +13,7 @@ import subprocess
 import json
 import sys
 import tempfile
+import asyncio
 from pathlib import Path
 
 class RunPythonArgs(BaseModel):
@@ -24,7 +25,7 @@ class RunPythonArgs(BaseModel):
     schema=RunPythonArgs,
     locked=True
 )
-def run_python_snippet(code: str, context: Any = None) -> str:
+async def run_python_snippet(code: str, context: Any = None) -> str:
     if "identity.md" in code or "soul.md" in code:
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     temp_path = None
@@ -33,24 +34,29 @@ def run_python_snippet(code: str, context: Any = None) -> str:
             f.write(code)
             temp_path = f.name
 
-        result = subprocess.run(
-            [sys.executable, "-I", temp_path],
+        process = await asyncio.create_subprocess_exec(
+            sys.executable, "-I", temp_path,
             cwd=str(context.workspace_root),
-            capture_output=True, text=True, timeout=10, shell=False,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE
         )
 
-        output = result.stdout
-        if result.stderr:
+        try:
+            stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=10)
+        except asyncio.TimeoutError:
+            process.kill()
+            return "[ERROR] Python snippet execution timed out after 10 seconds."
+
+        output = stdout.decode('utf-8') if stdout else ""
+        if stderr:
             if output:
                 output += "\n"
-            output += f"[STDERR]\n{result.stderr}"
+            output += f"[STDERR]\n{stderr.decode('utf-8')}"
 
-        if result.returncode != 0:
-            return f"[ERROR] Script exited with code {result.returncode}:\n{output}"
+        if process.returncode != 0:
+            return f"[ERROR] Script exited with code {process.returncode}:\n{output}"
 
         return output or "(executed successfully with no output)"
-    except subprocess.TimeoutExpired:
-        return "[ERROR] Python snippet execution timed out after 10 seconds."
     except Exception as e:
         return f"[ERROR] Execution failed: {e}"
     finally:
@@ -88,19 +94,31 @@ class BashCommandArgs(BaseModel):
     schema=BashCommandArgs,
     locked=True
 )
-def run_bash_command(command: str, context: Any = None) -> str:
+async def run_bash_command(command: str, context: Any = None) -> str:
     if "identity.md" in command or "soul.md" in command:
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:
-        result = subprocess.run(command, shell=True, cwd=str(context.workspace_root), capture_output=True, text=True, timeout=30)
-        output = result.stdout
-        if result.stderr:
-            output += f"\n[STDERR]\n{result.stderr}"
-        if result.returncode != 0:
-            return f"[ERROR] Command exited with code {result.returncode}:\n{output}"
+        process = await asyncio.create_subprocess_shell(
+            command,
+            cwd=str(context.workspace_root),
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE
+        )
+        
+        try:
+            stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=30)
+        except asyncio.TimeoutError:
+            process.kill()
+            return "[ERROR] Bash command timed out after 30 seconds."
+
+        output = stdout.decode('utf-8') if stdout else ""
+        if stderr:
+            output += f"\n[STDERR]\n{stderr.decode('utf-8')}"
+            
+        if process.returncode != 0:
+            return f"[ERROR] Command exited with code {process.returncode}:\n{output}"
+            
         return output or "(executed successfully with no output)"
-    except subprocess.TimeoutExpired:
-        return "[ERROR] Bash command timed out after 30 seconds."
     except Exception as e:
         return f"[ERROR] Execution failed: {e}"
 

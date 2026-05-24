@@ -26,24 +26,28 @@ def workspace(tmp_path):
 # read_file
 # ---------------------------------------------------------------------------
 
-def test_read_file_success(workspace):
-    result = workspace.dispatch("read_file", {"path": "src/main.py"})
+@pytest.mark.asyncio
+async def test_read_file_success(workspace):
+    result = await workspace.dispatch("read_file", {"path": "src/main.py"})
     assert "print('hello')" in result
 
 
-def test_read_file_not_found(workspace):
-    result = workspace.dispatch("read_file", {"path": "nonexistent.py"})
+@pytest.mark.asyncio
+async def test_read_file_not_found(workspace):
+    result = await workspace.dispatch("read_file", {"path": "nonexistent.py"})
     assert result.startswith("[ERROR]")
 
 
-def test_read_file_path_traversal_denied(workspace):
-    result = workspace.dispatch("read_file", {"path": "../../../etc/passwd"})
+@pytest.mark.asyncio
+async def test_read_file_path_traversal_denied(workspace):
+    result = await workspace.dispatch("read_file", {"path": "../../../etc/passwd"})
     assert result.startswith("[ERROR]")
     assert "traversal" in result.lower()
 
 
-def test_read_file_empty_path_denied(workspace):
-    result = workspace.dispatch("read_file", {"path": ""})
+@pytest.mark.asyncio
+async def test_read_file_empty_path_denied(workspace):
+    result = await workspace.dispatch("read_file", {"path": ""})
     assert "ERROR" in result
 
 
@@ -51,24 +55,28 @@ def test_read_file_empty_path_denied(workspace):
 # list_dir
 # ---------------------------------------------------------------------------
 
-def test_list_dir_success(workspace):
-    result = workspace.dispatch("list_dir", {"path": "src"})
+@pytest.mark.asyncio
+async def test_list_dir_success(workspace):
+    result = await workspace.dispatch("list_dir", {"path": "src"})
     assert "main.py" in result
 
 
-def test_list_dir_marks_subdirs_with_slash(workspace, tmp_path):
+@pytest.mark.asyncio
+async def test_list_dir_marks_subdirs_with_slash(workspace, tmp_path):
     (tmp_path / "subdir").mkdir()
-    result = workspace.dispatch("list_dir", {"path": "."})
+    result = await workspace.dispatch("list_dir", {"path": "."})
     assert "subdir/" in result
 
 
-def test_list_dir_not_a_directory(workspace):
-    result = workspace.dispatch("list_dir", {"path": "src/main.py"})
+@pytest.mark.asyncio
+async def test_list_dir_not_a_directory(workspace):
+    result = await workspace.dispatch("list_dir", {"path": "src/main.py"})
     assert result.startswith("[ERROR]")
 
 
-def test_list_dir_path_traversal_denied(workspace):
-    result = workspace.dispatch("list_dir", {"path": "../../"})
+@pytest.mark.asyncio
+async def test_list_dir_path_traversal_denied(workspace):
+    result = await workspace.dispatch("list_dir", {"path": "../../"})
     assert result.startswith("[ERROR]")
 
 
@@ -76,23 +84,27 @@ def test_list_dir_path_traversal_denied(workspace):
 # grep
 # ---------------------------------------------------------------------------
 
-def test_grep_finds_pattern(workspace):
-    result = workspace.dispatch("grep", {"pattern": "hello", "path": "src"})
+@pytest.mark.asyncio
+async def test_grep_finds_pattern(workspace):
+    result = await workspace.dispatch("grep", {"pattern": "hello", "path": "src"})
     assert "main.py" in result
 
 
-def test_grep_no_matches(workspace):
-    result = workspace.dispatch("grep", {"pattern": "ZZZNOMATCH", "path": "src"})
+@pytest.mark.asyncio
+async def test_grep_no_matches(workspace):
+    result = await workspace.dispatch("grep", {"pattern": "ZZZNOMATCH", "path": "src"})
     assert "no matches" in result or result.strip() == ""
 
 
-def test_grep_empty_pattern_returns_error(workspace):
-    result = workspace.dispatch("grep", {"pattern": "", "path": "src"})
+@pytest.mark.asyncio
+async def test_grep_empty_pattern_returns_error(workspace):
+    result = await workspace.dispatch("grep", {"pattern": "", "path": "src"})
     assert "ERROR" in result
 
 
-def test_grep_path_traversal_denied(workspace):
-    result = workspace.dispatch("grep", {"pattern": "root", "path": "../../etc"})
+@pytest.mark.asyncio
+async def test_grep_path_traversal_denied(workspace):
+    result = await workspace.dispatch("grep", {"pattern": "root", "path": "../../etc"})
     assert result.startswith("[ERROR]")
 
 
@@ -100,18 +112,21 @@ def test_grep_path_traversal_denied(workspace):
 # find
 # ---------------------------------------------------------------------------
 
-def test_find_matches_glob(workspace):
-    result = workspace.dispatch("find", {"pattern": "*.py", "directory": "."})
+@pytest.mark.asyncio
+async def test_find_matches_glob(workspace):
+    result = await workspace.dispatch("find", {"pattern": "*.py", "directory": "."})
     assert "main.py" in result
 
 
-def test_find_no_matches(workspace):
-    result = workspace.dispatch("find", {"pattern": "*.rs", "directory": "."})
+@pytest.mark.asyncio
+async def test_find_no_matches(workspace):
+    result = await workspace.dispatch("find", {"pattern": "*.rs", "directory": "."})
     assert "no files matched" in result
 
 
-def test_find_directory_not_found(workspace):
-    result = workspace.dispatch("find", {"pattern": "*.py", "directory": "ghost"})
+@pytest.mark.asyncio
+async def test_find_directory_not_found(workspace):
+    result = await workspace.dispatch("find", {"pattern": "*.py", "directory": "ghost"})
     assert result.startswith("[ERROR]")
 
 
@@ -122,12 +137,14 @@ def test_find_directory_not_found(workspace):
 # Allowlist enforcement
 # ---------------------------------------------------------------------------
 
-def test_disallowed_tool_raises_value_error(workspace):
-    result = workspace.dispatch("run_shell", {"cmd": "ls"})
+@pytest.mark.asyncio
+async def test_disallowed_tool_raises_value_error(workspace):
+    result = await workspace.dispatch("run_shell", {"cmd": "ls"})
     assert "ERROR" in result
 
 
-def test_get_tool_schemas_returns_all_tools(workspace):
+@pytest.mark.asyncio
+async def test_get_tool_schemas_returns_all_tools(workspace):
     schemas = workspace.get_litellm_tools()
     # run_python_snippet is locked, so it should NOT be returned by default
     assert not any(s["function"]["name"] == "run_python_snippet" for s in schemas)
