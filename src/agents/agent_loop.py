@@ -200,7 +200,6 @@ class ReActAgent:
         telemetry: TelemetryEmitter,
         chat_history: list[dict[str, Any]],
         system_content: str,
-        selected_skill: str,
     ) -> None:
         """ReAct-style tool-aware chat agent loop."""
         telemetry.emit("AGENT_LOOP_START")

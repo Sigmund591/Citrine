@@ -562,9 +562,8 @@ class CitrineOS(UIBridgeMixin, App):
             user_goal = str(last.get("raw_content", last.get("content", "Chat")))
             telemetry.emit("TURN_START", user_goal=user_goal, mode="execution")
 
-            selected_skill = "workflows.md"
             system_content = self.prompt_builder.build_master_index_prompt(
-                WORKSPACE_ROOT, required_context=[selected_skill]
+                WORKSPACE_ROOT, required_context=[]
             )
 
             # Level 3: Semantic Auto-Injection
@@ -585,7 +584,7 @@ class CitrineOS(UIBridgeMixin, App):
                         )
                         self.chat_history[-1].pop("_tokens", None)
 
-            self.set_turn(turn_id, selected_skill)
+            self.set_turn(turn_id, "")
 
             await self.agent.run_loop(
                 turn_id,
@@ -593,7 +592,6 @@ class CitrineOS(UIBridgeMixin, App):
                 telemetry,
                 self.chat_history,
                 system_content,
-                selected_skill,
             )
 
             # Finalize turn
