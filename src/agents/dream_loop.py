@@ -84,6 +84,8 @@ class DreamLoop:
         else:
             dream_system = "You are performing a dream - a reflective pass over your memory files. Synthesize what you've learned recently into durable, well-organized memories so that future sessions can orient quickly."
             
+        dream_system += "\nPrefer appending new rules and observations to general.md and USER.md using the append tools rather than completely overwriting them."
+            
         staging_section = f"\n\n=== EXISTING STAGING FILES ===\n{staging_content}" if staging_content else ""
 
         prompt = (
@@ -128,6 +130,34 @@ class DreamLoop:
             {
                 "type": "function",
                 "function": {
+                    "name": "append_general_memory",
+                    "description": "Append new cross-project facts and operational rules to general.md without overwriting existing content.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "content": {"type": "string", "description": "The new markdown content to append to general.md"}
+                        },
+                        "required": ["content"]
+                    }
+                }
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "append_user_profile",
+                    "description": "Append new observations to the persistent psychological dossier on the user without overwriting existing content.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "content": {"type": "string", "description": "The new markdown content to append to USER.md"}
+                        },
+                        "required": ["content"]
+                    }
+                }
+            },
+            {
+                "type": "function",
+                "function": {
                     "name": "append_staging_memory",
                     "description": "Append new topic-specific knowledge to a staging file.",
                     "parameters": {
@@ -162,10 +192,26 @@ class DreamLoop:
                         name = tc.get("function", {}).get("name")
                         args = json.loads(tc.get("function", {}).get("arguments", "{}"))
                         
-                        if name == "update_general_memory":
-                            self.general_file.write_text(args.get("content", ""), encoding="utf-8")
-                        elif name == "update_user_profile":
-                            self.user_file.write_text(args.get("content", ""), encoding="utf-8")
+                        if name in ("update_general_memory", "update_user_profile", "append_general_memory", "append_user_profile"):
+                            content = args.get("content", "")
+                            is_update = name.startswith("update_")
+                            target_file = self.general_file if "general" in name else self.user_file
+                            
+                            if is_update and len(content.strip()) < 50:
+                                self.logger.warning(f"Rejected suspiciously short {name} operation (len: {len(content)}).")
+                                continue
+                                
+                            if target_file.exists():
+                                import shutil
+                                backup_path = target_file.with_suffix(".md.bak")
+                                shutil.copy2(target_file, backup_path)
+                                
+                            if is_update:
+                                target_file.write_text(content, encoding="utf-8")
+                            else:
+                                existing = target_file.read_text(encoding="utf-8") + "\n\n" if target_file.exists() else ""
+                                target_file.write_text(existing + content.strip(), encoding="utf-8")
+
                         elif name == "append_staging_memory":
                             rel_path = args.get("path", "")
                             content = args.get("content", "")
