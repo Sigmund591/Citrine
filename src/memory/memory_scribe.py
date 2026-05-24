@@ -20,7 +20,7 @@ class MemoryScribe:
         
         # Route specifically to the session workspace folder
         self.global_memory_dir = self.workspace_root / ".citrine" / "memory"
-        self.session_dir = self.workspace_root / ".citrine" / "workspace" / self.session_id
+        self.session_dir = self.workspace_root / ".citrine" / "sessions" / self.session_id
         self.turns_dir = self.session_dir / "turns"
         
         self.global_memory_dir.mkdir(parents=True, exist_ok=True)

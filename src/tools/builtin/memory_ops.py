@@ -27,7 +27,7 @@ def recall_past_session(offset: int = 1, context: Any = None) -> str:
         if not hasattr(context, "workspace_root"):
             return "[ERROR] ToolExecutor context missing workspace_root."
             
-        sessions_dir = context.workspace_root / ".citrine" / "workspace"
+        sessions_dir = context.workspace_root / ".citrine" / "sessions"
         if not sessions_dir.exists():
             return "[SYSTEM NOTICE] No previous sessions found."
         

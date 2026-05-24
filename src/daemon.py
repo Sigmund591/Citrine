@@ -31,7 +31,7 @@ class IdleDaemon(threading.Thread):
             pass
 
     def get_unconsolidated_sessions(self) -> list[Path]:
-        workspace_dir = self.workspace_root / ".citrine" / "workspace"
+        workspace_dir = self.workspace_root / ".citrine" / "sessions"
         if not workspace_dir.exists():
             return []
         sessions = []

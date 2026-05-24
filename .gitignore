@@ -39,7 +39,7 @@ test_schemas.py
 # Memory & State
 .citrine/memory/
 .citrine/logs
-.citrine/workspace/
+.citrine/sessions/
 snapshot/
 modelfiles/Modelfile.gpt-oss-vscode
 modelfiles/Modelfile.qwen3-vscode
