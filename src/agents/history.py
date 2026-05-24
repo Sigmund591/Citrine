@@ -4,6 +4,7 @@
 # Purpose: Context hygiene, token-aware trimming, and history management.
 
 from typing import Any, Optional
+import re
 
 import tiktoken
 
@@ -154,7 +155,11 @@ def get_compressible_slice(chat_history: list[dict[str, Any]], context_window: i
         
         role = m.get("role", "unknown")
         content = str(m.get("content", ""))
-        text_to_compress += f"[{role.upper()}]: {content}\n\n"
+        
+        # Strip semantic memory injections to prevent context summarizer hallucination
+        content = re.sub(r"<semantic_memory_injection>.*?</semantic_memory_injection>", "", content, flags=re.DOTALL)
+        
+        text_to_compress += f"[{role.upper()}]: {content.strip()}\n\n"
         
         if accumulated >= target_tokens:
             break
