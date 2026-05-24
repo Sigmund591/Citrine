@@ -15,7 +15,7 @@ Citrine is an agentic operating shell built on the **Textual TUI framework** in 
   * `tools/`: MCP client managers, AST parsing engines, and built-in filesystem/memory primitives.
   * `ui/`: Custom textual widgets (status bars, input fields, panels) and color/theme rules.
   * `core/`: Schemas, telemetry emitters, and utility modules.
-* **`config/prompts/`**: Prompt files (`identity.md`, `workflows.md`, `dream.md`) that shape Citrine's persona, boundaries, OODA loop, and meta-tool parameters.
+* **`.citrine/prompts/`**: Prompt files (`identity.md`, `workflows.md`, `dream.md`) that shape Citrine's persona, boundaries, OODA loop, and meta-tool parameters.
 * **`skills/`**: Specialized static markdown playbooks (e.g., `skills/software-development/test-driven-development/SKILL.md`) that guide the agent's behavior for specific tasks.
 
 ---

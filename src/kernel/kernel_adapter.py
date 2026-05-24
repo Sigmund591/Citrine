@@ -21,7 +21,7 @@ from src.core.schemas import KernelRequest, KernelResponse  # type: ignore
 from src.kernel.drivers.factory import DriverFactory  # type: ignore
 
 class KernelAdapter:
-    def __init__(self, config_path: str = "config.yaml"):
+    def __init__(self, config_path: str = ".citrine/config.yaml"):
         config_file = Path(config_path)
         if not config_file.is_absolute():
             config_file = WORKSPACE_ROOT / config_file

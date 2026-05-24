@@ -33,7 +33,7 @@ class PromptBuilder:
 
     def build_master_index_prompt(self, workspace_root: Path, required_context: Optional[list[str]] = None) -> str:
         """Loads identity and auxiliary prompt files to build the Master Index."""
-        prompts_dir = workspace_root / "config" / "prompts"
+        prompts_dir = workspace_root / ".citrine" / "prompts"
         memory_dir = workspace_root / ".citrine" / "memory"
 
         # 1. Identity (Primacy) — always loaded first.

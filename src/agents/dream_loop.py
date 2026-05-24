@@ -24,7 +24,7 @@ class DreamLoop:
         self.index_file = self.memory_dir / "INDEX.md"
         self.user_file = self.memory_dir / "USER.md"
         self.general_file = self.memory_dir / "general.md"
-        self.prompts_dir = self.workspace_root / "config" / "prompts"
+        self.prompts_dir = self.workspace_root / ".citrine" / "prompts"
         self.kernel = KernelAdapter()
         self.model = self.kernel.config["model_synthesizer"]
         mem_cfg = self.kernel.config.get("memory", {})

@@ -19,7 +19,7 @@ from src.tools.code_intelligence import ASTManager
 # Configuration
 try:
     import yaml
-    CONFIG_PATH = Path(os.getenv("CITRINE_CONFIG_PATH", "config.yaml"))
+    CONFIG_PATH = Path(os.getenv("CITRINE_CONFIG_PATH", ".citrine/config.yaml"))
     with open(CONFIG_PATH, "r") as f:
         config = yaml.safe_load(f)
 except Exception:

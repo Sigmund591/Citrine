@@ -458,7 +458,7 @@ class CitrineOS(UIBridgeMixin, App):
                 try:
                     import yaml
 
-                    murmurs_file = WORKSPACE_ROOT / "murmurs.yaml"
+                    murmurs_file = WORKSPACE_ROOT / ".citrine" / "murmurs.yaml"
                     if murmurs_file.exists():
                         with open(murmurs_file, "r", encoding="utf-8") as f:
                             data = yaml.safe_load(f)
