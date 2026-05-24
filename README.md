@@ -75,8 +75,7 @@ Dive deep into the architecture of Citrine in the `docs/` folder:
 
 - [Core Architecture & MCP Decoupling](docs/01_core_architecture.md)
 - [Memory, Semantic Auto-Injection & Daemons](docs/02_memory_and_daemon.md)
-- [Tooling & Progressive Discovery](docs/03_tooling_and_file_ops.md)
-- [Modular Skills & Playbooks](docs/04_skills_and_playbooks.md)
+- [Skills Architecture & Playbooks](docs/03_skills_and_playbooks.md)
 
 ---
 *Citrine is an active prototype. Treat paths, commands, and requirements as rapidly evolving.*
