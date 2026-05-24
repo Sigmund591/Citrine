@@ -206,9 +206,9 @@ Check:
 ### Step 7: Save the Plan
 
 ```bash
-mkdir -p .citrine/memory/sessions/[session id]/plans
-# Save plan to .citrine/memory/sessions/[session id]/plans/YYYY-MM-DD-feature-name.md
-git add .citrine/memory/sessions/
+mkdir -p .citrine/workspace/[session id]/plans
+# Save plan to .citrine/workspace/[session id]/plans/YYYY-MM-DD-feature-name.md
+git add .citrine/workspace/
 git commit -m "docs: add implementation plan for [feature]"
 ```
 

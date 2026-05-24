@@ -10,12 +10,12 @@ Citrine is an agentic operating shell built on the **Textual TUI framework** in 
 
 * **`main.py`**: The application entry point (Textual TUI interface, status tracking, commands, slash triggers).
 * **`src/`**: Core logic split by domain:
-  * `agents/`: Contains `agent_loop.py` defining the ReAct agent, OODA execution, and tool execution/truncation logic.
+  * `agents/`: Contains `agent_loop.py` defining the ReAct agent, ReAct loop execution, and tool execution/truncation logic.
   * `memory/`: Houses `memory_scribe.py` (responsible for turn history logs and workspace isolation) and semantic memory indexers.
   * `tools/`: MCP client managers, AST parsing engines, and built-in filesystem/memory primitives.
   * `ui/`: Custom textual widgets (status bars, input fields, panels) and color/theme rules.
   * `core/`: Schemas, telemetry emitters, and utility modules.
-* **`.citrine/prompts/`**: Prompt files (`identity.md`, `workflows.md`, `dream.md`) that shape Citrine's persona, boundaries, OODA loop, and meta-tool parameters.
+* **`.citrine/prompts/`**: Prompt files (`identity.md`, `workflows.md`, `dream.md`) that shape Citrine's persona, boundaries, ReAct loop, and meta-tool parameters.
 * **`skills/`**: Specialized static markdown playbooks (e.g., `skills/software-development/test-driven-development/SKILL.md`) that guide the agent's behavior for specific tasks.
 
 ---
@@ -56,7 +56,7 @@ When implementing features, refactoring, or writing code, you must adhere to the
    * Rule: For multi-step tasks, draft a detailed implementation plan with bite-sized tasks (2-5 minutes of work each) featuring exact paths, copy-pasteable snippets, and exact verification commands.
 3. **Plan Mode**:
    * Location: [plan/SKILL.md](file:///mnt/860Evo/Projects/Citrine/Citrine-main/skills/software-development/plan/SKILL.md)
-   * Rule: If the user requests a plan, restrict yourself to write-only analysis and save the plan md file under `.citrine/memory/sessions/[session_id]/plans/` without mutating other code or executing scripts.
+   * Rule: If the user requests a plan, restrict yourself to write-only analysis and save the plan md file under `.citrine/workspace/[session_id]/plans/` without mutating other code or executing scripts.
 
 ---
 

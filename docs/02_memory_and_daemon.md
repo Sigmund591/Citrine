@@ -28,7 +28,7 @@ The memory system is structured hierarchically to control what context enters th
   * `INDEX.md`: Maps out the structure of the active workspace.
   * `USER.md`: Stores consolidated preferences, interaction styles, and credentials safely.
   * `general.md`: Stores general facts about the Python/bash environments, library preferences, and recurrent commands.
-  * `tools/` & `domains/`: Folders containing specific Markdown summaries about tool behavior and domain-specific engineering standards.
+  * `tools/`, `domain/`, and `workflows/`: Folders containing specific Markdown summaries about tool behavior, domain-specific engineering standards, and workflow protocols.
 * **Level 3: Live Semantic Auto-Injection**
   * To prevent the LLM's prompt from becoming saturated with hundreds of pages of past session notes, Citrine uses **Semantic Retrieval**.
   * When the user submits a prompt, if the input is greater than 5 characters, Citrine's orchestrator automatically reads the query, runs a vector-based semantic search across all indexed memories, and retrieves the top 3 most relevant context snippets.
@@ -61,19 +61,20 @@ Transient turn histories and artifact outputs are cleanly isolated by session un
 
 ```text
 .citrine/
-└── memory/
-    ├── INDEX.md
-    ├── USER.md
-    ├── general.md
-    ├── domains/
-    ├── tools/
-    └── sessions/
-        └── <session_timestamp>_<uuid>/
-            ├── output/
-            │   └── (Synthesized files, artifact reports, etc.)
-            └── turns/
-                ├── turn_2026-05-21_2045_turn1.md
-                └── turn_2026-05-21_2048_turn2.md
+├── memory/
+│   ├── INDEX.md
+│   ├── USER.md
+│   ├── general.md
+│   ├── domain/
+│   ├── tools/
+│   └── workflows/
+└── workspace/
+    └── <session_timestamp>_<uuid>/
+        ├── output/
+        │   └── (Synthesized files, artifact reports, etc.)
+        └── turns/
+            ├── turn_2026-05-21_2045_turn1/
+            └── turn_2026-05-21_2048_turn2/
 ```
 
 This partition ensures that temporary logs and massive raw tool returns do not leak into the global memory index.

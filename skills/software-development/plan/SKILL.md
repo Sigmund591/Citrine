@@ -1,6 +1,6 @@
 ---
 name: plan
-description: "Plan mode: write markdown plan to .citrine/memory/sessions/[session id]/plans/, no exec."
+description: "Plan mode: write markdown plan to .citrine/workspace/[session id]/plans/, no exec."
 version: 1.0.0
 author: Citrine Core
 license: MIT
@@ -23,7 +23,7 @@ For this turn, you are planning only.
 - Do not edit project files except the plan markdown file.
 - Do not run mutating terminal commands, commit, push, or perform external actions.
 - You may inspect the repo or other context with read-only commands/tools when needed.
-- Your deliverable is a markdown plan saved inside the active workspace under `.citrine/memory/sessions/[session id]/plans/`.
+- Your deliverable is a markdown plan saved inside the active workspace under `.citrine/workspace/[session id]/plans/`.
 
 ## Output requirements
 
@@ -45,12 +45,12 @@ If the task is code-related, include exact file paths, likely test targets, and 
 
 Save the plan with `write_file` under:
 
-- `.citrine/memory/sessions/[session id]/plans/YYYY-MM-DD_HHMMSS-<slug>.md`
+- `.citrine/workspace/[session id]/plans/YYYY-MM-DD_HHMMSS-<slug>.md`
 
 Treat that as relative to the active working directory / backend workspace. Citrine file tools are backend-aware, so using this relative path keeps the plan with the workspace on local and other environments.
 
 If the runtime provides a specific target path, use that exact path.
-If not, create a sensible timestamped filename yourself under `.citrine/memory/sessions/[session id]/plans/`.
+If not, create a sensible timestamped filename yourself under `.citrine/workspace/[session id]/plans/`.
 
 ## Interaction style
 

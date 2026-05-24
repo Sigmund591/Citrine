@@ -10,7 +10,7 @@ In early versions of Citrine, system prompts like `agent.md` and `workspace.md` 
 
 Under the new philosophy:
 
-1. All core persona traits, loop formats, and basic OODA reasoning are consolidated into `.citrine/prompts/identity.md` and `.citrine/prompts/workflows.md`.
+1. All core persona traits, loop formats, and basic ReAct reasoning are consolidated into `.citrine/prompts/identity.md` and `.citrine/prompts/workflows.md`.
 2. Specialized instructions (such as repository mapping, database querying, external web research) are shifted to **Modular Skill Playbooks** stored in individual directories under the `skills/` folder at the root of the workspace.
 3. The model is made aware of the `skills/` folder in `.citrine/prompts/identity.md` and is instructed to search for and read the playbooks using its standard file-system tools only when the task requires them.
 
