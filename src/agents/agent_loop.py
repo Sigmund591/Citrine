@@ -274,6 +274,17 @@ class ReActAgent:
 
                 timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 current_turn = chat_history[-1].get("turn", 0) if chat_history else 0
+                
+                # Log raw output for debugging and thinking analysis
+                try:
+                    log_dir = self.workspace_root / ".citrine" / "logs"
+                    log_dir.mkdir(parents=True, exist_ok=True)
+                    raw_log_file = log_dir / "session_raw.log"
+                    with open(raw_log_file, "a", encoding="utf-8") as f:
+                        f.write(f"\n\n=== TURN {current_turn + 1} | {timestamp} ===\n")
+                        f.write(raw_text)
+                except Exception:
+                    pass
 
                 # ----------------------------------------------------------
                 # Tool-call branch

@@ -140,6 +140,10 @@ class UIBridgeMixin(BaseClass):
         def _do():
             stream = getattr(self, "_active_stream", None)
             if stream is not None:
+                # Force sync of chunks to handle extremely fast generations
+                if hasattr(stream, "_chunks"):
+                    stream.content = "".join(stream._chunks)
+                    
                 if not getattr(stream, "content", "").strip():
                     stream.remove()
                 elif hasattr(stream, "finalize_stream"):
