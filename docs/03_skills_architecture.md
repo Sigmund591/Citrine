@@ -64,4 +64,4 @@ sequenceDiagram
 
 * Any path supplied as a tool argument is resolved relative to the workspace root.
 * If a tool path resolves outside the active workspace directory, the operation is blocked.
-* Highly sensitive configurations and prompt files (such as `identity.md` and `soul.md`) are write-locked and cannot be modified, preventing the model from overwriting its core directives.
+* Highly sensitive configurations and prompt files (such as `identity.md`) are write-locked and cannot be modified, preventing the model from overwriting its core directives.

@@ -26,7 +26,7 @@ class RunPythonArgs(BaseModel):
     locked=True
 )
 async def run_python_snippet(code: str, context: Any = None) -> str:
-    if "identity.md" in code or "soul.md" in code:
+    if "identity.md" in code:
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     temp_path = None
     try:
@@ -95,7 +95,7 @@ class BashCommandArgs(BaseModel):
     locked=True
 )
 async def run_bash_command(command: str, context: Any = None) -> str:
-    if "identity.md" in command or "soul.md" in command:
+    if "identity.md" in command:
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:
         process = await asyncio.create_subprocess_shell(

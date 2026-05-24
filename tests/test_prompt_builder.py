@@ -14,7 +14,7 @@ def prompts_dir(tmp_path):
     d = tmp_path / "config" / "prompts"
     d.mkdir(parents=True)
     (d / "identity.md").write_text("# Identity\nYou are Citrine.", encoding="utf-8")
-    (d / "soul.md").write_text("# Soul\nBe helpful.", encoding="utf-8")
+    (d / "dream.md").write_text("# Dream\nBe helpful.", encoding="utf-8")
     (d / "agent.md").write_text("# Agent\nFormat rules here.", encoding="utf-8")
     (d / "workflows.md").write_text("# Workflows\nWorkflow steps.", encoding="utf-8")
     (d / "workspace.md").write_text("# Workspace\nWorkspace context.", encoding="utf-8")
@@ -85,30 +85,30 @@ def test_build_master_index_prompt_includes_identity(prompts_dir):
 
 def test_build_master_index_prompt_respects_required_context(prompts_dir):
     pb = PromptBuilder()
-    result = pb.build_master_index_prompt(prompts_dir, required_context=["soul.md"])
+    result = pb.build_master_index_prompt(prompts_dir, required_context=["dream.md"])
     assert "Be helpful" in result
 
 
 def test_build_master_index_prompt_excludes_unrequested_context(prompts_dir):
     pb = PromptBuilder()
-    # Only request soul.md — workspace.md should NOT appear
-    result = pb.build_master_index_prompt(prompts_dir, required_context=["soul.md"])
+    # Only request dream.md — workspace.md should NOT appear
+    result = pb.build_master_index_prompt(prompts_dir, required_context=["dream.md"])
     assert "Workspace context" not in result
 
 
 def test_build_master_index_prompt_agent_md_loaded_last(prompts_dir):
     pb = PromptBuilder()
-    result = pb.build_master_index_prompt(prompts_dir, required_context=["soul.md", "agent.md"])
-    soul_pos = result.find("Be helpful")
+    result = pb.build_master_index_prompt(prompts_dir, required_context=["dream.md", "agent.md"])
+    dream_pos = result.find("Be helpful")
     agent_pos = result.find("Format rules here")
-    assert soul_pos < agent_pos, "agent.md must appear after soul.md (funnel ordering)"
+    assert dream_pos < agent_pos, "agent.md must appear after dream.md (funnel ordering)"
 
 
 def test_build_master_index_prompt_unknown_file_in_context_appended(prompts_dir):
     """Files not in the canonical funnel_order should still be appended if present."""
     (prompts_dir / "config" / "prompts" / "custom.md").write_text("Custom file.", encoding="utf-8")
     pb = PromptBuilder()
-    result = pb.build_master_index_prompt(prompts_dir, required_context=["soul.md", "custom.md"])
+    result = pb.build_master_index_prompt(prompts_dir, required_context=["dream.md", "custom.md"])
     assert "Custom file" in result
 
 

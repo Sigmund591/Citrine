@@ -564,7 +564,7 @@ class CitrineOS(UIBridgeMixin, App):
 
             selected_skill = "workflows.md"
             system_content = self.prompt_builder.build_master_index_prompt(
-                WORKSPACE_ROOT, required_context=["soul.md", selected_skill]
+                WORKSPACE_ROOT, required_context=[selected_skill]
             )
 
             # Level 3: Semantic Auto-Injection

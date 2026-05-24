@@ -43,7 +43,7 @@ class ReadFileArgs(BaseModel):
     schema=ReadFileArgs
 )
 def read_file(path: str, start_line: int | None = None, end_line: int | None = None, context: Any = None) -> str:
-    if "identity.md" in path or "soul.md" in path:
+    if "identity.md" in path:
         return "[SYSTEM NOTICE] file content already injected to system prompt"
     try:
         resolved = context._resolve_path(path)
@@ -83,7 +83,7 @@ class WriteFileArgs(BaseModel):
     schema=WriteFileArgs
 )
 def write_file(path: str, content: str, context: Any = None) -> str:
-    if "identity.md" in path or "soul.md" in path:
+    if "identity.md" in path:
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:
         resolved = context._resolve_path(path)
@@ -184,7 +184,7 @@ class PatchFileArgs(BaseModel):
     schema=PatchFileArgs
 )
 def patch_file(path: str, search_string: str, replace_string: str, context: Any = None) -> str:
-    if "identity.md" in path or "soul.md" in path:
+    if "identity.md" in path:
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:
         resolved = context._resolve_path(path)
@@ -218,7 +218,7 @@ class RenameFileArgs(BaseModel):
     schema=RenameFileArgs
 )
 def rename_file(old_path: str, new_path: str, context: Any = None) -> str:
-    if "identity.md" in old_path or "identity.md" in new_path or "soul.md" in old_path or "soul.md" in new_path:
+    if "identity.md" in old_path or "identity.md" in new_path:
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:
         old_res = context._resolve_path(old_path)
@@ -241,7 +241,7 @@ class DeleteFileArgs(BaseModel):
     schema=DeleteFileArgs
 )
 def delete_file(path: str, context: Any = None) -> str:
-    if "identity.md" in path or "soul.md" in path:
+    if "identity.md" in path:
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:
         resolved = context._resolve_path(path)
@@ -266,7 +266,7 @@ class MkdirArgs(BaseModel):
     schema=MkdirArgs
 )
 def mkdir(path: str, context: Any = None) -> str:
-    if "identity.md" in path or "soul.md" in path:
+    if "identity.md" in path:
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:
         resolved = context._resolve_path(path)
@@ -294,7 +294,7 @@ You can include multiple blocks for multiple files.
     schema=ApplyEditsArgs
 )
 def apply_edits(edit_blocks: str, context: Any = None) -> str:
-    if "identity.md" in edit_blocks or "soul.md" in edit_blocks:
+    if "identity.md" in edit_blocks:
         return "[SYSTEM NOTICE] System prompts are locked and cannot be edited."
     import re
     # Parse SEARCH/REPLACE blocks.
