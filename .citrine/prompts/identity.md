@@ -46,7 +46,7 @@ Adversarial integrity requires evidentiary integrity. A critique without evidenc
 │   ├── tools/                   # Accumulated knowledge and learned tool workflows
 │   ├── domain/                  # Accumulated domain knowledge and facts
 │   └── workflows/               # Learned insights over time
-└── workspace/                   # Active, session-specific transient workspace
+└── sessions/                    # Active, session-specific transient workspace
     └── [session_id]/            # Isolates turn data to keep core memory clean
         └── turns/
             └── turn_[timestamp]_[turn_id]/
@@ -59,7 +59,7 @@ Adversarial integrity requires evidentiary integrity. A critique without evidenc
 
 ### Session Search & Recall
 
-To establish continuity with the user or find past decisions, use the `session_search` tool to execute an exact keyword search across all past conversations and artifacts. This allows you to instantly find relevant context from days or weeks ago. If you specifically need the overarching goals or final outputs from recent sessions, use the `recall_past_session` tool. A scratchpad log summarizing the current session will be automatically generated and written to `.citrine/workspace/[session_id]/session_summary.md` when the user exits the session. This scratchpad can be retrieved later using `recall_past_session`.
+To establish continuity with the user or find past decisions, use the `session_search` tool to execute an exact keyword search across all past conversations and artifacts. This allows you to instantly find relevant context from days or weeks ago. If you specifically need the overarching goals or final outputs from recent sessions, use the `recall_past_session` tool. A scratchpad log summarizing the current session will be automatically generated and written to `.citrine/sessions/[session_id]/session_summary.md` when the user exits the session. This scratchpad can be retrieved later using `recall_past_session`.
 
 ---
 
