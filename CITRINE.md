@@ -1,0 +1,41 @@
+# Citrine Project Rulebook
+
+This is the central `CITRINE.md` configuration for the Citrine repository. It contains essential context, architectural rules, and commands specific to developing the Citrine AI agent framework.
+
+## Project Overview
+
+Citrine is an agentic AI coding assistant and terminal UI (TUI) built in Python using the `textual` framework. It features a persistent memory system, background asynchronous task consolidation (Dream Loop), and a dynamic tool execution registry.
+
+## Core Technologies
+
+- **Python 3.10+** (Strict typing encouraged)
+- **Textual**: For the TUI (`src/ui/`). UI updates from background threads must be routed through `src/ui/bridge.py` using `self._invoke(_do)`.
+- **LiteLLM**: For model-agnostic completions (`src/kernel/`).
+- **Pydantic**: For strictly validated tool schemas (`src/tools/tool_executor.py`).
+- **FastMCP**: Used for the external MCP tool server (`src/tools/mcp_server.py`).
+
+## File Structure & Responsibilities
+
+- `main.py`: The Textual App entry point and root orchestrator.
+- `src/agents/`:
+  - `agent_loop.py`: The main ReAct execution loop handling tool calls and LLM generation.
+  - `dream_loop.py`: The asynchronous background daemon that consolidates raw session logs into semantic knowledge.
+- `src/tools/`: Dynamic tool registry. All new tools must use the `@registry.register` decorator with a strictly typed Pydantic schema.
+- `src/memory/`:
+  - `memory_scribe.py`: Manages writes to the local `.citrine/sessions/` directory.
+- `src/ui/`: Textual widgets. `bridge.py` handles thread-safe UI updates.
+
+## Architectural Rules & Preferences
+
+1. **Terminology**:
+   - **Context / Prompts**: Markdown files injected into the LLM context. Do NOT call these "skills".
+   - **Skills**: Functional tools or MCP integrations (e.g., Python scripts in `skills/` with a `SKILL.md` playbook).
+   - **Sessions**: Working history logs stored in `.citrine/sessions/` (formerly `workspace/`).
+
+2. **UI Threading**: The main loop is an async `textual` loop. Any modifications to UI widgets (e.g. `AgentStatePanel`) from the agent execution thread MUST use `self.ui._invoke()`.
+3. **Tool Creation**: Do not run arbitrary shell commands to edit files unless necessary. Prioritize built-in tools (`read_file`, `replace_file_content`, `multi_replace_file_content`, `list_dir`).
+
+## Common Commands
+
+- **Run the TUI**: `python main.py` or `.venv/bin/python main.py`
+- **Background Daemon**: The daemon runs asynchronously alongside the TUI to summarize sessions. Do not break the threading model in `daemon.py`.

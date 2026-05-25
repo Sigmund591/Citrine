@@ -157,6 +157,11 @@ class ToolExecutor:
         try:
             rel_to_workspace = resolved.relative_to(self.workspace_root)
             parts = rel_to_workspace.parts
+            
+            # Block CITRINE.md at root
+            if parts and len(parts) == 1 and parts[0] == "CITRINE.md":
+                raise ValueError(f"Access denied: '{rel_path}' is a protected system file invisible to the agent.")
+                
             if parts and parts[0] == ".citrine":
                 if len(parts) > 1 and parts[1] in ("prompts", "config.yaml", "murmurs.yaml", ".sys_backup"):
                     raise ValueError(f"Access denied: '{rel_path}' is a protected system file invisible to the agent.")

@@ -135,13 +135,14 @@ class CitrineOS(UIBridgeMixin, App):
         critical_items = [
             "config.yaml",
             "murmurs.yaml",
-            "prompts"
+            "prompts",
+            "CITRINE.md"
         ]
         
         # 1. Restore missing items from backup
         if backup_dir.exists():
             for item in critical_items:
-                target_path = citrine_dir / item
+                target_path = WORKSPACE_ROOT / item if item == "CITRINE.md" else citrine_dir / item
                 backup_path = backup_dir / item
                 if backup_path.exists() and not target_path.exists():
                     try:
@@ -156,7 +157,7 @@ class CitrineOS(UIBridgeMixin, App):
         try:
             backup_dir.mkdir(parents=True, exist_ok=True)
             for item in critical_items:
-                target_path = citrine_dir / item
+                target_path = WORKSPACE_ROOT / item if item == "CITRINE.md" else citrine_dir / item
                 backup_path = backup_dir / item
                 if target_path.exists():
                     if target_path.is_dir():
