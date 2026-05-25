@@ -37,6 +37,7 @@ test_prompt.py
 test_schemas.py
 
 # Memory & State
+.citrine/.sys_backup/
 .citrine/memory/
 .citrine/logs
 .citrine/sessions/
