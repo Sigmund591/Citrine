@@ -29,37 +29,7 @@ def test_strip_internal_tags_no_artifacts_unchanged():
     assert llm_utils.strip_internal_tags(text) == text
 
 
-# ---------------------------------------------------------------------------
-# extract_thinking
-# ---------------------------------------------------------------------------
 
-def test_extract_thinking_returns_think_content_and_remainder():
-    text = "<think>thinking here</think>Actual output"
-    thinking, remaining = llm_utils.extract_thinking(text)
-    assert thinking == "thinking here"
-    assert remaining == "Actual output"
-
-
-def test_extract_thinking_no_tags_returns_empty_thinking():
-    thinking, remaining = llm_utils.extract_thinking("Plain text")
-    assert thinking == ""
-    assert remaining == "Plain text"
-
-
-
-def test_extract_thinking_empty_string():
-    thinking, remaining = llm_utils.extract_thinking("")
-    assert thinking == ""
-    assert remaining == ""
-
-
-def test_extract_thinking_multiple_think_blocks():
-    text = "<think>first</think>middle<think>second</think>end"
-    thinking, remaining = llm_utils.extract_thinking(text)
-    assert "first" in thinking
-    assert "second" in thinking
-    assert "middle" in remaining
-    assert "end" in remaining
 
 
 if __name__ == "__main__":

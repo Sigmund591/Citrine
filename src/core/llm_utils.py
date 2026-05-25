@@ -10,9 +10,6 @@ REASONING_TAGS = (
     ("<think>", "</think>"),
 )
 
-OPEN_TAGS = tuple(tag[0] for tag in REASONING_TAGS)
-CLOSE_MAP = {tag[0]: tag[1] for tag in REASONING_TAGS}
-
 _TAG_PATTERNS = []
 for o, c in REASONING_TAGS:
     tag_name = o.strip('<>')
@@ -29,37 +26,6 @@ def strip_internal_tags(text: str) -> str:
     for pattern in _TAG_PATTERNS:
         remaining = pattern.sub('', remaining)
     return remaining.strip()
-
-def extract_thinking(text: str) -> tuple[str, str]:
-    """
-    Extracts <think> blocks from the model response.
-    Returns (thinking_content, final_text) so callers can display them separately.
-    The final_text has all internal tags stripped.
-    """
-    if not text:
-        return "", ""
-
-    thinking_parts = []
-    # Only walk the <think> pattern which is the first in _TAG_PATTERNS
-    think_pattern = _TAG_PATTERNS[0]
-    for match in think_pattern.finditer(text):
-        thinking_parts.append(match.group(1).strip())
-
-    thinking = "\n\n".join(t for t in thinking_parts if t)
-    return thinking, strip_internal_tags(text)
-
-
-
-def strip_markdown_wrappers(text: str) -> str:
-    """Strips markdown code block wrappers (e.g., ```json) from text."""
-    if not text:
-        return ""
-    # Safely remove leading ```[lang]\n and trailing \n```
-    import re
-    text = re.sub(r'^\s*```[a-zA-Z0-9_-]*\r?\n?', '', text)
-    text = re.sub(r'\r?\n?\s*```\s*$', '', text)
-    return text
-
 
 
 def truncate_output(text: str, max_lines: int | None = None, max_chars: int | None = None) -> str:

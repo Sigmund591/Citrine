@@ -6,7 +6,6 @@
 import pytest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
-from src.core.llm_utils import strip_markdown_wrappers
 
 
 # ---------------------------------------------------------------------------
@@ -29,43 +28,6 @@ def _make_dream_loop(tmp_path):
     return dl
 
 
-# ---------------------------------------------------------------------------
-# strip_markdown_wrappers
-# ---------------------------------------------------------------------------
-
-def test_strip_markdown_wrappers_strips_markdown_fence(tmp_path):
-    result = strip_markdown_wrappers("```markdown\nhello\n```")
-    assert result == "hello"
-
-
-def test_strip_markdown_wrappers_strips_plain_fence(tmp_path):
-    result = strip_markdown_wrappers("```\nhello\n```")
-    assert result == "hello"
-
-
-def test_strip_markdown_wrappers_strips_only_leading_fence(tmp_path):
-    result = strip_markdown_wrappers("```\nhello")
-    assert result == "hello"
-
-
-def test_strip_markdown_wrappers_strips_only_trailing_fence(tmp_path):
-    # No leading fence, only trailing — trailing stripped
-    result = strip_markdown_wrappers("hello\n```")
-    assert result == "hello"
-
-
-def test_strip_markdown_wrappers_no_fences_unchanged(tmp_path):
-    text = "plain text with no fences"
-    assert strip_markdown_wrappers(text) == text
-
-
-def test_strip_markdown_wrappers_empty_string(tmp_path):
-    assert strip_markdown_wrappers("") == ""
-
-
-def test_strip_markdown_wrappers_only_fences(tmp_path):
-    result = strip_markdown_wrappers("```\n```")
-    assert result == ""
 
 
 # ---------------------------------------------------------------------------
