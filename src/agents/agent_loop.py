@@ -68,7 +68,6 @@ class ReActAgent:
         self.chat_max_iterations = self.kernel.config.get("chat_max_iterations", 20)
 
         memory_cfg = self.kernel.config.get("memory", {}) or {}
-        self.keep_last_tools = int(memory_cfg.get("keep_last_tools", 4))
         self.repeat_intercept_threshold = int(memory_cfg.get("repeat_intercept_threshold", 2))
 
         self.stream_handler = StreamHandler(
@@ -210,7 +209,6 @@ class ReActAgent:
         request_messages = self._prepare_iteration_messages(chat_history, system_content)
 
         tools_used = 0
-        cumulative_errors = 0
         stranded_count = 0
         last_sig: Optional[str] = None
         repeat_count = 0
@@ -379,7 +377,6 @@ class ReActAgent:
 
                             if is_error:
                                 any_errors = True
-                                cumulative_errors += 1
                             tools_used += 1
     
                             budget_remaining = active_tool_budget - tools_used
