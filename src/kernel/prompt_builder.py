@@ -12,6 +12,15 @@ class PromptBuilder:
     def __init__(self):
         self._file_cache: dict[str, tuple[float, str]] = {}
 
+    def _strip_frontmatter(self, content: str) -> str:
+        stripped = content.lstrip()
+        if not stripped.startswith("---"):
+            return content
+        parts = stripped.split("---", 2)
+        if len(parts) >= 3:
+            return parts[2].lstrip()
+        return content
+
     def _read_optional(self, path: Path, tag_name: Optional[str] = None) -> str:
         """Read a file, optionally wrapping its content in a <system_file> tag.
         Returns empty string on any I/O or encoding failure. Caches based on mtime."""
@@ -22,7 +31,8 @@ class PromptBuilder:
             if cached and cached[0] == mtime:
                 content = cached[1]
             else:
-                content = path.read_text(encoding="utf-8")
+                raw_content = path.read_text(encoding="utf-8")
+                content = self._strip_frontmatter(raw_content)
                 self._file_cache[cache_key] = (mtime, content)
                 
             if tag_name:
