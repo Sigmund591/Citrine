@@ -127,7 +127,49 @@ class CitrineOS(UIBridgeMixin, App):
                     yield HistoryInput(history_file=HISTORY_FILE, placeholder="❯ ")
         yield Footer()
 
+    def _ensure_critical_system_files(self) -> None:
+        import shutil
+        citrine_dir = WORKSPACE_ROOT / ".citrine"
+        backup_dir = citrine_dir / ".sys_backup"
+        
+        critical_items = [
+            "config.yaml",
+            "murmurs.yaml",
+            "prompts"
+        ]
+        
+        # 1. Restore missing items from backup
+        if backup_dir.exists():
+            for item in critical_items:
+                target_path = citrine_dir / item
+                backup_path = backup_dir / item
+                if backup_path.exists() and not target_path.exists():
+                    try:
+                        if backup_path.is_dir():
+                            shutil.copytree(backup_path, target_path)
+                        else:
+                            shutil.copy2(backup_path, target_path)
+                    except Exception as e:
+                        logger.error(f"Failed to restore {item}: {e}")
+                        
+        # 2. Update backups from current items
+        try:
+            backup_dir.mkdir(parents=True, exist_ok=True)
+            for item in critical_items:
+                target_path = citrine_dir / item
+                backup_path = backup_dir / item
+                if target_path.exists():
+                    if target_path.is_dir():
+                        if backup_path.exists():
+                            shutil.rmtree(backup_path)
+                        shutil.copytree(target_path, backup_path)
+                    else:
+                        shutil.copy2(target_path, backup_path)
+        except Exception as e:
+            logger.error(f"Failed to backup critical files: {e}")
+
     async def on_mount(self) -> None:
+        self._ensure_critical_system_files()
         self._last_activity_time = time.time()
         self.set_interval(60.0, self._check_ambient_murmur)
         self._timeline = self.query_one("#chat-timeline", VerticalScroll)

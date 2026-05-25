@@ -152,5 +152,17 @@ class ToolExecutor:
         resolved = (self.workspace_root / rel_path).resolve()
         if not resolved.is_relative_to(self.workspace_root):
             raise ValueError(f"Path traversal denied: '{rel_path}' resolves outside workspace root.")
+            
+        # Protect critical system files from agent tampering
+        try:
+            rel_to_workspace = resolved.relative_to(self.workspace_root)
+            parts = rel_to_workspace.parts
+            if parts and parts[0] == ".citrine":
+                if len(parts) > 1 and parts[1] in ("prompts", "config.yaml", "murmurs.yaml", ".sys_backup"):
+                    raise ValueError(f"Access denied: '{rel_path}' is a protected system file invisible to the agent.")
+        except ValueError as e:
+            if "Access denied" in str(e):
+                raise
+                
         return resolved
 
