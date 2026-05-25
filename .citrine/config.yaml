@@ -11,7 +11,7 @@ kernel:
   # Base HTTP endpoint for the local model server. KernelAdapter appends /api/generate internally.
   base_url: http://127.0.0.1:11434
   # Model used by Synthesizer during the final synthesis stage.
-  model_synthesizer: qwen3.5-citrine:4b
+  model_synthesizer: qwen3.5-citrine:9b
   # Model used for Semantic Vector Search to embed code chunks.
   model_embedding: nomic-embed-text:latest
   # Default context window passed to model requests as Ollama's num_ctx value.
