@@ -61,7 +61,7 @@ class KokoroTTS:
                 # Generate the audio chunks for the whole sentence (speed bumped to 1.2x)
                 generator = self.pipeline(text, voice=self.voice, speed=1.2)  # type: ignore
                 audio_chunks = []
-                for i, (gs, ps, audio) in enumerate(generator):
+                for i, (_, _, audio) in enumerate(generator):
                     if audio is not None:
                         audio_chunks.append(audio)
                         
@@ -75,8 +75,6 @@ class KokoroTTS:
                 import logging
                 logging.getLogger("citrine.tts").error(f"TTS generation failed: {e}") 
 
-    def shutdown(self):
-        self._stop_event.set()
 
 # Global Singleton
 tts = KokoroTTS()

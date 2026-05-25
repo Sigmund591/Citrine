@@ -17,7 +17,5 @@ class GeminiDriver(LLMDriver):
         if "api_base" in kwargs:
             del kwargs["api_base"]
             
-        # Drop unsupported parameters safely
-        litellm.drop_params = True
         
         return kwargs, messages

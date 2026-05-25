@@ -11,7 +11,7 @@ from typing import Any, Dict, Literal, Optional, List
 # --- Kernel Adapter Types ---
 
 class KernelRequest(BaseModel):
-    model_config = ConfigDict(validate_assignment=True)
+
 
     messages: List[Dict[str, Any]]
     model: str
@@ -19,7 +19,7 @@ class KernelRequest(BaseModel):
     temperature: float = 0.2
     context_window: int
     enable_thinking: bool = False  # Triggers native out-of-band reasoning via kwargs["think"]=True
-    reasoning_effort: Optional[str] = None # 'high', 'medium', 'low', 'none'
+
     tools: Optional[List[Dict[str, Any]]] = None
 
 class KernelResponse(BaseModel):

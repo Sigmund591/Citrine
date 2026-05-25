@@ -36,7 +36,5 @@ class OllamaDriver(LLMDriver):
                 
         if request.enable_thinking:
             kwargs["think"] = True
-            
-        litellm.drop_params = False
-            
+
         return kwargs, messages
