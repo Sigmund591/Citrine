@@ -37,10 +37,7 @@ class MemoryScribe:
         if not user_file.exists():
             user_file.write_text("# User Profile\n\nNo psychological or operational data collected yet.\n")
             
-        # Level 2 Memory Structure
-        self.general_file = self.global_memory_dir / "general.md"
-        if not self.general_file.exists():
-            self.general_file.write_text("# General Memory\n\nCross-project facts, preferences, and environment setups.\n")
+
             
         tools_dir = self.global_memory_dir / "tools"
         tools_dir.mkdir(parents=True, exist_ok=True)

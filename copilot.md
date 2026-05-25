@@ -29,7 +29,7 @@ It is critical that you maintain the strict segregation between persistent memor
 * **Key Files**:
   * `INDEX.md`: Maps out indexed files.
   * `USER.md`: Stores long-term user preferences, traits, and facts.
-  * `general.md`: Stores general system facts, libraries, and common commands.
+
   * `tools/` and `domains/`: Persistent md-formatted skill folders.
 * **Rule**: Do **NOT** write turn logs, temporary outputs, or raw logs here.
 

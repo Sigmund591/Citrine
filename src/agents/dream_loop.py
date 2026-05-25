@@ -23,7 +23,6 @@ class DreamLoop:
         ]
         self.index_file = self.memory_dir / "INDEX.md"
         self.user_file = self.memory_dir / "USER.md"
-        self.general_file = self.memory_dir / "general.md"
         self.prompts_dir = self.workspace_root / ".citrine" / "prompts"
         self.kernel = KernelAdapter()
         self.model = self.kernel.config["model_synthesizer"]
@@ -84,7 +83,7 @@ class DreamLoop:
         else:
             dream_system = "You are performing a dream - a reflective pass over your memory files. Synthesize what you've learned recently into durable, well-organized memories so that future sessions can orient quickly."
             
-        dream_system += "\nPrefer appending new rules and observations to general.md and USER.md using the append tools rather than completely overwriting them."
+        dream_system += "\nPrefer appending new observations to USER.md using the append_user_profile tool rather than completely overwriting it."
             
         staging_section = f"\n\n=== EXISTING STAGING FILES ===\n{staging_content}" if staging_content else ""
 
@@ -99,20 +98,7 @@ class DreamLoop:
         )
         
         tools = [
-            {
-                "type": "function",
-                "function": {
-                    "name": "update_general_memory",
-                    "description": "Update the cross-project facts and operational rules in general.md.",
-                    "parameters": {
-                        "type": "object",
-                        "properties": {
-                            "content": {"type": "string", "description": "The full updated markdown content for general.md"}
-                        },
-                        "required": ["content"]
-                    }
-                }
-            },
+
             {
                 "type": "function",
                 "function": {
@@ -127,20 +113,7 @@ class DreamLoop:
                     }
                 }
             },
-            {
-                "type": "function",
-                "function": {
-                    "name": "append_general_memory",
-                    "description": "Append new cross-project facts and operational rules to general.md without overwriting existing content.",
-                    "parameters": {
-                        "type": "object",
-                        "properties": {
-                            "content": {"type": "string", "description": "The new markdown content to append to general.md"}
-                        },
-                        "required": ["content"]
-                    }
-                }
-            },
+
             {
                 "type": "function",
                 "function": {
@@ -192,10 +165,10 @@ class DreamLoop:
                         name = tc.get("function", {}).get("name")
                         args = json.loads(tc.get("function", {}).get("arguments", "{}"))
                         
-                        if name in ("update_general_memory", "update_user_profile", "append_general_memory", "append_user_profile"):
+                        if name in ("update_user_profile", "append_user_profile"):
                             content = args.get("content", "")
                             is_update = name.startswith("update_")
-                            target_file = self.general_file if "general" in name else self.user_file
+                            target_file = self.user_file
                             
                             if is_update and len(content.strip()) < 50:
                                 self.logger.warning(f"Rejected suspiciously short {name} operation (len: {len(content)}).")

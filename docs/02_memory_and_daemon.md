@@ -27,7 +27,7 @@ The memory system is structured hierarchically to control what context enters th
 * **Level 2: Hierarchical Profile & General Memory**
   * `INDEX.md`: Maps out the structure of the active workspace.
   * `USER.md`: Stores consolidated preferences, interaction styles, and credentials safely.
-  * `general.md`: Stores general facts about the Python/bash environments, library preferences, and recurrent commands.
+
   * `tools/`, `domain/`, and `workflows/`: Folders containing specific Markdown summaries about tool behavior, domain-specific engineering standards, and workflow protocols.
 * **Level 3: Live Semantic Auto-Injection**
   * To prevent the LLM's prompt from becoming saturated with hundreds of pages of past session notes, Citrine uses **Semantic Retrieval**.
@@ -47,7 +47,7 @@ If no keyboard or mouse events are registered for 3 minutes (180 seconds):
 1. The daemon triggers the **Dream Loop** (`DreamLoop`).
 2. The Dream Loop analyzes the active `turns/` logs from the current session.
 3. It filters out transient tool outputs, identifies recurrent patterns, extracts successful commands, and consolidates these lessons into the staging folder.
-4. The **Librarian** then integrates these consolidated facts into `general.md`, `INDEX.md`, or the specialized memory directories, committing the changes to Git.
+4. The **Librarian** then integrates these consolidated facts into `USER.md`, `INDEX.md`, or the specialized memory directories, committing the changes to Git.
 
 ### Ambient Murmurs
 
@@ -64,7 +64,7 @@ Transient turn histories and artifact outputs are cleanly isolated by session un
 ├── memory/
 │   ├── INDEX.md
 │   ├── USER.md
-│   ├── general.md
+
 │   ├── domain/
 │   ├── tools/
 │   └── workflows/

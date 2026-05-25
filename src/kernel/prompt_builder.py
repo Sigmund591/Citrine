@@ -42,7 +42,7 @@ class PromptBuilder:
         # 2. Context (Body) — inject dynamic memories early.
         system_content += self._read_optional(memory_dir / "INDEX.md", tag_name="INDEX.md")
         system_content += self._read_optional(memory_dir / "USER.md", tag_name="USER.md")
-        system_content += self._read_optional(memory_dir / "general.md", tag_name="general.md")
+
 
         # 3. Protocol & Format (Recency)
         if required_context is None:
