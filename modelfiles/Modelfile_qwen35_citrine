@@ -1,7 +1,7 @@
 FROM qwen3.5:9b
 
-# Pre-allocate the massive context window (e.g., 32k)
-PARAMETER num_ctx 32768
+# Pre-allocate the massive context window (e.g., 64k)
+PARAMETER num_ctx 65536
 
 # Force it fully onto the GPU
 PARAMETER num_gpu 99

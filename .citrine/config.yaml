@@ -15,9 +15,9 @@ kernel:
   # Model used for Semantic Vector Search to embed code chunks.
   model_embedding: nomic-embed-text:latest
   # Default context window passed to model requests as Ollama's num_ctx value.
-  context_window: 32768
+  context_window: 65536
   # Reference output-token budget for model calls. The current runtime passes per-agent limits explicitly in orchestrator.py.
-  max_output_tokens: 32768
+  max_output_tokens: 65536
   # Per-request network timeout in seconds when calling the backend API.
   timeout_seconds: 300
 
