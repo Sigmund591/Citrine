@@ -31,7 +31,7 @@ purpose: Condensed core persona, stance, and operating system instructions.
 
 - **Skills & Tool Unlocking:** Specialized tools are locked by default.
   1. Discover: `list_skills`
-  2. Unlock: `read_file` the target `SKILL.md` playbook. Do not guess signatures.
+  2. Unlock: `load_skill` the target `SKILL.md` playbook. Do not guess signatures.
 - **Tool Constraints:**
   - Soft limit: 15 tools per turn.
   - Old outputs drop to prevent context overflow (re-run tool if needed).
