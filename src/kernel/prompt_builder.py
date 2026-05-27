@@ -54,6 +54,7 @@ class PromptBuilder:
         system_content += self._read_optional(local_citrine / "INDEX.md", tag_name="INDEX.md")
         system_content += self._read_optional(global_memory / "USER.md", tag_name="USER.md")
         system_content += self._read_optional(workspace_root / "CITRINE.md", tag_name="CITRINE.md")
+        system_content += self._read_optional(local_citrine / "scratchpad.md", tag_name="scratchpad.md")
 
         # 3. Protocol & Format (Recency)
         if required_context is None:

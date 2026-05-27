@@ -203,6 +203,14 @@ class ReActAgent:
         """ReAct-style tool-aware chat agent loop."""
         telemetry.emit("AGENT_LOOP_START")
         
+        system_content += (
+            "\n\n<system_notice>\n"
+            "You have a live scratchpad at `.citrine/scratchpad.md`. "
+            "Use your standard file editing tools to update this scratchpad "
+            "as a running list of 'Things I am currently working on this hour'.\n"
+            "</system_notice>"
+        )
+        
         # Check and compress mid-session context if we've hit 50% capacity
         await self._compress_history_if_needed(chat_history)
 
