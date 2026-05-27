@@ -71,21 +71,20 @@ def _generate_local_index(workspace_root: Path, install_dir: Path) -> None:
     
     lines = ["# LOCAL PROJECT FILE TREE\n", "```text", f"{workspace_root.name}/"]
     
-    def _scan(directory: Path, prefix: str = ""):
+    def _scan(directory: Path, depth: int = 1):
         try:
             items = sorted(list(directory.iterdir()), key=lambda x: (not x.is_dir(), x.name))
             filtered = [item for item in items if item.name not in ignore_dirs and not item.name.startswith(".")]
         except PermissionError:
             return
             
-        for i, item in enumerate(filtered):
-            is_last = i == len(filtered) - 1
-            connector = "└── " if is_last else "├── "
+        prefix = "  " * depth
+        for item in filtered:
             if item.is_dir():
-                lines.append(f"{prefix}{connector}{item.name}/")
-                _scan(item, prefix + ("    " if is_last else "│   "))
+                lines.append(f"{prefix}- {item.name}/")
+                _scan(item, depth + 1)
             else:
-                lines.append(f"{prefix}{connector}{item.name}")
+                lines.append(f"{prefix}- {item.name}")
                 
     _scan(workspace_root)
     lines.append("```")
