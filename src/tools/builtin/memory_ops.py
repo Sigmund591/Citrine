@@ -120,7 +120,7 @@ def remember_fact(action: str, target: str, fact: str = "", old_text: str = "", 
 
     content = file_path.read_text(encoding="utf-8").strip()
     
-    entries = [e.strip() for e in content.split('§') if e.strip()]
+    entries = [e.strip() for e in content.split('\n') if e.strip()]
 
     if action == "add":
         if not fact:
@@ -146,7 +146,7 @@ def remember_fact(action: str, target: str, fact: str = "", old_text: str = "", 
     else:
         return "[ERROR] Invalid action. Must be 'add', 'replace', or 'remove'."
 
-    new_content = "\n\n§\n\n".join(entries) if entries else ""
+    new_content = "\n\n".join(entries) if entries else ""
     
     if len(new_content) > max_chars:
         return (f"[ERROR] Character limit exceeded. Max is {max_chars}, but new size would be {len(new_content)}. "
