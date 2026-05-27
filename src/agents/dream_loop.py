@@ -277,13 +277,13 @@ class DreamLoop:
                 "type": "function",
                 "function": {
                     "name": "promote_memory_artifact",
-                    "description": "Create a permanent domain or tools artifact from synthesized staging knowledge.",
+                    "description": "Create a permanent domain, tools, or workflows artifact from synthesized staging knowledge.",
                     "parameters": {
                         "type": "object",
                         "properties": {
                             "destination": {
                                 "type": "string", 
-                                "enum": ["domain", "tools"],
+                                "enum": ["domain", "tools", "workflows"],
                                 "description": "The category folder for this knowledge."
                             },
                             "filename": {
@@ -332,6 +332,8 @@ class DreamLoop:
 
                         if destination == "tools":
                             target_dir = self.memory_dir / "tools"
+                        elif destination == "workflows":
+                            target_dir = self.memory_dir / "workflows"
                         else:
                             target_dir = self.memory_dir / "domain"
 

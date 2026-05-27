@@ -26,7 +26,8 @@ If multiple staging files cover the exact same topic, you may merge them into a 
 Ask yourself: *What kind of knowledge is this?*
 
 - **domain** — Describes how the system behaves, constraints, architectural facts, gotchas, non-obvious behaviors, and hard-won operational rules. This is reference material. A developer reads it to understand something.
-- **tools** — Describes how to accomplish a specific task step by step. This is instructional material. An agent reads it to execute a workflow.
+- **tools** — Knowledge about a specific external tool, CLI, or integration (e.g., Ollama, httpx, a library quirk).
+- **workflows** — Describes how to accomplish a specific task step by step. This is instructional material. An agent reads it to execute a workflow.
 
 If in doubt, prefer `domain`.
 
@@ -45,6 +46,6 @@ If in doubt, prefer `domain`.
 For each artifact you create, you MUST call the `promote_memory_artifact` tool.
 
 The `filename` parameter must be lowercase with underscores, ending in `.md`. Choose a name that describes the knowledge domain, not the session history (e.g., `ollama_integration.md`, not `docker_session_notes.md`).
-The `destination` parameter must be either `domain` or `tools`.
+The `destination` parameter must be `domain`, `tools`, or `workflows`.
 
 You must call this tool for EVERY artifact you produce in the batch.
