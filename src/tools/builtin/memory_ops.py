@@ -94,3 +94,64 @@ def recall_past_session(offset: int = 1, context: Any = None) -> str:
         return output
     except Exception as e:
         return f"[ERROR] Could not recall last session: {e}"
+
+class RememberArgs(BaseModel):
+    action: str = Field(..., description="Action to perform: 'add', 'replace', or 'remove'.")
+    target: str = Field(..., description="Target file: 'user' or 'project'.")
+    fact: str = Field(default="", description="The new fact to add or replace.")
+    old_text: str = Field(default="", description="Substring matching the old entry (required for replace/remove).")
+
+@registry.register(
+    name="remember_fact",
+    description="Manage persistent memory. Edits instantly save to disk but don't appear in the current session prompt.",
+    schema=RememberArgs
+)
+def remember_fact(action: str, target: str, fact: str = "", old_text: str = "", context: Any = None) -> str:
+    if target == "user":
+        file_path = context.install_dir / ".citrine" / "memory" / "USER.md"
+        max_chars = 1375
+    else:
+        file_path = context.workspace_root / "CITRINE.md"
+        max_chars = 2200
+
+    file_path.parent.mkdir(parents=True, exist_ok=True)
+    if not file_path.exists():
+        file_path.write_text("", encoding="utf-8")
+
+    content = file_path.read_text(encoding="utf-8").strip()
+    
+    entries = [e.strip() for e in content.split('§') if e.strip()]
+
+    if action == "add":
+        if not fact:
+            return "[ERROR] Must provide 'fact' to add."
+        entries.append(fact.strip())
+    elif action in ("replace", "remove"):
+        if not old_text:
+            return "[ERROR] Must provide 'old_text' for replace/remove."
+        
+        matches = [i for i, e in enumerate(entries) if old_text in e]
+        if not matches:
+            return f"[ERROR] Could not find any entry containing: '{old_text}'"
+        if len(matches) > 1:
+            return f"[ERROR] Ambiguous: {len(matches)} entries contain '{old_text}'. Be more specific."
+        
+        match_idx = matches[0]
+        if action == "replace":
+            if not fact:
+                return "[ERROR] Must provide 'fact' for replacement."
+            entries[match_idx] = fact.strip()
+        else: # remove
+            entries.pop(match_idx)
+    else:
+        return "[ERROR] Invalid action. Must be 'add', 'replace', or 'remove'."
+
+    new_content = "\n\n§\n\n".join(entries) if entries else ""
+    
+    if len(new_content) > max_chars:
+        return (f"[ERROR] Character limit exceeded. Max is {max_chars}, but new size would be {len(new_content)}. "
+                f"Current memory usage:\n\n{content}\n\nPlease consolidate existing memories using the 'replace' action.")
+
+    file_path.write_text(new_content, encoding="utf-8")
+    
+    return f"Success. {target.upper()} memory updated (changes visible next session)."
