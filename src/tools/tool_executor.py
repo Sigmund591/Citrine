@@ -136,8 +136,9 @@ class ToolExecutor:
     Workspace-confined file-system context. Passed to tools as `context`.
     """
 
-    def __init__(self, workspace_root: "str | Path", kernel=None):
+    def __init__(self, workspace_root: "str | Path", install_dir: "str | Path", kernel=None):
         self.workspace_root = Path(workspace_root).resolve()
+        self.install_dir = Path(install_dir).resolve()
         self.session_id: str | None = None
         self.session_dir: Path | None = None
         
@@ -158,13 +159,13 @@ class ToolExecutor:
             rel_to_workspace = resolved.relative_to(self.workspace_root)
             parts = rel_to_workspace.parts
             
-            # Block CITRINE.md at root
+            # Block CITRINE.md at root (we don't want agents modifying project rules arbitrarily)
             if parts and len(parts) == 1 and parts[0] == "CITRINE.md":
                 raise ValueError(f"Access denied: '{rel_path}' is a protected system file invisible to the agent.")
                 
-            if parts and parts[0] == ".citrine":
-                if len(parts) > 1 and parts[1] in ("prompts", "config.yaml", "murmurs.yaml", ".sys_backup"):
-                    raise ValueError(f"Access denied: '{rel_path}' is a protected system file invisible to the agent.")
+            # Block writes to the global installation if somehow they escape
+            if resolved.is_relative_to(self.install_dir) and not resolved.is_relative_to(self.workspace_root):
+                 raise ValueError(f"Access denied: Cannot modify Citrine installation files.")
         except ValueError as e:
             if "Access denied" in str(e):
                 raise

@@ -55,6 +55,72 @@ logger = logging.getLogger("citrine.tui")
 HISTORY_FILE = Path.home() / ".citrine_prompt_history"
 MAX_RECENT_TOOLS = 8
 
+CITRINE_INSTALL_DIR = Path(__file__).resolve().parent
+WORKSPACE_ROOT = Path.cwd().resolve()
+
+def _generate_local_index(workspace_root: Path, install_dir: Path) -> None:
+    """Scan the local workspace and create an INDEX.md to orient the model on boot."""
+    if workspace_root == install_dir:
+        return
+        
+    citrine_dir = workspace_root / ".citrine"
+    citrine_dir.mkdir(parents=True, exist_ok=True)
+    index_path = citrine_dir / "INDEX.md"
+    
+    ignore_dirs = {".git", "node_modules", ".citrine", "__pycache__", "venv", ".venv"}
+    
+    lines = ["# LOCAL PROJECT FILE TREE\n", "```text", f"{workspace_root.name}/"]
+    
+    def _scan(directory: Path, prefix: str = ""):
+        try:
+            items = sorted(list(directory.iterdir()), key=lambda x: (not x.is_dir(), x.name))
+            filtered = [item for item in items if item.name not in ignore_dirs and not item.name.startswith(".")]
+        except PermissionError:
+            return
+            
+        for i, item in enumerate(filtered):
+            is_last = i == len(filtered) - 1
+            connector = "└── " if is_last else "├── "
+            if item.is_dir():
+                lines.append(f"{prefix}{connector}{item.name}/")
+                _scan(item, prefix + ("    " if is_last else "│   "))
+            else:
+                lines.append(f"{prefix}{connector}{item.name}")
+                
+    _scan(workspace_root)
+    lines.append("```")
+    
+    try:
+        index_path.write_text("\n".join(lines), encoding="utf-8")
+    except Exception as e:
+        logger.error(f"Failed to write auto-globbed INDEX.md: {e}")
+
+def _update_master_index(install_dir: Path, workspace_root: Path) -> None:
+    """Maintain a global list of known workspaces in the Citrine installation directory."""
+    master_index_path = install_dir / ".citrine" / "MASTER_INDEX.md"
+    master_index_path.parent.mkdir(parents=True, exist_ok=True)
+    
+    known_workspaces = set()
+    if master_index_path.exists():
+        try:
+            content = master_index_path.read_text(encoding="utf-8")
+            for line in content.splitlines():
+                line = line.strip()
+                if line and not line.startswith("#"):
+                    known_workspaces.add(line)
+        except OSError:
+            pass
+            
+    known_workspaces.add(str(workspace_root))
+    
+    lines = ["# GLOBAL WORKSPACE REGISTRY\n"]
+    for ws in sorted(list(known_workspaces)):
+        lines.append(ws)
+        
+    try:
+        master_index_path.write_text("\n".join(lines), encoding="utf-8")
+    except Exception as e:
+        logger.error(f"Failed to update MASTER_INDEX.md: {e}")
 
 # ─── The App ─────────────────────────────────────────────────────────────────
 
@@ -91,7 +157,7 @@ class CitrineOS(UIBridgeMixin, App):
         self.prompt_builder = PromptBuilder()
         from src.tools.tool_executor import registry, ToolExecutor
 
-        self.tool_executor = ToolExecutor(WORKSPACE_ROOT, kernel=self.kernel)
+        self.tool_executor = ToolExecutor(WORKSPACE_ROOT, CITRINE_INSTALL_DIR, kernel=self.kernel)
         self.tool_registry: Any = registry
         self.tool_registry.discover_builtin_tools()
 
@@ -129,20 +195,20 @@ class CitrineOS(UIBridgeMixin, App):
 
     def _ensure_critical_system_files(self) -> None:
         import shutil
-        citrine_dir = WORKSPACE_ROOT / ".citrine"
-        backup_dir = citrine_dir / ".sys_backup"
+        install_citrine_dir = CITRINE_INSTALL_DIR / ".citrine"
+        backup_dir = install_citrine_dir / ".sys_backup"
         
         critical_items = [
             "config.yaml",
             "murmurs.yaml",
             "prompts",
-            "CITRINE.md"
+            "memory"
         ]
         
         # 1. Restore missing items from backup
         if backup_dir.exists():
             for item in critical_items:
-                target_path = WORKSPACE_ROOT / item if item == "CITRINE.md" else citrine_dir / item
+                target_path = install_citrine_dir / item
                 backup_path = backup_dir / item
                 if backup_path.exists() and not target_path.exists():
                     try:
@@ -157,7 +223,7 @@ class CitrineOS(UIBridgeMixin, App):
         try:
             backup_dir.mkdir(parents=True, exist_ok=True)
             for item in critical_items:
-                target_path = WORKSPACE_ROOT / item if item == "CITRINE.md" else citrine_dir / item
+                target_path = install_citrine_dir / item
                 backup_path = backup_dir / item
                 if target_path.exists():
                     if target_path.is_dir():
@@ -171,6 +237,8 @@ class CitrineOS(UIBridgeMixin, App):
 
     async def on_mount(self) -> None:
         self._ensure_critical_system_files()
+        _generate_local_index(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
+        _update_master_index(CITRINE_INSTALL_DIR, WORKSPACE_ROOT)
         self._last_activity_time = time.time()
         self.set_interval(60.0, self._check_ambient_murmur)
         self._timeline = self.query_one("#chat-timeline", VerticalScroll)
@@ -194,7 +262,7 @@ class CitrineOS(UIBridgeMixin, App):
         from src.tools.mcp_client import MCPClientManager
 
         self.mcp_client_manager = MCPClientManager(
-            WORKSPACE_ROOT, session_id=self.session_id
+            WORKSPACE_ROOT, CITRINE_INSTALL_DIR, session_id=self.session_id
         )
         self.tool_registry = self.mcp_client_manager
 
@@ -215,6 +283,8 @@ class CitrineOS(UIBridgeMixin, App):
         # IdleDaemon
         self.daemon_thread = IdleDaemon(
             workspace_root=WORKSPACE_ROOT,
+            install_dir=CITRINE_INSTALL_DIR,
+            check_interval=10,
             status_callback=lambda s: self.call_from_thread(self.update_status, s),
         )
         self.daemon_thread.start()
@@ -501,7 +571,7 @@ class CitrineOS(UIBridgeMixin, App):
                 try:
                     import yaml
 
-                    murmurs_file = WORKSPACE_ROOT / ".citrine" / "murmurs.yaml"
+                    murmurs_file = CITRINE_INSTALL_DIR / ".citrine" / "murmurs.yaml"
                     if murmurs_file.exists():
                         with open(murmurs_file, "r", encoding="utf-8") as f:
                             data = yaml.safe_load(f)
@@ -606,7 +676,7 @@ class CitrineOS(UIBridgeMixin, App):
             telemetry.emit("TURN_START", user_goal=user_goal, mode="execution")
 
             system_content = self.prompt_builder.build_master_index_prompt(
-                WORKSPACE_ROOT, required_context=[]
+                WORKSPACE_ROOT, CITRINE_INSTALL_DIR, required_context=[]
             )
 
             # Level 3: Semantic Auto-Injection
@@ -690,8 +760,6 @@ class CitrineOS(UIBridgeMixin, App):
             self._history_input.disabled = False
             self._history_input.focus()
 
-
-WORKSPACE_ROOT = Path(__file__).resolve().parent
 
 
 def main() -> None:

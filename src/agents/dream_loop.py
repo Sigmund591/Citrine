@@ -13,8 +13,9 @@ from src.core.schemas import KernelRequest
 from src.core import llm_utils
 
 class DreamLoop:
-    def __init__(self, workspace_root: Path):
+    def __init__(self, workspace_root: Path, install_dir: Path):
         self.workspace_root = workspace_root
+        self.install_dir = install_dir
         self.memory_dir = self.workspace_root / ".citrine" / "memory"
         self.staging_dirs = [
             self.memory_dir / "tools", 
@@ -22,8 +23,8 @@ class DreamLoop:
             self.memory_dir / "workflows" 
         ]
         self.index_file = self.memory_dir / "INDEX.md"
-        self.user_file = self.memory_dir / "USER.md"
-        self.prompts_dir = self.workspace_root / ".citrine" / "prompts"
+        self.user_file = self.install_dir / ".citrine" / "memory" / "USER.md"
+        self.prompts_dir = self.install_dir / ".citrine" / "prompts"
         self.kernel = KernelAdapter()
         self.model = self.kernel.config["model_synthesizer"]
         mem_cfg = self.kernel.config.get("memory", {})
@@ -178,6 +179,8 @@ class DreamLoop:
                                 import shutil
                                 backup_path = target_file.with_suffix(".md.bak")
                                 shutil.copy2(target_file, backup_path)
+                            
+                            target_file.parent.mkdir(parents=True, exist_ok=True)
                                 
                             if is_update:
                                 target_file.write_text(content, encoding="utf-8")

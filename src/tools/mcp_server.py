@@ -40,7 +40,8 @@ logger = logging.getLogger("mcp_server")
 logger.info(f"MCP Server starting with workspace root: {workspace_root}")
 
 # Initialize workspace context
-executor = ToolExecutor(workspace_root)
+install_dir = Path(__file__).resolve().parents[2]
+executor = ToolExecutor(workspace_root, install_dir)
 session_id_env = os.environ.get("CITRINE_SESSION_ID")
 if session_id_env:
     executor.session_id = os.environ.get("CITRINE_SESSION_ID", "default_session")

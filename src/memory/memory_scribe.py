@@ -27,16 +27,6 @@ class MemoryScribe:
         self.session_dir.mkdir(parents=True, exist_ok=True)
         self.turns_dir.mkdir(parents=True, exist_ok=True)
         
-        # Ensure Global INDEX.md exists
-        index_file = self.global_memory_dir / "INDEX.md"
-        if not index_file.exists():
-            index_file.write_text("# Master Memory Index\n\nNo memories consolidated yet.\n")
-            
-        # Ensure Global USER.md exists
-        user_file = self.global_memory_dir / "USER.md"
-        if not user_file.exists():
-            user_file.write_text("# User Profile\n\nNo psychological or operational data collected yet.\n")
-            
 
             
         tools_dir = self.global_memory_dir / "tools"
@@ -52,32 +42,9 @@ class MemoryScribe:
         self.rebuild_index()
 
     def rebuild_index(self) -> None:
-        """Dynamically rebuilds INDEX.md by scanning staging directories."""
-        index_file = self.global_memory_dir / "INDEX.md"
-        
-        lines = [
-            "# Master Memory Index",
-            "",
-            "| File | Description | Lines | Last Updated |",
-            "|------|-------------|-------|--------------|"
-        ]
-        
-        for category in ["domain", "tools", "workflows"]:
-            cat_dir = self.global_memory_dir / category
-            if not cat_dir.exists():
-                continue
-            for f in sorted(cat_dir.glob("*.md")):
-                try:
-                    stat = f.stat()
-                    import datetime
-                    mtime_str = datetime.datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d")
-                    line_count = sum(1 for _ in open(f, "r", encoding="utf-8"))
-                    desc = f"{category.capitalize()} artifact"
-                    lines.append(f"| {category}/{f.name} | {desc} | {line_count} | {mtime_str} |")
-                except Exception:
-                    pass
-                    
-        index_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        """Dynamically rebuilds memory index. Currently disabled as memory is mapped globally."""
+        pass
+
 
     def _format_chat_history(self, chat_history: list[dict]) -> str:
         lines = []

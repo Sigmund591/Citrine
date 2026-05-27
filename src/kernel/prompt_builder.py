@@ -41,17 +41,19 @@ class PromptBuilder:
         except (OSError, UnicodeDecodeError):
             return ""
 
-    def build_master_index_prompt(self, workspace_root: Path, required_context: Optional[list[str]] = None) -> str:
+    def build_master_index_prompt(self, workspace_root: Path, install_dir: Path, required_context: Optional[list[str]] = None) -> str:
         """Loads identity and auxiliary prompt files to build the Master Index."""
-        prompts_dir = workspace_root / ".citrine" / "prompts"
-        memory_dir = workspace_root / ".citrine" / "memory"
+        global_prompts = install_dir / ".citrine" / "prompts"
+        global_memory = install_dir / ".citrine" / "memory"
+        local_citrine = workspace_root / ".citrine"
 
         # 1. Identity (Primacy) — always loaded first.
-        system_content = self._read_optional(prompts_dir / "identity.md")
+        system_content = self._read_optional(global_prompts / "identity.md")
 
         # 2. Context (Body) — inject dynamic memories early.
-        system_content += self._read_optional(memory_dir / "INDEX.md", tag_name="INDEX.md")
-        system_content += self._read_optional(memory_dir / "USER.md", tag_name="USER.md")
+        system_content += self._read_optional(install_dir / ".citrine" / "MASTER_INDEX.md", tag_name="MASTER_INDEX.md")
+        system_content += self._read_optional(local_citrine / "INDEX.md", tag_name="INDEX.md")
+        system_content += self._read_optional(global_memory / "USER.md", tag_name="USER.md")
         system_content += self._read_optional(workspace_root / "CITRINE.md", tag_name="CITRINE.md")
 
         # 3. Protocol & Format (Recency)
@@ -59,6 +61,6 @@ class PromptBuilder:
             required_context = []
             
         for file_name in required_context:
-            system_content += self._read_optional(prompts_dir / file_name, tag_name=file_name)
+            system_content += self._read_optional(global_prompts / file_name, tag_name=file_name)
 
         return system_content

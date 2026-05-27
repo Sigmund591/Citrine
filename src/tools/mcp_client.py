@@ -20,8 +20,9 @@ logger = logging.getLogger("mcp_client")
 class MCPClientManager:
     """Manages the lifecycle of the MCP server subprocess and client connection."""
 
-    def __init__(self, workspace_root: Path, session_id: Optional[str] = None):
+    def __init__(self, workspace_root: Path, install_dir: Path, session_id: Optional[str] = None):
         self.workspace_root = workspace_root
+        self.install_dir = install_dir
         self.session_id = session_id
         self.session: Optional[ClientSession] = None
         self._loop_task: Optional[asyncio.Task] = None
@@ -60,7 +61,7 @@ class MCPClientManager:
         env = {
             "CITRINE_WORKSPACE_ROOT": str(self.workspace_root),
             "PATH": os.environ.get("PATH", ""),
-            "PYTHONPATH": str(self.workspace_root),
+            "PYTHONPATH": str(self.install_dir),
         }
         if self.session_id:
             env["CITRINE_SESSION_ID"] = self.session_id

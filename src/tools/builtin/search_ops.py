@@ -143,12 +143,12 @@ class ListSkillsArgs(BaseModel):
     schema=ListSkillsArgs
 )
 def list_skills(context: Any = None) -> str:
-    if context is None or not hasattr(context, "workspace_root"):
-        return "[ERROR] No valid execution context available."
+    if context is None or not hasattr(context, "install_dir"):
+        return "[ERROR] No valid execution context available (missing install_dir)."
         
-    skills_dir = context.workspace_root / "skills"
+    skills_dir = context.install_dir / "skills"
     if not skills_dir.exists():
-        return "[ERROR] skills directory not found in workspace."
+        return "[ERROR] skills directory not found in Citrine installation."
         
     category_descriptions = {}
     for desc_md in skills_dir.glob("**/DESCRIPTION.md"):

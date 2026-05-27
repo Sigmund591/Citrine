@@ -11,9 +11,10 @@ from typing import Optional
 
 
 class IdleDaemon(threading.Thread):
-    def __init__(self, workspace_root: Optional[Path] = None, check_interval: int = 10, status_callback=None):
+    def __init__(self, workspace_root: Optional[Path] = None, install_dir: Optional[Path] = None, check_interval: int = 10, status_callback=None):
         super().__init__(daemon=True, name="IdleDaemon")
         self.workspace_root = workspace_root or Path.cwd()
+        self.install_dir = install_dir or Path(__file__).resolve().parent.parent
         self.memory_dir = self.workspace_root / ".citrine" / "memory"
         self.turns_dir = self.memory_dir / "turns"
         self.lock_file = self.memory_dir / ".dream_lock"
@@ -70,7 +71,7 @@ class IdleDaemon(threading.Thread):
                     try:
                         if self._status_callback:
                             self._status_callback("Dreaming")
-                        loop = DreamLoop(self.workspace_root)
+                        loop = DreamLoop(self.workspace_root, self.install_dir)
                         asyncio.run(loop.run(sessions))
                         
                         candidates = loop.get_promotion_candidates()
