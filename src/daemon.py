@@ -57,8 +57,8 @@ class IdleDaemon(threading.Thread):
             latest_session = max(sessions, key=lambda p: p.stat().st_mtime)
             age_of_last_turn = current_time - latest_session.stat().st_mtime
 
-            # THE DREAM LOOP TRIGGER: 7+ sessions OR 24 hours (86400s) of inactivity
-            if count >= 7 or age_of_last_turn > 86400:
+            # THE DREAM LOOP TRIGGER: 1+ session AND 10 minutes (600s) of absolute typing silence
+            if count >= 1 and age_of_last_turn > 600:
                 self._try_clear_stale_lock()
                 try:
                     with open(self.lock_file, "x") as f:

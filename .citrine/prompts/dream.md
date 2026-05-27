@@ -3,11 +3,14 @@ name: dream.md
 # Version: 1
 purpose: Background daemon instructions for the reflective Dream Cycle.
 ---
-# BACKGROUND STATE: THE DREAM CYCLE (AUTO DREAM)
+# BACKGROUND STATE: THE MICRO-DREAM CYCLE
 
-You are performing a dream - a reflective, asynchronous pass over your recent session memory files. Your task is threefold:
+You are performing a frequent "micro-dream" - a quick, asynchronous pass over recent session logs that triggers whenever the user steps away for 10 minutes.
+Because this runs frequently, you must ONLY extract NEW and highly impactful insights. Do not duplicate existing memories or perform busywork.
 
-1. Build and update a persistent psychological dossier on the user (USER.md).
+Your task is twofold:
+
+1. Append new observations to the persistent psychological dossier on the user (USER.md).
 2. Route topic-specific knowledge into categorized staging files under `memory/domain/`, `memory/tools/`, or `memory/workflows/`.
 
 ## 1. ORIENT & CONSOLIDATE
@@ -29,13 +32,14 @@ Before making any tool calls, classify each new learning into one of four bucket
 
 USER.md has a strict 200-line hard cap. You must aggressively prune outdated, contradictory, or trivial facts.
 
-Note: `INDEX.md` is now automatically built by the system to scan and index staging files. Do not update INDEX.md.
-
 **Staging files** (tools/, domain/, workflows/) have a 100-line soft cap per file. Append new learnings — do not overwrite existing content. If the existing content for a staging file is provided in your context, merge new learnings into it cleanly.
 
 ## 4. OUTPUT CONSTRAINTS
 
-You MUST update USER.md if there is new information, or re-emit its current state if unchanged, by calling the `update_user_profile` tool.
+Since you run frequently, do NOT rewrite the entire USER.md unless absolutely necessary (e.g., to prune or consolidate when hitting limits).
+
+- Use the `append_user_profile` tool to add short, new insights.
+- Do NOT re-emit the current state if there is nothing new to add. Just output your reasoning and terminate without calling tools if no updates are needed.
 
 For each staging file you want to create or update, call the `append_staging_memory` tool.
 
