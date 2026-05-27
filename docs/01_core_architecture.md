@@ -4,7 +4,7 @@ Citrine is a lean, async-first, local-first autonomous agent environment. The sy
 
 ## 1. Decoupled MCP Client-Server Architecture
 
-Rather than executing tools directly within the main process or importing them dynamically into the TUI's event loop, Citrine v0.0.7 uses a strict **Client-Server Model** based on the Model Context Protocol (MCP):
+Rather than executing tools directly within the main process or importing them dynamically into the TUI's event loop, Citrine v0.0.8 uses a strict **Client-Server Model** based on the Model Context Protocol (MCP):
 
 * **The MCP Client (`main.py` & `src/tools/mcp_client.py`):** Runs inside the main thread's async event loop. It acts as the coordinator, managing the Textual TUI, orchestrating turns, running LiteLLM completions, and displaying output.
 * **The MCP Server (`src/tools/mcp_server.py`):** Spawns as a standalone OS subprocess running in an isolated execution sandbox. The server registers and runs all filesystem, system, and web tools using a Pydantic-validated registry.

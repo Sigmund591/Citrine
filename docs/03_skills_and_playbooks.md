@@ -11,8 +11,8 @@ In early versions of Citrine, system prompts like `agent.md` and `workspace.md` 
 Under the new philosophy:
 
 1. All core persona traits, loop formats, and basic ReAct reasoning are consolidated into `.citrine/prompts/identity.md` and `.citrine/prompts/workflows.md`.
-2. Specialized instructions (such as repository mapping, database querying, external web research) are shifted to **Modular Skill Playbooks** stored in individual directories under the `skills/` folder at the root of the workspace.
-3. The model is made aware of the `skills/` folder in `.citrine/prompts/identity.md` and is instructed to search for and read the playbooks using its standard file-system tools only when the task requires them.
+2. Specialized instructions (such as repository mapping, database querying, external web research) are shifted to **Modular Skill Playbooks** stored in individual directories under the global `skills/` folder.
+3. The model is made aware of the `skills/` folder in `.citrine/prompts/identity.md` and is instructed to search for and read the playbooks using the `load_skill` tool only when the task requires them.
 
 ---
 
@@ -23,16 +23,16 @@ A major bottleneck in typical LLM agent loops is **Tool Overloading**. When an a
 2. It suffers from context dilution (struggling to remember instructions located in the middle of a massive tool schema payload).
 3. It hallucinates parameter values or mixes up names of similar tools.
 
-Citrine resolves this through **Progressive Discovery**. The agent is booted up with only permanently unlocked tools (like `read_file` and `list_skills`), and must dynamically unlock the tools it needs.
+Citrine resolves this through **Progressive Discovery**. The agent is booted up with only permanently unlocked tools (like `list_skills` and `load_skill`), and must dynamically unlock the tools it needs.
 
 ```mermaid
 graph TD
-    A[Agent Boot] -->|Baseline Schema| B[Unlocked Tools<br>read_file, list_skills]
+    A[Agent Boot] -->|Baseline Schema| B[Unlocked Tools<br>load_skill, list_skills]
     B --> C{Task Requires Specialized Tool}
     C -->|Agent calls| D[list_skills]
-    D --> E[Agent calls read_file<br>on SKILL.md]
+    D --> E[Agent calls load_skill<br>on specific skill name]
     E --> F[Backend parses 'allowed-tools']
-    F -->|Schema Update| G[Specialized Tools Unlocked<br>web_search, etc.]
+    F -->|Schema Update| G[Specialized Tools Unlocked<br>web_search, bash, etc.]
     G --> H[Agent uses newly unlocked tool]
 ```
 
@@ -75,10 +75,10 @@ This skill provides the execution protocols for exploring, understanding, and mo
 * **`allowed-tools`**: Lists the target tools that the model should use search-tools to discover and unlock to execute the playbook instructions.
 
 **Unlocking Tools:**
-To execute specialized workflows, the agent is physically blocked from using specialized tools until it reads their corresponding `SKILL.md`.
+To execute specialized workflows, the agent is physically blocked from using specialized tools until it reads their corresponding playbook.
 
 * **Active Security Keys**: In Citrine, `SKILL.md` files act as active security keys. 
-* **The Unlock Mechanism**: When the python backend detects a successful `read_file(path="skills/...")` on a skill playbook, it parses the `allowed-tools` YAML frontmatter.
+* **The Unlock Mechanism**: When the python backend detects a successful `load_skill` call on a skill playbook, it parses the `allowed-tools` YAML frontmatter.
 * **Schema Injection**: It immediately removes those specific tools from the `locked_tools` set and updates the agent's active LiteLLM schema on the very next turn, granting access to the new capabilities.
 
 ```mermaid
@@ -88,14 +88,14 @@ sequenceDiagram
     participant FS as File System
     
     LLM->>MCP: call: list_skills()
-    MCP->>FS: Glob skills/ directory
+    MCP->>FS: Glob global skills/ directory
     FS-->>MCP: SKILL.md & DESCRIPTION.md frontmatter
     MCP-->>LLM: Structured Markdown Index
     
-    LLM->>MCP: call: read_file("skills/.../SKILL.md")
+    LLM->>MCP: call: load_skill("web-research")
     MCP->>FS: Read SKILL.md
     FS-->>MCP: File contents
-    Note over MCP: Backend detects SKILL.md read.<br/>Parses `allowed-tools` YAML frontmatter.
+    Note over MCP: Backend detects load_skill execution.<br/>Parses `allowed-tools` YAML frontmatter.
     MCP-->>LLM: File contents observation
     Note over MCP: Updates LiteLLM Schema
     
@@ -107,20 +107,20 @@ sequenceDiagram
 
 When Citrine starts a new turn, the active skill state defaults to `"workflows.md"`, representing a clean baseline. The TUI's left-hand state panel displays `"—"` (empty/default) to indicate no specialized playbook has been loaded into memory.
 
-When the agent executes a `read_file` or `view_file` tool call during its ReAct loop:
+When the agent executes a `load_skill` tool call during its ReAct loop:
 
-1. The orchestrator's success hook intercepts the filepath.
-2. If the path matches a skill playbook (e.g. `skills/software-development/code-intelligence/SKILL.md`), it parses the frontmatter or folder name.
-3. The orchestrator calls the TUI bridge:
+1. The orchestrator's success hook intercepts the skill name.
+2. The orchestrator calls the TUI bridge:
 
    ```python
    # Inside src/agents/agent_loop.py
-   if "skills/" in path_str and path_str.endswith("SKILL.md"):
-       skill_name = parts[-2]
+   if tool_name == "load_skill":
+       skill_name = target
+       formatted_skill = skill_name.replace("-", " ").title()
        self.ui.set_turn(turn_id, formatted_skill)
    ```
 
-4. The TUI panel dynamically updates to display `"Code Intelligence"`, providing real-time feedback to the user that the agent has loaded the playbook, oriented itself to the specialized guidelines, and unlocked the corresponding capabilities.
+3. The TUI panel dynamically updates to display `"Web Research"` (or the appropriate skill name), providing real-time feedback to the user that the agent has loaded the playbook, oriented itself to the specialized guidelines, and unlocked the corresponding capabilities.
 
 ## 6. Active Playbooks
 

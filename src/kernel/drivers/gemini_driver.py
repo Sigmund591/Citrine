@@ -1,4 +1,4 @@
-# Citrine v0.0.7
+# Citrine v0.0.8
 # src/kernel/drivers/gemini_driver.py
 
 import litellm

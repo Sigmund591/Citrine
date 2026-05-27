@@ -1,4 +1,4 @@
-# Citrine v0.0.7
+# Citrine v0.0.8
 # tests/test_code_intelligence.py
 # Version: 1
 # Purpose: Verifies ASTManager project outline, function/class reference lookup,

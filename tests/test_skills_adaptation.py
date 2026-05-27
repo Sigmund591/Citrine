@@ -1,4 +1,4 @@
-# Citrine v0.0.7
+# Citrine v0.0.8
 # tests/test_skills_adaptation.py
 # Purpose: Verifies adaptation of skills path parsing and recursive listing helper logic.
 

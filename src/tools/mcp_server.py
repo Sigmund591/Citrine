@@ -1,4 +1,4 @@
-# Citrine v0.0.7
+# Citrine v0.0.8
 # src/tools/mcp_server.py
 # Version: 1
 # Purpose: Decoupled MCP Server wrapping all legacy workspace tools via FastMCP.

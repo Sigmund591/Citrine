@@ -4,16 +4,21 @@ Citrine features a multi-tiered memory architecture designed to persist context 
 
 ---
 
-## 1. Git-Versioned Semantic Memory Repository
+## 1. Dual-Root Memory Architecture & Git Versioning
 
-All permanent knowledge accumulated by Citrine is stored under a dedicated local memory directory:
-`.citrine/memory/`
+Citrine operates on a **Dual-Root Architecture**, cleanly separating your global cognitive profile from your isolated project environments:
+
+### The Global Brain (Installation Directory)
+All permanent knowledge accumulated by Citrine is stored globally under the installation directory:
+`CITRINE_INSTALL_DIR/.citrine/memory/`
 
 This folder operates as a fully decoupled, nested Git repository. By maintaining Git versioning over the cognitive state files:
-
-1. Every time Citrine learns a new fact, updates a tool outline, or logs a consolidated skill, the system automatically performs an atomic git commit (e.g. `Auto-memory: write tools/patch_file.md`).
+1. Every time Citrine learns a new fact, updates a tool outline, or logs a consolidated skill, the system automatically performs an atomic git commit.
 2. This creates a fully auditable, step-by-step timeline of the model's cognitive growth.
-3. You can inspect changes, track exactly what knowledge was gained in a specific session, or safely revert/re-branch memory files if the model accumulates hallucinated or conflicting rules.
+
+### The Local Workspace (Project Directory)
+Session logs, transient data, and project-specific rulebooks live inside the folder you are actively working in:
+`WORKSPACE_ROOT/.citrine/`
 
 ---
 
@@ -22,17 +27,15 @@ This folder operates as a fully decoupled, nested Git repository. By maintaining
 The memory system is structured hierarchically to control what context enters the LLM's active prompt:
 
 * **Level 1: Ephemeral Scratchpad (Short-Term Memory)**
-  * A scratchpad summarizing the active goals, findings, and current sub-tasks is automatically generated when the session is closed via `/exit`.
-  * This is saved into the transient session workspace and can be queried in future sessions.
+  * A scratchpad summarizing the active goals and findings is saved into the transient session workspace (`WORKSPACE_ROOT/.citrine/sessions/`) and queried across sessions.
 * **Level 2: Hierarchical Profile & General Memory**
-  * `INDEX.md`: Maps out the structure of the active workspace.
-  * `USER.md`: Stores consolidated preferences, interaction styles, and credentials safely.
-
-  * `tools/`, `domain/`, and `workflows/`: Folders containing specific Markdown summaries about tool behavior, domain-specific engineering standards, and workflow protocols.
+  * `MASTER_INDEX.md` (Global): Maps out the registry of all projects/workspaces the user works on.
+  * `USER.md` (Global): Stores consolidated preferences and interaction styles safely in the global brain.
+  * `CITRINE.md` (Local): Stores per-project instructions, coding guidelines, and rules, acting as the local workspace's active rulebook.
+  * `tools/`, `domain/`, and `workflows/` (Global): Folders containing specific Markdown summaries about tool behavior and domain standards.
 * **Level 3: Live Semantic Auto-Injection**
-  * To prevent the LLM's prompt from becoming saturated with hundreds of pages of past session notes, Citrine uses **Semantic Retrieval**.
-  * When the user submits a prompt, if the input is greater than 5 characters, Citrine's orchestrator automatically reads the query, runs a vector-based semantic search across all indexed memories, and retrieves the top 3 most relevant context snippets.
-  * These snippets are dynamically injected into the system prompt inside `<semantic_memory_injection>` XML blocks *before* the ReAct loop starts, providing precise, real-time context retrieval.
+  * To prevent the LLM's prompt from becoming saturated, Citrine uses **Semantic Retrieval**.
+  * When the user submits a prompt, Citrine runs a vector search across all indexed memories and retrieves the top 3 most relevant context snippets, injecting them into the system prompt.
 
 ---
 

@@ -1,4 +1,4 @@
-# Citrine v0.0.7
+# Citrine v0.0.8
 # src/tools/builtin/web_ops.py
 # Version: 1
 # Purpose: Built-in tools for web operations.

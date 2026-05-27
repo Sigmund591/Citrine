@@ -1,4 +1,4 @@
-# Citrine v0.0.7
+# Citrine v0.0.8
 # tests/test_llm_utils.py
 # Version: 1
 # Purpose: Guards all llm_utils helpers against malformed and edge-case model output.
