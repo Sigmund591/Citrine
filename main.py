@@ -82,7 +82,6 @@ def _generate_local_index(workspace_root: Path, install_dir: Path) -> None:
         for item in filtered:
             if item.is_dir():
                 lines.append(f"{prefix}- {item.name}/")
-                _scan(item, depth + 1)
             else:
                 lines.append(f"{prefix}- {item.name}")
                 
