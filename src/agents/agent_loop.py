@@ -335,6 +335,7 @@ class ReActAgent:
                                     else:
                                         target = str(
                                             args_for_target.get("directory")
+                                            or args_for_target.get("skill_name")
                                             or args_for_target.get("pattern")
                                             or args_for_target.get("func_name")
                                             or ""
@@ -383,15 +384,17 @@ class ReActAgent:
                             self.ui.print_tool_call(tool_name, target, len(tool_result), status, budget=budget_remaining, content=tool_result, duration_ms=duration_ms)
                             self.ui.update_tool_budget(tools_used, active_tool_budget)
                             
-                            if tool_name == "read_file" and status == "success":
-                                path_str = target.replace("\\", "/")
-                                if "skills/" in path_str and path_str.endswith("SKILL.md"):
-                                    parts = path_str.split("/")
+                            if (tool_name == "read_file" and "skills/" in target.replace("\\", "/") and target.endswith("SKILL.md")) or tool_name == "load_skill":
+                                if status == "success":
                                     try:
-                                        if len(parts) >= 2:
-                                            skill_name = parts[-2]
-                                            formatted_skill = skill_name.replace("-", " ").replace("_", " ").title()
-                                            self.ui.set_turn(turn_id, formatted_skill)
+                                        if tool_name == "load_skill":
+                                            skill_name = target
+                                        else:
+                                            parts = target.replace("\\", "/").split("/")
+                                            skill_name = parts[-2] if len(parts) >= 2 else "Unknown"
+                                            
+                                        formatted_skill = skill_name.replace("-", " ").replace("_", " ").title()
+                                        self.ui.set_turn(turn_id, formatted_skill)
                                             
                                         # Parse tool_result for allowed-tools
                                         import re

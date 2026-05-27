@@ -146,7 +146,7 @@ class MCPClientManager:
         """
 
         if name in self.locked_tools:
-            return f"[TOOL ERROR] Tool '{name}' is physically locked by the security matrix. You MUST use 'read_file' to read its corresponding SKILL.md playbook before the environment will allow you to execute it."
+            return f"[TOOL ERROR] Tool '{name}' is physically locked by the security matrix. You MUST use 'load_skill' to read its playbook before the environment will allow you to execute it."
 
         if name not in self.server_tools:
             return f"[TOOL ERROR] Unknown tool '{name}'."

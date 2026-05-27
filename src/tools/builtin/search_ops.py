@@ -202,6 +202,39 @@ def list_skills(context: Any = None) -> str:
     index_lines.append("</available_skills>")
     return "\n".join(index_lines)
 
+class LoadSkillArgs(BaseModel):
+    skill_name: str = Field(..., description="The name of the skill playbook to load (e.g., 'git-ops', 'web-search').")
+
+@registry.register(
+    name="load_skill",
+    description="Load and read the playbook instructions for a specific skill. Unlocks any locked tools associated with that skill.",
+    schema=LoadSkillArgs
+)
+def load_skill(skill_name: str, context: Any = None) -> str:
+    if context is None or not hasattr(context, "install_dir"):
+        return "[ERROR] No valid execution context available (missing install_dir)."
+        
+    skills_dir = context.install_dir / "skills"
+    
+    # Simple search for the skill directory
+    matches = list(skills_dir.rglob(f"{skill_name}/SKILL.md"))
+    if not matches:
+        # Fallback: check if the exact string matches any SKILL.md parent dir
+        for p in skills_dir.rglob("SKILL.md"):
+            if p.parent.name.lower() == skill_name.lower():
+                matches.append(p)
+                break
+                
+    if not matches:
+        return f"[ERROR] Skill '{skill_name}' not found. Use list_skills to see available skills."
+        
+    skill_file = matches[0]
+    try:
+        content = skill_file.read_text(encoding="utf-8")
+        return f"--- {skill_file.relative_to(context.install_dir)} ---\n{content}"
+    except Exception as e:
+        return f"[ERROR] Could not read skill playbook: {e}"
+
 class SessionSearchArgs(BaseModel):
     query: str = Field(..., min_length=1, description="Exact keyword search query for past conversational turns.")
 
