@@ -129,3 +129,17 @@ async def run_bash_command(command: str, context: Any = None) -> str:
 )
 def ping(context: Any = None) -> str:
     return "pong"
+
+@registry.register(
+    name="list_workspaces",
+    description="Returns a list of all active workspaces the user has been working on.",
+    schema=NoArgs
+)
+def list_workspaces(context: Any = None) -> str:
+    master_index_path = context.install_dir / ".citrine" / "MASTER_INDEX.md"
+    if not master_index_path.exists():
+        return "[INFO] No active workspaces found. You are currently in the first one."
+    try:
+        return master_index_path.read_text(encoding="utf-8")
+    except Exception as e:
+        return f"[ERROR] Could not read workspace registry: {e}"

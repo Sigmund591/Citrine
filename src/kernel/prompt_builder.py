@@ -51,7 +51,6 @@ class PromptBuilder:
         system_content = self._read_optional(global_prompts / "identity.md")
 
         # 2. Context (Body) — inject dynamic memories early.
-        system_content += self._read_optional(install_dir / ".citrine" / "MASTER_INDEX.md", tag_name="MASTER_INDEX.md")
         system_content += self._read_optional(local_citrine / "INDEX.md", tag_name="INDEX.md")
         system_content += self._read_optional(global_memory / "USER.md", tag_name="USER.md")
         system_content += self._read_optional(workspace_root / "CITRINE.md", tag_name="CITRINE.md")
