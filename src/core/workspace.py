@@ -117,3 +117,15 @@ class WorkspaceManager:
             master_index_path.write_text("\n".join(lines), encoding="utf-8")
         except Exception as e:
             logger.error(f"Failed to update MASTER_INDEX.md: {e}")
+
+    def backup_file(self, file_path: Path) -> None:
+        """Create an instant safe copy of a specific file in the .sys_backup folder."""
+        if file_path.exists():
+            try:
+                # Route the backup directly into the .sys_backup architecture
+                rel_path = file_path.relative_to(self.install_dir / ".citrine")
+                backup_path = self.install_dir / ".citrine" / ".sys_backup" / rel_path
+                backup_path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(file_path, backup_path)
+            except Exception as e:
+                logger.error(f"Failed to backup {file_path.name} to sys_backup: {e}")

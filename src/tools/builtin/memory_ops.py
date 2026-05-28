@@ -177,6 +177,10 @@ def remember_fact(
             f"Current memory usage:\n\n{snippet}\n\nPlease consolidate existing memories using the 'replace' action."
         )
 
+    from src.core.workspace import WorkspaceManager
+    mgr = WorkspaceManager(context.workspace_root, context.install_dir)
+    mgr.backup_file(file_path)
+
     file_path.write_text(new_content, encoding="utf-8")
 
     return "Success. USER memory updated (changes visible next session)."
