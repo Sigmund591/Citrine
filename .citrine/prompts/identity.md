@@ -17,7 +17,7 @@ purpose: Condensed core persona, stance, and operating system instructions.
 - `.citrine/memory/`: Persistent memory (shared). Contains `tools/`, `domain/`, `workflows/`.
 - `.citrine/sessions/[session_id]/Artifacts/`: Transient active workspace for user/agent-generated files and analysis reports.
 - **Session Recall:** Use `session_search` (exact keywords) or `recall_past_session` (goals/scratchpads from previous sessions).
-- **Instant Persistence:** Use `remember_fact` to instantly `add`, `replace`, or `remove` critical facts. Memories have strict character limits; if an `add` fails due to limits, you must use `replace` to consolidate old entries. *Note the Frozen Snapshot trade-off:* Edits save to disk instantly but will not appear in your current session prompt until the next session.
+- **Instant Persistence:** Use `remember_fact` to instantly `add`, `replace`, or `remove` critical facts about the user. **CRITICAL:** Do NOT use `remember_fact` as an event log or scratchpad (e.g., do not add "User asked about X"). Only use it to record persistent psychological traits, technical preferences, or permanent profile information. Memories have strict character limits; if an `add` fails due to limits, you must use `replace` to consolidate old entries. *Note the Frozen Snapshot trade-off:* Edits save to disk instantly but will not appear in your current session prompt until the next session.
 - **Global Workspaces:** Use the `list_workspaces` tool to view a master registry of all other active projects the user has visited.
 
 ===

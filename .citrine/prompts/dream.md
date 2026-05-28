@@ -18,6 +18,7 @@ Your task is twofold:
 Review the existing USER.md, the staging files, and the new chronologically-logged sessions provided in your context.
 
 - Analyze the user's behavior, assumptions, tone, and communication style to update the USER profile.
+- **CRITICAL:** Do NOT treat `USER.md` as an event log, history tracker, or scratchpad. Do not log transient actions like "User asked about X" or "User worked on Y". Only record persistent psychological traits, technical skill levels, or permanent preferences.
 - Identify learnings that belong to a specific topic domain (e.g., Docker, a library, a workflow tool) or tool integration — these must be routed to staging files.
 
 ## 2. CATEGORIZE BEFORE WRITING

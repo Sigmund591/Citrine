@@ -140,7 +140,7 @@ class ReActAgent:
 
             final_raw = chat_history[-1].get("raw_content", "")
             chat_path = self.scribe.write_artifact(
-                f"chat_{turn_id}.txt", final_raw, self.output_folder
+                f"chat_{turn_id}.txt", final_raw, str(turn_dir)
             )
             telemetry.emit("AGENT_LOOP_COMPLETE", output=chat_path)
 
@@ -278,7 +278,7 @@ class ReActAgent:
         system_content += (
             "\n\n<system_notice>\n"
             "You have a live scratchpad at `.citrine/scratchpad.md`. "
-            "Use your standard file editing tools to update this scratchpad "
+            "Use the `update_scratchpad` tool to update this scratchpad "
             "as a running list of 'Things I am currently working on this hour'.\n"
             "</system_notice>"
         )
