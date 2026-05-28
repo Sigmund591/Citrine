@@ -77,6 +77,79 @@ class ReActAgent:
             context_window=self.context_window
         )
 
+    async def execute_turn(
+        self,
+        chat_history: list[dict[str, Any]],
+        prompt_builder: Any,
+        tool_executor: Any,
+        turn_count: int,
+        workspace_root: Path,
+        install_dir: Path,
+    ) -> None:
+        turn_id = str(uuid.uuid4())
+
+        turn_dir = self.scribe.create_turn_context(turn_id)
+        tool_executor.session_dir = turn_dir / "tool_results"
+        self.output_folder = str(turn_dir / "Artifacts")
+
+        telemetry = TelemetryEmitter(turn_id, str(turn_dir))
+        
+        last = chat_history[-1] if chat_history else {}
+        user_goal = str(last.get("raw_content", last.get("content", "Chat")))
+        telemetry.emit("TURN_START", user_goal=user_goal, mode="execution")
+
+        system_content = prompt_builder.build_master_index_prompt(
+            workspace_root, install_dir, required_context=[]
+        )
+
+        # Level 3: Semantic Auto-Injection
+        if len(user_goal) > 5 and tool_executor.semantic_manager is not None:
+            tool_executor.semantic_manager.sync_index()
+            semantic_results = tool_executor.semantic_manager.search(
+                user_goal, top_k=3
+            )
+            if not semantic_results.startswith(
+                "Error"
+            ) and not semantic_results.startswith("No semantic results"):
+                if (
+                    chat_history
+                    and chat_history[-1].get("role") == "user"
+                ):
+                    chat_history[-1]["content"] += (
+                        f"\n\n<semantic_memory_injection>\n{semantic_results}\n</semantic_memory_injection>\n"
+                    )
+                    chat_history[-1].pop("_tokens", None)
+
+        self.ui.set_turn(turn_id, "")
+
+        await self.run_loop(
+            turn_id,
+            user_goal,
+            telemetry,
+            chat_history,
+            system_content,
+        )
+
+        # Finalize turn
+        MAX_HISTORY_TURNS = 5
+        if chat_history:
+            last_turn = chat_history[-1].get("turn", 0)
+            cutoff = last_turn - MAX_HISTORY_TURNS + 1
+            chat_history[:] = [
+                m for m in chat_history if m.get("turn", 0) >= cutoff
+            ]
+
+            final_raw = chat_history[-1].get("raw_content", "")
+            chat_path = self.scribe.write_artifact(
+                f"chat_{turn_id}.txt", final_raw, self.output_folder
+            )
+            telemetry.emit("AGENT_LOOP_COMPLETE", output=chat_path)
+
+        self.scribe.write_turn(
+            turn_dir, turn_id, user_goal, chat_history or []
+        )
+        telemetry.emit("TURN_END")
+
     def _prepare_iteration_messages(self, chat_history: list[dict[str, Any]], system_content: str) -> list[dict]:
         request_messages: list[dict] = []
         for msg in chat_history:

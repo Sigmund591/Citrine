@@ -58,68 +58,6 @@ MAX_RECENT_TOOLS = 8
 CITRINE_INSTALL_DIR = Path(__file__).resolve().parent
 WORKSPACE_ROOT = Path.cwd().resolve()
 
-def _generate_local_index(workspace_root: Path, install_dir: Path) -> None:
-    """Scan the local workspace and create an INDEX.md to orient the model on boot."""
-    if workspace_root == install_dir:
-        return
-        
-    citrine_dir = workspace_root / ".citrine"
-    citrine_dir.mkdir(parents=True, exist_ok=True)
-    index_path = citrine_dir / "INDEX.md"
-    
-    ignore_dirs = {".git", "node_modules", ".citrine", "__pycache__", "venv", ".venv"}
-    
-    lines = ["# LOCAL PROJECT FILE TREE\n", "```text", f"{workspace_root.name}/"]
-    
-    def _scan(directory: Path, depth: int = 1):
-        try:
-            items = sorted(list(directory.iterdir()), key=lambda x: (not x.is_dir(), x.name))
-            filtered = [item for item in items if item.name not in ignore_dirs and not item.name.startswith(".")]
-        except PermissionError:
-            return
-            
-        prefix = "  " * depth
-        for item in filtered:
-            if item.is_dir():
-                lines.append(f"{prefix}- {item.name}/")
-            else:
-                lines.append(f"{prefix}- {item.name}")
-                
-    _scan(workspace_root)
-    lines.append("```")
-    
-    try:
-        index_path.write_text("\n".join(lines), encoding="utf-8")
-    except Exception as e:
-        logger.error(f"Failed to write auto-globbed INDEX.md: {e}")
-
-def _update_master_index(install_dir: Path, workspace_root: Path) -> None:
-    """Maintain a global list of known workspaces in the Citrine installation directory."""
-    master_index_path = install_dir / ".citrine" / "MASTER_INDEX.md"
-    master_index_path.parent.mkdir(parents=True, exist_ok=True)
-    
-    known_workspaces = set()
-    if master_index_path.exists():
-        try:
-            content = master_index_path.read_text(encoding="utf-8")
-            for line in content.splitlines():
-                line = line.strip()
-                if line and not line.startswith("#"):
-                    known_workspaces.add(line)
-        except OSError:
-            pass
-            
-    known_workspaces.add(str(workspace_root))
-    
-    lines = ["# GLOBAL WORKSPACE REGISTRY\n"]
-    for ws in sorted(list(known_workspaces)):
-        lines.append(ws)
-        
-    try:
-        master_index_path.write_text("\n".join(lines), encoding="utf-8")
-    except Exception as e:
-        logger.error(f"Failed to update MASTER_INDEX.md: {e}")
-
 # ─── The App ─────────────────────────────────────────────────────────────────
 
 
@@ -191,52 +129,14 @@ class CitrineOS(UIBridgeMixin, App):
                     yield HistoryInput(history_file=HISTORY_FILE, placeholder="❯ ")
         yield Footer()
 
-    def _ensure_critical_system_files(self) -> None:
-        import shutil
-        install_citrine_dir = CITRINE_INSTALL_DIR / ".citrine"
-        backup_dir = install_citrine_dir / ".sys_backup"
-        
-        critical_items = [
-            "config.yaml",
-            "murmurs.yaml",
-            "prompts",
-            "memory"
-        ]
-        
-        # 1. Restore missing items from backup
-        if backup_dir.exists():
-            for item in critical_items:
-                target_path = install_citrine_dir / item
-                backup_path = backup_dir / item
-                if backup_path.exists() and not target_path.exists():
-                    try:
-                        if backup_path.is_dir():
-                            shutil.copytree(backup_path, target_path)
-                        else:
-                            shutil.copy2(backup_path, target_path)
-                    except Exception as e:
-                        logger.error(f"Failed to restore {item}: {e}")
-                        
-        # 2. Update backups from current items
-        try:
-            backup_dir.mkdir(parents=True, exist_ok=True)
-            for item in critical_items:
-                target_path = install_citrine_dir / item
-                backup_path = backup_dir / item
-                if target_path.exists():
-                    if target_path.is_dir():
-                        if backup_path.exists():
-                            shutil.rmtree(backup_path)
-                        shutil.copytree(target_path, backup_path)
-                    else:
-                        shutil.copy2(target_path, backup_path)
-        except Exception as e:
-            logger.error(f"Failed to backup critical files: {e}")
-
     async def on_mount(self) -> None:
-        self._ensure_critical_system_files()
-        _generate_local_index(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
-        _update_master_index(CITRINE_INSTALL_DIR, WORKSPACE_ROOT)
+        from src.core.workspace import WorkspaceManager
+        self.workspace_mgr = WorkspaceManager(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
+        
+        self.workspace_mgr.ensure_critical_system_files()
+        self.workspace_mgr.generate_local_index()
+        self.workspace_mgr.update_master_index()
+        
         self._last_activity_time = time.time()
         self.set_interval(60.0, self._check_ambient_murmur)
         self._timeline = self.query_one("#chat-timeline", VerticalScroll)
@@ -654,81 +554,21 @@ class CitrineOS(UIBridgeMixin, App):
 
     @work(exclusive=True)
     async def run_orchestrator_turn(self) -> None:
-        """ReAct agent runs here natively in the async event loop."""
-        assert self.turns_folder is not None
+        """Delegates execution entirely to the agent's core engine, keeping the TUI thin."""
         assert self.agent is not None
-        assert self.scribe is not None
-
-        turn_id = str(uuid.uuid4())
-
-        turn_dir = self.scribe.create_turn_context(turn_id)
-        self.tool_executor.session_dir = turn_dir / "tool_results"
-        self.agent.output_folder = str(turn_dir / "Artifacts")
-
-        telemetry = TelemetryEmitter(turn_id, str(turn_dir))
+        self.update_status("Working", None, None)
         try:
-            self.update_status("Working", None, None)
-
-            last = self.chat_history[-1] if self.chat_history else {}
-            user_goal = str(last.get("raw_content", last.get("content", "Chat")))
-            telemetry.emit("TURN_START", user_goal=user_goal, mode="execution")
-
-            system_content = self.prompt_builder.build_master_index_prompt(
-                WORKSPACE_ROOT, CITRINE_INSTALL_DIR, required_context=[]
+            await self.agent.execute_turn(
+                chat_history=self.chat_history,
+                prompt_builder=self.prompt_builder,
+                tool_executor=self.tool_executor,
+                turn_count=self.turn_count,
+                workspace_root=WORKSPACE_ROOT,
+                install_dir=CITRINE_INSTALL_DIR
             )
-
-            # Level 3: Semantic Auto-Injection
-            if len(user_goal) > 5 and self.tool_executor.semantic_manager is not None:
-                self.tool_executor.semantic_manager.sync_index()
-                semantic_results = self.tool_executor.semantic_manager.search(
-                    user_goal, top_k=3
-                )
-                if not semantic_results.startswith(
-                    "Error"
-                ) and not semantic_results.startswith("No semantic results"):
-                    if (
-                        self.chat_history
-                        and self.chat_history[-1].get("role") == "user"
-                    ):
-                        self.chat_history[-1]["content"] += (
-                            f"\n\n<semantic_memory_injection>\n{semantic_results}\n</semantic_memory_injection>\n"
-                        )
-                        self.chat_history[-1].pop("_tokens", None)
-
-            self.set_turn(turn_id, "")
-
-            await self.agent.run_loop(
-                turn_id,
-                user_goal,
-                telemetry,
-                self.chat_history,
-                system_content,
-            )
-
-            # Finalize turn
-            MAX_HISTORY_TURNS = 5
-            if self.chat_history:
-                last_turn = self.chat_history[-1].get("turn", 0)
-                cutoff = last_turn - MAX_HISTORY_TURNS + 1
-                self.chat_history[:] = [
-                    m for m in self.chat_history if m.get("turn", 0) >= cutoff
-                ]
-
-                final_raw = self.chat_history[-1].get("raw_content", "")
-                chat_path = self.scribe.write_artifact(
-                    f"chat_{turn_id}.txt", final_raw, self.agent.output_folder
-                )
-                telemetry.emit("AGENT_LOOP_COMPLETE", output=chat_path)
-
-            self.scribe.write_turn(
-                turn_dir, turn_id, user_goal, self.chat_history or []
-            )
-            telemetry.emit("TURN_END")
-
             self._increment_turn()
         except Exception as e:
             import traceback
-
             tb = traceback.format_exc()
             logger.error("Orchestrator turn failed: %s", e, exc_info=True)
             self.error(f"System Error: {e}\n{tb}")

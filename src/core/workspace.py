@@ -1,0 +1,119 @@
+# Citrine v0.0.8
+# src/core/workspace.py
+# Version: 1
+# Purpose: Manages non-UI filesystem operations including critical file backups, local indexing, and master registry.
+
+import logging
+import shutil
+from pathlib import Path
+
+logger = logging.getLogger("citrine.workspace")
+
+class WorkspaceManager:
+    def __init__(self, workspace_root: Path, install_dir: Path):
+        self.root = workspace_root
+        self.install_dir = install_dir
+
+    def ensure_critical_system_files(self) -> None:
+        """Ported from main.py boilerplate."""
+        install_citrine_dir = self.install_dir / ".citrine"
+        backup_dir = install_citrine_dir / ".sys_backup"
+        
+        critical_items = [
+            "config.yaml",
+            "murmurs.yaml",
+            "prompts",
+            "memory"
+        ]
+        
+        # 1. Restore missing items from backup
+        if backup_dir.exists():
+            for item in critical_items:
+                target_path = install_citrine_dir / item
+                backup_path = backup_dir / item
+                if backup_path.exists() and not target_path.exists():
+                    try:
+                        if backup_path.is_dir():
+                            shutil.copytree(backup_path, target_path)
+                        else:
+                            shutil.copy2(backup_path, target_path)
+                    except Exception as e:
+                        logger.error(f"Failed to restore {item}: {e}")
+                        
+        # 2. Update backups from current items
+        try:
+            backup_dir.mkdir(parents=True, exist_ok=True)
+            for item in critical_items:
+                target_path = install_citrine_dir / item
+                backup_path = backup_dir / item
+                if target_path.exists():
+                    if target_path.is_dir():
+                        if backup_path.exists():
+                            shutil.rmtree(backup_path)
+                        shutil.copytree(target_path, backup_path)
+                    else:
+                        shutil.copy2(target_path, backup_path)
+        except Exception as e:
+            logger.error(f"Failed to backup critical files: {e}")
+
+    def generate_local_index(self) -> None:
+        """Scan local project files and create INDEX.md."""
+        if self.root == self.install_dir:
+            return
+            
+        citrine_dir = self.root / ".citrine"
+        citrine_dir.mkdir(parents=True, exist_ok=True)
+        index_path = citrine_dir / "INDEX.md"
+        
+        ignore_dirs = {".git", "node_modules", ".citrine", "__pycache__", "venv", ".venv"}
+        
+        lines = ["# LOCAL PROJECT FILE TREE\n", "```text", f"{self.root.name}/"]
+        
+        def _scan(directory: Path, depth: int = 1):
+            try:
+                items = sorted(list(directory.iterdir()), key=lambda x: (not x.is_dir(), x.name))
+                filtered = [item for item in items if item.name not in ignore_dirs and not item.name.startswith(".")]
+            except PermissionError:
+                return
+                
+            prefix = "  " * depth
+            for item in filtered:
+                if item.is_dir():
+                    lines.append(f"{prefix}- {item.name}/")
+                else:
+                    lines.append(f"{prefix}- {item.name}")
+                    
+        _scan(self.root)
+        lines.append("```")
+        
+        try:
+            index_path.write_text("\n".join(lines), encoding="utf-8")
+        except Exception as e:
+            logger.error(f"Failed to write auto-globbed INDEX.md: {e}")
+
+    def update_master_index(self) -> None:
+        """Maintain global registry of known project trees."""
+        master_index_path = self.install_dir / ".citrine" / "MASTER_INDEX.md"
+        master_index_path.parent.mkdir(parents=True, exist_ok=True)
+        
+        known_workspaces = set()
+        if master_index_path.exists():
+            try:
+                content = master_index_path.read_text(encoding="utf-8")
+                for line in content.splitlines():
+                    line = line.strip()
+                    if line and not line.startswith("#"):
+                        known_workspaces.add(line)
+            except OSError:
+                pass
+                
+        known_workspaces.add(str(self.root))
+        
+        lines = ["# GLOBAL WORKSPACE REGISTRY\n"]
+        for ws in sorted(list(known_workspaces)):
+            lines.append(ws)
+            
+        try:
+            master_index_path.write_text("\n".join(lines), encoding="utf-8")
+        except Exception as e:
+            logger.error(f"Failed to update MASTER_INDEX.md: {e}")
