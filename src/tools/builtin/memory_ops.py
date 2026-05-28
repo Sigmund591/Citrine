@@ -127,7 +127,7 @@ class RememberArgs(BaseModel):
 
 @registry.register(
     name="remember_fact",
-    description="Manage persistent memory. Edits instantly save to disk but don't appear in the current session prompt.",
+    description="Update the user's permanent profile. Do NOT use as an event log or scratchpad. Edits instantly save to disk but don't appear in the current session prompt.",
     schema=RememberArgs,
 )
 def remember_fact(
