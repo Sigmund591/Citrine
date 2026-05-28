@@ -99,6 +99,7 @@ description: Use when researching.
 
     class MockContext:
         workspace_root = tmp_path
+        install_dir = tmp_path
         
     context = MockContext()
     

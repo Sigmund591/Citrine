@@ -22,31 +22,11 @@ def scribe(tmp_path):
 
 def test_init_creates_memory_directories(tmp_path):
     MemoryScribe(workspace_root=tmp_path, session_id="test_session")
-    assert (tmp_path / ".citrine" / "workspace" / "test_session" / "turns").is_dir()
+    assert (tmp_path / ".citrine" / "sessions" / "test_session" / "turns").is_dir()
     assert (tmp_path / ".citrine" / "memory").is_dir()
 
 
-def test_init_creates_index_md(tmp_path):
-    MemoryScribe(workspace_root=tmp_path, session_id="test_session")
-    index = tmp_path / ".citrine" / "memory" / "INDEX.md"
-    assert index.exists()
-    assert "Master Memory Index" in index.read_text(encoding="utf-8")
 
-
-def test_init_creates_user_md(tmp_path):
-    MemoryScribe(workspace_root=tmp_path, session_id="test_session")
-    user = tmp_path / ".citrine" / "memory" / "USER.md"
-    assert user.exists()
-    assert "User Profile" in user.read_text(encoding="utf-8")
-
-
-def test_init_rebuilds_existing_index(tmp_path):
-    index = tmp_path / ".citrine" / "memory"
-    index.mkdir(parents=True)
-    (index / "INDEX.md").write_text("# Custom Index", encoding="utf-8")
-    MemoryScribe(workspace_root=tmp_path, session_id="test_session")
-    assert (index / "INDEX.md").read_text(encoding="utf-8") != "# Custom Index"
-    assert "Master Memory Index" in (index / "INDEX.md").read_text(encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------

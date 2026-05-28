@@ -24,7 +24,7 @@ def _make_dream_loop(tmp_path):
 
     with patch("src.agents.dream_loop.KernelAdapter", return_value=mock_kernel):
         from src.agents.dream_loop import DreamLoop
-        dl = DreamLoop(workspace_root=tmp_path)
+        dl = DreamLoop(workspace_root=tmp_path, install_dir=tmp_path)
     return dl
 
 

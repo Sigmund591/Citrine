@@ -16,7 +16,7 @@ def workspace(tmp_path):
     (tmp_path / "docs" / "notes.txt").write_text("some notes", encoding="utf-8")
     (tmp_path / "data.txt").write_text("A" * 5000, encoding="utf-8")
     from src.tools.tool_executor import ToolExecutor, registry
-    executor = ToolExecutor(tmp_path)
+    executor = ToolExecutor(tmp_path, tmp_path)
     registry.context = executor
     registry.discover_builtin_tools()
     return registry

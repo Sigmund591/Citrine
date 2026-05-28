@@ -12,7 +12,7 @@ async def test_mcp_client_manager_lifecycle(tmp_path):
     # Initialize workspace with minimal files
     workspace = tmp_path
     
-    manager = MCPClientManager(workspace)
+    manager = MCPClientManager(workspace, workspace)
     try:
         await manager.start()
         
@@ -35,7 +35,7 @@ async def test_mcp_client_manager_lifecycle(tmp_path):
 @pytest.mark.asyncio
 async def test_mcp_client_progressive_discovery(tmp_path):
     workspace = tmp_path
-    manager = MCPClientManager(workspace)
+    manager = MCPClientManager(workspace, workspace)
     try:
         await manager.start()
 
@@ -50,7 +50,7 @@ async def test_mcp_client_dispatch(tmp_path):
     test_file = workspace / "hello.txt"
     test_file.write_text("Hello, MCP!", encoding="utf-8")
     
-    manager = MCPClientManager(workspace)
+    manager = MCPClientManager(workspace, workspace)
     try:
         await manager.start()
         
