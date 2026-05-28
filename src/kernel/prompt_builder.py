@@ -41,7 +41,7 @@ class PromptBuilder:
         except (OSError, UnicodeDecodeError):
             return ""
 
-    def build_master_index_prompt(self, workspace_root: Path, install_dir: Path, required_context: Optional[list[str]] = None) -> str:
+    def build_master_index_prompt(self, workspace_root: Path, install_dir: Path, required_context: Optional[list[str]] = None, session_id: Optional[str] = None) -> str:
         """Loads identity and auxiliary prompt files to build the Master Index."""
         global_prompts = install_dir / ".citrine" / "prompts"
         global_memory = install_dir / ".citrine" / "memory"
@@ -49,6 +49,8 @@ class PromptBuilder:
 
         # 1. Identity (Primacy) — always loaded first.
         system_content = self._read_optional(global_prompts / "identity.md")
+        if session_id:
+            system_content = system_content.replace("[session_id]", session_id)
 
         # 2. Context (Body) — inject dynamic memories early.
         system_content += self._read_optional(local_citrine / "INDEX.md", tag_name="INDEX.md")

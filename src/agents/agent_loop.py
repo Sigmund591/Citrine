@@ -99,9 +99,8 @@ class ReActAgent:
         telemetry.emit("TURN_START", user_goal=user_goal, mode="execution")
 
         system_content = prompt_builder.build_master_index_prompt(
-            workspace_root, install_dir, required_context=[]
+            workspace_root, install_dir, required_context=[], session_id=self.scribe.session_id
         )
-
         # Level 3: Semantic Auto-Injection
         if len(user_goal) > 5 and tool_executor.semantic_manager is not None:
             tool_executor.semantic_manager.sync_index()
