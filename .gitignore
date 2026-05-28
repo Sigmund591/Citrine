@@ -10,6 +10,7 @@ venv/
 env/
 .venv/
 .env
+.ruff_cache/
 
 # IDEs
 .vscode/
