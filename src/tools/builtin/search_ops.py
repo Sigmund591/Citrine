@@ -26,10 +26,7 @@ class GrepArgs(BaseModel):
     locked=True
 )
 async def grep(pattern: str, path: str = ".", context: Any = None) -> str:
-    try:
-        resolved = context._resolve_path(path)
-    except ValueError as e:
-        return f"[ERROR] {e}"
+    resolved = path
     if not resolved.exists():
         return f"[ERROR] Path not found: {path}"
     try:
@@ -74,10 +71,7 @@ class FindArgs(BaseModel):
     locked=True
 )
 def find(pattern: str, directory: str = ".", context: Any = None) -> str:
-    try:
-        resolved = context._resolve_path(directory)
-    except ValueError as e:
-        return f"[ERROR] {e}"
+    resolved = directory
     if not resolved.is_dir():
         return f"[ERROR] Directory not found: {directory}"
     try:

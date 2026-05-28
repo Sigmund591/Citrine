@@ -70,10 +70,7 @@ class ReadSymbolArgs(BaseModel):
     locked=True
 )
 def read_symbol(path: str, symbol_name: str, context: Any = None) -> str:
-    try:
-        resolved = context._resolve_path(path)
-    except ValueError as e:
-        return f"[ERROR] {e}"
+    resolved = path
     if not resolved.is_file():
         return f"[ERROR] File not found: {path}"
     return context.ast_manager.read_symbol(str(path), symbol_name)
@@ -111,11 +108,7 @@ class TypeCheckArgs(BaseModel):
     schema=TypeCheckArgs
 )
 def type_check_file(path: str, context: Any = None) -> str:
-    try:
-        resolved = context._resolve_path(path)
-    except ValueError as e:
-        return f"[ERROR] {e}"
-        
+    resolved = path
     output = []
     try:
         ruff = subprocess.run(["ruff", "check", str(resolved)], cwd=str(context.workspace_root), capture_output=True, text=True, timeout=10)

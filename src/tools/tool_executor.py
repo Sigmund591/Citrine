@@ -81,12 +81,24 @@ class Tool:
             if 'context' in sig.parameters:
                 kwargs['context'] = registry.context
             
+            # --- DRY PATH RESOLUTION ---
+            if registry.context:
+                for key in ["path", "old_path", "new_path", "directory"]:
+                    if key in kwargs and isinstance(kwargs[key], str):
+                        try:
+                            kwargs[key] = registry.context._resolve_path(kwargs[key])
+                        except ValueError as e:
+                            return f"[ERROR] {e}"
+            # ---------------------------
+
             if inspect.iscoroutinefunction(self.fn):
                 result = await self.fn(**kwargs)
             else:
                 result = self.fn(**kwargs)
             
             return str(result) if result is not None else ""
+        except ValueError as e:
+            return f"[ERROR] {e}"
         except Exception as e:
             return f"[TOOL ERROR] Execution of '{self.name}' failed: {type(e).__name__}: {e}"
 

@@ -27,11 +27,7 @@ class GitLogArgs(BaseModel):
 def git_log(path: str | None = None, n: int = 10, context: Any = None) -> str:
     cmd = ["git", "log", f"-n{n}", "--oneline"]
     if path:
-        try:
-            resolved = context._resolve_path(path)
-            cmd.append(str(resolved))
-        except ValueError as e:
-            return f"[ERROR] {e}"
+        cmd.append(str(path))
     try:
         result = subprocess.run(cmd, cwd=str(context.workspace_root), capture_output=True, text=True, timeout=10)
         if result.returncode != 0:
@@ -50,10 +46,7 @@ class GitBlameArgs(BaseModel):
     locked=True
 )
 def git_blame(path: str, context: Any = None) -> str:
-    try:
-        resolved = context._resolve_path(path)
-    except ValueError as e:
-        return f"[ERROR] {e}"
+    resolved = path
     cmd = ["git", "blame", str(resolved)]
     try:
         result = subprocess.run(cmd, cwd=str(context.workspace_root), capture_output=True, text=True, timeout=20)
@@ -113,11 +106,7 @@ class GitDiffArgs(BaseModel):
 def get_git_diff(path: str | None = None, context: Any = None) -> str:
     cmd = ["git", "diff"]
     if path:
-        try:
-            resolved = context._resolve_path(path)
-            cmd.append(str(resolved))
-        except ValueError as e:
-            return f"[ERROR] {e}"
+        cmd.append(str(path))
     try:
         result = subprocess.run(cmd, cwd=str(context.workspace_root), capture_output=True, text=True, timeout=10)
         if result.returncode != 0:

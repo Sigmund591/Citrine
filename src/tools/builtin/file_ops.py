@@ -43,12 +43,9 @@ class ReadFileArgs(BaseModel):
     schema=ReadFileArgs
 )
 def read_file(path: str, start_line: int | None = None, end_line: int | None = None, context: Any = None) -> str:
-    if "identity.md" in path:
+    if "identity.md" in str(path):
         return "[SYSTEM NOTICE] file content already injected to system prompt"
-    try:
-        resolved = context._resolve_path(path)
-    except ValueError as e:
-        return f"[ERROR] {e}"
+    resolved = path
     if not resolved.is_file():
         return f"[ERROR] File not found: {path}"
     try:
@@ -83,16 +80,14 @@ class WriteFileArgs(BaseModel):
     schema=WriteFileArgs
 )
 def write_file(path: str, content: str, context: Any = None) -> str:
-    if "identity.md" in path:
+    if "identity.md" in str(path):
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:
-        resolved = context._resolve_path(path)
+        resolved = path
         resolved.parent.mkdir(parents=True, exist_ok=True)
         resolved.write_text(content, encoding="utf-8")
         _maybe_commit_memory(context, resolved, "write")
         return f"Successfully wrote to {path}"
-    except ValueError as e:
-        return f"[ERROR] {e}"
     except Exception as e:
         return f"[ERROR] Could not write file: {e}"
 
@@ -106,10 +101,7 @@ class ListDirArgs(BaseModel):
     locked=True
 )
 def list_dir(path: str, context: Any = None) -> str:
-    try:
-        resolved = context._resolve_path(path)
-    except ValueError as e:
-        return f"[ERROR] {e}"
+    resolved = path
     if not resolved.is_dir():
         return f"[ERROR] Directory not found: {path}"
     try:
@@ -127,10 +119,7 @@ class StatFileArgs(BaseModel):
     schema=StatFileArgs
 )
 def stat_file(path: str, context: Any = None) -> str:
-    try:
-        resolved = context._resolve_path(path)
-    except ValueError as e:
-        return f"[ERROR] {e}"
+    resolved = path
     if not resolved.exists():
         return f"[ERROR] File not found: {path}"
     try:
@@ -184,12 +173,9 @@ class PatchFileArgs(BaseModel):
     schema=PatchFileArgs
 )
 def patch_file(path: str, search_string: str, replace_string: str, context: Any = None) -> str:
-    if "identity.md" in path:
+    if "identity.md" in str(path):
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
-    try:
-        resolved = context._resolve_path(path)
-    except ValueError as e:
-        return f"[ERROR] {e}"
+    resolved = path
     if not resolved.is_file():
         return f"[ERROR] File not found: {path}"
     
@@ -218,11 +204,13 @@ class RenameFileArgs(BaseModel):
     schema=RenameFileArgs
 )
 def rename_file(old_path: str, new_path: str, context: Any = None) -> str:
-    if "identity.md" in old_path or "identity.md" in new_path:
+    if "identity.md" in str(old_path) or "identity.md" in str(new_path):
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:
-        old_res = context._resolve_path(old_path)
-        new_res = context._resolve_path(new_path)
+
+        old_res = old_path
+
+        new_res = new_path
         if not old_res.exists():
             return f"[ERROR] Source {old_path} not found."
         new_res.parent.mkdir(parents=True, exist_ok=True)
@@ -241,10 +229,10 @@ class DeleteFileArgs(BaseModel):
     schema=DeleteFileArgs
 )
 def delete_file(path: str, context: Any = None) -> str:
-    if "identity.md" in path:
+    if "identity.md" in str(path):
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:
-        resolved = context._resolve_path(path)
+        resolved = path
         if not resolved.exists():
             return f"[ERROR] {path} not found."
         if resolved.is_dir():
@@ -266,10 +254,10 @@ class MkdirArgs(BaseModel):
     schema=MkdirArgs
 )
 def mkdir(path: str, context: Any = None) -> str:
-    if "identity.md" in path:
+    if "identity.md" in str(path):
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:
-        resolved = context._resolve_path(path)
+        resolved = path
         resolved.mkdir(parents=True, exist_ok=True)
         _maybe_commit_memory(context, resolved, "mkdir")
         return f"Successfully created directory {path}"
