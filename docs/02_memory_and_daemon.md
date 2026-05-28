@@ -37,7 +37,7 @@ The memory system is structured hierarchically to control what context enters th
   * `USER.md` (Global): Stores consolidated preferences and interaction styles safely in the global brain.
   * `CITRINE.md` (Local): Stores per-project instructions, coding guidelines, and rules, acting as the local workspace's active rulebook.
   * `tools/`, `domain/`, and `workflows/` (Global): Folders containing specific Markdown summaries about tool behavior and domain standards.
-  * **Instant Persistence (`remember_fact`)**: The model uses this Hermes-style tool to instantly `add`, `replace`, or `remove` facts to `USER.md` or `CITRINE.md`. It enforces strict character budgets (2,200 for project, 1,375 for user) requiring manual consolidation. Edits use a "Frozen Snapshot" tradeoff—saving instantly to disk but only appearing in the system prompt on the next session.
+  * **Instant Persistence (`remember_fact`)**: The model uses this Hermes-style tool to instantly `add`, `replace`, or `remove` facts exclusively to `USER.md`. It enforces a strict character budget (1,375 for user) requiring manual consolidation. Edits use a "Frozen Snapshot" tradeoff—saving instantly to disk but only appearing in the system prompt on the next session.
 * **Level 3: Live Semantic Auto-Injection**
   * To prevent the LLM's prompt from becoming saturated, Citrine uses **Semantic Retrieval**.
   * When the user submits a prompt, Citrine runs a vector search across all indexed memories and retrieves the top 3 most relevant context snippets, injecting them into the system prompt.
