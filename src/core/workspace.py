@@ -26,6 +26,14 @@ class WorkspaceManager:
             "memory"
         ]
         
+        def _sync_path(src: Path, dst: Path):
+            if src.is_dir():
+                if dst.exists():
+                    shutil.rmtree(dst)
+                shutil.copytree(src, dst)
+            else:
+                shutil.copy2(src, dst)
+
         # 1. Restore missing items from backup
         if backup_dir.exists():
             for item in critical_items:
@@ -33,10 +41,7 @@ class WorkspaceManager:
                 backup_path = backup_dir / item
                 if backup_path.exists() and not target_path.exists():
                     try:
-                        if backup_path.is_dir():
-                            shutil.copytree(backup_path, target_path)
-                        else:
-                            shutil.copy2(backup_path, target_path)
+                        _sync_path(backup_path, target_path)
                     except Exception as e:
                         logger.error(f"Failed to restore {item}: {e}")
                         
@@ -47,12 +52,7 @@ class WorkspaceManager:
                 target_path = install_citrine_dir / item
                 backup_path = backup_dir / item
                 if target_path.exists():
-                    if target_path.is_dir():
-                        if backup_path.exists():
-                            shutil.rmtree(backup_path)
-                        shutil.copytree(target_path, backup_path)
-                    else:
-                        shutil.copy2(target_path, backup_path)
+                    _sync_path(target_path, backup_path)
         except Exception as e:
             logger.error(f"Failed to backup critical files: {e}")
 
