@@ -14,6 +14,7 @@ import json
 import sys
 import asyncio
 from pathlib import Path
+from src.tools.subprocess_utils import run_async_subprocess
 
 class GrepArgs(BaseModel):
     pattern: str = Field(..., min_length=1, description="Non-empty text pattern to search for.")
@@ -38,24 +39,19 @@ async def grep(pattern: str, path: str = ".", context: Any = None) -> str:
         else:
             cmd = ["grep", "-r", "-n", "-C", "1", "-e", pattern, str(resolved)]
             
-        process = await asyncio.create_subprocess_exec(
-            *cmd,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE
-        )
-        
         try:
-            stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=10)
+            returncode, stdout, stderr = await run_async_subprocess(
+                cmd,
+                timeout=10,
+                is_shell=False
+            )
         except asyncio.TimeoutError:
-            process.kill()
             return "[ERROR] search timed out."
             
-        if process.returncode > 1:
-            return f"[ERROR] search failed:\n{stderr.decode('utf-8')}"
+        if returncode > 1:
+            return f"[ERROR] search failed:\n{stderr}"
             
-        out_str = stdout.decode('utf-8') if stdout else ""
-        err_str = stderr.decode('utf-8') if stderr else ""
-        output = out_str or err_str or "(no matches)"
+        output = stdout or stderr or "(no matches)"
         return output
     except OSError as e:
         return f"[ERROR] search failed: {e}"
