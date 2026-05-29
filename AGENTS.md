@@ -21,8 +21,9 @@ Citrine is an agentic AI coding assistant and terminal UI (TUI) built in Python 
   - `agent_loop.py`: The main ReAct execution loop handling tool calls and LLM generation.
   - `dream_loop.py`: The asynchronous background daemon that consolidates raw session logs into semantic knowledge.
 - `src/tools/`: Dynamic tool registry. All new tools must use the `@registry.register` decorator with a strictly typed Pydantic schema.
+- `src/core/workspace.py`: Generates the `FILE_TREE.md` workspace map and master registry.
 - `src/memory/`:
-  - `memory_scribe.py`: Manages writes to the local `.citrine/sessions/` directory.
+  - `memory_scribe.py`: Manages writes to `.citrine/sessions/` and dynamically rebuilds the `MEMORY.md` semantic router.
 - `src/ui/`: Textual widgets. `bridge.py` handles thread-safe UI updates.
 
 ## Architectural Rules & Preferences
@@ -31,6 +32,7 @@ Citrine is an agentic AI coding assistant and terminal UI (TUI) built in Python 
    - **Context / Prompts**: Markdown files injected into the LLM context. Do NOT call these "skills".
    - **Skills**: Functional tools or MCP integrations (e.g., Python scripts in `skills/` with a `SKILL.md` playbook).
    - **Sessions**: Working history logs stored in `.citrine/sessions/` (formerly `workspace/`).
+   - **Memory Router**: `MEMORY.md` acts as the Just-In-Time semantic index for all domain knowledge.
 
 2. **UI Threading**: The main loop is an async `textual` loop. Any modifications to UI widgets (e.g. `AgentStatePanel`) from the agent execution thread MUST use `self.ui._invoke()`.
 3. **Tool Creation**: Do not run arbitrary shell commands to edit files unless necessary. Prioritize built-in tools (`read_file`, `replace_file_content`, `multi_replace_file_content`, `list_dir`).

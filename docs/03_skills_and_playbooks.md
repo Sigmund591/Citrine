@@ -42,7 +42,7 @@ Instead of bloating the base system prompt with every available skill, Citrine r
 
 * **Dynamic Indexing**: When called, `list_skills` scans the `skills/` directory for all `SKILL.md` and `DESCRIPTION.md` files.
 * **Category Formatting**: It uses `DESCRIPTION.md` files to extract descriptive headers for each folder (category).
-* **Output**: It returns a beautifully structured Markdown tree of available skills, acting like a dynamic `index.md` without consuming permanent context window tokens.
+* **Output**: It returns a beautifully structured Markdown tree of available skills, acting like a dynamic `MEMORY.md` without consuming permanent context window tokens.
 
 ## 4. Playbooks (`SKILL.md`) & File Structure
 
