@@ -1,8 +1,8 @@
 # Citrine v0.0.8
 # config.yaml
 #Version: 1
-# Purpose: Central runtime configuration for model routing, Grimoire loading, and Memory.
-# Primary: kernel, grimoire, and mem0 sections - Control backend requests, context injection, and memory.
+# Purpose: Central runtime configuration for model routing, tool execution, and Memory.
+# Primary: kernel and memory sections - Control backend requests, context injection, and JIT indexing.
 
 # Kernel Adapter settings: transport endpoint, model selection, reasoning mode, and backend generation knobs.
 kernel:
@@ -24,7 +24,7 @@ kernel:
   # Reasoning hint injected into Synthesizer's Harmony system message for final artifact generation.
   enable_thinking_synthesizer: true
   # Maximum number of read-only tool calls the Chat Agent can make per conversational turn.
-  # The chat agent uses the same tools as Ralph (read_file, list_dir, grep, find) but can never write.
+  # The chat agent uses safe tools (read_file, list_dir, grep, find) but can never write.
   chat_tool_budget: 15
   # Maximum number of loop iterations for the chat agent's tool-aware loop.
   chat_max_iterations: 20
@@ -51,6 +51,4 @@ memory:
   staging_dirs:
     - tools
     - domain
-  # New for v1.0.2:
-  keep_last_tools: 4
   repeat_intercept_threshold: 2
