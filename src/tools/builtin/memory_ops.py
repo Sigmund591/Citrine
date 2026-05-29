@@ -200,7 +200,10 @@ def update_scratchpad(content: str, context: Any = None) -> str:
         if not hasattr(context, "workspace_root"):
             return "[ERROR] ToolExecutor context missing workspace_root."
         
-        scratchpad_path = context.workspace_root / ".citrine" / "scratchpad.md"
+        if not hasattr(context, "session_id") or not context.session_id:
+            return "[ERROR] ToolExecutor context missing session_id."
+            
+        scratchpad_path = context.workspace_root / ".citrine" / "sessions" / context.session_id / "scratchpad.md"
         scratchpad_path.parent.mkdir(parents=True, exist_ok=True)
         
         scratchpad_path.write_text(content, encoding="utf-8")

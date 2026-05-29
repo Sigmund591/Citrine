@@ -30,7 +30,7 @@ Session logs, transient data, and project-specific rulebooks live inside the fol
 The memory system is structured hierarchically to control what context enters the LLM's active prompt:
 
 * **Level 1: Ephemeral Scratchpad (Short-Term Memory)**
-  * `scratchpad.md`: A live working to-do list (`WORKSPACE_ROOT/.citrine/scratchpad.md`) that the agent actively edits mid-session using its file tools to track current tasks.
+  * `scratchpad.md`: A live working to-do list (`WORKSPACE_ROOT/.citrine/sessions/[session_id]/scratchpad.md`) that the agent actively edits mid-session using its file tools to track current tasks.
   * `session_summary.md`: A transient scratchpad summarizing active goals and findings, automatically generated when exiting the session.
 * **Level 2: Hierarchical Profile & General Memory**
   * `MASTER_INDEX.md` (Global): Maps out the registry of all projects/workspaces the user works on.

@@ -277,7 +277,7 @@ class ReActAgent:
         
         system_content += (
             "\n\n<system_notice>\n"
-            "You have a live scratchpad at `.citrine/scratchpad.md`. "
+            f"You have a live scratchpad at `.citrine/sessions/{self.scribe.session_id}/scratchpad.md`. "
             "Use the `update_scratchpad` tool to update this scratchpad "
             "as a running list of 'Things I am currently working on this hour'.\n"
             "</system_notice>"
