@@ -35,7 +35,8 @@ The memory system is structured hierarchically to control what context enters th
 * **Level 2: Hierarchical Profile & General Memory**
   * `MASTER_INDEX.md` (Global): Maps out the registry of all projects/workspaces the user works on.
   * `USER.md` (Global): Stores consolidated preferences and interaction styles safely in the global brain.
-  * `CITRINE.md` (Local): Stores per-project instructions, coding guidelines, and rules, acting as the local workspace's active rulebook.
+  * `AGENTS.md` (Local): Stores per-project instructions, coding guidelines, and rules, acting as the local workspace's active rulebook.
+  * `MEMORY.md` (Local Memory): A semantic routing table for the agent's long-term domain memory.
   * `tools/`, `domain/`, and `workflows/` (Global): Folders containing specific Markdown summaries about tool behavior and domain standards.
   * **Instant Persistence (`remember_fact`)**: The model uses this Hermes-style tool to instantly `add`, `replace`, or `remove` facts exclusively to `USER.md`. It enforces a strict character budget (1,375 for user) requiring manual consolidation. Edits use a "Frozen Snapshot" tradeoff—saving instantly to disk but only appearing in the system prompt on the next session.
 * **Level 3: Live Semantic Auto-Injection**
@@ -55,7 +56,7 @@ If there is at least one unconsolidated session and the terminal has been idle f
 1. The daemon triggers the **Micro-Dream Loop** (`DreamLoop`), acting as an automated "coffee break" janitor.
 2. The Micro-Dream Loop analyzes the active `turns/` logs from the session you just completed.
 3. It filters out transient tool outputs, identifies new insights, and appends them to the staging folder or `USER.md`.
-4. The **Librarian** then integrates these consolidated facts into `USER.md`, `INDEX.md`, or the specialized memory directories, committing the changes to Git.
+4. The **Librarian** then integrates these consolidated facts into `USER.md`, `MEMORY.md`, or the specialized memory directories, committing the changes to Git.
 
 ### Ambient Murmurs
 
@@ -70,7 +71,7 @@ Transient turn histories and artifact outputs are cleanly isolated by session un
 ```text
 .citrine/
 ├── memory/
-│   ├── INDEX.md
+│   ├── MEMORY.md
 │   ├── USER.md
 
 │   ├── domain/

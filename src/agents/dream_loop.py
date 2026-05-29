@@ -22,7 +22,7 @@ class DreamLoop:
             self.memory_dir / "domain",
             self.memory_dir / "workflows" 
         ]
-        self.index_file = self.memory_dir / "INDEX.md"
+        self.index_file = self.memory_dir / "MEMORY.md"
         self.user_file = self.install_dir / ".citrine" / "memory" / "USER.md"
         self.prompts_dir = self.install_dir / ".citrine" / "prompts"
         self.kernel = KernelAdapter()
@@ -87,11 +87,12 @@ class DreamLoop:
         dream_system += "\nPrefer appending new observations to USER.md using the append_user_profile tool rather than completely overwriting it."
             
         staging_section = f"\n\n=== EXISTING STAGING FILES ===\n{staging_content}" if staging_content else ""
+        memory_section = f"=== CURRENT MEMORY.MD ===\n{index_content}\n\n" if index_content else ""
 
         prompt = (
             f"[SYSTEM: MASTER PROMPT]\n"
             f"You are performing a dream - a reflective, asynchronous pass over your recent session memory files.\n\n"
-            f"=== CURRENT INDEX.MD ===\n{index_content}\n\n"
+            f"{memory_section}"
             f"=== CURRENT USER.MD ===\n{user_content}"
             f"{staging_section}\n\n"
             f"=== RECENT SESSION LOGS ===\n{sessions_content}\n\n"

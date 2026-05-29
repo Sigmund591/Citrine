@@ -88,7 +88,7 @@ class AgentStatePanel(Vertical):
             with open(path, "r", encoding="utf-8") as f:
                 return sum(1 for _ in f)
 
-        idx_path = memory_dir / "INDEX.md"
+        idx_path = memory_dir / "MEMORY.md"
         try:
             mtime = idx_path.stat().st_mtime
             if mtime > self._last_index_mtime:
