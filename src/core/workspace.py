@@ -57,13 +57,13 @@ class WorkspaceManager:
             logger.error(f"Failed to backup critical files: {e}")
 
     def generate_local_index(self) -> None:
-        """Scan local project files and create INDEX.md."""
+        """Scan local project files and create FILE_TREE.md."""
         if self.root == self.install_dir:
             return
             
         citrine_dir = self.root / ".citrine"
         citrine_dir.mkdir(parents=True, exist_ok=True)
-        index_path = citrine_dir / "INDEX.md"
+        index_path = citrine_dir / "FILE_TREE.md"
         
         ignore_dirs = {".git", "node_modules", ".citrine", "__pycache__", "venv", ".venv"}
         
@@ -89,7 +89,7 @@ class WorkspaceManager:
         try:
             index_path.write_text("\n".join(lines), encoding="utf-8")
         except Exception as e:
-            logger.error(f"Failed to write auto-globbed INDEX.md: {e}")
+            logger.error(f"Failed to write auto-globbed FILE_TREE.md: {e}")
 
     def update_master_index(self) -> None:
         """Maintain global registry of known project trees."""

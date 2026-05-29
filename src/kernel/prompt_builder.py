@@ -53,7 +53,8 @@ class PromptBuilder:
             system_content = system_content.replace("[session_id]", session_id)
 
         # 2. Context (Body) — inject dynamic memories early.
-        system_content += self._read_optional(local_citrine / "INDEX.md", tag_name="INDEX.md")
+        system_content += self._read_optional(local_citrine / "FILE_TREE.md", tag_name="FILE_TREE.md")
+        system_content += self._read_optional(local_citrine / "memory" / "INDEX.md", tag_name="INDEX.md")
         system_content += self._read_optional(global_memory / "USER.md", tag_name="USER.md")
         system_content += self._read_optional(workspace_root / "CITRINE.md", tag_name="CITRINE.md")
         system_content += self._read_optional(local_citrine / "scratchpad.md", tag_name="scratchpad.md")
