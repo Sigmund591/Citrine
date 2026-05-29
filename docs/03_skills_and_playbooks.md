@@ -19,6 +19,7 @@ Under the new philosophy:
 ## 2. The Progressive Discovery Model
 
 A major bottleneck in typical LLM agent loops is **Tool Overloading**. When an agent starts with 25+ tool schemas injected directly into its system prompt:
+
 1. It wastes valuable input token bandwidth.
 2. It suffers from context dilution (struggling to remember instructions located in the middle of a massive tool schema payload).
 3. It hallucinates parameter values or mixes up names of similar tools.
@@ -77,7 +78,7 @@ This skill provides the execution protocols for exploring, understanding, and mo
 **Unlocking Tools:**
 To execute specialized workflows, the agent is physically blocked from using specialized tools until it reads their corresponding playbook.
 
-* **Active Security Keys**: In Citrine, `SKILL.md` files act as active security keys. 
+* **Active Security Keys**: In Citrine, `SKILL.md` files act as active security keys.
 * **The Unlock Mechanism**: When the python backend detects a successful `load_skill` call on a skill playbook, it parses the `allowed-tools` YAML frontmatter.
 * **Schema Injection**: It immediately removes those specific tools from the `locked_tools` set and updates the agent's active LiteLLM schema on the very next turn, granting access to the new capabilities.
 

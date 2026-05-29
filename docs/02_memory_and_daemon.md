@@ -77,7 +77,7 @@ Transient turn histories and artifact outputs are cleanly isolated by session un
 │   ├── domain/
 │   ├── tools/
 │   └── workflows/
-└── workspace/
+└── sessions/
     └── <session_timestamp>_<uuid>/
         ├── output/
         │   └── (Synthesized files, artifact reports, etc.)

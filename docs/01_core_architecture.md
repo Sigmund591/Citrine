@@ -35,7 +35,7 @@ sequenceDiagram
 
     User->>TUI: Submits Query / Goal
     Note over TUI: Auto-injects Semantic Memory
-    TUI->>LLM: Send Master System Index + Chat History
+    TUI->>LLM: Send Master Context (FILE_TREE.md + MEMORY.md + AGENTS.md) + Chat History
     loop ReAct Loop (Up to 15 tools/turn)
         LLM->>TUI: Emit Assistant Response (Thinking + Tool Call)
         TUI->>TUI: Render Thought Stream to UI

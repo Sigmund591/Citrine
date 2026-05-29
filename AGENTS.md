@@ -8,7 +8,7 @@ Citrine is an agentic AI coding assistant and terminal UI (TUI) built in Python 
 
 ## Core Technologies
 
-- **Python 3.10+** (Strict typing encouraged)
+- **Python 3.11+** (Strict typing encouraged)
 - **Textual**: For the TUI (`src/ui/`). UI updates from background threads must be routed through `src/ui/bridge.py` using `self._invoke(_do)`.
 - **LiteLLM**: For model-agnostic completions (`src/kernel/`).
 - **Pydantic**: For strictly validated tool schemas (`src/tools/tool_executor.py`).
