@@ -1,6 +1,6 @@
 # Citrine Project Rulebook
 
-This is the central `CITRINE.md` configuration for the Citrine repository. It contains essential context, architectural rules, and commands specific to developing the Citrine AI agent framework.
+This is the central `AGENTS.md` configuration for the Citrine repository. It contains essential context, architectural rules, and commands specific to developing the Citrine AI agent framework.
 
 ## Project Overview
 
