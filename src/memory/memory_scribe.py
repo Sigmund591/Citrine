@@ -42,8 +42,43 @@ class MemoryScribe:
         self.rebuild_index()
 
     def rebuild_index(self) -> None:
-        """Dynamically rebuilds memory index. Currently disabled as memory is mapped globally."""
-        pass
+        """Dynamically rebuilds MEMORY.md acting as a semantic routing table."""
+        lines = [
+            "# Citrine Memory Index",
+            "This file acts as the semantic routing table and master map for the agent's long-term memory and project domain knowledge.",
+            "Before executing tasks, read this index to determine where to find context for specific topics.",
+            ""
+        ]
+        
+        folders = ["domain", "tools", "workflows"]
+        
+        for folder in folders:
+            folder_path = self.global_memory_dir / folder
+            lines.append(f"## {folder.capitalize()} (./{folder}/)")
+            
+            if folder_path.exists() and folder_path.is_dir():
+                md_files = sorted(list(folder_path.glob("*.md")))
+                if md_files:
+                    for f in md_files:
+                        try:
+                            content = f.read_text(encoding="utf-8").strip()
+                            first_line = content.split('\n')[0].strip('# ').strip() if content else ""
+                            desc = f" - {first_line}" if first_line else ""
+                            lines.append(f"- `{f.name}`{desc}")
+                        except OSError:
+                            lines.append(f"- `{f.name}`")
+                else:
+                    lines.append("- *(Empty)*")
+            else:
+                lines.append("- *(Empty)*")
+            lines.append("")
+            
+        memory_file = self.global_memory_dir / "MEMORY.md"
+        try:
+            memory_file.write_text("\n".join(lines), encoding="utf-8")
+        except OSError as e:
+            import logging
+            logging.getLogger(__name__).error(f"Failed to rebuild MEMORY.md: {e}")
 
 
     def _format_chat_history(self, chat_history: list[dict]) -> str:

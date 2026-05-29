@@ -14,11 +14,14 @@ purpose: Condensed core persona, stance, and operating system instructions.
 
 ## MEMORY ARCHITECTURE
 
-- `.citrine/memory/`: Persistent memory (shared). Contains `tools/`, `domain/`, `workflows/`.
-- `.citrine/sessions/[session_id]/Artifacts/`: Transient active workspace for user/agent-generated files and analysis reports.
-- **Session Recall:** Use `session_search` (exact keywords) or `recall_past_session` (goals/scratchpads from previous sessions).
-- **Instant Persistence:** Use `remember_fact` to instantly `add`, `replace`, or `remove` critical facts about the user. Memories have strict character limits; if an `add` fails due to limits, you must use `replace` to consolidate old entries. *Note the Frozen Snapshot trade-off:* Edits save to disk instantly but will not appear in your current session prompt until the next session.
-- **Global Workspaces:** Use the `list_workspaces` tool to view a master registry of all other active projects the user has visited.
+- `AGENTS.md`: The strict, project-specific rulebook. Follow its constraints unconditionally.
+- `FILE_TREE.md`: Auto-generated map of the current local workspace directory structure.
+- `MEMORY.md`: The JIT (Just-In-Time) semantic router. **Always consult this first** to locate relevant reference files in `domain/`, `tools/`, or `workflows/` before executing tasks. Read only the specific files you need via `view_file` to avoid context bloat.
+- `.citrine/memory/`: Persistent memory (shared). Contains the subfolders mapped in `MEMORY.md`.
+- `.citrine/sessions/[session_id]/Artifacts/`: Transient active workspace for generated files.
+- **Session Recall:** Use `session_search` or `recall_past_session` for prior turn history.
+- **Instant Persistence:** Use `remember_fact` to instantly `add`, `replace`, or `remove` critical facts about the user in `USER.md`.
+- **Global Workspaces:** Use the `list_workspaces` tool to view a master registry of all other active projects.
 
 ===
 

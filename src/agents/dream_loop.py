@@ -368,6 +368,14 @@ class DreamLoop:
                 # Commit the new semantic memories
                 import subprocess
                 try:
+                    # Rebuild the semantic router before committing
+                    try:
+                        from src.memory.memory_scribe import MemoryScribe
+                        temp_scribe = MemoryScribe(self.workspace_root, "system")
+                        temp_scribe.rebuild_index()
+                    except Exception as ex:
+                        self.logger.error(f"Failed to rebuild index after librarian: {ex}")
+
                     subprocess.run(["git", "add", "."], cwd=str(self.memory_dir), capture_output=True)
                     subprocess.run(["git", "commit", "-m", "DreamLoop: Consolidated staging memories to permanent domain artifacts"], cwd=str(self.memory_dir), capture_output=True)
                 except Exception:
