@@ -535,12 +535,12 @@ class CitrineOS(UIBridgeMixin, App):
         if self._handle_slash_command(user_input):
             return
 
-        self.ui_bridge.print_user_message(user_input)
-
         timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         # Mount turn header BEFORE the user message so the rule sits above it.
         # We mount via the bridge to keep a single mount point.
         self.print_turn_header(self.turn_count, timestamp)
+
+        self.ui_bridge.print_user_message(user_input)
 
         formatted_content = f"[TURN {self.turn_count:02d}] [{timestamp}]\n{user_input}"
         self.chat_history.append(

@@ -245,6 +245,8 @@ class UIBridgeMixin(BaseClass):
                 else:
                     panel.skill = skill
                 panel.turn_count = getattr(self, "turn_count", 1)
+                panel.turn_tool_count = 0
+                panel.turn_tool_errors = 0
         self._invoke(_do)
 
     def update_tool_budget(self, used: int, total: int) -> None:
