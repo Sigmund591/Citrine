@@ -93,7 +93,9 @@ class CitrineOS(UIBridgeMixin, App):
         self.prompt_builder = PromptBuilder()
         from src.tools.tool_executor import registry, ToolExecutor
 
-        self.tool_executor = ToolExecutor(WORKSPACE_ROOT, CITRINE_INSTALL_DIR, kernel=self.kernel)
+        self.tool_executor = ToolExecutor(
+            WORKSPACE_ROOT, CITRINE_INSTALL_DIR, kernel=self.kernel
+        )
         self.tool_registry: Any = registry
         self.tool_registry.discover_builtin_tools()
 
@@ -131,12 +133,13 @@ class CitrineOS(UIBridgeMixin, App):
 
     async def on_mount(self) -> None:
         from src.core.workspace import WorkspaceManager
+
         self.workspace_mgr = WorkspaceManager(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
-        
+
         self.workspace_mgr.ensure_critical_system_files()
         self.workspace_mgr.generate_local_index()
         self.workspace_mgr.update_master_index()
-        
+
         self._last_activity_time = time.time()
         self.set_interval(60.0, self._check_ambient_murmur)
         self._timeline = self.query_one("#chat-timeline", VerticalScroll)
@@ -372,13 +375,17 @@ class CitrineOS(UIBridgeMixin, App):
                 history_text = self.scribe.get_session_chronology()
                 if not history_text or history_text == "No turns recorded.":
                     if self.chat_history:
-                        history_text = self.scribe._format_chat_history(self.chat_history)
+                        history_text = self.scribe._format_chat_history(
+                            self.chat_history
+                        )
                     else:
                         history_text = "No history available."
 
                 # Safeguard: truncate characters if history is excessively large
                 if len(history_text) > 60000:
-                    history_text = "... (earlier turns omitted) ...\n" + history_text[-60000:]
+                    history_text = (
+                        "... (earlier turns omitted) ...\n" + history_text[-60000:]
+                    )
 
                 prompt = "Summarize the key events, goals, and findings from this session into a concise scratchpad log. Output ONLY the markdown text for the scratchpad."
 
@@ -396,8 +403,10 @@ class CitrineOS(UIBridgeMixin, App):
                 )
 
                 response = await self.kernel.generate(request)
-                summary_text = response.text.strip() if response and response.text else ""
-                
+                summary_text = (
+                    response.text.strip() if response and response.text else ""
+                )
+
                 # Fallback: if generation returns empty or fails, write raw chronology to prevent 0-byte file
                 if not summary_text:
                     summary_text = f"# Session Summary\n\n(Warning: Summary generation returned an empty response. Falling back to the raw chronology below.)\n\n{history_text}"
@@ -408,7 +417,6 @@ class CitrineOS(UIBridgeMixin, App):
             logger.error("Failed to summarize session: %s", e)
         finally:
             self.exit()
-
 
     # ── Slash hint dropdown ─────────────────────────────────────────────────
 
@@ -564,11 +572,12 @@ class CitrineOS(UIBridgeMixin, App):
                 tool_executor=self.tool_executor,
                 turn_count=self.turn_count,
                 workspace_root=WORKSPACE_ROOT,
-                install_dir=CITRINE_INSTALL_DIR
+                install_dir=CITRINE_INSTALL_DIR,
             )
             self._increment_turn()
         except Exception as e:
             import traceback
+
             tb = traceback.format_exc()
             logger.error("Orchestrator turn failed: %s", e, exc_info=True)
             self.error(f"System Error: {e}\n{tb}")
@@ -597,7 +606,6 @@ class CitrineOS(UIBridgeMixin, App):
             self._history_input.placeholder = "❯ "
             self._history_input.disabled = False
             self._history_input.focus()
-
 
 
 def main() -> None:

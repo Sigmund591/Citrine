@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: citrine
-Version: 0.0.2
+Version: 0.0.8
 Summary: Unified system and dialectic orchestrator for local LLMs
 Requires-Python: >=3.11
 Requires-Dist: pydantic<3,>=2.7
