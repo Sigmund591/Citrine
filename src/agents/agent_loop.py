@@ -20,7 +20,7 @@ WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
 from src.kernel.kernel_adapter import KernelAdapter  # noqa: E402
 from src.core.schemas import KernelRequest  # noqa: E402
 from src.core.telemetry import TelemetryEmitter  # noqa: E402
-from src.tools.tool_executor import ToolRegistry, registry  # noqa: E402
+from src.tools.tool_executor import registry  # noqa: E402
 from src.core import llm_utils  # noqa: E402
 from src.memory.memory_scribe import MemoryScribe  # noqa: E402
 
@@ -55,7 +55,6 @@ class ReActAgent:
         self.scribe = scribe
         self.output_folder = output_folder
 
-        from typing import cast
         if tool_registry is None:
             tool_registry = registry
         self.tool_registry = tool_registry
@@ -354,7 +353,7 @@ class ReActAgent:
                 
                 # Log raw output for debugging and thinking analysis
                 try:
-                    log_dir = self.workspace_root / ".citrine" / "logs"
+                    log_dir = self.scribe.workspace_root / ".citrine" / "logs"
                     log_dir.mkdir(parents=True, exist_ok=True)
                     raw_log_file = log_dir / "session_raw.log"
                     with open(raw_log_file, "a", encoding="utf-8") as f:

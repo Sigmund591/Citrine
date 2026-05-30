@@ -28,7 +28,6 @@ from textual.containers import Horizontal, VerticalScroll, Vertical
 from textual.widgets import Footer, TextArea
 from textual import work
 
-import uuid
 import time
 import random
 import re
@@ -38,7 +37,6 @@ from src.ui import theme
 from src.daemon import IdleDaemon
 from src.core.tts_engine import tts
 from src.kernel.kernel_adapter import KernelAdapter
-from src.core.telemetry import TelemetryEmitter
 from src.memory.memory_scribe import MemoryScribe
 from src.kernel.prompt_builder import PromptBuilder
 from src.agents.agent_loop import ReActAgent

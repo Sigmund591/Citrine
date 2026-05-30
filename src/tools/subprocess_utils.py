@@ -38,4 +38,4 @@ async def run_async_subprocess(
     out_str = stdout.decode('utf-8', errors='replace') if stdout else ""
     err_str = stderr.decode('utf-8', errors='replace') if stderr else ""
 
-    return process.returncode, out_str, err_str
+    return process.returncode if process.returncode is not None else -1, out_str, err_str

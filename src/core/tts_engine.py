@@ -1,5 +1,12 @@
 import queue
 import threading
+from typing import Any
+
+# Type hints for lazy-loaded globals
+torch: Any = None
+np: Any = None
+sd: Any = None
+KPipeline: Any = None
 
 class KokoroTTS:
     def __init__(self, voice='af_heart'):
