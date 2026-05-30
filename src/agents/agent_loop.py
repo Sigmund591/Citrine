@@ -378,7 +378,23 @@ class ReActAgent:
                     any_errors = False
                     for tc in tool_calls:
                         if tools_used >= active_tool_budget * 2:
-                            break
+                            # CRITICAL: We cannot 'break' here. We must append a tool response for every tool call 
+                            # generated in the assistant message, otherwise the OpenAI API will crash (HTTP 400).
+                            tool_name = tc.get("function", {}).get("name", "unknown") if isinstance(tc, dict) else "unknown"
+                            err_msg = "[TOOL ERROR] Absolute tool budget exceeded. Call aborted."
+                            
+                            request_messages.append({
+                                "role": "tool",
+                                "tool_call_id": tc.get("id"),
+                                "name": tool_name,
+                                "content": err_msg,
+                            })
+                            append_history(
+                                chat_history, "tool", err_msg, err_msg,
+                                timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id")
+                            )
+                            any_errors = True
+                            continue
 
                         if tc.get("type") == "error":
                             tool_name = "system_parser"
@@ -545,8 +561,8 @@ class ReActAgent:
                 budget_failure = False
                 thought_failure = False
 
-                if tool_calls and tools_used >= active_tool_budget * 2:
-                    self.ui.warn("Absolute tool budget exceeded. Intercepting tool calls.")
+                if tools_used >= active_tool_budget * 2 and not clean_text.strip():
+                    self.ui.warn("Absolute tool budget exceeded, and model failed to output a final text response.")
                     failed_to_progress = True
                     budget_failure = True
                 elif not tool_calls and not clean_text.strip() and thinking.strip():
