@@ -33,8 +33,10 @@ THINKING = _VIOLET
 
 def status_color(ratio: float) -> str:
     """Single source of truth for healthy→critical gradients (TPS, ctx, budget)."""
-    if ratio < 0.60: return SUCCESS
-    if ratio < 0.85: return WARNING
+    if ratio < 0.60:
+        return SUCCESS
+    if ratio < 0.85:
+        return WARNING
     return DANGER
 
 def phase_style(phase: str) -> tuple[str, str]:

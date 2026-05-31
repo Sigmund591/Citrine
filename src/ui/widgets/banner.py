@@ -62,14 +62,20 @@ class DashboardWidget(Widget):
                     tools = list(app.tool_registry.tools.keys())
                     grouped = {"file": [], "system": [], "other": []}
                     for t in tools:
-                        if "file" in t or "dir" in t: grouped["file"].append(t)
-                        elif "bash" in t or "python" in t or "command" in t: grouped["system"].append(t)
-                        else: grouped["other"].append(t)
+                        if "file" in t or "dir" in t:
+                            grouped["file"].append(t)
+                        elif "bash" in t or "python" in t or "command" in t:
+                            grouped["system"].append(t)
+                        else:
+                            grouped["other"].append(t)
                     
                     tool_lines = []
-                    if grouped["file"]: tool_lines.append(f"[{theme.TEXT_DIM}]file:[/{theme.TEXT_DIM}] " + ", ".join(grouped["file"]))
-                    if grouped["system"]: tool_lines.append(f"[{theme.TEXT_DIM}]system:[/{theme.TEXT_DIM}] " + ", ".join(grouped["system"]))
-                    if grouped["other"]: tool_lines.append(f"[{theme.TEXT_DIM}]other:[/{theme.TEXT_DIM}] " + ", ".join(grouped["other"][:8]) + ("..." if len(grouped["other"]) > 8 else ""))
+                    if grouped["file"]:
+                        tool_lines.append(f"[{theme.TEXT_DIM}]file:[/{theme.TEXT_DIM}] " + ", ".join(grouped["file"]))
+                    if grouped["system"]:
+                        tool_lines.append(f"[{theme.TEXT_DIM}]system:[/{theme.TEXT_DIM}] " + ", ".join(grouped["system"]))
+                    if grouped["other"]:
+                        tool_lines.append(f"[{theme.TEXT_DIM}]other:[/{theme.TEXT_DIM}] " + ", ".join(grouped["other"][:8]) + ("..." if len(grouped["other"]) > 8 else ""))
                     
                     yield Static("\n".join(tool_lines), classes="dashboard-list")
                 else:
@@ -87,7 +93,8 @@ class DashboardWidget(Widget):
                         for skill_md in root_skills_dir.glob("**/SKILL.md"):
                             rel_path = skill_md.parent.relative_to(root_skills_dir)
                             parts = rel_path.parts
-                            if not parts: continue
+                            if not parts:
+                                continue
                             
                             cat = parts[0].replace("-", " ").title()
                             skill_name = "/".join(parts[1:]) if len(parts) > 1 else parts[0]

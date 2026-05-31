@@ -83,7 +83,8 @@ class MemoryScribe:
         lines = []
         lines.append("\n## Chat History")
         for msg in chat_history:
-            if msg.get("role") == "system": continue
+            if msg.get("role") == "system":
+                continue
             role = msg.get("role", "unknown").capitalize()
             turn = msg.get("turn")
             msg_timestamp = msg.get("timestamp")
@@ -163,7 +164,7 @@ class MemoryScribe:
             category = Path(output_folder).name
             self.db.conn.execute(
                 "INSERT INTO artifacts_fts (path, category, content) VALUES (?, ?, ?)",
-                (str(artifact_path), category, content)
+                (artifact_path, category, content)
             )
             self.db.conn.commit()
         except Exception as e:

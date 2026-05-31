@@ -17,8 +17,8 @@ if __package__ in (None, ""):
     import sys
     sys.path.insert(0, str(WORKSPACE_ROOT))
 
-from src.core.schemas import KernelRequest, KernelResponse  # type: ignore
-from src.kernel.drivers.factory import DriverFactory  # type: ignore
+from src.core.schemas import KernelRequest, KernelResponse  # type: ignore # noqa: E402
+from src.kernel.drivers.factory import DriverFactory  # type: ignore # noqa: E402
 
 class KernelAdapter:
     def __init__(self, config_path: str = ".citrine/config.yaml"):

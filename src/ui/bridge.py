@@ -68,28 +68,28 @@ class UIBridgeMixin(BaseClass):
     def info(self, msg: str) -> None:
         def _do():
             if getattr(self, "_timeline", None):
-                self._timeline.mount(SystemMessage(content=str(msg), level="info"))
+                self._timeline.mount(SystemMessage(content=msg, level="info"))
             self._throttled_scroll(force=True)
         self._invoke(_do)
 
     def error(self, msg: str) -> None:
         def _do():
             if getattr(self, "_timeline", None):
-                self._timeline.mount(SystemMessage(content=str(msg), level="error"))
+                self._timeline.mount(SystemMessage(content=msg, level="error"))
             self._throttled_scroll(force=True)
         self._invoke(_do)
 
     def warn(self, msg: str) -> None:
         def _do():
             if getattr(self, "_timeline", None):
-                self._timeline.mount(SystemMessage(content=str(msg), level="warning"))
+                self._timeline.mount(SystemMessage(content=msg, level="warning"))
             self._throttled_scroll(force=True)
         self._invoke(_do)
 
     def print_debug(self, msg: str) -> None:
         def _do():
             if getattr(self, "_timeline", None):
-                self._timeline.mount(SystemMessage(content=str(msg), level="debug"))
+                self._timeline.mount(SystemMessage(content=msg, level="debug"))
             self._throttled_scroll(force=True)
         self._invoke(_do)
 
@@ -104,14 +104,14 @@ class UIBridgeMixin(BaseClass):
         ts = datetime.now().strftime("%H:%M:%S")
         def _do():
             if getattr(self, "_timeline", None):
-                self._timeline.mount(UserMessage(str(msg), ts))
+                self._timeline.mount(UserMessage(msg, ts))
             self._throttled_scroll(force=True)
         self._invoke(_do)
 
     def print_turn_header(self, turn_number: int, timestamp: str) -> None:
         def _do():
             if getattr(self, "_timeline", None):
-                self._timeline.mount(TurnHeader(int(turn_number), str(timestamp)))
+                self._timeline.mount(TurnHeader(turn_number, timestamp))
         self._invoke(_do)
 
     def stream_begin(self, title: str, kind: str = "agent", style: str = "accent") -> None:
@@ -177,10 +177,11 @@ class UIBridgeMixin(BaseClass):
     def print_directory_tree(self, path: str, content: str) -> None:
         if content == "(empty directory)" or content.startswith("[ERROR]") or "[TRUNCATED]" in content:
             return
-        tree = Tree(Text.from_markup(f"[bold {theme.ACCENT}]📁 {escape(str(path))}[/bold {theme.ACCENT}]"))
+        tree = Tree(Text.from_markup(f"[bold {theme.ACCENT}]📁 {escape(path)}[/bold {theme.ACCENT}]"))
         for line in content.split("\n"):
             line = line.strip()
-            if not line: continue
+            if not line:
+                continue
             if line.endswith("/"):
                 tree.add(Text.from_markup(f"[bold blue]📁 {escape(line[:-1])}[/bold blue]"))
             else:
@@ -230,9 +231,12 @@ class UIBridgeMixin(BaseClass):
     def update_status(self, state=None, tps=None, ctx_pct=None) -> None:
         def _do():
             status_bar = getattr(self, "_status_bar", None)
-            if status_bar and state is not None: status_bar.state = state
-            if status_bar and tps is not None: status_bar.tps = tps
-            if status_bar and ctx_pct is not None: status_bar.ctx_pct = ctx_pct
+            if status_bar and state is not None:
+                status_bar.state = state
+            if status_bar and tps is not None:
+                status_bar.tps = tps
+            if status_bar and ctx_pct is not None:
+                status_bar.ctx_pct = ctx_pct
         self._invoke(_do)
 
     def set_turn(self, turn_id: str, skill: str) -> None:
