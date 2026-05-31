@@ -6,15 +6,11 @@
 
 from src.tools.tool_executor import registry
 from pydantic import BaseModel, Field
-from typing import Optional, Any
+from typing import Any
 import os
-import glob
-import subprocess
-import json
 import sys
 import tempfile
 import asyncio
-from pathlib import Path
 from src.tools.subprocess_utils import run_async_subprocess
 
 class RunPythonArgs(BaseModel):

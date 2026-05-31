@@ -27,7 +27,8 @@ def prompts_dir(tmp_path):
 
 def test_read_optional_existing_file_returns_content():
     pb = PromptBuilder()
-    import tempfile, os
+    import tempfile
+    import os
     with tempfile.NamedTemporaryFile(mode="w", suffix=".md", delete=False, encoding="utf-8") as f:
         f.write("hello world")
         name = f.name
@@ -46,7 +47,8 @@ def test_read_optional_missing_file_returns_empty():
 
 
 def test_read_optional_with_tag_name_wraps_content():
-    import tempfile, os
+    import tempfile
+    import os
     with tempfile.NamedTemporaryFile(mode="w", suffix=".md", delete=False, encoding="utf-8") as f:
         f.write("file contents")
         name = f.name

@@ -5,8 +5,6 @@
 # Primary: MemoryScribe class managing session paths and file operations.
 
 import os
-import queue
-import threading
 from pathlib import Path
 from datetime import datetime
 from typing import Optional, Any

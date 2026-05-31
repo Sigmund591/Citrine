@@ -2,7 +2,6 @@
 # tests/test_skills_adaptation.py
 # Purpose: Verifies adaptation of skills path parsing and recursive listing helper logic.
 
-import pytest
 from pathlib import Path
 
 def parse_skill_name(path_str: str) -> str:

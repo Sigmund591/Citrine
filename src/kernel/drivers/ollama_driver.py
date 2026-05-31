@@ -1,8 +1,6 @@
 # Citrine v0.0.8
 # src/kernel/drivers/ollama_driver.py
 
-import litellm
-from typing import Any
 from .base_driver import LLMDriver
 from src.core.schemas import KernelRequest
 

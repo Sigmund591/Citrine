@@ -4,7 +4,6 @@
 # Purpose: Verifies DreamLoop helper methods that do not require a live LLM.
 
 import pytest
-from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 

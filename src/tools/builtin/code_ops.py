@@ -5,12 +5,8 @@
 
 from src.tools.tool_executor import registry
 from pydantic import BaseModel, Field
-from typing import Optional, Any
-import os
-import glob
-import subprocess
-import json
-import sys
+from typing import Any
+from src.tools.subprocess_utils import run_async_subprocess
 from pathlib import Path
 
 class NoArgs(BaseModel):
@@ -70,7 +66,7 @@ class ReadSymbolArgs(BaseModel):
     locked=True
 )
 def read_symbol(path: str, symbol_name: str, context: Any = None) -> str:
-    resolved = path
+    resolved = path if isinstance(path, Path) else Path(path)
     if not resolved.is_file():
         return f"[ERROR] File not found: {path}"
     return context.ast_manager.read_symbol(str(path), symbol_name)
@@ -107,22 +103,22 @@ class TypeCheckArgs(BaseModel):
     description="Run ruff and mypy on a specific file to check for syntax and type errors.",
     schema=TypeCheckArgs
 )
-def type_check_file(path: str, context: Any = None) -> str:
-    resolved = path
+async def type_check_file(path: str, context: Any = None) -> str:
+    resolved = path if isinstance(path, Path) else Path(path)
     output = []
     try:
-        ruff = subprocess.run(["ruff", "check", str(resolved)], cwd=str(context.workspace_root), capture_output=True, text=True, timeout=10)
-        if ruff.returncode != 0:
-            output.append(f"--- RUFF LINT ERRORS ---\n{ruff.stdout or ruff.stderr}")
+        returncode, stdout, stderr = await run_async_subprocess(["ruff", "check", str(resolved)], cwd=str(context.workspace_root), timeout=10)
+        if returncode != 0:
+            output.append(f"--- RUFF LINT ERRORS ---\n{stdout or stderr}")
         else:
             output.append("--- RUFF LINT ERRORS ---\nNo issues found.")
     except FileNotFoundError:
         output.append("[ERROR] ruff is not installed or not in PATH.")
         
     try:
-        mypy = subprocess.run(["mypy", str(resolved)], cwd=context.workspace_root, capture_output=True, text=True, timeout=20)
-        if mypy.returncode != 0:
-            output.append(f"--- MYPY TYPE ERRORS ---\n{mypy.stdout or mypy.stderr}")
+        returncode, stdout, stderr = await run_async_subprocess(["mypy", str(resolved)], cwd=str(context.workspace_root), timeout=20)
+        if returncode != 0:
+            output.append(f"--- MYPY TYPE ERRORS ---\n{stdout or stderr}")
         else:
             output.append("--- MYPY TYPE ERRORS ---\nNo issues found.")
     except FileNotFoundError:

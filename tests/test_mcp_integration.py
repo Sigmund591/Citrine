@@ -4,7 +4,6 @@
 # Purpose: Verifies MCPClientManager, subprocess launching, Progressive Discovery, and dispatching.
 
 import pytest
-from pathlib import Path
 from src.tools.mcp_client import MCPClientManager
 
 @pytest.mark.asyncio

@@ -6,12 +6,8 @@
 
 from src.tools.tool_executor import registry
 from pydantic import BaseModel, Field
-from typing import Optional, Any
-import os
-import glob
-import subprocess
-import json
-import sys
+from typing import Any
+from src.tools.subprocess_utils import run_async_subprocess
 from pathlib import Path
 
 class GitLogArgs(BaseModel):
@@ -24,15 +20,15 @@ class GitLogArgs(BaseModel):
     schema=GitLogArgs,
     locked=True
 )
-def git_log(path: str | None = None, n: int = 10, context: Any = None) -> str:
+async def git_log(path: str | None = None, n: int = 10, context: Any = None) -> str:
     cmd = ["git", "log", f"-n{n}", "--oneline"]
     if path:
         cmd.append(str(path))
     try:
-        result = subprocess.run(cmd, cwd=str(context.workspace_root), capture_output=True, text=True, timeout=10)
-        if result.returncode != 0:
-            return f"[ERROR] git log failed: {result.stderr}"
-        return result.stdout or "No commits."
+        returncode, stdout, stderr = await run_async_subprocess(cmd, cwd=str(context.workspace_root), timeout=10)
+        if returncode != 0:
+            return f"[ERROR] git log failed: {stderr}"
+        return stdout or "No commits."
     except Exception as e:
         return f"[ERROR] git log failed: {e}"
 
@@ -45,14 +41,14 @@ class GitBlameArgs(BaseModel):
     schema=GitBlameArgs,
     locked=True
 )
-def git_blame(path: str, context: Any = None) -> str:
-    resolved = path
+async def git_blame(path: str, context: Any = None) -> str:
+    resolved = path if isinstance(path, Path) else Path(path)
     cmd = ["git", "blame", str(resolved)]
     try:
-        result = subprocess.run(cmd, cwd=str(context.workspace_root), capture_output=True, text=True, timeout=20)
-        if result.returncode != 0:
-            return f"[ERROR] git blame failed: {result.stderr}"
-        return result.stdout or "No blame info."
+        returncode, stdout, stderr = await run_async_subprocess(cmd, cwd=str(context.workspace_root), timeout=20)
+        if returncode != 0:
+            return f"[ERROR] git blame failed: {stderr}"
+        return stdout or "No blame info."
     except Exception as e:
         return f"[ERROR] git blame failed: {e}"
 
@@ -65,13 +61,13 @@ class GitCommitArgs(BaseModel):
     schema=GitCommitArgs,
     locked=True
 )
-def git_commit(message: str, context: Any = None) -> str:
+async def git_commit(message: str, context: Any = None) -> str:
     cmd = ["git", "commit", "-m", message]
     try:
-        result = subprocess.run(cmd, cwd=str(context.workspace_root), capture_output=True, text=True, timeout=10)
-        if result.returncode != 0:
-            return f"[ERROR] git commit failed: {result.stderr}"
-        return result.stdout or "Committed."
+        returncode, stdout, stderr = await run_async_subprocess(cmd, cwd=str(context.workspace_root), timeout=10)
+        if returncode != 0:
+            return f"[ERROR] git commit failed: {stderr}"
+        return stdout or "Committed."
     except Exception as e:
         return f"[ERROR] git commit failed: {e}"
 
@@ -85,12 +81,12 @@ class NoArgs(BaseModel):
     schema=NoArgs,
     locked=True
 )
-def get_git_status(context: Any = None) -> str:
+async def get_git_status(context: Any = None) -> str:
     try:
-        result = subprocess.run(["git", "status", "-s"], cwd=str(context.workspace_root), capture_output=True, text=True, timeout=5)
-        if result.returncode != 0:
-            return f"[ERROR] git status failed: {result.stderr}"
-        return result.stdout or "Working tree clean."
+        returncode, stdout, stderr = await run_async_subprocess(["git", "status", "-s"], cwd=str(context.workspace_root), timeout=5)
+        if returncode != 0:
+            return f"[ERROR] git status failed: {stderr}"
+        return stdout or "Working tree clean."
     except Exception as e:
         return f"[ERROR] git status failed: {e}"
 
@@ -103,14 +99,14 @@ class GitDiffArgs(BaseModel):
     schema=GitDiffArgs,
     locked=True
 )
-def get_git_diff(path: str | None = None, context: Any = None) -> str:
+async def get_git_diff(path: str | None = None, context: Any = None) -> str:
     cmd = ["git", "diff"]
     if path:
         cmd.append(str(path))
     try:
-        result = subprocess.run(cmd, cwd=str(context.workspace_root), capture_output=True, text=True, timeout=10)
-        if result.returncode != 0:
-            return f"[ERROR] git diff failed: {result.stderr}"
-        return result.stdout or "No differences."
+        returncode, stdout, stderr = await run_async_subprocess(cmd, cwd=str(context.workspace_root), timeout=10)
+        if returncode != 0:
+            return f"[ERROR] git diff failed: {stderr}"
+        return stdout or "No differences."
     except Exception as e:
         return f"[ERROR] git diff failed: {e}"

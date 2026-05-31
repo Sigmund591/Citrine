@@ -4,9 +4,9 @@
 # Purpose: Sidebar showing live agent state using a modern Grid layout and ProgressBar.
 
 from textual.app import ComposeResult
-from textual.containers import Vertical, Horizontal, Grid
+from textual.containers import Vertical, Grid
 from textual.reactive import reactive
-from textual.widgets import Label, ProgressBar
+from textual.widgets import Label
 from rich.markup import escape
 from pathlib import Path
 from textual import work

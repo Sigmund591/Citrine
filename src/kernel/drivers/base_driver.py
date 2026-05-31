@@ -4,7 +4,6 @@
 from abc import ABC, abstractmethod
 from typing import Any
 from src.core.schemas import KernelRequest
-import litellm
 
 class LLMDriver(ABC):
     """Abstract base class for all LLM Provider Drivers."""

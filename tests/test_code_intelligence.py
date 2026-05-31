@@ -5,7 +5,6 @@
 #          and single-file outline generation against synthetic Python source files.
 
 import pytest
-from pathlib import Path
 from src.tools.code_intelligence import ASTManager
 
 

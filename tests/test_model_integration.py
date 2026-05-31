@@ -14,7 +14,6 @@ if __package__ in (None, ""):
 
 from src.kernel.kernel_adapter import KernelAdapter
 from src.core.schemas import KernelRequest
-from src.tools.tool_executor import ToolExecutor
 
 # --- Fixtures ---
 

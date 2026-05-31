@@ -3,14 +3,12 @@
 # Version: 1
 # Purpose: Runs the Dream Loop and Librarian daemon in a background thread.
 
-import re
 import itertools
 import logging
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from src.kernel.kernel_adapter import KernelAdapter
 from src.core.schemas import KernelRequest
-from src.core import llm_utils
 
 class DreamLoop:
     def __init__(self, workspace_root: Path, install_dir: Path):
@@ -366,7 +364,7 @@ class DreamLoop:
                         pass
                 
                 # Commit the new semantic memories
-                import subprocess
+                from src.tools.subprocess_utils import run_async_subprocess
                 try:
                     # Rebuild the semantic router before committing
                     try:
@@ -376,8 +374,8 @@ class DreamLoop:
                     except Exception as ex:
                         self.logger.error(f"Failed to rebuild index after librarian: {ex}")
 
-                    subprocess.run(["git", "add", "."], cwd=str(self.memory_dir), capture_output=True)
-                    subprocess.run(["git", "commit", "-m", "DreamLoop: Consolidated staging memories to permanent domain artifacts"], cwd=str(self.memory_dir), capture_output=True)
+                    await run_async_subprocess(["git", "add", "."], cwd=str(self.memory_dir))
+                    await run_async_subprocess(["git", "commit", "-m", "DreamLoop: Consolidated staging memories to permanent domain artifacts"], cwd=str(self.memory_dir))
                 except Exception:
                     pass
 

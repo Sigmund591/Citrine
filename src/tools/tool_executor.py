@@ -3,16 +3,12 @@
 # Version: 1
 # Purpose: Executes allowlisted file-system tools via a typed Pydantic registry.
 
-import glob
 import json
 import os
-import subprocess
-import sys
-import tempfile
 from pathlib import Path
 from typing import Callable, Dict, List, Type
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ValidationError
 
 from src.tools.code_intelligence import ASTManager
 
@@ -177,7 +173,7 @@ class ToolExecutor:
                 
             # Block writes to the global installation if somehow they escape
             if resolved.is_relative_to(self.install_dir) and not resolved.is_relative_to(self.workspace_root):
-                 raise ValueError(f"Access denied: Cannot modify Citrine installation files.")
+                 raise ValueError("Access denied: Cannot modify Citrine installation files.")
         except ValueError as e:
             if "Access denied" in str(e):
                 raise

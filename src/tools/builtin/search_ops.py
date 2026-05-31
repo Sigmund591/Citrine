@@ -6,12 +6,8 @@
 
 from src.tools.tool_executor import registry
 from pydantic import BaseModel, Field
-from typing import Optional, Any
-import os
+from typing import Any
 import glob
-import subprocess
-import json
-import sys
 import asyncio
 from pathlib import Path
 from src.tools.subprocess_utils import run_async_subprocess
@@ -27,7 +23,7 @@ class GrepArgs(BaseModel):
     locked=True
 )
 async def grep(pattern: str, path: str = ".", context: Any = None) -> str:
-    resolved = path
+    resolved = path if isinstance(path, Path) else Path(path)
     if not resolved.exists():
         return f"[ERROR] Path not found: {path}"
     try:
@@ -67,7 +63,7 @@ class FindArgs(BaseModel):
     locked=True
 )
 def find(pattern: str, directory: str = ".", context: Any = None) -> str:
-    resolved = directory
+    resolved = directory if isinstance(directory, Path) else Path(directory)
     if not resolved.is_dir():
         return f"[ERROR] Directory not found: {directory}"
     try:

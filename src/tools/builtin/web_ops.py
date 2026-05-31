@@ -6,13 +6,7 @@
 
 from src.tools.tool_executor import registry
 from pydantic import BaseModel, Field
-from typing import Optional, Any
-import os
-import glob
-import subprocess
-import json
-import sys
-from pathlib import Path
+from typing import Any
 
 class WebSearchArgs(BaseModel):
     query: str = Field(..., min_length=1, description="The search query to look up on the web.")

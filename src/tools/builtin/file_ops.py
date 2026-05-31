@@ -6,15 +6,12 @@
 
 from src.tools.tool_executor import registry
 from pydantic import BaseModel, Field, AliasChoices
-from typing import Optional, Any
+from typing import Any
 import os
-import glob
-import subprocess
-import json
-import sys
+from src.tools.subprocess_utils import run_async_subprocess
 from pathlib import Path
 
-def _maybe_commit_memory(context: Any, resolved_path: Path, action: str):
+async def _maybe_commit_memory(context: Any, resolved_path: Path, action: str):
     """If the operation modified the semantic memory repository, create an atomic commit."""
     try:
         memory_dir = context.workspace_root / ".citrine" / "memory"
@@ -25,9 +22,9 @@ def _maybe_commit_memory(context: Any, resolved_path: Path, action: str):
         if "sessions" in parts or "turns" in parts:
             return
             
-        subprocess.run(["git", "add", "."], cwd=str(memory_dir), capture_output=True)
+        await run_async_subprocess(["git", "add", "."], cwd=str(memory_dir))
         rel_name = resolved_path.relative_to(memory_dir)
-        subprocess.run(["git", "commit", "-m", f"Auto-memory: {action} {rel_name}"], cwd=str(memory_dir), capture_output=True)
+        await run_async_subprocess(["git", "commit", "-m", f"Auto-memory: {action} {rel_name}"], cwd=str(memory_dir))
     except Exception:
         pass
 
@@ -45,7 +42,7 @@ class ReadFileArgs(BaseModel):
 def read_file(path: str, start_line: int | None = None, end_line: int | None = None, context: Any = None) -> str:
     if "identity.md" in str(path):
         return "[SYSTEM NOTICE] file content already injected to system prompt"
-    resolved = path
+    resolved = path if isinstance(path, Path) else Path(path)
     if not resolved.is_file():
         return f"[ERROR] File not found: {path}"
     try:
@@ -79,14 +76,14 @@ class WriteFileArgs(BaseModel):
     description="Write content to a file within the workspace.",
     schema=WriteFileArgs
 )
-def write_file(path: str, content: str, context: Any = None) -> str:
+async def write_file(path: str, content: str, context: Any = None) -> str:
     if "identity.md" in str(path):
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:
-        resolved = path
+        resolved = path if isinstance(path, Path) else Path(path)
         resolved.parent.mkdir(parents=True, exist_ok=True)
         resolved.write_text(content, encoding="utf-8")
-        _maybe_commit_memory(context, resolved, "write")
+        await _maybe_commit_memory(context, resolved, "write")
         return f"Successfully wrote to {path}"
     except Exception as e:
         return f"[ERROR] Could not write file: {e}"
@@ -101,7 +98,7 @@ class ListDirArgs(BaseModel):
     locked=True
 )
 def list_dir(path: str, context: Any = None) -> str:
-    resolved = path
+    resolved = path if isinstance(path, Path) else Path(path)
     if not resolved.is_dir():
         return f"[ERROR] Directory not found: {path}"
     try:
@@ -119,7 +116,7 @@ class StatFileArgs(BaseModel):
     schema=StatFileArgs
 )
 def stat_file(path: str, context: Any = None) -> str:
-    resolved = path
+    resolved = path if isinstance(path, Path) else Path(path)
     if not resolved.exists():
         return f"[ERROR] File not found: {path}"
     try:
@@ -148,7 +145,7 @@ def stat_file(path: str, context: Any = None) -> str:
         
         info = [
             f"Path: {path}",
-            f"Exists: True",
+            "Exists: True",
             f"Type: {'Directory' if resolved.is_dir() else 'File'}",
             f"Size: {size} bytes",
             f"Modified: {mtime}"
@@ -172,10 +169,10 @@ class PatchFileArgs(BaseModel):
     description="Apply a simple string replacement patch to a file.",
     schema=PatchFileArgs
 )
-def patch_file(path: str, search_string: str, replace_string: str, context: Any = None) -> str:
+async def patch_file(path: str, search_string: str, replace_string: str, context: Any = None) -> str:
     if "identity.md" in str(path):
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
-    resolved = path
+    resolved = path if isinstance(path, Path) else Path(path)
     if not resolved.is_file():
         return f"[ERROR] File not found: {path}"
     
@@ -189,7 +186,7 @@ def patch_file(path: str, search_string: str, replace_string: str, context: Any 
             
         new_content = content.replace(search_string, replace_string)
         resolved.write_text(new_content, encoding="utf-8")
-        _maybe_commit_memory(context, resolved, "patch")
+        await _maybe_commit_memory(context, resolved, "patch")
         return f"Successfully patched {path}"
     except Exception as e:
         return f"[ERROR] Could not patch file: {e}"
@@ -203,19 +200,19 @@ class RenameFileArgs(BaseModel):
     description="Rename or move a file or directory.",
     schema=RenameFileArgs
 )
-def rename_file(old_path: str, new_path: str, context: Any = None) -> str:
+async def rename_file(old_path: str, new_path: str, context: Any = None) -> str:
     if "identity.md" in str(old_path) or "identity.md" in str(new_path):
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:
 
-        old_res = old_path
+        old_res = old_path if isinstance(old_path, Path) else Path(old_path)
 
-        new_res = new_path
+        new_res = new_path if isinstance(new_path, Path) else Path(new_path)
         if not old_res.exists():
             return f"[ERROR] Source {old_path} not found."
         new_res.parent.mkdir(parents=True, exist_ok=True)
         os.rename(old_res, new_res)
-        _maybe_commit_memory(context, new_res, f"rename from {old_path}")
+        await _maybe_commit_memory(context, new_res, f"rename from {old_path}")
         return f"Successfully renamed {old_path} to {new_path}"
     except Exception as e:
         return f"[ERROR] Rename failed: {e}"
@@ -228,11 +225,11 @@ class DeleteFileArgs(BaseModel):
     description="Delete a file or directory.",
     schema=DeleteFileArgs
 )
-def delete_file(path: str, context: Any = None) -> str:
+async def delete_file(path: str, context: Any = None) -> str:
     if "identity.md" in str(path):
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:
-        resolved = path
+        resolved = path if isinstance(path, Path) else Path(path)
         if not resolved.exists():
             return f"[ERROR] {path} not found."
         if resolved.is_dir():
@@ -240,7 +237,7 @@ def delete_file(path: str, context: Any = None) -> str:
             shutil.rmtree(resolved)
         else:
             os.remove(resolved)
-        _maybe_commit_memory(context, resolved, "delete")
+        await _maybe_commit_memory(context, resolved, "delete")
         return f"Successfully deleted {path}"
     except Exception as e:
         return f"[ERROR] Delete failed: {e}"
@@ -253,13 +250,13 @@ class MkdirArgs(BaseModel):
     description="Create a new directory and any necessary parent directories.",
     schema=MkdirArgs
 )
-def mkdir(path: str, context: Any = None) -> str:
+async def mkdir(path: str, context: Any = None) -> str:
     if "identity.md" in str(path):
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:
-        resolved = path
+        resolved = path if isinstance(path, Path) else Path(path)
         resolved.mkdir(parents=True, exist_ok=True)
-        _maybe_commit_memory(context, resolved, "mkdir")
+        await _maybe_commit_memory(context, resolved, "mkdir")
         return f"Successfully created directory {path}"
     except Exception as e:
         return f"[ERROR] Mkdir failed: {e}"
@@ -281,7 +278,7 @@ You can include multiple blocks for multiple files.
     description="Apply multiple SEARCH/REPLACE blocks across files atomically.",
     schema=ApplyEditsArgs
 )
-def apply_edits(edit_blocks: str, context: Any = None) -> str:
+async def apply_edits(edit_blocks: str, context: Any = None) -> str:
     if "identity.md" in edit_blocks:
         return "[SYSTEM NOTICE] System prompts are locked and cannot be edited."
     import re
@@ -354,6 +351,6 @@ def apply_edits(edit_blocks: str, context: Any = None) -> str:
     # Pass 2: every block validated. Now write atomically.
     for resolved_path, new_content in staged.items():
         resolved_path.write_text(new_content, encoding="utf-8")
-        _maybe_commit_memory(context, resolved_path, "apply_edits")
+        await _maybe_commit_memory(context, resolved_path, "apply_edits")
     results.append(f"Applied edits across {len(staged)} file(s) atomically.")
     return "\n".join(results)

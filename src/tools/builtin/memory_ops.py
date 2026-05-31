@@ -6,11 +6,9 @@
 from src.tools.tool_executor import registry
 from pydantic import BaseModel
 from typing import Any
-import os
 import json
-from pathlib import Path
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 
 class RecallSessionArgs(BaseModel):

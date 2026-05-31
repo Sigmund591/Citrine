@@ -4,7 +4,7 @@
 # Purpose: Defines the global state and strict schemas for agent and kernel payloads.
 # Primary: WorkbenchState - Enforces typed state for the agent loop.
 
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field
 from typing import Any, Dict, Literal, Optional, List
 
 

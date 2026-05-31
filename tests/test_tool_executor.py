@@ -4,7 +4,6 @@
 # Purpose: Verifies ToolRegistry path confinement, allowlist enforcement, and output caps.
 
 import pytest
-from src.tools.tool_executor import ToolRegistry
 
 
 @pytest.fixture

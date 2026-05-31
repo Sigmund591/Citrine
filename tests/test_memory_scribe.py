@@ -3,7 +3,6 @@
 # Version: 1
 # Purpose: Verifies MemoryScribe session writing, state persistence, and artifact creation.
 
-import json
 import os
 import time
 import pytest

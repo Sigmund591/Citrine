@@ -3,11 +3,9 @@
 # Version: 1
 # Purpose: Dropdown showing matching slash commands as the user types.
 
-from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.containers import Vertical
 from textual.reactive import reactive
-from textual.widgets import Label, Static
+from textual.widgets import Static
 from src.ui import theme
 
 class SlashHints(Static):

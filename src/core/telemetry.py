@@ -6,8 +6,6 @@
 
 import json
 import datetime
-import threading
-import queue
 import logging
 from pathlib import Path
 
