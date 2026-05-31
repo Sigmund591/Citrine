@@ -158,6 +158,8 @@ class ThinkingMessage(Vertical):
         if hasattr(self, "_timer"):
             self._timer.stop()
         self.content = "".join(self._chunks)
+        if hasattr(self, "_live_static"):
+            self._live_static.update(self.content)
         elapsed = time.monotonic() - self._start_time
         chars = len(self.content)
         self.expanded = False
