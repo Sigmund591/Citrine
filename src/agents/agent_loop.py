@@ -566,9 +566,9 @@ class ReActAgent:
                     failed_to_progress = True
                     budget_failure = True
                 elif not tool_calls and not clean_text.strip() and thinking.strip():
-                    self.ui.warn("Model stranded in thought. Nudging to continue.")
-                    failed_to_progress = True
-                    thought_failure = True
+                    # The model outputted its entire response as a thought block.
+                    # Instead of nudging and interrupting, we promote it to the final text.
+                    clean_text = thinking
 
                 if failed_to_progress:
                     stranded_count += 1
