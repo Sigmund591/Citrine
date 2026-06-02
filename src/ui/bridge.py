@@ -65,33 +65,24 @@ class UIBridgeMixin(BaseClass):
                 self._timeline.scroll_end(animate=False)
             self._last_scroll_time = now
 
-    def info(self, msg: str) -> None:
+    def _mount_system_msg(self, msg: str, level: str) -> None:
         def _do():
             if getattr(self, "_timeline", None):
-                self._timeline.mount(SystemMessage(content=msg, level="info"))
+                self._timeline.mount(SystemMessage(content=msg, level=level))
             self._throttled_scroll(force=True)
         self._invoke(_do)
+
+    def info(self, msg: str) -> None:
+        self._mount_system_msg(msg, "info")
 
     def error(self, msg: str) -> None:
-        def _do():
-            if getattr(self, "_timeline", None):
-                self._timeline.mount(SystemMessage(content=msg, level="error"))
-            self._throttled_scroll(force=True)
-        self._invoke(_do)
+        self._mount_system_msg(msg, "error")
 
     def warn(self, msg: str) -> None:
-        def _do():
-            if getattr(self, "_timeline", None):
-                self._timeline.mount(SystemMessage(content=msg, level="warning"))
-            self._throttled_scroll(force=True)
-        self._invoke(_do)
+        self._mount_system_msg(msg, "warning")
 
     def print_debug(self, msg: str) -> None:
-        def _do():
-            if getattr(self, "_timeline", None):
-                self._timeline.mount(SystemMessage(content=msg, level="debug"))
-            self._throttled_scroll(force=True)
-        self._invoke(_do)
+        self._mount_system_msg(msg, "debug")
 
     def print_static_message(self, content) -> None:
         def _do():

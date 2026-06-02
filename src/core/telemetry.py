@@ -59,8 +59,6 @@ class TelemetryEmitter:
         except OSError as e:
             logger.warning(f"Telemetry write failed for turn {self.turn_id}: {e}")
 
-    def stop(self) -> None:
-        """No-op. Thread has been removed."""
-        pass
+
 
 

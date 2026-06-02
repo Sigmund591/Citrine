@@ -116,14 +116,6 @@ async def run_bash_command(command: str, context: Any = None) -> str:
         return f"[ERROR] Execution failed: {e}"
 
 @registry.register(
-    name="ping",
-    description="A harmless dummy tool that returns pong.",
-    schema=NoArgs
-)
-def ping(context: Any = None) -> str:
-    return "pong"
-
-@registry.register(
     name="list_workspaces",
     description="Returns a list of all active workspaces the user has been working on.",
     schema=NoArgs

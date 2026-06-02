@@ -85,9 +85,6 @@ class AgentMessage(Vertical):
         self._markdown.display = False
         yield self._markdown
 
-    def watch_content(self, new_content: str) -> None:
-        pass  # Handled by _flush
-
     def finalize_stream(self) -> None:
         if self._is_finalized:
             return
@@ -147,9 +144,6 @@ class ThinkingMessage(Vertical):
             yield Label(self.title, classes="msg-author thinking-author text-dim")
             yield Label("(reasoning...)", id="thinking-suffix", classes="msg-suffix text-dim")
         yield self._live_static
-
-    def watch_content(self, new_content: str) -> None:
-        pass  # Handled by _flush
 
     def finalize_stream(self) -> None:
         if self._is_finalized:
