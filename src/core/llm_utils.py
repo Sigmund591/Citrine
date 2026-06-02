@@ -2,30 +2,11 @@
 # src/core/llm_utils.py
 # Version: 1
 # Purpose: Core LLM text parsing utilities.
-# Primary: ReasoningTagRegistry, extract_thinking, strip_internal_tags, extract_tool_calls.
+# Primary: truncate_output.
 
-import re
 import logging
-REASONING_TAGS = (
-    ("<think>", "</think>"),
-)
-
-_TAG_PATTERNS = []
-for o, c in REASONING_TAGS:
-    tag_name = o.strip('<>')
-    pattern = rf"<{re.escape(tag_name)}(?:\s[^>]*)?>(.*?){re.escape(c)}"
-    _TAG_PATTERNS.append(re.compile(pattern, flags=re.DOTALL | re.IGNORECASE))
 
 logger = logging.getLogger(__name__)
-
-def strip_internal_tags(text: str) -> str:
-    """Strips internal reasoning and tool tags for clean UI display."""
-    if not text:
-        return ""
-    remaining = text
-    for pattern in _TAG_PATTERNS:
-        remaining = pattern.sub('', remaining)
-    return remaining.strip()
 
 
 def truncate_output(text: str, max_lines: int | None = None, max_chars: int | None = None) -> str:

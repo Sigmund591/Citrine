@@ -153,7 +153,7 @@ class ReActAgent:
         for msg in chat_history:
             content = msg["content"]
             
-            # CRITICAL: Strip <think> blocks from previous assistant messages to prevent 
+            # CRITICAL: Strip whitespace from previous assistant messages to prevent 
             # models like Gemma 4 from emitting early stop tokens when tool_calls are present.
             if msg["role"] == "assistant":
                 content = content.strip()
