@@ -19,6 +19,8 @@ rich>=13.0.0
 textual>=0.50.0
 
 # External tool integration pipeline
+mcp>=1.2.0
+tiktoken>=0.7.0
 # composio-core>=0.5.0
 # composio-langchain>=0.5.0
 
@@ -32,7 +34,12 @@ trafilatura>=1.9.0
 # TTS Dependencies
 soundfile>=0.12.1
 sounddevice>=0.4.6
+kokoro>=0.3.0
+torch>=2.0.0
+numpy>=1.24.0
 # ── Dev / Testing ──────────────────────────────────────────────────────────────
 # Install with: pip install -r requirements.txt -r requirements-dev.txt
 # Or: pip install -e ".[dev]"
 # textual-dev>=1.0.0   # for `textual run --dev` and devtools
+
+sqlite-vec>=0.1.9

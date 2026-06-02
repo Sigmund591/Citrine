@@ -11,13 +11,13 @@ kernel:
   # Base HTTP endpoint for the local model server. KernelAdapter appends /api/generate internally.
   base_url: http://127.0.0.1:11434
   # Model used by Synthesizer during the final synthesis stage.
-  model_synthesizer: qwen3.5-citrine:9b
+  model_synthesizer: qwen3.5-4b-citrine
   # Model used for Semantic Vector Search to embed code chunks.
   model_embedding: nomic-embed-text:latest
   # Default context window passed to model requests as Ollama's num_ctx value.
-  context_window: 65536
+  context_window: 32768
   # Reference output-token budget for model calls. The current runtime passes per-agent limits explicitly in orchestrator.py.
-  max_output_tokens: 65536
+  max_output_tokens: 32768
   # Per-request network timeout in seconds when calling the backend API.
   timeout_seconds: 300
 

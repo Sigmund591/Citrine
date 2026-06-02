@@ -73,7 +73,6 @@ Transient turn histories and artifact outputs are cleanly isolated by session un
 ├── memory/
 │   ├── MEMORY.md
 │   ├── USER.md
-
 │   ├── domain/
 │   ├── tools/
 │   └── workflows/
