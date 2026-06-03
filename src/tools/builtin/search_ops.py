@@ -86,8 +86,8 @@ class SemanticSearchArgs(BaseModel):
     description="Perform a vector-based semantic search over the codebase using embeddings.",
     schema=SemanticSearchArgs
 )
-def semantic_search(query: str, top_k: int = 5, context: Any = None) -> str:
-    return context.semantic_manager.search(query, top_k)
+async def semantic_search(query: str, top_k: int = 5, context: Any = None) -> str:
+    return await context.semantic_manager.search(query, top_k)
 
 class SyncSemanticIndexArgs(BaseModel):
     """Tool arguments to sync the semantic index."""
@@ -98,9 +98,9 @@ class SyncSemanticIndexArgs(BaseModel):
     description="Synchronize the semantic search vector index by scanning for modified files and updating embeddings. Do this if semantic_search cannot find recent changes.",
     schema=SyncSemanticIndexArgs
 )
-def sync_semantic_index(context: Any = None) -> str:
+async def sync_semantic_index(context: Any = None) -> str:
     try:
-        return context.semantic_manager.sync_index()
+        return await context.semantic_manager.sync_index()
     except Exception as e:
         return f"[ERROR] Failed to sync semantic index: {e}"
 
@@ -229,16 +229,16 @@ class SessionSearchArgs(BaseModel):
     description="Exact keyword search across all past conversational turns and artifacts.",
     schema=SessionSearchArgs
 )
-def session_search(query: str, context: Any = None) -> str:
+async def session_search(query: str, context: Any = None) -> str:
     if context is None or not hasattr(context, "workspace_root"):
         return "[ERROR] No valid execution context available."
         
     try:
         from src.memory.database import DatabaseManager
         db = DatabaseManager(context.workspace_root)
+        await db.connect()
         
-        cursor = db.conn.cursor()
-        cursor.execute('''
+        cursor = await db.conn.execute('''
             SELECT turn_id, timestamp, snippet(turns_fts, -1, '[', ']', '...', 64) as snippet
             FROM turns_fts 
             WHERE turns_fts MATCH ? 
@@ -246,7 +246,7 @@ def session_search(query: str, context: Any = None) -> str:
             LIMIT 5;
         ''', (query,))
         
-        results = cursor.fetchall()
+        results = await cursor.fetchall()
         if not results:
             return f"No results found in past sessions for '{query}'."
             

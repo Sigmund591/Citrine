@@ -209,6 +209,7 @@ class DreamLoop:
                 from src.memory.memory_scribe import MemoryScribe
                 # Just use a throwaway session id to call rebuild_index
                 temp_scribe = MemoryScribe(self.workspace_root, "system")
+                await temp_scribe.initialize()
                 temp_scribe.rebuild_index()
             except Exception:
                 pass
@@ -370,6 +371,7 @@ class DreamLoop:
                     try:
                         from src.memory.memory_scribe import MemoryScribe
                         temp_scribe = MemoryScribe(self.workspace_root, "system")
+                        await temp_scribe.initialize()
                         temp_scribe.rebuild_index()
                     except Exception as ex:
                         self.logger.error(f"Failed to rebuild index after librarian: {ex}")

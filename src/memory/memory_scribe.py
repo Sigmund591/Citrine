@@ -37,6 +37,12 @@ class MemoryScribe:
         workflows_dir.mkdir(parents=True, exist_ok=True)
         
         # Build the index dynamically on init
+        # Deferred to initialize() since db needs await
+        pass
+
+    async def initialize(self) -> None:
+        """Initializes the async database connection and rebuilds index."""
+        await self.db.connect()
         self.rebuild_index()
 
     def rebuild_index(self) -> None:
@@ -119,7 +125,7 @@ class MemoryScribe:
         
         return turn_dir
 
-    def write_turn(self, turn_dir: Path, turn_id: str, user_goal: str, chat_history: Optional[list[dict[str, Any]]] = None) -> None:
+    async def write_turn(self, turn_dir: Path, turn_id: str, user_goal: str, chat_history: Optional[list[dict[str, Any]]] = None) -> None:
         """Writes the turn state to a markdown log file."""
         now = datetime.now()
         
@@ -142,16 +148,16 @@ class MemoryScribe:
 
         try:
             history_text = self._format_chat_history(chat_history_copy) if chat_history_copy else ""
-            self.db.conn.execute(
+            await self.db.conn.execute(
                 "INSERT INTO turns_fts (turn_id, timestamp, user_goal, chat_history) VALUES (?, ?, ?, ?)",
                 (turn_id, now.isoformat(), user_goal, history_text)
             )
-            self.db.conn.commit()
+            await self.db.conn.commit()
         except Exception as e:
             import logging
             logging.getLogger(__name__).error(f"Failed to log turn to FTS: {e}")
 
-    def write_artifact(self, safe_name: str, content: str, output_folder: str) -> str:
+    async def write_artifact(self, safe_name: str, content: str, output_folder: str) -> str:
         """Writes a synthesized artifact to the output folder."""
         artifact_path = os.path.join(output_folder, safe_name)
         try:
@@ -162,11 +168,11 @@ class MemoryScribe:
 
         try:
             category = Path(output_folder).name
-            self.db.conn.execute(
+            await self.db.conn.execute(
                 "INSERT INTO artifacts_fts (path, category, content) VALUES (?, ?, ?)",
                 (artifact_path, category, content)
             )
-            self.db.conn.commit()
+            await self.db.conn.commit()
         except Exception as e:
             import logging
             logging.getLogger(__name__).error(f"Failed to log artifact to FTS: {e}")

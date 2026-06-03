@@ -150,6 +150,7 @@ class CitrineOS(UIBridgeMixin, App):
         # Eager Session Initialization
         self.session_id = datetime.now().strftime("%Y%m%d_%H%M%S")
         self.scribe = MemoryScribe(WORKSPACE_ROOT, self.session_id)
+        await self.scribe.initialize()
 
         self.turns_folder = str(self.scribe.turns_dir)
 
@@ -180,17 +181,19 @@ class CitrineOS(UIBridgeMixin, App):
         self._start_mcp_client()
 
         # IdleDaemon
-        self.daemon_thread = IdleDaemon(
+        self.daemon_task = IdleDaemon(
             workspace_root=WORKSPACE_ROOT,
             install_dir=CITRINE_INSTALL_DIR,
             check_interval=10,
             status_callback=lambda s: self.call_from_thread(self.update_status, s),
         )
-        self.daemon_thread.start()
+        self.daemon_task.start()
 
     async def on_unmount(self) -> None:
         if hasattr(self, "mcp_client_manager") and self.mcp_client_manager:
             await self.mcp_client_manager.stop()
+        if hasattr(self, "daemon_task") and self.daemon_task:
+            await self.daemon_task.stop()
 
     def _mount_welcome_banner(self) -> None:
         try:

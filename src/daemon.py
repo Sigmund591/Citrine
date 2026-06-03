@@ -4,15 +4,12 @@
 # Purpose: Runs the Dream Loop and Librarian daemon in a background thread.
 
 import asyncio
-import threading
 import time
 from pathlib import Path
 from typing import Optional
 
-
-class IdleDaemon(threading.Thread):
+class IdleDaemon:
     def __init__(self, workspace_root: Optional[Path] = None, install_dir: Optional[Path] = None, check_interval: int = 10, status_callback=None):
-        super().__init__(daemon=True, name="IdleDaemon")
         self.workspace_root = workspace_root or Path.cwd()
         self.install_dir = install_dir or Path(__file__).resolve().parent.parent
         self.memory_dir = self.workspace_root / ".citrine" / "memory"
@@ -20,6 +17,8 @@ class IdleDaemon(threading.Thread):
         self.lock_file = self.memory_dir / ".dream_lock"
         self.check_interval = check_interval
         self._status_callback = status_callback
+        self._task: Optional[asyncio.Task] = None
+        self._stop_event = asyncio.Event()
 
     def _try_clear_stale_lock(self) -> None:
         """Unlink a stale lock left by a crashed dream-loop (>1 hour old)."""
@@ -40,11 +39,31 @@ class IdleDaemon(threading.Thread):
             sessions.append(p)
         return sessions
 
-    def run(self):
+    def start(self):
+        """Starts the daemon task on the current event loop."""
+        if self._task is None:
+            self._stop_event.clear()
+            self._task = asyncio.create_task(self.run())
+
+    async def stop(self):
+        """Gracefully stops the daemon task."""
+        self._stop_event.set()
+        if self._task:
+            self._task.cancel()
+            try:
+                await self._task
+            except asyncio.CancelledError:
+                pass
+            self._task = None
+
+    async def run(self):
         from src.agents.dream_loop import DreamLoop
         
-        while True:
-            time.sleep(self.check_interval)
+        while not self._stop_event.is_set():
+            try:
+                await asyncio.sleep(self.check_interval)
+            except asyncio.CancelledError:
+                break
             
             sessions = self.get_unconsolidated_sessions()
             count = len(sessions)
@@ -72,11 +91,11 @@ class IdleDaemon(threading.Thread):
                         if self._status_callback:
                             self._status_callback("Dreaming")
                         loop = DreamLoop(self.workspace_root, self.install_dir)
-                        asyncio.run(loop.run(sessions))
+                        await loop.run(sessions)
                         
                         candidates = loop.get_promotion_candidates()
                         if candidates:
-                            asyncio.run(loop.run_librarian(candidates))
+                            await loop.run_librarian(candidates)
                     except Exception as e:
                         try:
                             import logging

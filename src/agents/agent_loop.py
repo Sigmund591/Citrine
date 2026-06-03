@@ -102,8 +102,8 @@ class ReActAgent:
         )
         # Level 3: Semantic Auto-Injection
         if len(user_goal) > 5 and tool_executor.semantic_manager is not None:
-            tool_executor.semantic_manager.sync_index()
-            semantic_results = tool_executor.semantic_manager.search(
+            await tool_executor.semantic_manager.sync_index()
+            semantic_results = await tool_executor.semantic_manager.search(
                 user_goal, top_k=3
             )
             if not semantic_results.startswith(
@@ -138,12 +138,12 @@ class ReActAgent:
             ]
 
             final_raw = chat_history[-1].get("raw_content", "")
-            chat_path = self.scribe.write_artifact(
+            chat_path = await self.scribe.write_artifact(
                 f"chat_{turn_id}.txt", final_raw, str(turn_dir)
             )
             telemetry.emit("AGENT_LOOP_COMPLETE", output=chat_path)
 
-        self.scribe.write_turn(
+        await self.scribe.write_turn(
             turn_dir, turn_id, user_goal, chat_history or []
         )
         telemetry.emit("TURN_END")
@@ -521,7 +521,7 @@ class ReActAgent:
                         if len(tool_result) > MAX_TOOL_RESULT_CHARS and tool_name != "read_file":
                             safe_name = f"tool_out_{tool_name}_{uuid.uuid4().hex[:8]}.txt"
                             tool_results_path = str(Path(self.output_folder).parent / "tool_results")
-                            out_path = self.scribe.write_artifact(safe_name, tool_result, tool_results_path)
+                            out_path = await self.scribe.write_artifact(safe_name, tool_result, tool_results_path)
                             
                             tool_result_compact = llm_utils.truncate_output(tool_result, max_chars=MAX_TOOL_RESULT_CHARS)
                             tool_result_compact += f"\n<system_notice>OUTPUT TOO LARGE: The full output ({len(tool_result)} chars) was saved to {out_path}. Do not re-run the same command. Instead, use grep/search tools, or read specific line ranges.</system_notice>\n" 

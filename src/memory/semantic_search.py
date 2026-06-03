@@ -115,8 +115,9 @@ class SemanticSearchManager:
             pass
         return chunks
 
-    def sync_index(self) -> str:
+    async def sync_index(self) -> str:
         """Scans the workspace, finds modified files, and updates their embeddings."""
+        await self.db.connect()
         dirty = False
         extensions = (".py", ".md")
         files_indexed = 0
@@ -124,8 +125,9 @@ class SemanticSearchManager:
         
         # Fetch current index state
         current_mtimes = {}
-        for row in self.db.conn.execute("SELECT id, path, mtime FROM indexed_files"):
-            current_mtimes[row["path"]] = {"id": row["id"], "mtime": row["mtime"]}
+        async with self.db.conn.execute("SELECT id, path, mtime FROM indexed_files") as cursor:
+            async for row in cursor:
+                current_mtimes[row["path"]] = {"id": row["id"], "mtime": row["mtime"]}
             
         active_paths = set()
         
@@ -141,7 +143,7 @@ class SemanticSearchManager:
                 
             # Needs update - delete existing first so cascade clears chunks
             if rel_path in current_mtimes:
-                self.db.conn.execute("DELETE FROM indexed_files WHERE path = ?", (rel_path,))
+                await self.db.conn.execute("DELETE FROM indexed_files WHERE path = ?", (rel_path,))
                 
             # Chunk file
             chunks = []
@@ -155,8 +157,7 @@ class SemanticSearchManager:
                 continue
                 
             # Insert new file record
-            cursor = self.db.conn.cursor()
-            cursor.execute("INSERT INTO indexed_files (path, mtime) VALUES (?, ?)", (rel_path, mtime))
+            cursor = await self.db.conn.execute("INSERT INTO indexed_files (path, mtime) VALUES (?, ?)", (rel_path, mtime))
             file_id = cursor.lastrowid
             
             # Vectorize chunks
@@ -171,19 +172,19 @@ class SemanticSearchManager:
             # Insert chunks into sqlite and virtual table
             for chunk, vec in zip(valid_chunks, all_embeddings):
                 if vec:
-                    cursor.execute(
+                    cursor = await self.db.conn.execute(
                         "INSERT INTO semantic_chunks (file_id, chunk_text, line_number) VALUES (?, ?, ?)",
                         (file_id, chunk["text"], chunk["line"])
                     )
                     chunk_id = cursor.lastrowid
                     
                     vec_bytes = self.db.serialize_vector(vec)
-                    cursor.execute(
+                    await self.db.conn.execute(
                         "INSERT INTO vec_chunks(rowid, chunk_embedding) VALUES (?, ?)",
                         (chunk_id, vec_bytes)
                     )
             
-            self.db.conn.commit()
+            await self.db.conn.commit()
             files_indexed += 1
             chunks_added += len(valid_chunks)
             dirty = True
@@ -191,26 +192,26 @@ class SemanticSearchManager:
         # Clean up deleted files from DB
         deleted_paths = set(current_mtimes.keys()) - active_paths
         for rel_path in deleted_paths:
-            self.db.conn.execute("DELETE FROM indexed_files WHERE path = ?", (rel_path,))
+            await self.db.conn.execute("DELETE FROM indexed_files WHERE path = ?", (rel_path,))
             dirty = True
             
         if deleted_paths:
-            self.db.conn.commit()
+            await self.db.conn.commit()
             
         if dirty:
             return f"Successfully synced semantic index. Indexed {files_indexed} files and created {chunks_added} chunks."
         return "Semantic index is already up to date."
 
-    def search(self, query: str, top_k: int = 5) -> str:
+    async def search(self, query: str, top_k: int = 5) -> str:
         """Embeds the query and returns the top k closest chunks via sqlite-vec."""
+        await self.db.connect()
         query_vec = self._get_embedding(query)
         if not query_vec:
             return "Error: Failed to embed search query."
             
         vec_bytes = self.db.serialize_vector(query_vec)
         
-        cursor = self.db.conn.cursor()
-        cursor.execute('''
+        cursor = await self.db.conn.execute('''
             SELECT s.path, c.chunk_text, c.line_number, v.distance
             FROM vec_chunks v
             JOIN semantic_chunks c ON c.id = v.rowid
@@ -219,7 +220,7 @@ class SemanticSearchManager:
             ORDER BY v.distance
         ''', (vec_bytes, top_k))
         
-        results = cursor.fetchall()
+        results = await cursor.fetchall()
         if not results:
             return "No semantic results found. Ensure your workspace has .py or .md files."
             
