@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 def is_ignored_path(path: Path) -> bool:
     """Checks if a path should be ignored during workspace traversal."""
-    ignored_parts = {".venv", "__pycache__", ".git", "node_modules", "dist", "build"}
+    ignored_parts = {".venv", "__pycache__", ".git", "node_modules", "dist", "build", ".citrine"}
     return any(part in ignored_parts for part in path.parts)
 
 def iter_workspace_files(root: Path, extensions: tuple[str, ...]) -> Iterator[Path]:

@@ -10,6 +10,7 @@ import re
 from src.core.schemas import KernelRequest
 from src.kernel.kernel_adapter import KernelAdapter
 from src.core.tts_engine import tts
+import asyncio
 
 # Min interval between UI flushes during streaming (50ms = 20fps update rate).
 _STREAM_FLUSH_MS = 150
@@ -167,6 +168,8 @@ class StreamHandler:
                     if elapsed > 0:
                         tps = chunks_seen / elapsed if elapsed > 0 else 0.0
                         self.ui.update_status(tps=tps)
+                        
+                await asyncio.sleep(0)
 
             # End of stream — flush.
             flush_pending()

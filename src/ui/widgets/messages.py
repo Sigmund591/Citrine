@@ -54,35 +54,30 @@ class AgentMessage(Vertical):
         self.title = title
         self.border_style_class = style
         self._is_finalized = False
-        self._dirty = False
-        self._live_static = Static(
-            self._initial_content,
-            classes=f"msg-body agent-body border-{self.border_style_class}",
-            markup=False,
-        )
         self._chunks = [content] if content else []
+        self._pending_writes = [content] if content else []
         self.content = content
 
     def on_mount(self) -> None:
+        self._stream = Markdown.get_stream(self._markdown)
         self._timer = self.set_interval(self._FLUSH_MS / 1000, self._flush)
 
     def append_chunk(self, chunk: str) -> None:
         self._chunks.append(chunk)
-        self._dirty = True
+        self._pending_writes.append(chunk)
 
-    def _flush(self) -> None:
-        if self._dirty and not self._is_finalized:
+    async def _flush(self) -> None:
+        if self._pending_writes and not self._is_finalized:
+            new_text = "".join(self._pending_writes)
+            self._pending_writes.clear()
             self.content = "".join(self._chunks)
-            if hasattr(self, "_live_static"):
-                self._live_static.update(self.content + " ▊")
-            self._dirty = False
+            if hasattr(self, "_stream"):
+                await self._stream.write(new_text)
 
     def compose(self) -> ComposeResult:
         with Horizontal(classes="msg-header"):
             yield Label(self.title, classes=f"msg-author agent-author text-{self.border_style_class}")
-        yield self._live_static
         self._markdown = Markdown("", classes=f"msg-body agent-body border-{self.border_style_class}")
-        self._markdown.display = False
         yield self._markdown
 
     def finalize_stream(self) -> None:
@@ -91,10 +86,18 @@ class AgentMessage(Vertical):
         self._is_finalized = True
         if hasattr(self, "_timer"):
             self._timer.stop()
+            
+        async def _finish():
+            if self._pending_writes:
+                new_text = "".join(self._pending_writes)
+                self._pending_writes.clear()
+                if hasattr(self, "_stream"):
+                    await self._stream.write(new_text)
+            if hasattr(self, "_stream"):
+                await self._stream.stop()
+                
+        self.run_worker(_finish())
         self.content = "".join(self._chunks)
-        self._live_static.display = False
-        self._markdown.update(self.content)
-        self._markdown.display = True
 
 
 class ThinkingMessage(Vertical):

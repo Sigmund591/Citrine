@@ -29,11 +29,11 @@ class SemanticSearchManager:
         self.kernel = kernel_adapter
         if self.kernel:
             self.model = self.kernel.config.get("model_embedding", "nomic-embed-text:latest")
-            self.base_url = self.kernel.config.get("base_url", "http://127.0.0.2:11434")
+            self.base_url = self.kernel.config.get("base_url", "http://127.0.0.1:11434")
             self.backend = self.kernel.config.get("backend", "ollama")
         else:
             self.model = "nomic-embed-text:latest"
-            self.base_url = "http://127.0.0.2:11434"
+            self.base_url = "http://127.0.0.1:11434"
             self.backend = "ollama"
 
         # Correctly format the model name for LiteLLM if using Ollama
@@ -42,12 +42,12 @@ class SemanticSearchManager:
         else:
             self.litellm_model = self.model
 
-    def _get_embeddings(self, texts: List[str]) -> List[List[float]]:
-        """Call LiteLLM to get vectors for a list of strings."""
+    async def _get_embeddings(self, texts: List[str]) -> List[List[float]]:
+        """Call LiteLLM to get vectors for a list of strings asynchronously."""
         if not texts:
             return []
         try:
-            response = litellm.embedding(
+            response = await litellm.aembedding(
                 model=self.litellm_model,
                 input=texts,
                 api_base=self.base_url
@@ -57,11 +57,11 @@ class SemanticSearchManager:
             logger.error(f"Embeddings failed: {e}")
             return []
 
-    def _get_embedding(self, text: str) -> List[float]:
+    async def _get_embedding(self, text: str) -> List[float]:
         """Call LiteLLM to get the vector for a string."""
         if not text.strip():
             return []
-        res = self._get_embeddings([text])
+        res = await self._get_embeddings([text])
         return res[0] if res else []
 
     def _chunk_python_file(self, path: Path) -> List[Dict[str, Any]]:
@@ -118,6 +118,7 @@ class SemanticSearchManager:
     async def sync_index(self) -> str:
         """Scans the workspace, finds modified files, and updates their embeddings."""
         await self.db.connect()
+        assert self.db.conn is not None
         dirty = False
         extensions = (".py", ".md")
         files_indexed = 0
@@ -166,7 +167,7 @@ class SemanticSearchManager:
             batch_size = 50
             for i in range(0, len(texts_to_embed), batch_size):
                 batch_texts = texts_to_embed[i:i+batch_size]
-                batch_embeddings = self._get_embeddings(batch_texts)
+                batch_embeddings = await self._get_embeddings(batch_texts)
                 all_embeddings.extend(batch_embeddings)
                 
             # Insert chunks into sqlite and virtual table
@@ -205,7 +206,8 @@ class SemanticSearchManager:
     async def search(self, query: str, top_k: int = 5) -> str:
         """Embeds the query and returns the top k closest chunks via sqlite-vec."""
         await self.db.connect()
-        query_vec = self._get_embedding(query)
+        assert self.db.conn is not None
+        query_vec = await self._get_embedding(query)
         if not query_vec:
             return "Error: Failed to embed search query."
             

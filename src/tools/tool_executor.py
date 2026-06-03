@@ -90,7 +90,8 @@ class Tool:
             if inspect.iscoroutinefunction(self.fn):
                 result = await self.fn(**kwargs)
             else:
-                result = self.fn(**kwargs)
+                import asyncio
+                result = await asyncio.to_thread(self.fn, **kwargs)
             
             return str(result) if result is not None else ""
         except ValueError as e:

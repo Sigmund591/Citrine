@@ -130,6 +130,8 @@ class CitrineOS(UIBridgeMixin, App):
         yield Footer()
 
     async def on_mount(self) -> None:
+        self._prewarm_markdown()
+
         from src.core.workspace import WorkspaceManager
 
         self.workspace_mgr = WorkspaceManager(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
@@ -194,6 +196,28 @@ class CitrineOS(UIBridgeMixin, App):
             await self.mcp_client_manager.stop()
         if hasattr(self, "daemon_task") and self.daemon_task:
             await self.daemon_task.stop()
+        if hasattr(self, "tool_executor") and self.tool_executor:
+            if hasattr(self.tool_executor.semantic_manager, "db"):
+                await self.tool_executor.semantic_manager.db.close()
+
+    @work(thread=True)
+    def _prewarm_markdown(self) -> None:
+        """Forces tree-sitter / Pygments grammars to load into memory to prevent first-turn streaming lag."""
+        try:
+            # Warm up markdown_it
+            from markdown_it import MarkdownIt
+            md = MarkdownIt("gfm-like")
+            md.parse("```python\nprint('warmup')\n```")
+            
+            # Warm up Pygments (the real culprit of the freeze)
+            from pygments.lexers import get_lexer_by_name
+            for lang in ["python", "bash", "json", "markdown", "text", "javascript", "typescript", "yaml", "html", "css"]:
+                try:
+                    get_lexer_by_name(lang)
+                except Exception:
+                    pass
+        except Exception as e:
+            logger.debug(f"Failed to prewarm markdown: {e}")
 
     def _mount_welcome_banner(self) -> None:
         try:
