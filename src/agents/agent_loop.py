@@ -559,15 +559,16 @@ class ReActAgent:
                 # ----------------------------------------------------------
                 failed_to_progress = False
                 budget_failure = False
+                thought_failure = False
 
                 if tools_used >= active_tool_budget * 2 and not clean_text.strip():
                     self.ui.warn("Absolute tool budget exceeded, and model failed to output a final text response.")
                     failed_to_progress = True
                     budget_failure = True
                 elif not tool_calls and not clean_text.strip() and thinking.strip():
-                    # The user noted we shouldn't fight the model libraries.
-                    # If it outputs its entire response in the reasoning block, just accept it as the final text!
-                    clean_text = thinking.strip()
+                    self.ui.warn("Agent produced a thought but failed to output any tool calls or text response.")
+                    failed_to_progress = True
+                    thought_failure = True
 
                 if failed_to_progress:
                     stranded_count += 1
@@ -576,7 +577,7 @@ class ReActAgent:
                         break
 
                     ast_msg, usr_msgs, new_tools = self._handle_stuck_agent(
-                        clean_text, thinking, budget_failure, False, active_tool_budget
+                        clean_text, thinking, budget_failure, thought_failure, active_tool_budget
                     )
                     request_messages.append(ast_msg)
                     request_messages.extend(usr_msgs)
