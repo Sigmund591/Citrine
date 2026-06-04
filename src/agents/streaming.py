@@ -114,25 +114,6 @@ class StreamHandler:
                     
                 if not in_code_block and "```" not in text:
                     tts_buffer += text
-                    
-                    # Flush to audio queue on sentence boundaries or newlines
-                    # Loop in case multiple sentences arrive in one chunk
-                    while True:
-                        # Negative lookbehinds prevent premature flushing on list items (1. ) and abbreviations.
-                        match = re.search(r'(?<!\bMr)(?<!\bMrs)(?<!\bDr)(?<!\d)[.?!]\s+|\n', tts_buffer)
-                        if not match:
-                            break
-                            
-                        end_index = match.end()
-                        sentence = tts_buffer[:end_index]
-                        tts_buffer = tts_buffer[end_index:]
-                        
-                        # Clean markdown formatting so the TTS doesn't try to pronounce it
-                        clean_text = re.sub(r'[*_~`#]+', '', sentence)
-                        clean_text = re.sub(r'\[([^\]]+)\]\([^\)]+\)', r'\1', clean_text)
-                        
-                        if clean_text.strip():
-                            tts.speak(clean_text)
 
             if kind not in ("hidden", "tool_call"):
                 pending_text += text

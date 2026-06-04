@@ -12,10 +12,12 @@ class KokoroTTS:
     def __init__(self, voice='af_heart'):
         self.voice = voice
         self.text_queue = queue.Queue()
+        self.audio_queue = queue.Queue()
         self._stop_event = threading.Event()
         
         self.pipeline = None
         self.worker = None
+        self.player_thread = None
         self._initialized = False
         self._lock = threading.Lock()
 
@@ -41,6 +43,9 @@ class KokoroTTS:
             self.worker = threading.Thread(target=self._process_queue, daemon=True, name="TTS_Worker")
             self.worker.start()
             
+            self.player_thread = threading.Thread(target=self._playback_worker, daemon=True, name="TTS_Player")
+            self.player_thread.start()
+            
             self._initialized = True
 
     def speak(self, text: str):
@@ -50,11 +55,7 @@ class KokoroTTS:
             self.text_queue.put(text)
 
     def _process_queue(self):
-        """Consumes text, generates audio, and plays it live."""
-        # Ensure imports are available inside the thread context (already imported globally in main thread)
-        import numpy as np
-        import sounddevice as sd
-
+        """Consumes text, generates audio, and queues it for playback."""
         while not self._stop_event.is_set():
             try:
                 # Wait for text from the agent
@@ -67,20 +68,23 @@ class KokoroTTS:
                     continue
                 # Generate the audio chunks for the whole sentence (speed bumped to 1.2x)
                 generator = self.pipeline(text, voice=self.voice, speed=1.2)  # type: ignore
-                audio_chunks = []
                 for i, (_, _, audio) in enumerate(generator):
                     if audio is not None:
-                        audio_chunks.append(audio)
-                        
-                # Play the entire sentence at once so the PortAudio thread doesn't 
-                # depend on the Python GIL to fetch the next chunk.
-                if audio_chunks:
-                    combined_audio = np.concatenate(audio_chunks)
-                    sd.play(combined_audio, samplerate=24000)
-                    sd.wait() 
+                        self.audio_queue.put(audio)
             except Exception as e:
                 import logging
                 logging.getLogger("citrine.tts").error(f"TTS generation failed: {e}") 
+
+    def _playback_worker(self):
+        """Plays audio chunks sequentially as they are generated."""
+        import sounddevice as sd
+        while not self._stop_event.is_set():
+            try:
+                audio = self.audio_queue.get(timeout=0.5)
+                sd.play(audio, samplerate=24000)
+                sd.wait()
+            except queue.Empty:
+                continue 
 
 
 # Global Singleton
