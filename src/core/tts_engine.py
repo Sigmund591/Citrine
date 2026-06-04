@@ -53,8 +53,8 @@ class KokoroTTS:
         # Limit PyTorch CPU threads so the TTS generation doesn't starve the Textual UI
         torch.set_num_threads(4)
 
-        # Load the pipeline (lang_code 'a' = American English)
-        self.pipeline = KPipeline(lang_code='a') 
+        # Load the pipeline (lang_code 'a' = American English), force CPU to prevent CUDA OOM
+        self.pipeline = KPipeline(lang_code='a', device='cpu')
 
         while not self._stop_event.is_set():
             try:
