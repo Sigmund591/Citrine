@@ -1,7 +1,7 @@
 FROM qwen3.5:9b
 
-# Pre-allocate the massive context window (e.g., 64k)
-PARAMETER num_ctx 65536
+# Pre-allocate max context window for 4-bit quantization on 16GB VRAM
+PARAMETER num_ctx 262144
 
 # Force it fully onto the GPU
 PARAMETER num_gpu 99
