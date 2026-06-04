@@ -26,19 +26,6 @@ class KokoroTTS:
             if self._initialized:
                 return
             
-            # Import heavy libraries here
-            global torch, np, sd, KPipeline
-            import torch
-            import numpy as np
-            import sounddevice as sd
-            from kokoro import KPipeline
-
-            # Limit PyTorch CPU threads so the TTS generation doesn't starve the Textual UI
-            torch.set_num_threads(4)
-
-            # Load the pipeline (lang_code 'a' = American English)
-            self.pipeline = KPipeline(lang_code='a') 
-
             # Start the background worker
             self.worker = threading.Thread(target=self._process_queue, daemon=True, name="TTS_Worker")
             self.worker.start()
@@ -56,6 +43,19 @@ class KokoroTTS:
 
     def _process_queue(self):
         """Consumes text, generates audio, and queues it for playback."""
+        # Import heavy libraries here in the background thread to prevent blocking the UI
+        global torch, np, sd, KPipeline
+        import torch
+        import numpy as np
+        import sounddevice as sd
+        from kokoro import KPipeline
+
+        # Limit PyTorch CPU threads so the TTS generation doesn't starve the Textual UI
+        torch.set_num_threads(4)
+
+        # Load the pipeline (lang_code 'a' = American English)
+        self.pipeline = KPipeline(lang_code='a') 
+
         while not self._stop_event.is_set():
             try:
                 # Wait for text from the agent
