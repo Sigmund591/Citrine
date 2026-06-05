@@ -37,9 +37,20 @@ class KokoroTTS:
 
     def speak(self, text: str):
         """Pushes text chunks to the audio engine."""
-        if text.strip():
-            self._ensure_initialized()
-            self.text_queue.put(text)
+        if not text.strip():
+            return
+            
+        self._ensure_initialized()
+        
+        # Sanitize text to remove characters that crash py-kokoro/misaki
+        import re
+        safe_text = re.sub(r'[#<=\\^|•]+', ' ', text)
+        
+        # Split by newlines so an exception in one paragraph doesn't skip the rest
+        for line in safe_text.split('\n'):
+            line = line.strip()
+            if line:
+                self.text_queue.put(line)
 
     def _process_queue(self):
         """Consumes text, generates audio, and queues it for playback."""
@@ -68,9 +79,14 @@ class KokoroTTS:
                     continue
                 # Generate the audio chunks for the whole sentence (speed bumped to 1.2x)
                 generator = self.pipeline(text, voice=self.voice, speed=1.2)  # type: ignore
+                full_audio = []
                 for i, (_, _, audio) in enumerate(generator):
                     if audio is not None:
-                        self.audio_queue.put(audio)
+                        full_audio.append(audio)
+                        
+                if full_audio:
+                    import numpy as np
+                    self.audio_queue.put(np.concatenate(full_audio))
             except Exception as e:
                 import logging
                 logging.getLogger("citrine.tts").error(f"TTS generation failed: {e}") 
