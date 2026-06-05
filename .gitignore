@@ -1,6 +1,3 @@
-# Citrine Generated Content
-
-
 # Python
 __pycache__/
 *.py[cod]
@@ -14,28 +11,6 @@ env/
 
 # IDEs
 .vscode/
-.idea/
-
-# Docs & Exports
-Citrine - Complete Source Code.md
-Citrine-os prototype_Source_Code.md
-git_history.md
-
-# Scripts & Temp
-auto_update_megatext.py
-export_py_to_md.py
-test_ollama_raw.py
-test_qwen_rigor.py
-test_qwen_reasoning.py
-test_system_prompt.py
-raw_loop.py
-json_loop.py
-grok_test.py
-run_rigorous_tests.py
-rewrite_executor.py
-refactor_tools.py
-test_prompt.py
-test_schemas.py
 
 # Memory & State
 .citrine/.sys_backup/
@@ -43,16 +18,6 @@ test_schemas.py
 .citrine/logs
 .citrine/sessions/
 snapshot/
-modelfiles/Modelfile.gpt-oss-vscode
-modelfiles/Modelfile.qwen3-vscode
-docs/Test Prompts for Citrine.md
-docs/Video Transcript.txt
-docs/Video Transcript 2.txt
-docs/transcript.txt
-docs/misc/transcript.txt
-docs/misc/Video Transcript 2.txt
-docs/misc/Video Transcript.txt
-docs/misc/video transcript 3.txt
 .citrine/prompts/identity.bak
 .citrine/config.yaml
 .citrine/MASTER_INDEX.md
