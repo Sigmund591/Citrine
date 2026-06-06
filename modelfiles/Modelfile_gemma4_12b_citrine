@@ -1,4 +1,4 @@
-FROM gemma4:12b
+FROM gemma4:12b-it-qat
 
 # Pre-allocate a safe, large context window (64k tokens) for 16GB VRAM
 PARAMETER num_ctx 65536
