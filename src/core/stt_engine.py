@@ -16,6 +16,14 @@ class MoonshineSTT:
         with self._lock:
             if self.recorder is None:
                 try:
+                    import os
+                    os.environ["REALTIME_STT_NO_LOGS"] = "1"
+                    import torch
+                    torch.hub.load(repo_or_dir='snakers4/silero-vad', model='silero_vad', force_reload=False, trust_repo=True)
+                except Exception as e:
+                    pass
+
+                try:
                     from RealtimeSTT import AudioToTextRecorder
                     self.recorder = AudioToTextRecorder(
                         transcription_engine="moonshine",
@@ -30,10 +38,6 @@ class MoonshineSTT:
 
     def start_listening(self, on_text_callback: Callable[[str], None]):
         """Starts the microphone and processing loop."""
-        self._ensure_initialized()
-        if not self.recorder:
-            return
-            
         if self._is_listening:
             return
 
@@ -42,11 +46,14 @@ class MoonshineSTT:
         
         def _listen_loop():
             try:
+                self._ensure_initialized()
+                if not self.recorder:
+                    self._is_listening = False
+                    return
                 while self._is_listening:
                     self.recorder.text(self._process_text)
             except Exception as e:
-                if self._is_listening:
-                    logger.error(f"STT loop error: {e}")
+                pass
                 
         self._thread = threading.Thread(target=_listen_loop, daemon=True, name="STT_Worker")
         self._thread.start()
@@ -56,12 +63,17 @@ class MoonshineSTT:
             self._on_text_callback(text.strip())
 
     def stop_listening(self):
-        """Stops the microphone."""
+        """Stops the microphone asynchronously to prevent deadlock."""
         self._is_listening = False
         if self.recorder:
-            try:
-                self.recorder.stop()
-            except Exception:
-                pass
+            rec = self.recorder
+            self.recorder = None
+            def _stop():
+                try:
+                    rec.stop()
+                    rec.shutdown()
+                except Exception:
+                    pass
+            threading.Thread(target=_stop, daemon=True).start()
 
 stt = MoonshineSTT()

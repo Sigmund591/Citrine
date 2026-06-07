@@ -489,18 +489,26 @@ class CitrineOS(UIBridgeMixin, App):
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "stt-toggle":
             from src.core.stt_engine import stt
+            import logging
+            log = logging.getLogger("citrine.stt_debug")
+            log.info(f"Button pressed. Current is_listening: {stt._is_listening}")
+            
             if stt._is_listening:
+                log.info("Attempting to stop listening...")
                 stt.stop_listening()
                 event.button.variant = "default"
                 event.button.label = "🎙️"
                 self.update_status("Idle")
+                log.info("UI updated to Idle.")
             else:
+                log.info("Attempting to start listening...")
                 event.button.variant = "error"
                 event.button.label = "🛑"
                 self.update_status("Listening...")
                 def on_transcription(text: str):
                     self.call_from_thread(self._handle_transcription, text)
                 stt.start_listening(on_transcription)
+                log.info("UI updated to Listening.")
 
     def _handle_transcription(self, text: str):
         if self._history_input:
