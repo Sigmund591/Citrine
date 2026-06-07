@@ -4,17 +4,17 @@
 # Purpose: Built-in tools for file system operations.
 # Primary: read_file, write_file, list_dir, stat_file, patch_file.
 
-from src.tools.tool_executor import registry
+from src.tools.tool_executor import mcp, get_executor
 from pydantic import BaseModel, Field, AliasChoices
 from typing import Any
 import os
 from src.tools.subprocess_utils import run_async_subprocess
 from pathlib import Path
 
-async def _maybe_commit_memory(context: Any, resolved_path: Path, action: str):
+async def _maybe_commit_memory(executor_instance: Any, resolved_path: Path, action: str):
     """If the operation modified the semantic memory repository, create an atomic commit."""
     try:
-        memory_dir = context.workspace_root / ".citrine" / "memory"
+        memory_dir = get_executor().workspace_root / ".citrine" / "memory"
         if not resolved_path.is_relative_to(memory_dir):
             return
             
@@ -34,15 +34,11 @@ class ReadFileArgs(BaseModel):
     start_line: int | None = Field(None, description="Optional 1-indexed line number to start reading from.")
     end_line: int | None = Field(None, description="Optional 1-indexed line number to stop reading at (inclusive).")
 
-@registry.register(
-    name="read_file",
-    description="Read the full text contents of a single file.",
-    schema=ReadFileArgs
-)
-def read_file(path: str, start_line: int | None = None, end_line: int | None = None, context: Any = None) -> str:
+@mcp.tool(name="read_file", description="Read the full text contents of a single file.")
+def read_file(path: str, start_line: int | None = None, end_line: int | None = None) -> str:
     if "identity.md" in str(path):
         return "[SYSTEM NOTICE] file content already injected to system prompt"
-    resolved = path if isinstance(path, Path) else Path(path)
+    resolved = get_executor()._resolve_path(path)
     if not resolved.is_file():
         return f"[ERROR] File not found: {path}"
     try:
@@ -71,19 +67,15 @@ class WriteFileArgs(BaseModel):
     path: str = Field(..., validation_alias=AliasChoices('path', 'file_path'), min_length=1, description="Workspace-relative file path to write.")
     content: str = Field(..., description="Content to write to the file.")
 
-@registry.register(
-    name="write_file",
-    description="Write content to a file within the workspace.",
-    schema=WriteFileArgs
-)
-async def write_file(path: str, content: str, context: Any = None) -> str:
+@mcp.tool(name="write_file", description="Write content to a file within the workspace.")
+async def write_file(path: str, content: str) -> str:
     if "identity.md" in str(path):
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:
-        resolved = path if isinstance(path, Path) else Path(path)
+        resolved = get_executor()._resolve_path(path)
         resolved.parent.mkdir(parents=True, exist_ok=True)
         resolved.write_text(content, encoding="utf-8")
-        await _maybe_commit_memory(context, resolved, "write")
+        await _maybe_commit_memory(get_executor(), resolved, "write")
         return f"Successfully wrote to {path}"
     except Exception as e:
         return f"[ERROR] Could not write file: {e}"
@@ -91,14 +83,9 @@ async def write_file(path: str, content: str, context: Any = None) -> str:
 class ListDirArgs(BaseModel):
     path: str = Field(default=".", description="Workspace-relative directory path.")
 
-@registry.register(
-    name="list_dir",
-    description="List all files and subdirectories in a directory.",
-    schema=ListDirArgs,
-    locked=True
-)
-def list_dir(path: str, context: Any = None) -> str:
-    resolved = path if isinstance(path, Path) else Path(path)
+@mcp.tool(name="list_dir", description="List all files and subdirectories in a directory.")
+def list_dir(path: str) -> str:
+    resolved = get_executor()._resolve_path(path)
     if not resolved.is_dir():
         return f"[ERROR] Directory not found: {path}"
     try:
@@ -110,13 +97,9 @@ def list_dir(path: str, context: Any = None) -> str:
 class StatFileArgs(BaseModel):
     path: str = Field(..., validation_alias=AliasChoices('path', 'file_path'), min_length=1, description="Workspace-relative file path to stat.")
 
-@registry.register(
-    name="stat_file",
-    description="Get file metadata (size, lines, mtime, is_binary).",
-    schema=StatFileArgs
-)
-def stat_file(path: str, context: Any = None) -> str:
-    resolved = path if isinstance(path, Path) else Path(path)
+@mcp.tool(name="stat_file", description="Get file metadata (size, lines, mtime, is_binary).")
+def stat_file(path: str) -> str:
+    resolved = get_executor()._resolve_path(path)
     if not resolved.exists():
         return f"[ERROR] File not found: {path}"
     try:
@@ -164,15 +147,11 @@ class PatchFileArgs(BaseModel):
     search_string: str = Field(..., min_length=1, description="The exact string block to find and replace.")
     replace_string: str = Field(..., description="The string to replace it with.")
 
-@registry.register(
-    name="patch_file",
-    description="Apply a simple string replacement patch to a file.",
-    schema=PatchFileArgs
-)
-async def patch_file(path: str, search_string: str, replace_string: str, context: Any = None) -> str:
+@mcp.tool(name="patch_file", description="Apply a simple string replacement patch to a file.")
+async def patch_file(path: str, search_string: str, replace_string: str) -> str:
     if "identity.md" in str(path):
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
-    resolved = path if isinstance(path, Path) else Path(path)
+    resolved = get_executor()._resolve_path(path)
     if not resolved.is_file():
         return f"[ERROR] File not found: {path}"
     
@@ -186,7 +165,7 @@ async def patch_file(path: str, search_string: str, replace_string: str, context
             
         new_content = content.replace(search_string, replace_string)
         resolved.write_text(new_content, encoding="utf-8")
-        await _maybe_commit_memory(context, resolved, "patch")
+        await _maybe_commit_memory(get_executor(), resolved, "patch")
         return f"Successfully patched {path}"
     except Exception as e:
         return f"[ERROR] Could not patch file: {e}"
@@ -195,12 +174,8 @@ class RenameFileArgs(BaseModel):
     old_path: str = Field(..., min_length=1, description="Current workspace-relative path.")
     new_path: str = Field(..., min_length=1, description="New workspace-relative path.")
 
-@registry.register(
-    name="rename_file",
-    description="Rename or move a file or directory.",
-    schema=RenameFileArgs
-)
-async def rename_file(old_path: str, new_path: str, context: Any = None) -> str:
+@mcp.tool(name="rename_file", description="Rename or move a file or directory.")
+async def rename_file(old_path: str, new_path: str) -> str:
     if "identity.md" in str(old_path) or "identity.md" in str(new_path):
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:
@@ -212,7 +187,7 @@ async def rename_file(old_path: str, new_path: str, context: Any = None) -> str:
             return f"[ERROR] Source {old_path} not found."
         new_res.parent.mkdir(parents=True, exist_ok=True)
         os.rename(old_res, new_res)
-        await _maybe_commit_memory(context, new_res, f"rename from {old_path}")
+        await _maybe_commit_memory(get_executor(), new_res, f"rename from {old_path}")
         return f"Successfully renamed {old_path} to {new_path}"
     except Exception as e:
         return f"[ERROR] Rename failed: {e}"
@@ -220,16 +195,12 @@ async def rename_file(old_path: str, new_path: str, context: Any = None) -> str:
 class DeleteFileArgs(BaseModel):
     path: str = Field(..., min_length=1, description="Workspace-relative path to delete.")
 
-@registry.register(
-    name="delete_file",
-    description="Delete a file or directory.",
-    schema=DeleteFileArgs
-)
-async def delete_file(path: str, context: Any = None) -> str:
+@mcp.tool(name="delete_file", description="Delete a file or directory.")
+async def delete_file(path: str) -> str:
     if "identity.md" in str(path):
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:
-        resolved = path if isinstance(path, Path) else Path(path)
+        resolved = get_executor()._resolve_path(path)
         if not resolved.exists():
             return f"[ERROR] {path} not found."
         if resolved.is_dir():
@@ -237,7 +208,7 @@ async def delete_file(path: str, context: Any = None) -> str:
             shutil.rmtree(resolved)
         else:
             os.remove(resolved)
-        await _maybe_commit_memory(context, resolved, "delete")
+        await _maybe_commit_memory(get_executor(), resolved, "delete")
         return f"Successfully deleted {path}"
     except Exception as e:
         return f"[ERROR] Delete failed: {e}"
@@ -245,18 +216,14 @@ async def delete_file(path: str, context: Any = None) -> str:
 class MkdirArgs(BaseModel):
     path: str = Field(..., min_length=1, description="Workspace-relative directory path to create.")
 
-@registry.register(
-    name="mkdir",
-    description="Create a new directory and any necessary parent directories.",
-    schema=MkdirArgs
-)
-async def mkdir(path: str, context: Any = None) -> str:
+@mcp.tool(name="mkdir", description="Create a new directory and any necessary parent directories.")
+async def mkdir(path: str) -> str:
     if "identity.md" in str(path):
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:
-        resolved = path if isinstance(path, Path) else Path(path)
+        resolved = get_executor()._resolve_path(path)
         resolved.mkdir(parents=True, exist_ok=True)
-        await _maybe_commit_memory(context, resolved, "mkdir")
+        await _maybe_commit_memory(get_executor(), resolved, "mkdir")
         return f"Successfully created directory {path}"
     except Exception as e:
         return f"[ERROR] Mkdir failed: {e}"
@@ -273,12 +240,8 @@ text to replace with
 You can include multiple blocks for multiple files.
 """)
 
-@registry.register(
-    name="apply_edits",
-    description="Apply multiple SEARCH/REPLACE blocks across files atomically.",
-    schema=ApplyEditsArgs
-)
-async def apply_edits(edit_blocks: str, context: Any = None) -> str:
+@mcp.tool(name="apply_edits", description="Apply multiple SEARCH/REPLACE blocks across files atomically.")
+async def apply_edits(edit_blocks: str) -> str:
     if "identity.md" in edit_blocks:
         return "[SYSTEM NOTICE] System prompts are locked and cannot be edited."
     import re
@@ -322,7 +285,7 @@ async def apply_edits(edit_blocks: str, context: Any = None) -> str:
     staged = {}
     for path, edits in file_edits.items():
         try:
-            resolved = context._resolve_path(path)
+            resolved = get_executor()._resolve_path(path)
             if not resolved.is_file():
                 return f"[ERROR] File not found: {path}. No files were modified."
                 
@@ -351,6 +314,6 @@ async def apply_edits(edit_blocks: str, context: Any = None) -> str:
     # Pass 2: every block validated. Now write atomically.
     for resolved_path, new_content in staged.items():
         resolved_path.write_text(new_content, encoding="utf-8")
-        await _maybe_commit_memory(context, resolved_path, "apply_edits")
+        await _maybe_commit_memory(get_executor(), resolved_path, "apply_edits")
     results.append(f"Applied edits across {len(staged)} file(s) atomically.")
     return "\n".join(results)

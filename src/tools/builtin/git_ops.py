@@ -4,7 +4,7 @@
 # Purpose: Built-in tools for git operations.
 # Primary: git_log, git_blame, git_commit, get_git_status, get_git_diff.
 
-from src.tools.tool_executor import registry
+from src.tools.tool_executor import mcp, get_executor
 from pydantic import BaseModel, Field
 from typing import Any
 from src.tools.subprocess_utils import run_async_subprocess
@@ -14,18 +14,13 @@ class GitLogArgs(BaseModel):
     path: str | None = Field(None, description="Optional relative path to get log for a specific file.")
     n: int = Field(default=10, description="Number of commits to show.")
 
-@registry.register(
-    name="git_log",
-    description="Get the commit history for the workspace or a specific file.",
-    schema=GitLogArgs,
-    locked=True
-)
-async def git_log(path: str | None = None, n: int = 10, context: Any = None) -> str:
+@mcp.tool(name="git_log", description="Get the commit history for the workspace or a specific file.")
+async def git_log(path: str | None = None, n: int = 10) -> str:
     cmd = ["git", "log", f"-n{n}", "--oneline"]
     if path:
         cmd.append(str(path))
     try:
-        returncode, stdout, stderr = await run_async_subprocess(cmd, cwd=str(context.workspace_root), timeout=10)
+        returncode, stdout, stderr = await run_async_subprocess(cmd, cwd=str(get_executor().workspace_root), timeout=10)
         if returncode != 0:
             return f"[ERROR] git log failed: {stderr}"
         return stdout or "No commits."
@@ -35,17 +30,12 @@ async def git_log(path: str | None = None, n: int = 10, context: Any = None) -> 
 class GitBlameArgs(BaseModel):
     path: str = Field(..., description="Workspace-relative file path to blame.")
 
-@registry.register(
-    name="git_blame",
-    description="Get git blame for a file, showing who changed each line and when.",
-    schema=GitBlameArgs,
-    locked=True
-)
-async def git_blame(path: str, context: Any = None) -> str:
-    resolved = path if isinstance(path, Path) else Path(path)
+@mcp.tool(name="git_blame", description="Get git blame for a file, showing who changed each line and when.")
+async def git_blame(path: str) -> str:
+    resolved = get_executor()._resolve_path(path)
     cmd = ["git", "blame", str(resolved)]
     try:
-        returncode, stdout, stderr = await run_async_subprocess(cmd, cwd=str(context.workspace_root), timeout=20)
+        returncode, stdout, stderr = await run_async_subprocess(cmd, cwd=str(get_executor().workspace_root), timeout=20)
         if returncode != 0:
             return f"[ERROR] git blame failed: {stderr}"
         return stdout or "No blame info."
@@ -55,16 +45,11 @@ async def git_blame(path: str, context: Any = None) -> str:
 class GitCommitArgs(BaseModel):
     message: str = Field(..., description="Commit message.")
 
-@registry.register(
-    name="git_commit",
-    description="Record changes to the repository with a commit message.",
-    schema=GitCommitArgs,
-    locked=True
-)
-async def git_commit(message: str, context: Any = None) -> str:
+@mcp.tool(name="git_commit", description="Record changes to the repository with a commit message.")
+async def git_commit(message: str) -> str:
     cmd = ["git", "commit", "-m", message]
     try:
-        returncode, stdout, stderr = await run_async_subprocess(cmd, cwd=str(context.workspace_root), timeout=10)
+        returncode, stdout, stderr = await run_async_subprocess(cmd, cwd=str(get_executor().workspace_root), timeout=10)
         if returncode != 0:
             return f"[ERROR] git commit failed: {stderr}"
         return stdout or "Committed."
@@ -75,15 +60,10 @@ class NoArgs(BaseModel):
     """For tools that take no arguments (e.g., get_project_outline, get_env)."""
     pass
 
-@registry.register(
-    name="get_git_status",
-    description="Get the current git status of the workspace (modified, untracked, staged files).",
-    schema=NoArgs,
-    locked=True
-)
-async def get_git_status(context: Any = None) -> str:
+@mcp.tool(name="get_git_status", description="Get the current git status of the workspace (modified, untracked, staged files).")
+async def get_git_status() -> str:
     try:
-        returncode, stdout, stderr = await run_async_subprocess(["git", "status", "-s"], cwd=str(context.workspace_root), timeout=5)
+        returncode, stdout, stderr = await run_async_subprocess(["git", "status", "-s"], cwd=str(get_executor().workspace_root), timeout=5)
         if returncode != 0:
             return f"[ERROR] git status failed: {stderr}"
         return stdout or "Working tree clean."
@@ -93,18 +73,13 @@ async def get_git_status(context: Any = None) -> str:
 class GitDiffArgs(BaseModel):
     path: str | None = Field(None, description="Optional relative path to get diff for a specific file.")
 
-@registry.register(
-    name="get_git_diff",
-    description="Get the git diff for the workspace or a specific file.",
-    schema=GitDiffArgs,
-    locked=True
-)
-async def get_git_diff(path: str | None = None, context: Any = None) -> str:
+@mcp.tool(name="get_git_diff", description="Get the git diff for the workspace or a specific file.")
+async def get_git_diff(path: str | None = None) -> str:
     cmd = ["git", "diff"]
     if path:
         cmd.append(str(path))
     try:
-        returncode, stdout, stderr = await run_async_subprocess(cmd, cwd=str(context.workspace_root), timeout=10)
+        returncode, stdout, stderr = await run_async_subprocess(cmd, cwd=str(get_executor().workspace_root), timeout=10)
         if returncode != 0:
             return f"[ERROR] git diff failed: {stderr}"
         return stdout or "No differences."

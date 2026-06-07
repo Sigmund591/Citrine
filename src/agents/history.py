@@ -53,43 +53,26 @@ def clear_old_tool_uses(messages: list[dict], safe_token_threshold: int) -> None
         if total_tokens <= safe_token_threshold:
             break
 
-def trim_request_messages(request_messages: list[dict], max_tokens: int) -> None:
-    """Rolling in-place token-aware trim of the request_messages payload."""
+from litellm.utils import trim_messages
 
+def trim_request_messages(request_messages: list[dict], max_tokens: int, model: str = "gpt-4") -> None:
+    """Rolling in-place token-aware trim of the request_messages payload using litellm."""
+    
     total_tokens = sum(estimate_tokens(m) for m in request_messages)
     if total_tokens <= max_tokens:
         return
 
-    # If we are over budget, we don't just trim 1 message. 
-    # We trim aggressively to create "headroom" so the cache doesn't break again next turn.
-    target_budget = max_tokens - 1500 # Free up 1500 tokens of headroom
+    # Free up 1500 tokens of headroom
+    target_budget = max(max_tokens - 1500, int(max_tokens * 0.8))
     
-    system_msgs = [m for m in request_messages if m.get("role") == "system"]
-    non_system_msgs = [m for m in request_messages if m.get("role") != "system"]
-
-    latest_user_msg = next((m for m in reversed(non_system_msgs) if m.get("role") == "user"), None)
-
-    budget = target_budget - sum(estimate_tokens(m) for m in system_msgs)
-    if latest_user_msg:
-        budget -= estimate_tokens(latest_user_msg)
-
-    keep = []
-    for msg in reversed(non_system_msgs):
-        if msg is latest_user_msg:
-            keep.insert(0, msg)
-            continue
-
-        cost = estimate_tokens(msg)
-        if budget - cost > 0:
-            keep.insert(0, msg)
-            budget -= cost
-        else:
-            if latest_user_msg and latest_user_msg not in keep:
-                keep.insert(0, latest_user_msg)
-            break
-
+    trimmed = trim_messages(
+        messages=request_messages,
+        model=model,
+        max_tokens=target_budget
+    )
+    
     request_messages.clear()
-    request_messages.extend(system_msgs + keep)
+    request_messages.extend(trimmed)
 
 def append_history(
     chat_history: list[dict[str, Any]],

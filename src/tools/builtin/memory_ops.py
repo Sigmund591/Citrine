@@ -3,7 +3,7 @@
 # Version: 1
 # Purpose: Tools for interacting with Citrine's persistent memory and past sessions.
 
-from src.tools.tool_executor import registry
+from src.tools.tool_executor import mcp, get_executor
 from pydantic import BaseModel
 from typing import Any
 import json
@@ -18,17 +18,13 @@ class RecallSessionArgs(BaseModel):
     )
 
 
-@registry.register(
-    name="recall_past_session",
-    description="Recall the user's goals and final outputs from a previous session.",
-    schema=RecallSessionArgs,
-)
-def recall_past_session(offset: int = 1, context: Any = None) -> str:
+@mcp.tool(name="recall_past_session", description="Recall the user's goals and final outputs from a previous session.")
+def recall_past_session(offset: int = 1) -> str:
     try:
-        if not hasattr(context, "workspace_root"):
-            return "[ERROR] ToolExecutor context missing workspace_root."
+        if not hasattr(get_executor(), "workspace_root"):
+            return "[ERROR] ToolExecutor get_executor() missing workspace_root."
 
-        sessions_dir = context.workspace_root / ".citrine" / "sessions"
+        sessions_dir = get_executor().workspace_root / ".citrine" / "sessions"
         if not sessions_dir.exists():
             return "[SYSTEM NOTICE] No previous sessions found."
 
@@ -123,15 +119,11 @@ class RememberArgs(BaseModel):
     )
 
 
-@registry.register(
-    name="remember_fact",
-    description="Update the user's permanent profile. Do NOT use as an event log or scratchpad. Edits instantly save to disk but don't appear in the current session prompt.",
-    schema=RememberArgs,
-)
+@mcp.tool(name="remember_fact", description="Update the user's permanent profile. Do NOT use as an event log or scratchpad. Edits instantly save to disk but don't appear in the current session prompt.")
 def remember_fact(
-    action: str, fact: str = "", old_text: str = "", context: Any = None
+    action: str, fact: str = "", old_text: str = ""
 ) -> str:
-    file_path = context.install_dir / ".citrine" / "memory" / "USER.md"
+    file_path = get_executor().install_dir / ".citrine" / "memory" / "USER.md"
     max_chars = 4096
 
     file_path.parent.mkdir(parents=True, exist_ok=True)
@@ -176,7 +168,7 @@ def remember_fact(
         )
 
     from src.core.workspace import WorkspaceManager
-    mgr = WorkspaceManager(context.workspace_root, context.install_dir)
+    mgr = WorkspaceManager(get_executor().workspace_root, get_executor().install_dir)
     mgr.backup_file(file_path)
 
     file_path.write_text(new_content, encoding="utf-8")
@@ -188,20 +180,16 @@ class UpdateScratchpadArgs(BaseModel):
     content: str = Field(..., description="The full markdown content to write into the scratchpad.")
 
 
-@registry.register(
-    name="update_scratchpad",
-    description="Update the live scratchpad to track 'Things I am currently working on this hour'.",
-    schema=UpdateScratchpadArgs,
-)
-def update_scratchpad(content: str, context: Any = None) -> str:
+@mcp.tool(name="update_scratchpad", description="Update the live scratchpad to track 'Things I am currently working on this hour'.")
+def update_scratchpad(content: str) -> str:
     try:
-        if not hasattr(context, "workspace_root"):
-            return "[ERROR] ToolExecutor context missing workspace_root."
+        if not hasattr(get_executor(), "workspace_root"):
+            return "[ERROR] ToolExecutor get_executor() missing workspace_root."
         
-        if not hasattr(context, "session_id") or not context.session_id:
-            return "[ERROR] ToolExecutor context missing session_id."
+        if not hasattr(get_executor(), "session_id") or not get_executor().session_id:
+            return "[ERROR] ToolExecutor get_executor() missing session_id."
             
-        scratchpad_path = context.workspace_root / ".citrine" / "sessions" / context.session_id / "scratchpad.md"
+        scratchpad_path = get_executor().workspace_root / ".citrine" / "sessions" / get_executor().session_id / "scratchpad.md"
         scratchpad_path.parent.mkdir(parents=True, exist_ok=True)
         
         scratchpad_path.write_text(content, encoding="utf-8")

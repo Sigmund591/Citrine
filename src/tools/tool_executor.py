@@ -3,13 +3,10 @@
 # Version: 1
 # Purpose: Executes allowlisted file-system tools via a typed Pydantic registry.
 
-import json
 import os
 from pathlib import Path
-from typing import Callable, Dict, List, Type
 
-from pydantic import BaseModel, ValidationError
-
+from mcp.server.fastmcp import FastMCP
 from src.tools.code_intelligence import ASTManager
 
 # Configuration
@@ -22,122 +19,86 @@ except Exception:
     config = {}
 
 # ---------------------------------------------------------------------------
-# Tool wrapper + Registry
+# Tool wrapper + Registry Proxy
 # ---------------------------------------------------------------------------
 
-class Tool:
-    """A typed callable that auto-generates its LiteLLM schema from a Pydantic model."""
+mcp = FastMCP("Citrine Core Tools")
+_global_executor = None
 
-    def __init__(self, name: str, description: str, schema: type[BaseModel], fn: Callable):
-        self.name = name
-        self.description = description
-        self.schema = schema
-        self.fn = fn
-        self._cached_schema: dict | None = None
-        self.is_locked = False
+def get_executor() -> "ToolExecutor":
+    if _global_executor is None:
+        raise RuntimeError("ToolExecutor not initialized")
+    return _global_executor
 
-    def to_litellm(self) -> dict:
-        """Generate (and cache) the OpenAI/LiteLLM-compatible tool schema."""
-        if self._cached_schema is None:
-            self._cached_schema = {
-                "type": "function",
-                "function": {
-                    "name": self.name,
-                    "description": self.description,
-                    "parameters": self.schema.model_json_schema(),
-                },
-            }
-        return self._cached_schema
-
-
-
-    async def execute(self, raw_args: dict | str) -> str:
-        """Validate args via Pydantic; surface any failure as an observation, not an exception."""
-        # 1. Parse JSON if needed
-        try:
-            if isinstance(raw_args, str):
-                raw_args = json.loads(raw_args) if raw_args else {}
-        except json.JSONDecodeError as e:
-            return f"[TOOL ERROR] Invalid JSON arguments: {e}"
-
-        if not isinstance(raw_args, dict):
-            return f"[TOOL ERROR] Arguments must be an object, got {type(raw_args).__name__}."
-
-        # 2. Validate against schema
-        try:
-            args = self.schema.model_validate(raw_args)
-        except ValidationError as e:
-            return f"[TOOL ERROR] Schema validation failed for '{self.name}':\n{e.json(indent=2)}"
-
-        # 3. Execute; capture runtime errors (e.g., path traversal ValueError) as observations
-        try:
-            kwargs = args.model_dump()
-            import inspect
-            sig = inspect.signature(self.fn)
-            if 'context' in sig.parameters:
-                kwargs['context'] = registry.context
-            
-            # --- DRY PATH RESOLUTION ---
-            if registry.context:
-                for key in ["path", "old_path", "new_path", "directory"]:
-                    if key in kwargs and isinstance(kwargs[key], str):
-                        try:
-                            kwargs[key] = registry.context._resolve_path(kwargs[key])
-                        except ValueError as e:
-                            return f"[ERROR] {e}"
-            # ---------------------------
-
-            if inspect.iscoroutinefunction(self.fn):
-                result = await self.fn(**kwargs)
-            else:
-                import asyncio
-                result = await asyncio.to_thread(self.fn, **kwargs)
-            
-            return str(result) if result is not None else ""
-        except ValueError as e:
-            return f"[ERROR] {e}"
-        except Exception as e:
-            return f"[TOOL ERROR] Execution of '{self.name}' failed: {type(e).__name__}: {e}"
-
-class ToolRegistry:
+class _LegacyRegistryProxy:
     def __init__(self):
-        self.tools: Dict[str, Tool] = {}
-        self.context: "ToolExecutor | None" = None
-
-    def register(self, name: str, description: str, schema: Type[BaseModel], locked: bool = False):
-        def decorator(fn: Callable):
-            tool = Tool(name, description, schema, fn)
-            tool.is_locked = locked
-            self.tools[name] = tool
-            return fn
-        return decorator
+        self.unlocked_tools = {
+            "read_file", "write_file", "stat_file", "patch_file", 
+            "rename_file", "delete_file", "mkdir", "apply_edits",
+            "recall_past_session", "remember_fact", "update_scratchpad",
+            "type_check_file", "session_search", "list_skills", 
+            "load_skill", "list_workspaces", "search_skills", 
+            "get_project_outline", "find_function_references", 
+            "find_class_references", "semantic_search", 
+            "sync_semantic_index", "get_env", "ping"
+        }
 
     def unlock_tool(self, name: str):
-        if name in self.tools:
-            self.tools[name].is_locked = False
+        self.unlocked_tools.add(name)
 
-    def get_litellm_tools(self) -> List[dict]:
-        return [t.to_litellm() for t in self.tools.values() if not t.is_locked]
+    def get_litellm_tools(self):
+        return [
+            {
+                "type": "function",
+                "function": {
+                    "name": t.name,
+                    "description": t.description or "",
+                    "parameters": getattr(t, "parameters", {}),
+                }
+            }
+            for t in mcp._tool_manager.list_tools() if t.name in self.unlocked_tools
+        ]
 
     async def dispatch(self, name: str, raw_args: dict | str) -> str:
-        if name not in self.tools:
-            return f"[TOOL ERROR] Unknown tool '{name}'. Available: {sorted(self.tools)}"
-        return await self.tools[name].execute(raw_args)
+        if isinstance(raw_args, str):
+            import json
+            try:
+                raw_args = json.loads(raw_args) if raw_args else {}
+            except json.JSONDecodeError as e:
+                return f"[TOOL ERROR] Invalid JSON arguments: {e}"
+        try:
+            res = await mcp.call_tool(name, raw_args)
+            
+            # FastMCP returns a list of contents or a tuple
+            if isinstance(res, tuple):
+                content = res[0]
+            else:
+                content = res
+                
+            if isinstance(content, list) and len(content) > 0:
+                return getattr(content[0], "text", str(content[0]))
+            return str(content)
+        except Exception as e:
+            return f"[ERROR] Execution failed: {e}"
 
-    def discover_builtin_tools(self):
-        """Dynamically imports everything in src/tools/builtin/"""
-        import importlib
-        import pkgutil
-        import src.tools.builtin
+
         
-        for _, module_name, _ in pkgutil.iter_modules(src.tools.builtin.__path__):
-            importlib.import_module(f"src.tools.builtin.{module_name}")
+    def discover_builtin_tools(self):
+        discover_builtin_tools()
 
-# Create the global singleton
-registry = ToolRegistry()
+registry = _LegacyRegistryProxy()
+
+def discover_builtin_tools():
+    """Dynamically imports everything in src/tools/builtin/"""
+    import importlib
+    import pkgutil
+    import src.tools.builtin
+    
+    for _, module_name, _ in pkgutil.iter_modules(src.tools.builtin.__path__):
+        importlib.import_module(f"src.tools.builtin.{module_name}")
 
 # ---------------------------------------------------------------------------
-# ToolExecutor — file-system context (kept for legacy support / helpers)
+# ToolExecutor — file-system context
 # ---------------------------------------------------------------------------
 
 class ToolExecutor:
@@ -146,6 +107,7 @@ class ToolExecutor:
     """
 
     def __init__(self, workspace_root: "str | Path", install_dir: "str | Path", kernel=None):
+        global _global_executor
         self.workspace_root = Path(workspace_root).resolve()
         self.install_dir = Path(install_dir).resolve()
         self.session_id: str | None = None
@@ -154,7 +116,8 @@ class ToolExecutor:
         self.ast_manager = ASTManager(self.workspace_root)
         from src.memory.semantic_search import SemanticSearchManager
         self.semantic_manager = SemanticSearchManager(self.workspace_root, kernel)
-        registry.context = self
+        
+        _global_executor = self
 
     def _resolve_path(self, rel_path: str) -> Path:
         if not rel_path:
@@ -180,4 +143,3 @@ class ToolExecutor:
                 raise
                 
         return resolved
-

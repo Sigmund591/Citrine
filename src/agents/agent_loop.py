@@ -304,6 +304,7 @@ class ReActAgent:
                 trim_request_messages(
                     request_messages,
                     max_tokens=max(4000, self.context_window - 1000),
+                    model=self.synthesizer_model
                 )
 
                 loop_messages = list(request_messages)

@@ -4,7 +4,7 @@
 # Purpose: Built-in tools for search operations.
 # Primary: grep, find, semantic_search, sync_semantic_index.
 
-from src.tools.tool_executor import registry
+from src.tools.tool_executor import mcp, get_executor
 from pydantic import BaseModel, Field
 from typing import Any
 import glob
@@ -16,14 +16,11 @@ class GrepArgs(BaseModel):
     pattern: str = Field(..., min_length=1, description="Non-empty text pattern to search for.")
     path: str = Field(default=".", description="Workspace-relative path to search within.")
 
-@registry.register(
-    name="grep",
-    description="Search file contents recursively for a text pattern.",
-    schema=GrepArgs,
-    locked=True
-)
-async def grep(pattern: str, path: str = ".", context: Any = None) -> str:
-    resolved = path if isinstance(path, Path) else Path(path)
+@mcp.tool(name="grep", description="Search file contents recursively for a text pattern.")
+async def grep(pattern: str, path: str = ".") -> str:
+    if not pattern:
+        return "[ERROR] search pattern cannot be empty."
+    resolved = get_executor()._resolve_path(path)
     if not resolved.exists():
         return f"[ERROR] Path not found: {path}"
     try:
@@ -56,14 +53,9 @@ class FindArgs(BaseModel):
     pattern: str = Field(..., min_length=1, description="Glob pattern (e.g., '*.py').")
     directory: str = Field(default=".", description="Workspace-relative directory to search.")
 
-@registry.register(
-    name="find",
-    description="Locate files matching a glob pattern.",
-    schema=FindArgs,
-    locked=True
-)
-def find(pattern: str, directory: str = ".", context: Any = None) -> str:
-    resolved = directory if isinstance(directory, Path) else Path(directory)
+@mcp.tool(name="find", description="Locate files matching a glob pattern.")
+def find(pattern: str, directory: str = ".") -> str:
+    resolved = get_executor()._resolve_path(directory)
     if not resolved.is_dir():
         return f"[ERROR] Directory not found: {directory}"
     try:
@@ -72,7 +64,7 @@ def find(pattern: str, directory: str = ".", context: Any = None) -> str:
         matches = glob.glob(str(resolved / "**" / pattern), recursive=True)
         if not matches:
             return "(no files matched)"
-        rel_matches = sorted(str(Path(m).relative_to(context.workspace_root)) for m in matches)
+        rel_matches = sorted(str(Path(m).relative_to(get_executor().workspace_root)) for m in matches)
         return "\n".join(rel_matches)
     except OSError as e:
         return f"[ERROR] find failed: {e}"
@@ -81,26 +73,18 @@ class SemanticSearchArgs(BaseModel):
     query: str = Field(..., min_length=1, description="Natural language search query.")
     top_k: int = Field(default=5, description="Number of top results to return.")
 
-@registry.register(
-    name="semantic_search",
-    description="Perform a vector-based semantic search over the codebase using embeddings.",
-    schema=SemanticSearchArgs
-)
-async def semantic_search(query: str, top_k: int = 5, context: Any = None) -> str:
-    return await context.semantic_manager.search(query, top_k)
+@mcp.tool(name="semantic_search", description="Perform a vector-based semantic search over the codebase using embeddings.")
+async def semantic_search(query: str, top_k: int = 5) -> str:
+    return await get_executor().semantic_manager.search(query, top_k)
 
 class SyncSemanticIndexArgs(BaseModel):
     """Tool arguments to sync the semantic index."""
     pass
 
-@registry.register(
-    name="sync_semantic_index",
-    description="Synchronize the semantic search vector index by scanning for modified files and updating embeddings. Do this if semantic_search cannot find recent changes.",
-    schema=SyncSemanticIndexArgs
-)
-async def sync_semantic_index(context: Any = None) -> str:
+@mcp.tool(name="sync_semantic_index", description="Synchronize the semantic search vector index by scanning for modified files and updating embeddings. Do this if semantic_search cannot find recent changes.")
+async def sync_semantic_index() -> str:
     try:
-        return await context.semantic_manager.sync_index()
+        return await get_executor().semantic_manager.sync_index()
     except Exception as e:
         return f"[ERROR] Failed to sync semantic index: {e}"
 
@@ -123,16 +107,12 @@ def _parse_frontmatter(content: str) -> tuple[dict, str]:
 class ListSkillsArgs(BaseModel):
     pass
 
-@registry.register(
-    name="list_skills",
-    description="List all available operational playbooks in the skills/ directory, grouped by category.",
-    schema=ListSkillsArgs
-)
-def list_skills(context: Any = None) -> str:
-    if context is None or not hasattr(context, "install_dir"):
-        return "[ERROR] No valid execution context available (missing install_dir)."
+@mcp.tool(name="list_skills", description="List all available operational playbooks in the skills/ directory, grouped by category.")
+def list_skills() -> str:
+    if get_executor() is None or not hasattr(get_executor(), "install_dir"):
+        return "[ERROR] No valid execution get_executor() available (missing install_dir)."
         
-    skills_dir = context.install_dir / "skills"
+    skills_dir = get_executor().install_dir / "skills"
     if not skills_dir.exists():
         return "[ERROR] skills directory not found in Citrine installation."
         
@@ -191,16 +171,12 @@ def list_skills(context: Any = None) -> str:
 class LoadSkillArgs(BaseModel):
     skill_name: str = Field(..., description="The name of the skill playbook to load (e.g., 'git-ops', 'web-search').")
 
-@registry.register(
-    name="load_skill",
-    description="Load and read the playbook instructions for a specific skill. Unlocks any locked tools associated with that skill.",
-    schema=LoadSkillArgs
-)
-def load_skill(skill_name: str, context: Any = None) -> str:
-    if context is None or not hasattr(context, "install_dir"):
-        return "[ERROR] No valid execution context available (missing install_dir)."
+@mcp.tool(name="load_skill", description="Load and read the playbook instructions for a specific skill. Unlocks any locked tools associated with that skill.")
+def load_skill(skill_name: str) -> str:
+    if get_executor() is None or not hasattr(get_executor(), "install_dir"):
+        return "[ERROR] No valid execution get_executor() available (missing install_dir)."
         
-    skills_dir = context.install_dir / "skills"
+    skills_dir = get_executor().install_dir / "skills"
     
     # Simple search for the skill directory
     matches = list(skills_dir.rglob(f"{skill_name}/SKILL.md"))
@@ -217,25 +193,21 @@ def load_skill(skill_name: str, context: Any = None) -> str:
     skill_file = matches[0]
     try:
         content = skill_file.read_text(encoding="utf-8")
-        return f"--- {skill_file.relative_to(context.install_dir)} ---\n{content}"
+        return f"--- {skill_file.relative_to(get_executor().install_dir)} ---\n{content}"
     except Exception as e:
         return f"[ERROR] Could not read skill playbook: {e}"
 
 class SessionSearchArgs(BaseModel):
     query: str = Field(..., min_length=1, description="Exact keyword search query for past conversational turns.")
 
-@registry.register(
-    name="session_search",
-    description="Exact keyword search across all past conversational turns and artifacts.",
-    schema=SessionSearchArgs
-)
-async def session_search(query: str, context: Any = None) -> str:
-    if context is None or not hasattr(context, "workspace_root"):
-        return "[ERROR] No valid execution context available."
+@mcp.tool(name="session_search", description="Exact keyword search across all past conversational turns and artifacts.")
+async def session_search(query: str) -> str:
+    if get_executor() is None or not hasattr(get_executor(), "workspace_root"):
+        return "[ERROR] No valid execution get_executor() available."
         
     try:
         from src.memory.database import DatabaseManager
-        db = DatabaseManager(context.workspace_root)
+        db = DatabaseManager(get_executor().workspace_root)
         await db.connect()
         
         cursor = await db.conn.execute('''

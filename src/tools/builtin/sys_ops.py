@@ -4,7 +4,7 @@
 # Purpose: Built-in tools for system operations.
 # Primary: run_python_snippet, get_env, run_bash_command.
 
-from src.tools.tool_executor import registry
+from src.tools.tool_executor import mcp, get_executor
 from pydantic import BaseModel, Field
 from typing import Any
 import os
@@ -16,13 +16,8 @@ from src.tools.subprocess_utils import run_async_subprocess
 class RunPythonArgs(BaseModel):
     code: str = Field(..., min_length=1, description="Python code to execute in the sandbox.")
 
-@registry.register(
-    name="run_python_snippet",
-    description="Execute arbitrary Python code in a sandboxed environment.",
-    schema=RunPythonArgs,
-    locked=True
-)
-async def run_python_snippet(code: str, context: Any = None) -> str:
+@mcp.tool(name="run_python_snippet", description="Execute arbitrary Python code in a sandboxed environment.")
+async def run_python_snippet(code: str) -> str:
     if "identity.md" in code:
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     temp_path = None
@@ -34,7 +29,7 @@ async def run_python_snippet(code: str, context: Any = None) -> str:
         try:
             returncode, stdout, stderr = await run_async_subprocess(
                 [sys.executable, "-I", temp_path],
-                cwd=str(context.workspace_root),
+                cwd=str(get_executor().workspace_root),
                 timeout=10,
                 is_shell=False
             )
@@ -64,12 +59,8 @@ class NoArgs(BaseModel):
     """For tools that take no arguments (e.g., get_project_outline, get_env)."""
     pass
 
-@registry.register(
-    name="get_env",
-    description="Get all environment variables visible to the sandbox.",
-    schema=NoArgs
-)
-def get_env(context: Any = None) -> str:
+@mcp.tool(name="get_env", description="Get all environment variables visible to the sandbox.")
+def get_env() -> str:
     sensitive_keys = ['KEY', 'TOKEN', 'SECRET', 'PASSWORD', 'CREDENTIAL', 'PASS', 'AUTH', 'PRIVATE', 'BEARER', 'SIGNATURE', 'SESSION', 'COOKIE', 'PAT', 'DSN', 'WEBHOOK']
     env_vars = []
     for k, v in os.environ.items():
@@ -82,20 +73,15 @@ def get_env(context: Any = None) -> str:
 class BashCommandArgs(BaseModel):
     command: str = Field(..., min_length=1, description="The bash command to run (e.g., 'pytest', 'npm run build').")
 
-@registry.register(
-    name="run_bash_command",
-    description="Execute a bash command in the workspace (e.g., pytest). 30s timeout.",
-    schema=BashCommandArgs,
-    locked=True
-)
-async def run_bash_command(command: str, context: Any = None) -> str:
+@mcp.tool(name="run_bash_command", description="Execute a bash command in the workspace (e.g., pytest). 30s timeout.")
+async def run_bash_command(command: str) -> str:
     if "identity.md" in command:
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:
         try:
             returncode, stdout, stderr = await run_async_subprocess(
                 command,
-                cwd=str(context.workspace_root),
+                cwd=str(get_executor().workspace_root),
                 timeout=30,
                 is_shell=True
             )
@@ -115,13 +101,9 @@ async def run_bash_command(command: str, context: Any = None) -> str:
     except Exception as e:
         return f"[ERROR] Execution failed: {e}"
 
-@registry.register(
-    name="list_workspaces",
-    description="Returns a list of all active workspaces the user has been working on.",
-    schema=NoArgs
-)
-def list_workspaces(context: Any = None) -> str:
-    master_index_path = context.install_dir / ".citrine" / "MASTER_INDEX.md"
+@mcp.tool(name="list_workspaces", description="Returns a list of all active workspaces the user has been working on.")
+def list_workspaces() -> str:
+    master_index_path = get_executor().install_dir / ".citrine" / "MASTER_INDEX.md"
     if not master_index_path.exists():
         return "[INFO] No active workspaces found. You are currently in the first one."
     try:
