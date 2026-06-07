@@ -25,7 +25,7 @@ warnings.filterwarnings("ignore", module=".*pydantic.*")
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, VerticalScroll, Vertical
-from textual.widgets import Footer, TextArea
+from textual.widgets import Footer, TextArea, Button
 from textual import work
 
 import time
@@ -127,6 +127,7 @@ class CitrineOS(UIBridgeMixin, App):
                 yield StatusBar()
                 with Horizontal(id="prompt-bar", classes="prompt-bar"):
                     yield HistoryInput(history_file=HISTORY_FILE, placeholder="❯ ")
+                    yield Button("🎙️", id="stt-toggle")
         yield Footer()
 
     async def on_mount(self) -> None:
@@ -484,6 +485,28 @@ class CitrineOS(UIBridgeMixin, App):
 
     def on_mouse_down(self, event) -> None:
         self._last_activity_time = time.time()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "stt-toggle":
+            from src.core.stt_engine import stt
+            if stt._is_listening:
+                stt.stop_listening()
+                event.button.variant = "default"
+                event.button.label = "🎙️"
+                self.update_status("Idle")
+            else:
+                event.button.variant = "error"
+                event.button.label = "🛑"
+                self.update_status("Listening...")
+                def on_transcription(text: str):
+                    self.call_from_thread(self._handle_transcription, text)
+                stt.start_listening(on_transcription)
+
+    def _handle_transcription(self, text: str):
+        if self._history_input:
+            current = self._history_input.value
+            self._history_input.value = f"{current} {text}".strip()
+            self._history_input.action_cursor_line_end()
 
     def on_mouse_scroll_down(self, event) -> None:
         self._last_activity_time = time.time()
