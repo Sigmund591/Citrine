@@ -18,7 +18,6 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(WORKSPACE_ROOT))
 
 from src.core.schemas import KernelRequest, KernelResponse  # type: ignore # noqa: E402
-from src.kernel.drivers.factory import DriverFactory  # type: ignore # noqa: E402
 
 class KernelAdapter:
     def __init__(self, config_path: str = ".citrine/config.yaml"):
@@ -35,15 +34,46 @@ class KernelAdapter:
         self.backend = self.config.get("backend", "ollama")
         litellm.suppress_debug_info = True
         
-        self.driver = DriverFactory.get_driver(self.backend, self.config)
-
-    @property
-    def base_url(self) -> str:
-        """Expose the base URL of the active driver."""
-        return getattr(self.driver, "base_url", "")
+        self.base_url = self.config.get("base_url", "http://127.0.0.2:11434")
+        self.timeout = self.config.get("timeout_seconds", 120)
 
     def _prepare_litellm_kwargs(self, request: KernelRequest, stream: bool = False) -> tuple[dict, list]:
-        return self.driver.format_request(request, stream)
+        kwargs = {
+            "model": request.model,
+            "messages": request.messages,
+            "temperature": request.temperature,
+            "max_tokens": request.max_output_tokens,
+            "timeout": self.timeout,
+        }
+
+        if stream:
+            kwargs["stream"] = True
+            kwargs["stream_options"] = {"include_usage": True}
+            
+        if request.tools:
+            kwargs["tools"] = request.tools
+
+        if self.backend == "ollama":
+            model_name = request.model
+            api_base = self.base_url
+            if model_name.startswith("ollama/") or model_name.startswith("ollama_chat/"):
+                model_name = model_name.split("/", 1)[1]
+            kwargs["model"] = f"ollama_chat/{model_name}"
+            if api_base.endswith("/v1") or api_base.endswith("/v1/"):
+                api_base = api_base.replace("/v1", "").rstrip("/")
+            kwargs["api_base"] = api_base
+            advanced = self.config.get("advanced_options", {}).copy()
+            for k, v in advanced.items():
+                kwargs[k] = v
+            kwargs["num_predict"] = request.max_output_tokens
+            if request.enable_thinking:
+                kwargs["think"] = True
+                
+        elif self.backend == "gemini":
+            if "api_base" in kwargs:
+                del kwargs["api_base"]
+
+        return kwargs, request.messages
 
     def _calculate_telemetry_metrics(self, request: KernelRequest, messages: list) -> tuple[int, int]:
         try:
