@@ -4,11 +4,8 @@
 # Purpose: Tools for interacting with Citrine's persistent memory and past sessions.
 
 from src.tools.tool_executor import mcp, get_executor
-from pydantic import BaseModel
-from typing import Any
+from pydantic import BaseModel, Field
 import json
-
-from pydantic import Field
 
 
 class RecallSessionArgs(BaseModel):
@@ -186,10 +183,11 @@ def update_scratchpad(content: str) -> str:
         if not hasattr(get_executor(), "workspace_root"):
             return "[ERROR] ToolExecutor get_executor() missing workspace_root."
         
-        if not hasattr(get_executor(), "session_id") or not get_executor().session_id:
+        session_id = getattr(get_executor(), "session_id", None)
+        if not session_id:
             return "[ERROR] ToolExecutor get_executor() missing session_id."
             
-        scratchpad_path = get_executor().workspace_root / ".citrine" / "sessions" / get_executor().session_id / "scratchpad.md"
+        scratchpad_path = get_executor().workspace_root / ".citrine" / "sessions" / session_id / "scratchpad.md"
         scratchpad_path.parent.mkdir(parents=True, exist_ok=True)
         
         scratchpad_path.write_text(content, encoding="utf-8")

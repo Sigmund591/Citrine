@@ -148,11 +148,12 @@ class MemoryScribe:
 
         try:
             history_text = self._format_chat_history(chat_history_copy) if chat_history_copy else ""
-            await self.db.conn.execute(
-                "INSERT INTO turns_fts (turn_id, timestamp, user_goal, chat_history) VALUES (?, ?, ?, ?)",
-                (turn_id, now.isoformat(), user_goal, history_text)
-            )
-            await self.db.conn.commit()
+            if self.db.conn:
+                await self.db.conn.execute(
+                    "INSERT INTO turns_fts (turn_id, timestamp, user_goal, chat_history) VALUES (?, ?, ?, ?)",
+                    (turn_id, now.isoformat(), user_goal, history_text)
+                )
+                await self.db.conn.commit()
         except Exception as e:
             import logging
             logging.getLogger(__name__).error(f"Failed to log turn to FTS: {e}")
@@ -168,11 +169,12 @@ class MemoryScribe:
 
         try:
             category = Path(output_folder).name
-            await self.db.conn.execute(
-                "INSERT INTO artifacts_fts (path, category, content) VALUES (?, ?, ?)",
-                (artifact_path, category, content)
-            )
-            await self.db.conn.commit()
+            if self.db.conn:
+                await self.db.conn.execute(
+                    "INSERT INTO artifacts_fts (path, category, content) VALUES (?, ?, ?)",
+                    (artifact_path, category, content)
+                )
+                await self.db.conn.commit()
         except Exception as e:
             import logging
             logging.getLogger(__name__).error(f"Failed to log artifact to FTS: {e}")

@@ -2,12 +2,14 @@ import aiosqlite
 import sqlite_vec
 import struct
 from pathlib import Path
-from typing import List
+from typing import List, Optional
 import logging
 
 logger = logging.getLogger(__name__)
 
 class DatabaseManager:
+    conn: Optional[aiosqlite.Connection]
+
     def __init__(self, workspace_root: Path):
         self.db_dir = workspace_root / ".citrine" / "memory"
         self.db_dir.mkdir(parents=True, exist_ok=True)
@@ -40,6 +42,7 @@ class DatabaseManager:
             self.conn = None
 
     async def _init_schema(self):
+        assert self.conn is not None
         # Table: indexed_files
         await self.conn.execute("""
             CREATE TABLE IF NOT EXISTS indexed_files (

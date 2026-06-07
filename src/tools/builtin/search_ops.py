@@ -6,7 +6,6 @@
 
 from src.tools.tool_executor import mcp, get_executor
 from pydantic import BaseModel, Field
-from typing import Any
 import glob
 import asyncio
 from pathlib import Path
@@ -210,6 +209,9 @@ async def session_search(query: str) -> str:
         db = DatabaseManager(get_executor().workspace_root)
         await db.connect()
         
+        if not db.conn:
+            return "[ERROR] Could not connect to session database."
+            
         cursor = await db.conn.execute('''
             SELECT turn_id, timestamp, snippet(turns_fts, -1, '[', ']', '...', 64) as snippet
             FROM turns_fts 
