@@ -353,9 +353,9 @@ class ReActAgent:
                 
                 # Log raw output for debugging and thinking analysis
                 try:
-                    log_dir = self.scribe.workspace_root / ".citrine" / "logs"
-                    log_dir.mkdir(parents=True, exist_ok=True)
-                    raw_log_file = log_dir / "session_raw.log"
+                    session_dir = self.scribe.workspace_root / ".citrine" / "sessions" / self.scribe.session_id
+                    session_dir.mkdir(parents=True, exist_ok=True)
+                    raw_log_file = session_dir / "session_raw.log"
                     with open(raw_log_file, "a", encoding="utf-8") as f:
                         f.write(f"\n\n=== TURN {current_turn + 1} | {timestamp} ===\n")
                         f.write(raw_text)

@@ -77,6 +77,38 @@ def fetch_url(url: str, context: Any = None) -> str:
             text = re.sub(r'<[^>]+>', ' ', text)
             text = re.sub(r'\s+', ' ', text).strip()
             
+        if len(text) > 20000:
+            text = text[:20000] + "\n\n[WARNING] Content truncated at 20,000 characters to protect context window limit."
+            
         return text
     except Exception as e:
         return f"[ERROR] fetch_url failed: {e}"
+
+class FetchUrlsArgs(BaseModel):
+    urls: list[str] = Field(..., min_length=1, max_length=5, description="A list of up to 5 URLs to fetch concurrently.")
+
+@registry.register(
+    name="fetch_urls",
+    description="Fetch multiple URLs in parallel to reduce research latency.",
+    schema=FetchUrlsArgs,
+    locked=True
+)
+async def fetch_urls(urls: list[str], context: Any = None) -> str:
+    import asyncio
+    
+    async def fetch_single(url: str):
+        # Run the synchronous fetch_url in a background thread
+        res = await asyncio.to_thread(fetch_url, url, context)
+        return f"=== Content from {url} ===\n{res}\n"
+        
+    tasks = [fetch_single(u) for u in urls]
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+    
+    final_output = []
+    for url, res in zip(urls, results):
+        if isinstance(res, Exception):
+            final_output.append(f"=== Content from {url} ===\n[ERROR] Parallel fetch failed: {res}\n")
+        else:
+            final_output.append(str(res))
+            
+    return "\n".join(final_output)

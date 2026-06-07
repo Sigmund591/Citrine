@@ -141,6 +141,18 @@ class StreamHandler:
 
                 if isinstance(chunk, tuple) and len(chunk) == 2:
                     kind, text = chunk
+                    
+                    # Reconstruct tags for the raw log buffer
+                    if kind == "thinking":
+                        if not thinking_list:
+                            raw_buffer_list.append("<think>\n" + text)
+                        else:
+                            raw_buffer_list.append(text)
+                    else:
+                        if current_kind == "thinking" and kind != "thinking":
+                            raw_buffer_list.append("\n</think>\n")
+                        raw_buffer_list.append(text)
+                        
                     dispatch_event(kind, text)
 
                 # Live token-rate updates during the stream.
@@ -177,6 +189,8 @@ class StreamHandler:
             raise
 
         tool_calls = telemetry_data.pop("tool_calls", None) if telemetry_data else None
+        if current_kind == "thinking":
+            raw_buffer_list.append("\n</think>\n")
         raw_buffer = "".join(raw_buffer_list)
         thinking_text = "".join(thinking_list)
         agent_text = "".join(agent_list)
