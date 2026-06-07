@@ -8,12 +8,10 @@ os.environ["REALTIME_STT_NO_LOGS"] = "1"
 
 try:
     from RealtimeSTT import AudioToTextRecorder
+
     # Pre-warm the STT model
     recorder = AudioToTextRecorder(
-        model="tiny.en", 
-        language="en",
-        device="cpu",
-        silero_sensitivity=0.05
+        model="tiny.en", language="en", device="cpu", silero_sensitivity=0.05
     )
     print(json.dumps({"type": "status", "status": "ready"}), flush=True)
 except Exception as e:
@@ -35,7 +33,10 @@ while True:
                 text = recorder.text()
                 print(json.dumps({"type": "transcription", "text": text}), flush=True)
             except Exception as e:
-                print(json.dumps({"type": "error", "message": f"Transcribe failed: {e}"}), flush=True)
+                print(
+                    json.dumps({"type": "error", "message": f"Transcribe failed: {e}"}),
+                    flush=True,
+                )
         elif cmd == "QUIT":
             break
     except Exception as e:

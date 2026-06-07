@@ -9,6 +9,7 @@ import os
 
 logger = logging.getLogger("citrine.stt")
 
+
 class LocalSTT:
     def __init__(self):
         self._is_listening = False
@@ -16,9 +17,11 @@ class LocalSTT:
         self._process = None
         self._ready = threading.Event()
         self._lock = threading.Lock()
-        
+
         # Pre-warm the engine in the background by starting the daemon process
-        threading.Thread(target=self._start_server, daemon=True, name="STT_Warmup").start()
+        threading.Thread(
+            target=self._start_server, daemon=True, name="STT_Warmup"
+        ).start()
 
     def _start_server(self):
         with self._lock:
@@ -30,7 +33,7 @@ class LocalSTT:
                 # Launch STT in a completely isolated process to protect the Textual asyncio event loop from GIL lockups
                 log_dir = Path(".citrine") / "logs"
                 log_dir.mkdir(parents=True, exist_ok=True)
-                self._server_log = open(log_dir / 'stt_server.log', 'w')
+                self._server_log = open(log_dir / "stt_server.log", "w")
                 self._process = subprocess.Popen(
                     [sys.executable, str(server_path)],
                     stdin=subprocess.PIPE,
@@ -38,26 +41,28 @@ class LocalSTT:
                     stderr=self._server_log,
                     text=True,
                     bufsize=1,
-                    env=env
+                    env=env,
                 )
-                threading.Thread(target=self._read_loop, daemon=True, name="STT_Reader").start()
+                threading.Thread(
+                    target=self._read_loop, daemon=True, name="STT_Reader"
+                ).start()
             except Exception as e:
                 logger.error(f"Failed to start STT server: {e}")
 
     def _read_loop(self):
         if not self._process or not self._process.stdout:
             return
-            
+
         while True:
             try:
                 line = self._process.stdout.readline()
                 if not line:
                     break
-                
+
                 try:
                     msg = json.loads(line.strip())
                     msg_type = msg.get("type")
-                    
+
                     if msg_type == "status" and msg.get("status") == "ready":
                         self._ready.set()
                         logger.info("STT Server is ready.")
@@ -96,20 +101,23 @@ class LocalSTT:
                     except Exception as e:
                         logger.error(f"Failed to send START: {e}")
                         self._is_listening = False
-                        
+
         threading.Thread(target=_send_start, daemon=True).start()
 
     def _process_text(self, text: str):
         log_dir = Path(".citrine") / "logs"
         log_dir.mkdir(parents=True, exist_ok=True)
         with open(log_dir / "stt_debug.txt", "a") as f:
-            f.write(f"[_process_text] Received: '{text}' | Callback exists: {bool(self._on_text_callback)}\n")
+            f.write(
+                f"[_process_text] Received: '{text}' | Callback exists: {bool(self._on_text_callback)}\n"
+            )
         if text.strip() and self._on_text_callback:
             self._on_text_callback(text.strip())
 
     def stop_listening(self):
         """Stops the microphone and transcribes whatever was recorded."""
         self._is_listening = False
+
         def _send_stop():
             with self._lock:
                 if self._process and self._process.stdin:
@@ -118,8 +126,9 @@ class LocalSTT:
                         self._process.stdin.flush()
                     except Exception as e:
                         logger.error(f"Failed to send STOP: {e}")
+
         threading.Thread(target=_send_stop, daemon=True).start()
-        
+
     def __del__(self):
         if self._process and self._process.stdin:
             try:
@@ -127,5 +136,6 @@ class LocalSTT:
                 self._process.stdin.flush()
             except:
                 pass
+
 
 stt = LocalSTT()
