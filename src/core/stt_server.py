@@ -3,15 +3,29 @@ import json
 import os
 import traceback
 import pyaudio
+import logging
 
 os.environ["REALTIME_STT_NO_LOGS"] = "1"
+
+# Route realtimestt logs to .citrine/logs
+log_dir = os.path.join(os.getcwd(), ".citrine", "logs")
+os.makedirs(log_dir, exist_ok=True)
+log_file = os.path.join(log_dir, "realtimesst.log")
+
+stt_logger = logging.getLogger("realtimestt")
+stt_logger.setLevel(logging.DEBUG)
+file_handler = logging.FileHandler(log_file)
+file_handler.setLevel(logging.DEBUG)
+file_log_format = "%(asctime)s.%(msecs)03d - RealTimeSTT: %(name)s - %(levelname)s - %(message)s"
+file_handler.setFormatter(logging.Formatter(file_log_format, datefmt='%Y-%m-%d %H:%M:%S'))
+stt_logger.addHandler(file_handler)
 
 try:
     from RealtimeSTT import AudioToTextRecorder
 
     # Pre-warm the STT model
     recorder = AudioToTextRecorder(
-        model="tiny.en", language="en", device="cpu", silero_sensitivity=0.05
+        model="tiny.en", language="en", device="cpu", silero_sensitivity=0.05, no_log_file=True
     )
     print(json.dumps({"type": "status", "status": "ready"}), flush=True)
 except Exception as e:
