@@ -1,4 +1,4 @@
-# Citrine v0.0.8
+# Citrine v0.0.9
 # src/kernel/drivers/gemini_driver.py
 
 from .base_driver import LLMDriver

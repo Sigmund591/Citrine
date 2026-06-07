@@ -1,4 +1,4 @@
-# Citrine v0.0.8
+# Citrine v0.0.9
 # tests/test_prompt_builder.py
 # Version: 1
 # Purpose: Verifies PromptBuilder file-reading helpers and master index assembly.

@@ -1,4 +1,4 @@
-# Citrine v0.0.8
+# Citrine v0.0.9
 # src/tools/mcp_client.py
 # Version: 1
 # Purpose: MCP Client managing subprocess server lifecycle, schemas mapping,

@@ -1,4 +1,4 @@
-# Citrine v0.0.8
+# Citrine v0.0.9
 # src/core/commands.py
 from dataclasses import dataclass
 from typing import Tuple

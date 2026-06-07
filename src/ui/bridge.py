@@ -1,4 +1,4 @@
-# Citrine v0.0.8
+# Citrine v0.0.9
 # src/ui/bridge.py
 # Version: 1
 # Purpose: UI Bridge Mixin to handle UI orchestration updates off the main thread.

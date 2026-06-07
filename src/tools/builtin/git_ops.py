@@ -1,4 +1,4 @@
-# Citrine v0.0.8
+# Citrine v0.0.9
 # src/tools/builtin/git_ops.py
 # Version: 1
 # Purpose: Built-in tools for git operations.

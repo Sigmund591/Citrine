@@ -1,4 +1,4 @@
-# Citrine v0.0.8
+# Citrine v0.0.9
 # src/memory/semantic_search.py
 # Version: 1
 # Purpose: Provides zero-dependency vector semantic search over the codebase.

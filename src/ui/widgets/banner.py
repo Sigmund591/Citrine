@@ -1,4 +1,4 @@
-# Citrine v0.0.8
+# Citrine v0.0.9
 # src/ui/widgets/banner.py
 # Version: 2
 # Purpose: Dynamic categorized boot dashboard for Citrine.

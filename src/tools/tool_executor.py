@@ -1,4 +1,4 @@
-# Citrine v0.0.8
+# Citrine v0.0.9
 # src/tools/tool_executor.py
 # Version: 1
 # Purpose: Executes allowlisted file-system tools via a typed Pydantic registry.

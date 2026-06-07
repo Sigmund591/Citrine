@@ -1,4 +1,4 @@
-# Citrine v0.0.8
+# Citrine v0.0.9
 # tests/test_agent_helpers.py
 # Version: 1
 # Purpose: Verifies module-level helpers and static methods in agent_loop

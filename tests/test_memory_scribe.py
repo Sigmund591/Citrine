@@ -1,4 +1,4 @@
-# Citrine v0.0.8
+# Citrine v0.0.9
 # tests/test_memory_scribe.py
 # Version: 1
 # Purpose: Verifies MemoryScribe session writing, state persistence, and artifact creation.

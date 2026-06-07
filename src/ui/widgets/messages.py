@@ -1,4 +1,4 @@
-# Citrine v0.0.8
+# Citrine v0.0.9
 # src/widgets/messages.py
 # Version: 1
 # Purpose: Custom Textual widgets for the chat timeline.
