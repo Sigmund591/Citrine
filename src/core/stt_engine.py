@@ -9,7 +9,7 @@ import os
 
 logger = logging.getLogger("citrine.stt")
 
-class MoonshineSTT:
+class LocalSTT:
     def __init__(self):
         self._is_listening = False
         self._on_text_callback = None
@@ -28,7 +28,9 @@ class MoonshineSTT:
                 server_path = Path(__file__).parent / "stt_server.py"
                 env = os.environ.copy()
                 # Launch STT in a completely isolated process to protect the Textual asyncio event loop from GIL lockups
-                self._server_log = open('stt_server.log', 'w')
+                log_dir = Path(".citrine") / "logs"
+                log_dir.mkdir(parents=True, exist_ok=True)
+                self._server_log = open(log_dir / 'stt_server.log', 'w')
                 self._process = subprocess.Popen(
                     [sys.executable, str(server_path)],
                     stdin=subprocess.PIPE,
@@ -64,7 +66,9 @@ class MoonshineSTT:
                         self._process_text(text)
                     elif msg_type == "error":
                         logger.error(f"STT Server Error: {msg.get('message')}")
-                        with open("stt_init_error.txt", "w") as f:
+                        log_dir = Path(".citrine") / "logs"
+                        log_dir.mkdir(parents=True, exist_ok=True)
+                        with open(log_dir / "stt_init_error.txt", "w") as f:
                             f.write(f"STT Server Error: {msg.get('message')}\n")
                 except json.JSONDecodeError:
                     pass
@@ -96,7 +100,9 @@ class MoonshineSTT:
         threading.Thread(target=_send_start, daemon=True).start()
 
     def _process_text(self, text: str):
-        with open("stt_debug.txt", "a") as f:
+        log_dir = Path(".citrine") / "logs"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        with open(log_dir / "stt_debug.txt", "a") as f:
             f.write(f"[_process_text] Received: '{text}' | Callback exists: {bool(self._on_text_callback)}\n")
         if text.strip() and self._on_text_callback:
             self._on_text_callback(text.strip())
@@ -122,4 +128,4 @@ class MoonshineSTT:
             except:
                 pass
 
-stt = MoonshineSTT()
+stt = LocalSTT()
