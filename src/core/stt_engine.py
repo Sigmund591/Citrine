@@ -50,12 +50,13 @@ class LocalSTT:
                 logger.error(f"Failed to start STT server: {e}")
 
     def _read_loop(self):
-        if not self._process or not self._process.stdout:
+        process = self._process
+        if not process or not process.stdout:
             return
 
         while True:
             try:
-                line = self._process.stdout.readline()
+                line = process.stdout.readline()
                 if not line:
                     break
 
@@ -129,13 +130,34 @@ class LocalSTT:
 
         threading.Thread(target=_send_stop, daemon=True).start()
 
-    def __del__(self):
-        if self._process and self._process.stdin:
+    def shutdown(self):
+        """Explicitly terminates the background server process and releases resources."""
+        with self._lock:
+            if not self._process:
+                return
             try:
+                logger.info("Sending QUIT signal to STT Server...")
                 self._process.stdin.write("QUIT\n")
                 self._process.stdin.flush()
-            except:
-                pass
+                # Give it a moment to die gracefully
+                self._process.wait(timeout=5.0)
+            except subprocess.TimeoutExpired:
+                logger.warning("STT Server failed to exit gracefully. Force killing...")
+                self._process.kill()
+            except Exception as e:
+                logger.error(f"Error during explicit STT shutdown: {e}")
+            finally:
+                if hasattr(self, "_server_log") and self._server_log:
+                    self._server_log.close()
+                self._process = None
+                self._is_listening = False
+
+    def __del__(self):
+        # Fallback safeguard only
+        try:
+            self.shutdown()
+        except:
+            pass
 
 
 stt = LocalSTT()

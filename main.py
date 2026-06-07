@@ -193,6 +193,14 @@ class CitrineOS(UIBridgeMixin, App):
         self.daemon_task.start()
 
     async def on_unmount(self) -> None:
+        # 1. Kill the STT microphone daemon first
+        try:
+            from src.core.stt_engine import stt
+            stt.shutdown()
+        except Exception as e:
+            logger.error(f"Failed to cleanly shutdown STT: {e}")
+
+        # 2. Existing cleanups
         if hasattr(self, "mcp_client_manager") and self.mcp_client_manager:
             await self.mcp_client_manager.stop()
         if hasattr(self, "daemon_task") and self.daemon_task:
