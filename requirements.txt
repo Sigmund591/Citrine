@@ -38,6 +38,7 @@ kokoro>=0.3.0
 torch>=2.0.0
 numpy>=1.24.0
 RealtimeSTT[moonshine]>=1.0.0
+silero-vad>=6.0.0
 # ── Dev / Testing ──────────────────────────────────────────────────────────────
 # Install with: pip install -r requirements.txt -r requirements-dev.txt
 # Or: pip install -e ".[dev]"

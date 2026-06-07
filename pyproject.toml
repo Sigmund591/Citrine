@@ -25,6 +25,7 @@ dependencies = [
     "torch>=2.0.0",           # Required by Kokoro TTS
     "numpy>=1.24.0",          # Required by Kokoro TTS
     "RealtimeSTT[moonshine]>=1.0.0", # Local STT engine
+    "silero-vad>=6.0.0",      # Required by RealtimeSTT VAD
 ]
 
 [project.optional-dependencies]
