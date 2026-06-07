@@ -1,79 +1,125 @@
 import threading
 import logging
 from typing import Callable, Optional
+import subprocess
+import sys
+import json
+from pathlib import Path
+import os
 
 logger = logging.getLogger("citrine.stt")
 
 class MoonshineSTT:
     def __init__(self):
-        self.recorder = None
         self._is_listening = False
-        self._thread = None
         self._on_text_callback = None
+        self._process = None
+        self._ready = threading.Event()
         self._lock = threading.Lock()
         
-    def _ensure_initialized(self):
-        with self._lock:
-            if self.recorder is None:
-                try:
-                    import os
-                    os.environ["REALTIME_STT_NO_LOGS"] = "1"
-                    import torch
-                    torch.hub.load(repo_or_dir='snakers4/silero-vad', model='silero_vad', force_reload=False, trust_repo=True)
-                except Exception as e:
-                    pass
+        # Pre-warm the engine in the background by starting the daemon process
+        threading.Thread(target=self._start_server, daemon=True, name="STT_Warmup").start()
 
+    def _start_server(self):
+        with self._lock:
+            if self._process is not None:
+                return
+            try:
+                server_path = Path(__file__).parent / "stt_server.py"
+                env = os.environ.copy()
+                # Launch STT in a completely isolated process to protect the Textual asyncio event loop from GIL lockups
+                self._server_log = open('stt_server.log', 'w')
+                self._process = subprocess.Popen(
+                    [sys.executable, str(server_path)],
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=self._server_log,
+                    text=True,
+                    bufsize=1,
+                    env=env
+                )
+                threading.Thread(target=self._read_loop, daemon=True, name="STT_Reader").start()
+            except Exception as e:
+                logger.error(f"Failed to start STT server: {e}")
+
+    def _read_loop(self):
+        if not self._process or not self._process.stdout:
+            return
+            
+        while True:
+            try:
+                line = self._process.stdout.readline()
+                if not line:
+                    break
+                
                 try:
-                    from RealtimeSTT import AudioToTextRecorder
-                    self.recorder = AudioToTextRecorder(
-                        transcription_engine="moonshine",
-                        model="UsefulSensors/moonshine-tiny", 
-                        language="en",
-                        device="cpu"
-                    )
-                except ImportError as e:
-                    logger.error(f"Failed to import RealtimeSTT: {e}")
-                except Exception as e:
-                    logger.error(f"Failed to initialize STT: {e}")
+                    msg = json.loads(line.strip())
+                    msg_type = msg.get("type")
+                    
+                    if msg_type == "status" and msg.get("status") == "ready":
+                        self._ready.set()
+                        logger.info("STT Server is ready.")
+                    elif msg_type == "transcription":
+                        text = msg.get("text", "")
+                        self._process_text(text)
+                    elif msg_type == "error":
+                        logger.error(f"STT Server Error: {msg.get('message')}")
+                        with open("stt_init_error.txt", "w") as f:
+                            f.write(f"STT Server Error: {msg.get('message')}\n")
+                except json.JSONDecodeError:
+                    pass
+            except Exception as e:
+                logger.error(f"STT read loop error: {e}")
+                break
 
     def start_listening(self, on_text_callback: Callable[[str], None]):
-        """Starts the microphone and processing loop."""
+        """Starts the microphone and processing loop in Push-To-Talk mode."""
         if self._is_listening:
             return
 
         self._is_listening = True
         self._on_text_callback = on_text_callback
-        
-        def _listen_loop():
-            try:
-                self._ensure_initialized()
-                if not self.recorder:
-                    self._is_listening = False
-                    return
-                while self._is_listening:
-                    self.recorder.text(self._process_text)
-            except Exception as e:
-                pass
-                
-        self._thread = threading.Thread(target=_listen_loop, daemon=True, name="STT_Worker")
-        self._thread.start()
+
+        def _send_start():
+            # Wait until the daemon is fully loaded
+            if not self._ready.is_set():
+                self._ready.wait(timeout=15.0)
+            with self._lock:
+                if self._process and self._process.stdin:
+                    try:
+                        self._process.stdin.write("START\n")
+                        self._process.stdin.flush()
+                    except Exception as e:
+                        logger.error(f"Failed to send START: {e}")
+                        self._is_listening = False
+                        
+        threading.Thread(target=_send_start, daemon=True).start()
 
     def _process_text(self, text: str):
-        if text.strip() and self._on_text_callback and self._is_listening:
+        with open("stt_debug.txt", "a") as f:
+            f.write(f"[_process_text] Received: '{text}' | Callback exists: {bool(self._on_text_callback)}\n")
+        if text.strip() and self._on_text_callback:
             self._on_text_callback(text.strip())
 
     def stop_listening(self):
-        """Stops the microphone asynchronously to prevent deadlock."""
+        """Stops the microphone and transcribes whatever was recorded."""
         self._is_listening = False
-        if self.recorder:
-            rec = self.recorder
-            self.recorder = None
-            def _stop():
-                try:
-                    rec.stop()
-                    rec.shutdown()
-                except Exception:
-                    pass
-            threading.Thread(target=_stop, daemon=True).start()
+        def _send_stop():
+            with self._lock:
+                if self._process and self._process.stdin:
+                    try:
+                        self._process.stdin.write("STOP\n")
+                        self._process.stdin.flush()
+                    except Exception as e:
+                        logger.error(f"Failed to send STOP: {e}")
+        threading.Thread(target=_send_stop, daemon=True).start()
+        
+    def __del__(self):
+        if self._process and self._process.stdin:
+            try:
+                self._process.stdin.write("QUIT\n")
+                self._process.stdin.flush()
+            except:
+                pass
 
 stt = MoonshineSTT()

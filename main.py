@@ -511,6 +511,8 @@ class CitrineOS(UIBridgeMixin, App):
                 log.info("UI updated to Listening.")
 
     def _handle_transcription(self, text: str):
+        with open("stt_debug.txt", "a") as f:
+            f.write(f"[_handle_transcription] Received text in UI thread: '{text}' | Has history input: {bool(self._history_input)}\n")
         if self._history_input:
             current = self._history_input.value
             self._history_input.value = f"{current} {text}".strip()
