@@ -131,11 +131,20 @@ class SemanticSearchManager:
                 current_mtimes[row["path"]] = {"id": row["id"], "mtime": row["mtime"]}
             
         active_paths = set()
+        MAX_FILES = 500
+        hit_limit = False
         
         for path in iter_workspace_files(self.root, extensions):
+            if len(active_paths) >= MAX_FILES:
+                logger.warning(f"Workspace too large. Stopping semantic index at {MAX_FILES} files.")
+                hit_limit = True
+                break
+                
             ext = path.suffix
             rel_path = str(path.relative_to(self.root))
             mtime = path.stat().st_mtime
+            if rel_path in active_paths:
+                continue
             active_paths.add(rel_path)
             
             # Check if up to date
@@ -157,8 +166,8 @@ class SemanticSearchManager:
             if not valid_chunks:
                 continue
                 
-            # Insert new file record
-            cursor = await self.db.conn.execute("INSERT INTO indexed_files (path, mtime) VALUES (?, ?)", (rel_path, mtime))
+            # Insert new file record (use REPLACE to prevent UNIQUE constraint failures during race conditions)
+            cursor = await self.db.conn.execute("INSERT OR REPLACE INTO indexed_files (path, mtime) VALUES (?, ?)", (rel_path, mtime))
             file_id = cursor.lastrowid
             
             # Vectorize chunks
@@ -191,7 +200,11 @@ class SemanticSearchManager:
             dirty = True
             
         # Clean up deleted files from DB
-        deleted_paths = set(current_mtimes.keys()) - active_paths
+        if hit_limit:
+            deleted_paths = set()
+        else:
+            deleted_paths = set(current_mtimes.keys()) - active_paths
+            
         for rel_path in deleted_paths:
             await self.db.conn.execute("DELETE FROM indexed_files WHERE path = ?", (rel_path,))
             dirty = True
@@ -200,7 +213,10 @@ class SemanticSearchManager:
             await self.db.conn.commit()
             
         if dirty:
-            return f"Successfully synced semantic index. Indexed {files_indexed} files and created {chunks_added} chunks."
+            msg = f"Successfully synced semantic index. Indexed {files_indexed} files and created {chunks_added} chunks."
+            if hit_limit:
+                msg += f" (Capped at {MAX_FILES} files due to large workspace)"
+            return msg
         return "Semantic index is already up to date."
 
     async def search(self, query: str, top_k: int = 5) -> str:

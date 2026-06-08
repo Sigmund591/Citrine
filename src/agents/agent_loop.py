@@ -102,7 +102,9 @@ class ReActAgent:
         )
         # Level 3: Semantic Auto-Injection
         if len(user_goal) > 5 and tool_executor.semantic_manager is not None:
+            self.ui.update_status(state="Indexing Workspace...")
             await tool_executor.semantic_manager.sync_index()
+            self.ui.update_status(state="Searching Memory...")
             semantic_results = await tool_executor.semantic_manager.search(
                 user_goal, top_k=3
             )
