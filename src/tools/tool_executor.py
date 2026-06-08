@@ -37,10 +37,10 @@ class _LegacyRegistryProxy:
             "rename_file", "delete_file", "mkdir", "apply_edits",
             "recall_past_session", "remember_fact", "update_scratchpad",
             "type_check_file", "session_search", "list_skills", 
-            "load_skill", "list_workspaces", "search_skills", 
+            "load_skill", "list_workspaces", 
             "get_project_outline", "find_function_references", 
             "find_class_references", "semantic_search", 
-            "sync_semantic_index", "get_env", "ping"
+            "sync_semantic_index", "get_env"
         }
 
     def unlock_tool(self, name: str):
