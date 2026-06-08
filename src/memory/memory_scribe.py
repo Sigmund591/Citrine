@@ -143,6 +143,12 @@ class MemoryScribe:
             lines.append(self._format_chat_history(chat_history_copy))
         try:
             file_path.write_text("\n".join(lines), encoding="utf-8")
+            
+            # Also save raw JSON for seamless session restoration
+            if chat_history_copy:
+                import json
+                json_path = turn_dir / "chat_history.json"
+                json_path.write_text(json.dumps(chat_history_copy, indent=2), encoding="utf-8")
         except OSError:
             pass
 

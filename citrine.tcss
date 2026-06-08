@@ -111,7 +111,8 @@ StatusBar > Label {
 AgentStatePanel {
     width: 36;
     background: $c-panel;
-    border-right: solid $c-border;
+    border-left: solid $c-border;
+    border-right: none;
     padding: 1 2;
     layout: vertical;
 }
@@ -528,3 +529,35 @@ Footer > .footer--description {
     background: $c-accent;
     color: $c-panel;
 }
+
+/* ── Session Panel ────────────────────────────────────────────────────── */
+
+SessionPanel {
+    width: 30;
+    background: $c-panel;
+    border-right: solid $c-border;
+    layout: vertical;
+}
+
+Screen.-narrow SessionPanel {
+    display: none;
+}
+
+.session-panel-title {
+    color: $c-primary;
+    text-style: bold;
+    padding: 1 2;
+    border-bottom: solid $c-border;
+    width: 100%;
+}
+
+.session-item {
+    padding: 1 2;
+    border-bottom: solid $c-border;
+    height: auto;
+}
+
+.session-item:hover {
+    background: $c-elevated;
+}
+

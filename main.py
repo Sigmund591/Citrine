@@ -47,6 +47,7 @@ from src.ui.widgets.banner import create_banner_widget
 from src.ui.bridge import UIBridgeMixin
 from src.ui.widgets.slash_hints import SlashHints
 from src.ui.widgets.messages import ThinkingMessage
+from src.ui.widgets.session_panel import SessionPanel
 
 logger = logging.getLogger("citrine.tui")
 
@@ -120,7 +121,7 @@ class CitrineOS(UIBridgeMixin, App):
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="body"):
-            yield AgentStatePanel()
+            yield SessionPanel(workspace_root=WORKSPACE_ROOT)
             with Vertical(id="main-pane"):
                 yield VerticalScroll(id="chat-timeline")
                 yield SlashHints(id="slash-hints", classes="slash-hints")
@@ -128,6 +129,7 @@ class CitrineOS(UIBridgeMixin, App):
                 with Horizontal(id="prompt-bar", classes="prompt-bar"):
                     yield HistoryInput(history_file=HISTORY_FILE, placeholder="❯ ")
                     yield Button("🎙️", id="stt-toggle")
+            yield AgentStatePanel()
         yield Footer()
 
     async def on_mount(self) -> None:
@@ -145,6 +147,8 @@ class CitrineOS(UIBridgeMixin, App):
         self.set_interval(60.0, self._check_ambient_murmur)
         self._timeline = self.query_one("#chat-timeline", VerticalScroll)
         self._panel = self.query_one(AgentStatePanel)
+        self._panel.display = False  # Hidden until first prompt
+        self._session_panel = self.query_one(SessionPanel)
         self._status_bar = self.query_one(StatusBar)
         self._history_input = self.query_one(HistoryInput)
         self._slash_hints = self.query_one("#slash-hints", SlashHints)
@@ -282,8 +286,8 @@ class CitrineOS(UIBridgeMixin, App):
     # ── Sidebar / scroll / copy actions ─────────────────────────────────────
 
     def action_toggle_sidebar(self) -> None:
-        if self._panel:
-            self._panel.display = not self._panel.display
+        if hasattr(self, "_session_panel") and self._session_panel:
+            self._session_panel.display = not self._session_panel.display
 
     def action_copy_last(self) -> None:
         try:
@@ -327,7 +331,7 @@ class CitrineOS(UIBridgeMixin, App):
             self.update_status("Idle", None, None)
             self._reenable_input()
 
-    def action_clear_chat(self) -> None:
+    def action_clear_chat(self, notify: bool = True) -> None:
         self.chat_history.clear()
         self.turn_count = 1
         self._recent_tools.clear()
@@ -343,8 +347,10 @@ class CitrineOS(UIBridgeMixin, App):
             self._panel.tools_used = 0
             self._panel.turn_tool_count = 0
             self._panel.turn_tool_errors = 0
-        self.notify("Cognitive timeline cleared", severity="information", timeout=2)
-        self.info("Cognitive timeline cleared.")
+            
+        if notify:
+            self.notify("Cognitive timeline cleared", severity="information", timeout=2)
+            self.info("Cognitive timeline cleared.")
 
     # ── Slash commands ──────────────────────────────────────────────────────
 
@@ -598,6 +604,14 @@ class CitrineOS(UIBridgeMixin, App):
         if self._slash_hints:
             self._slash_hints.hide()
 
+        # Show agent panel on first prompt
+        if self._panel and not self._panel.display:
+            self._panel.display = True
+            
+        # Refresh session panel to update the title with the first prompt
+        if hasattr(self, "_session_panel") and self._session_panel:
+            self._session_panel.load_sessions()
+
         # Dismiss welcome banner on first input
         self._dismiss_banner()
 
@@ -674,6 +688,75 @@ class CitrineOS(UIBridgeMixin, App):
             self._history_input.placeholder = "❯ "
             self._history_input.disabled = False
             self._history_input.focus()
+
+
+    # ── Session Management ──────────────────────────────────────────────────
+
+    async def on_session_panel_session_selected(self, message: SessionPanel.SessionSelected) -> None:
+        await self.load_session(message.session_id)
+
+    async def load_session(self, session_id: str) -> None:
+        self.update_status(f"Loading session {session_id}...", None, None)
+        
+        # 1. Clear current chat UI without notification spam
+        self.action_clear_chat(notify=False)
+        
+        # 2. Update session variables
+        self.session_id = session_id
+        self.scribe = MemoryScribe(WORKSPACE_ROOT, session_id)
+        await self.scribe.initialize()
+        
+        self.turns_folder = str(self.scribe.turns_dir)
+        self.tool_executor.session_id = self.session_id
+        self.tool_executor.session_dir = self.scribe.session_dir
+        self.agent.scribe = self.scribe
+        
+        # 3. Load latest turn's chat_history.json
+        import json
+        history_loaded = False
+        if self.scribe.turns_dir.exists():
+            turns = sorted(list(self.scribe.turns_dir.glob("turn_*")))
+            if turns:
+                latest_turn = turns[-1]
+                history_file = latest_turn / "chat_history.json"
+                if history_file.exists():
+                    try:
+                        self.chat_history = json.loads(history_file.read_text(encoding="utf-8"))
+                        history_loaded = True
+                    except Exception as e:
+                        logger.error(f"Failed to load chat_history.json: {e}")
+                        
+        # 4. Re-mount UI visually
+        if history_loaded and self.chat_history:
+            self._panel.display = True
+            
+            # Simple mounting of basic messages
+            from src.ui.widgets.messages import UserMessage, AgentMessage, TurnHeader
+            
+            for msg in self.chat_history:
+                role = msg.get("role")
+                if role == "system":
+                    continue
+                    
+                content = msg.get("raw_content", msg.get("content", ""))
+                timestamp = msg.get("timestamp", "")
+                
+                if role == "user":
+                    turn_num = msg.get("turn", 1)
+                    await self._timeline.mount(TurnHeader(turn_number=turn_num, timestamp=timestamp))
+                    await self._timeline.mount(UserMessage(content, timestamp=timestamp))
+                elif role == "assistant":
+                    # Recreate an AgentMessage with finalized stream
+                    agent_msg = AgentMessage(content=content, title="Agent")
+                    await self._timeline.mount(agent_msg)
+                    agent_msg.finalize_stream()
+                
+            self.turn_count = self.chat_history[-1].get("turn", self.turn_count)
+            self._timeline.scroll_end(animate=False)
+            self.update_status("Idle", None, None)
+        else:
+            self.update_status("Idle", None, None)
+            self.info("Created new session context for older session.")
 
 
 def main() -> None:
