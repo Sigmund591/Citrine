@@ -48,7 +48,8 @@ class SessionPanel(Vertical):
                             pass
 
             # Create the session item widget
-            item = Static(f"[b]{title}[/b]\n[dim]{s.name}[/dim]", classes="session-item", id=f"session-{s.name}")
+            item = Static(f"[b]{title}[/b]\n[dim]{s.name}[/dim]", classes="session-item")
+            item._session_id = s.name
             session_list.mount(item)
 
     class SessionSelected(Message):
@@ -58,6 +59,6 @@ class SessionPanel(Vertical):
 
     def on_click(self, event) -> None:
         target = event.widget
-        if target and target.has_class("session-item") and target.id:
-            session_id = target.id.replace("session-", "")
+        if target and target.has_class("session-item") and hasattr(target, "_session_id"):
+            session_id = getattr(target, "_session_id")
             self.post_message(self.SessionSelected(session_id))
