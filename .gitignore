@@ -25,3 +25,9 @@ snapshot/
 docs/Transcript.md
 src/citrine.egg-info/
 citrine.prof
+
+#Development
+tests/
+citrine.prof
+profile_runner.py
+
