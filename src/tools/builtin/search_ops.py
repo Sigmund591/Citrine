@@ -192,7 +192,21 @@ def load_skill(skill_name: str) -> str:
     skill_file = matches[0]
     try:
         content = skill_file.read_text(encoding="utf-8")
-        return f"--- {skill_file.relative_to(get_executor().install_dir)} ---\n{content}"
+        import re
+        unlocked = "its tools"
+        match = re.search(r"allowed-tools:\s*(.+)", content)
+        if match:
+            tools_list = re.findall(r"[\w_-]+", match.group(1))
+            if tools_list:
+                unlocked = f"tools: {', '.join(tools_list)}"
+                
+        return (
+            f"[SYSTEM SUCCESS] Skill '{skill_name}' loaded! "
+            f"The following tools are now UNLOCKED and ready for you to call: {unlocked}\n"
+            f"DO NOT CALL load_skill FOR THIS SKILL AGAIN.\n\n"
+            f"--- {skill_file.relative_to(get_executor().install_dir)} ---\n"
+            f"{content}"
+        )
     except Exception as e:
         return f"[ERROR] Could not read skill playbook: {e}"
 

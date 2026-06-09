@@ -7,6 +7,7 @@
 import hashlib
 import json
 import uuid
+import re
 
 import time
 import asyncio
@@ -90,6 +91,20 @@ class ReActAgent:
         turn_dir = self.scribe.create_turn_context(turn_id)
         tool_executor.session_dir = turn_dir / "tool_results"
         self.output_folder = str(turn_dir / "Artifacts")
+
+        # Session tool scope: Clear previous tools, then re-unlock any from the current session history
+        if hasattr(self.tool_registry, "clear_discovered_tools"):
+            self.tool_registry.clear_discovered_tools()
+            
+        for msg in chat_history:
+            if msg.get("role") == "tool":
+                content = str(msg.get("content", ""))
+                if "allowed-tools:" in content:
+                    match = re.search(r"allowed-tools:\s*(.+)", content)
+                    if match:
+                        for t_name in re.findall(r"[\w_-]+", match.group(1)):
+                            if hasattr(self.tool_registry, "unlock_tool"):
+                                self.tool_registry.unlock_tool(t_name.strip())
 
         telemetry = TelemetryEmitter(turn_id, str(turn_dir))
         
@@ -481,24 +496,23 @@ class ReActAgent:
                             budget_remaining = active_tool_budget - tools_used
                             self.ui.print_tool_call(tool_name, target, len(tool_result), status, budget=budget_remaining, content=tool_result, duration_ms=duration_ms)
                             self.ui.update_tool_budget(tools_used, active_tool_budget)
-                            
-                            if (tool_name == "read_file" and "skills/" in target.replace("\\", "/") and target.endswith("SKILL.md")) or tool_name == "load_skill":
+                            target_clean = re.sub(r"\s*\(Lines.*?\)$", "", target)
+                            if (tool_name == "read_file" and "skills/" in target_clean.replace("\\", "/") and target_clean.endswith("SKILL.md")) or tool_name == "load_skill":
                                 if status == "success":
                                     try:
                                         if tool_name == "load_skill":
-                                            skill_name = target
+                                            skill_name = target_clean
                                         else:
-                                            parts = target.replace("\\", "/").split("/")
+                                            parts = target_clean.replace("\\", "/").split("/")
                                             skill_name = parts[-2] if len(parts) >= 2 else "Unknown"
                                             
                                         formatted_skill = skill_name.replace("-", " ").replace("_", " ").title()
                                         self.ui.set_turn(turn_id, formatted_skill)
                                             
                                         # Parse tool_result for allowed-tools
-                                        import re
-                                        match = re.search(r"allowed-tools:\s*([^\n]+)", tool_result)
+                                        match = re.search(r"allowed-tools:\s*(.+)", tool_result)
                                         if match:
-                                            allowed_tools = match.group(1).split()
+                                            allowed_tools = re.findall(r"[\w_-]+", match.group(1))
                                             for t_name in allowed_tools:
                                                 if hasattr(self.tool_registry, "unlock_tool"):
                                                     self.tool_registry.unlock_tool(t_name.strip())
