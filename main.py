@@ -709,7 +709,8 @@ class CitrineOS(UIBridgeMixin, App):
         self.turns_folder = str(self.scribe.turns_dir)
         self.tool_executor.session_id = self.session_id
         self.tool_executor.session_dir = self.scribe.session_dir
-        self.agent.scribe = self.scribe
+        if self.agent:
+            self.agent.scribe = self.scribe
         
         # 3. Load latest turn's chat_history.json
         import json
@@ -728,7 +729,8 @@ class CitrineOS(UIBridgeMixin, App):
                         
         # 4. Re-mount UI visually
         if history_loaded and self.chat_history:
-            self._panel.display = True
+            if self._panel:
+                self._panel.display = True
             
             # Simple mounting of basic messages
             from src.ui.widgets.messages import UserMessage, AgentMessage, TurnHeader
@@ -738,21 +740,24 @@ class CitrineOS(UIBridgeMixin, App):
                 if role == "system":
                     continue
                     
-                content = msg.get("raw_content", msg.get("content", ""))
+                content = str(msg.get("raw_content", msg.get("content", "")))
                 timestamp = msg.get("timestamp", "")
                 
                 if role == "user":
                     turn_num = msg.get("turn", 1)
-                    await self._timeline.mount(TurnHeader(turn_number=turn_num, timestamp=timestamp))
-                    await self._timeline.mount(UserMessage(content, timestamp=timestamp))
+                    if self._timeline:
+                        await self._timeline.mount(TurnHeader(turn_number=turn_num, timestamp=timestamp))
+                        await self._timeline.mount(UserMessage(content, timestamp=timestamp))
                 elif role == "assistant":
                     # Recreate an AgentMessage with finalized stream
                     agent_msg = AgentMessage(content=content, title="Agent")
-                    await self._timeline.mount(agent_msg)
+                    if self._timeline:
+                        await self._timeline.mount(agent_msg)
                     agent_msg.finalize_stream()
                 
             self.turn_count = self.chat_history[-1].get("turn", self.turn_count)
-            self._timeline.scroll_end(animate=False)
+            if self._timeline:
+                self._timeline.scroll_end(animate=False)
             self.update_status("Idle", None, None)
         else:
             self.update_status("Idle", None, None)

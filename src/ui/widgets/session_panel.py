@@ -5,6 +5,11 @@ from textual.app import ComposeResult
 from textual.containers import Vertical, VerticalScroll
 from textual.widgets import Static
 
+class SessionItem(Static):
+    def __init__(self, renderable: str, session_id: str, **kwargs):
+        super().__init__(renderable, **kwargs)
+        self._session_id = session_id
+
 class SessionPanel(Vertical):
     def __init__(self, workspace_root: Path, **kwargs):
         super().__init__(**kwargs)
@@ -48,8 +53,7 @@ class SessionPanel(Vertical):
                             pass
 
             # Create the session item widget
-            item = Static(f"[b]{title}[/b]\n[dim]{s.name}[/dim]", classes="session-item")
-            item._session_id = s.name
+            item = SessionItem(renderable=f"[b]{title}[/b]\n[dim]{s.name}[/dim]", session_id=s.name, classes="session-item")
             session_list.mount(item)
 
     class SessionSelected(Message):
@@ -59,6 +63,5 @@ class SessionPanel(Vertical):
 
     def on_click(self, event) -> None:
         target = event.widget
-        if target and target.has_class("session-item") and hasattr(target, "_session_id"):
-            session_id = getattr(target, "_session_id")
-            self.post_message(self.SessionSelected(session_id))
+        if target and isinstance(target, SessionItem):
+            self.post_message(self.SessionSelected(target._session_id))
