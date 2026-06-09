@@ -170,7 +170,7 @@ def remember_fact(
 
     file_path.write_text(new_content, encoding="utf-8")
 
-    return "Success. USER memory updated (changes visible next session)."
+    return "[SYSTEM SUCCESS] USER memory updated (changes visible next session)."
 
 
 class UpdateScratchpadArgs(BaseModel):
@@ -191,6 +191,6 @@ def update_scratchpad(content: str) -> str:
         scratchpad_path.parent.mkdir(parents=True, exist_ok=True)
         
         scratchpad_path.write_text(content, encoding="utf-8")
-        return "Successfully updated scratchpad."
+        return "[SYSTEM SUCCESS] Successfully updated scratchpad."
     except Exception as e:
         return f"[ERROR] Could not update scratchpad: {e}"

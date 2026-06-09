@@ -45,7 +45,7 @@ async def run_python_snippet(code: str) -> str:
         if returncode != 0:
             return f"[ERROR] Script exited with code {returncode}:\n{output}"
 
-        return output or "(executed successfully with no output)"
+        return output or "[SYSTEM SUCCESS] (executed successfully with no output)"
     except Exception as e:
         return f"[ERROR] Execution failed: {e}"
     finally:
@@ -97,7 +97,7 @@ async def run_bash_command(command: str) -> str:
         if returncode != 0:
             return f"[ERROR] Command exited with code {returncode}:\n{output}"
             
-        return output or "(executed successfully with no output)"
+        return output or "[SYSTEM SUCCESS] (executed successfully with no output)"
     except Exception as e:
         return f"[ERROR] Execution failed: {e}"
 

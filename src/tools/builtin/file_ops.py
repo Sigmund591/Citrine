@@ -76,7 +76,7 @@ async def write_file(path: str, content: str) -> str:
         resolved.parent.mkdir(parents=True, exist_ok=True)
         resolved.write_text(content, encoding="utf-8")
         await _maybe_commit_memory(get_executor(), resolved, "write")
-        return f"Successfully wrote to {path}"
+        return f"[SYSTEM SUCCESS] Successfully wrote to {path}"
     except Exception as e:
         return f"[ERROR] Could not write file: {e}"
 
@@ -166,7 +166,7 @@ async def patch_file(path: str, search_string: str, replace_string: str) -> str:
         new_content = content.replace(search_string, replace_string)
         resolved.write_text(new_content, encoding="utf-8")
         await _maybe_commit_memory(get_executor(), resolved, "patch")
-        return f"Successfully patched {path}"
+        return f"[SYSTEM SUCCESS] Successfully patched {path}"
     except Exception as e:
         return f"[ERROR] Could not patch file: {e}"
 
@@ -188,7 +188,7 @@ async def rename_file(old_path: str, new_path: str) -> str:
         new_res.parent.mkdir(parents=True, exist_ok=True)
         os.rename(old_res, new_res)
         await _maybe_commit_memory(get_executor(), new_res, f"rename from {old_path}")
-        return f"Successfully renamed {old_path} to {new_path}"
+        return f"[SYSTEM SUCCESS] Successfully renamed {old_path} to {new_path}"
     except Exception as e:
         return f"[ERROR] Rename failed: {e}"
 
@@ -209,7 +209,7 @@ async def delete_file(path: str) -> str:
         else:
             os.remove(resolved)
         await _maybe_commit_memory(get_executor(), resolved, "delete")
-        return f"Successfully deleted {path}"
+        return f"[SYSTEM SUCCESS] Successfully deleted {path}"
     except Exception as e:
         return f"[ERROR] Delete failed: {e}"
 
@@ -224,7 +224,7 @@ async def mkdir(path: str) -> str:
         resolved = get_executor()._resolve_path(path)
         resolved.mkdir(parents=True, exist_ok=True)
         await _maybe_commit_memory(get_executor(), resolved, "mkdir")
-        return f"Successfully created directory {path}"
+        return f"[SYSTEM SUCCESS] Successfully created directory {path}"
     except Exception as e:
         return f"[ERROR] Mkdir failed: {e}"
 
@@ -315,5 +315,5 @@ async def apply_edits(edit_blocks: str) -> str:
     for resolved_path, new_content in staged.items():
         resolved_path.write_text(new_content, encoding="utf-8")
         await _maybe_commit_memory(get_executor(), resolved_path, "apply_edits")
-    results.append(f"Applied edits across {len(staged)} file(s) atomically.")
+    results.append(f"[SYSTEM SUCCESS] Applied edits across {len(staged)} file(s) atomically.")
     return "\n".join(results)
