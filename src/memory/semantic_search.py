@@ -54,7 +54,7 @@ class SemanticSearchManager:
             )
             return [d["embedding"] for d in response.data]
         except Exception as e:
-            logger.error(f"Embeddings failed: {e}")
+            logger.error(f"Embeddings failed: {e}. If using Ollama, ensure you have pulled the model: `ollama pull {self.model}`")
             return []
 
     async def _get_embedding(self, text: str) -> List[float]:
