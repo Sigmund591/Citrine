@@ -158,6 +158,7 @@ class KernelAdapter:
             completion_tokens = 0
             response = await litellm.acompletion(**kwargs)  # type: ignore
             tool_calls_buffer = {}
+            self.in_manual_thought = False
             
             async for chunk in response:
                 if start_time is None:
@@ -202,7 +203,27 @@ class KernelAdapter:
                 
                 content_chunk = getattr(delta, "content", None)
                 if content_chunk:
-                    yield ("agent", content_chunk)
+                    # Handle manual <think> tags for models that emit them in content
+                    if not getattr(self, "in_manual_thought", False):
+                        if "<think>" in content_chunk:
+                            parts = content_chunk.split("<think>", 1)
+                            if parts[0]:
+                                yield ("agent", parts[0])
+                            self.in_manual_thought = True
+                            if parts[1]:
+                                yield ("thinking", parts[1])
+                        else:
+                            yield ("agent", content_chunk)
+                    else:
+                        if "</think>" in content_chunk:
+                            parts = content_chunk.split("</think>", 1)
+                            if parts[0]:
+                                yield ("thinking", parts[0])
+                            self.in_manual_thought = False
+                            if parts[1]:
+                                yield ("agent", parts[1])
+                        else:
+                            yield ("thinking", content_chunk)
                 
             end_time = time.perf_counter()
             duration = end_time - start_time if start_time else 0
