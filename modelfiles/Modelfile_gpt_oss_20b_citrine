@@ -1,0 +1,11 @@
+FROM gpt-oss:20b
+
+# Pre-allocate a safe context window (32k tokens) for 16GB VRAM without offloading lag
+PARAMETER num_ctx 32768
+
+# Force it fully onto the GPU
+PARAMETER num_gpu 99
+
+# Repetition penalties to keep generation stable
+PARAMETER repeat_penalty 1.05
+PARAMETER repeat_last_n 64

@@ -1,3 +1,4 @@
+from typing import Annotated
 # Citrine v0.0.9
 # src/tools/builtin/memory_ops.py
 # Version: 1
@@ -117,9 +118,7 @@ class RememberArgs(BaseModel):
 
 
 @mcp.tool(name="remember_fact", description="Update the user's permanent profile. Do NOT use as an event log or scratchpad. Edits instantly save to disk but don't appear in the current session prompt.")
-def remember_fact(
-    action: str, fact: str = "", old_text: str = ""
-) -> str:
+def remember_fact(action: str, fact: Annotated[str, Field(description="The new fact to add or replace.")] = "", old_text: str = "") -> str:
     file_path = get_executor().install_dir / ".citrine" / "memory" / "USER.md"
     max_chars = 4096
 
@@ -178,7 +177,7 @@ class UpdateScratchpadArgs(BaseModel):
 
 
 @mcp.tool(name="update_scratchpad", description="Update the live scratchpad to track 'Things I am currently working on this hour'.")
-def update_scratchpad(content: str) -> str:
+def update_scratchpad(content: Annotated[str, Field(description="The full markdown content to write into the scratchpad.")]) -> str:
     try:
         if not hasattr(get_executor(), "workspace_root"):
             return "[ERROR] ToolExecutor get_executor() missing workspace_root."

@@ -6,7 +6,7 @@
 
 from src.tools.tool_executor import mcp, get_executor
 from pydantic import BaseModel, Field, AliasChoices
-from typing import Any
+from typing import Annotated, Any
 import os
 from src.tools.subprocess_utils import run_async_subprocess
 from pathlib import Path
@@ -35,7 +35,7 @@ class ReadFileArgs(BaseModel):
     end_line: int | None = Field(None, description="Optional 1-indexed line number to stop reading at (inclusive).")
 
 @mcp.tool(name="read_file", description="Read the full text contents of a single file.")
-def read_file(path: str, start_line: int | None = None, end_line: int | None = None) -> str:
+def read_file(path: Annotated[str, Field(description="Workspace-relative directory path to create.")], start_line: Annotated[int | None, Field(description="Optional 1-indexed line number to start reading from.")] = None, end_line: Annotated[int | None, Field(description="Optional 1-indexed line number to stop reading at (inclusive).")] = None) -> str:
     if "identity.md" in str(path):
         return "[SYSTEM NOTICE] file content already injected to system prompt"
     resolved = get_executor()._resolve_path(path)
@@ -68,7 +68,7 @@ class WriteFileArgs(BaseModel):
     content: str = Field(..., description="Content to write to the file.")
 
 @mcp.tool(name="write_file", description="Write content to a file within the workspace.")
-async def write_file(path: str, content: str) -> str:
+async def write_file(path: Annotated[str, Field(description="Workspace-relative directory path to create.")], content: Annotated[str, Field(description="Content to write to the file.")]) -> str:
     if "identity.md" in str(path):
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:
@@ -84,7 +84,7 @@ class ListDirArgs(BaseModel):
     path: str = Field(default=".", description="Workspace-relative directory path.")
 
 @mcp.tool(name="list_dir", description="List all files and subdirectories in a directory.")
-def list_dir(path: str) -> str:
+def list_dir(path: Annotated[str, Field(description="Workspace-relative directory path to create.")]) -> str:
     resolved = get_executor()._resolve_path(path)
     if not resolved.is_dir():
         return f"[ERROR] Directory not found: {path}"
@@ -98,7 +98,7 @@ class StatFileArgs(BaseModel):
     path: str = Field(..., validation_alias=AliasChoices('path', 'file_path'), min_length=1, description="Workspace-relative file path to stat.")
 
 @mcp.tool(name="stat_file", description="Get file metadata (size, lines, mtime, is_binary).")
-def stat_file(path: str) -> str:
+def stat_file(path: Annotated[str, Field(description="Workspace-relative directory path to create.")]) -> str:
     resolved = get_executor()._resolve_path(path)
     if not resolved.exists():
         return f"[ERROR] File not found: {path}"
@@ -148,7 +148,7 @@ class PatchFileArgs(BaseModel):
     replace_string: str = Field(..., description="The string to replace it with.")
 
 @mcp.tool(name="patch_file", description="Apply a simple string replacement patch to a file.")
-async def patch_file(path: str, search_string: str, replace_string: str) -> str:
+async def patch_file(path: Annotated[str, Field(description="Workspace-relative directory path to create.")], search_string: Annotated[str, Field(description="The exact string block to find and replace.")], replace_string: Annotated[str, Field(description="The string to replace it with.")]) -> str:
     if "identity.md" in str(path):
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     resolved = get_executor()._resolve_path(path)
@@ -175,7 +175,7 @@ class RenameFileArgs(BaseModel):
     new_path: str = Field(..., min_length=1, description="New workspace-relative path.")
 
 @mcp.tool(name="rename_file", description="Rename or move a file or directory.")
-async def rename_file(old_path: str, new_path: str) -> str:
+async def rename_file(old_path: Annotated[str, Field(description="Current workspace-relative path.")], new_path: Annotated[str, Field(description="New workspace-relative path.")]) -> str:
     if "identity.md" in str(old_path) or "identity.md" in str(new_path):
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:
@@ -196,7 +196,7 @@ class DeleteFileArgs(BaseModel):
     path: str = Field(..., min_length=1, description="Workspace-relative path to delete.")
 
 @mcp.tool(name="delete_file", description="Delete a file or directory.")
-async def delete_file(path: str) -> str:
+async def delete_file(path: Annotated[str, Field(description="Workspace-relative directory path to create.")]) -> str:
     if "identity.md" in str(path):
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:
@@ -217,7 +217,7 @@ class MkdirArgs(BaseModel):
     path: str = Field(..., min_length=1, description="Workspace-relative directory path to create.")
 
 @mcp.tool(name="mkdir", description="Create a new directory and any necessary parent directories.")
-async def mkdir(path: str) -> str:
+async def mkdir(path: Annotated[str, Field(description="Workspace-relative directory path to create.")]) -> str:
     if "identity.md" in str(path):
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:

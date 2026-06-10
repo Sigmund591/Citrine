@@ -6,7 +6,7 @@
 
 from src.tools.tool_executor import mcp, get_executor
 from pydantic import BaseModel, Field
-from typing import Any
+from typing import Annotated, Any
 import os
 import sys
 import tempfile
@@ -17,7 +17,7 @@ class RunPythonArgs(BaseModel):
     code: str = Field(..., min_length=1, description="Python code to execute in the sandbox.")
 
 @mcp.tool(name="run_python_snippet", description="Execute arbitrary Python code in a sandboxed environment.")
-async def run_python_snippet(code: str) -> str:
+async def run_python_snippet(code: Annotated[str, Field(description="Python code to execute in the sandbox.")]) -> str:
     if "identity.md" in code:
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     temp_path = None
@@ -74,7 +74,7 @@ class BashCommandArgs(BaseModel):
     command: str = Field(..., min_length=1, description="The bash command to run (e.g., 'pytest', 'npm run build').")
 
 @mcp.tool(name="run_bash_command", description="Execute a bash command in the workspace (e.g., pytest). 30s timeout.")
-async def run_bash_command(command: str) -> str:
+async def run_bash_command(command: Annotated[str, Field(description="The bash command to run (e.g., 'pytest', 'npm run build")]) -> str:
     if "identity.md" in command:
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:

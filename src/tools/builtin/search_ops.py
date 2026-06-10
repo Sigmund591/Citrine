@@ -1,3 +1,4 @@
+from typing import Annotated
 # Citrine v0.0.9
 # src/tools/builtin/search_ops.py
 # Version: 1
@@ -16,7 +17,7 @@ class GrepArgs(BaseModel):
     path: str = Field(default=".", description="Workspace-relative path to search within.")
 
 @mcp.tool(name="grep", description="Search file contents recursively for a text pattern.")
-async def grep(pattern: str, path: str = ".") -> str:
+async def grep(pattern: Annotated[str, Field(description="Glob pattern (e.g., '*.py")], path: Annotated[str, Field(description="Workspace-relative path to search within.")] = ".") -> str:
     if not pattern:
         return "[ERROR] search pattern cannot be empty."
     resolved = get_executor()._resolve_path(path)
@@ -53,7 +54,7 @@ class FindArgs(BaseModel):
     directory: str = Field(default=".", description="Workspace-relative directory to search.")
 
 @mcp.tool(name="find", description="Locate files matching a glob pattern.")
-def find(pattern: str, directory: str = ".") -> str:
+def find(pattern: Annotated[str, Field(description="Glob pattern (e.g., '*.py")], directory: Annotated[str, Field(description="Workspace-relative directory to search.")] = ".") -> str:
     resolved = get_executor()._resolve_path(directory)
     if not resolved.is_dir():
         return f"[ERROR] Directory not found: {directory}"
@@ -73,7 +74,7 @@ class SemanticSearchArgs(BaseModel):
     top_k: int = Field(default=5, description="Number of top results to return.")
 
 @mcp.tool(name="semantic_search", description="Perform a vector-based semantic search over the codebase using embeddings.")
-async def semantic_search(query: str, top_k: int = 5) -> str:
+async def semantic_search(query: Annotated[str, Field(description="Exact keyword search query for past conversational turns.")], top_k: Annotated[int, Field(description="Number of top results to return.")] = 5) -> str:
     return await get_executor().semantic_manager.search(query, top_k)
 
 class SyncSemanticIndexArgs(BaseModel):
@@ -171,7 +172,7 @@ class LoadSkillArgs(BaseModel):
     skill_name: str = Field(..., description="The name of the skill playbook to load (e.g., 'git-ops', 'web-search').")
 
 @mcp.tool(name="load_skill", description="Load and read the playbook instructions for a specific skill. Unlocks any locked tools associated with that skill.")
-def load_skill(skill_name: str) -> str:
+def load_skill(skill_name: Annotated[str, Field(description="The name of the skill playbook to load (e.g., 'git-ops', 'web-search")]) -> str:
     if get_executor() is None or not hasattr(get_executor(), "install_dir"):
         return "[ERROR] No valid execution get_executor() available (missing install_dir)."
         
@@ -214,7 +215,7 @@ class SessionSearchArgs(BaseModel):
     query: str = Field(..., min_length=1, description="Exact keyword search query for past conversational turns.")
 
 @mcp.tool(name="session_search", description="Exact keyword search across all past conversational turns and artifacts.")
-async def session_search(query: str) -> str:
+async def session_search(query: Annotated[str, Field(description="Exact keyword search query for past conversational turns.")]) -> str:
     if get_executor() is None or not hasattr(get_executor(), "workspace_root"):
         return "[ERROR] No valid execution get_executor() available."
         

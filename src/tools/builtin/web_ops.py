@@ -6,14 +6,14 @@
 
 from src.tools.tool_executor import mcp, get_executor
 from pydantic import BaseModel, Field
-from typing import Any
+from typing import Annotated, Any
 
 class WebSearchArgs(BaseModel):
     query: str = Field(..., min_length=1, description="The search query to look up on the web.")
     max_results: int = Field(default=5, description="Maximum number of results to return.")
 
 @mcp.tool(name="web_search", description="Search the internet for real-time information or external documentation.")
-def web_search(query: str, max_results: int = 5) -> str:
+def web_search(query: Annotated[str, Field(description="The search query to look up on the web.")], max_results: Annotated[int, Field(description="Maximum number of results to return.")] = 5) -> str:
     try:
         from ddgs import DDGS
         with DDGS() as ddgs:
@@ -35,7 +35,7 @@ class FetchUrlArgs(BaseModel):
     url: str = Field(..., min_length=1, description="The full URL to fetch (e.g. https://docs.python.org/...).")
 
 @mcp.tool(name="fetch_url", description="Fetch and read the text content of a URL (e.g., docs, StackOverflow).")
-def fetch_url(url: str) -> str:
+def fetch_url(url: Annotated[str, Field(description="The full URL to fetch (e.g. https://docs.python.org/...).")]) -> str:
     import urllib.request
     import urllib.error
     try:
@@ -78,7 +78,7 @@ class FetchUrlsArgs(BaseModel):
     urls: list[str] = Field(..., min_length=1, max_length=5, description="A list of up to 5 URLs to fetch concurrently.")
 
 @mcp.tool(name="fetch_urls", description="Fetch multiple URLs in parallel to reduce research latency.")
-async def fetch_urls(urls: list[str]) -> str:
+async def fetch_urls(urls: Annotated[list[str], Field(description="A list of up to 5 URLs to fetch concurrently.")]) -> str:
     import asyncio
     
     async def fetch_single(url: str):
