@@ -133,10 +133,6 @@ class StreamHandler:
                 if not chunk:
                     continue
 
-                if isinstance(chunk, tuple) and len(chunk) == 2:
-                    raw_buffer_list.append(chunk[1])
-                else:
-                    raw_buffer_list.append(chunk)
                 chunks_seen += 1
 
                 if isinstance(chunk, tuple) and len(chunk) == 2:
@@ -154,6 +150,8 @@ class StreamHandler:
                         raw_buffer_list.append(text)
                         
                     dispatch_event(kind, text)
+                else:
+                    raw_buffer_list.append(str(chunk))
 
                 # Live token-rate updates during the stream.
                 if chunks_seen % _STREAM_TELEMETRY_EVERY == 0:
