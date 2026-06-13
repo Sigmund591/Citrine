@@ -16,11 +16,47 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+# Mute ALSA C-level errors in the main process so they don't tear the TUI
+try:
+    import ctypes
+    ERROR_HANDLER_FUNC = ctypes.CFUNCTYPE(None, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p)
+    def py_error_handler(filename, line, function, err, fmt):
+        pass
+    c_error_handler = ERROR_HANDLER_FUNC(py_error_handler)
+    asound = ctypes.cdll.LoadLibrary('libasound.so.2')
+    asound.snd_lib_error_set_handler(c_error_handler)
+except Exception:
+    pass
+
 # Suppress noisy warnings from third-party libraries (pydantic, litellm, etc.)
 warnings.filterwarnings("ignore", category=DeprecationWarning)
 warnings.filterwarnings("ignore", category=UserWarning)
 warnings.filterwarnings("ignore", module=".*litellm.*")
 warnings.filterwarnings("ignore", module=".*pydantic.*")
+
+import sys
+import litellm
+litellm.suppress_debug_info = True
+
+log_dir = Path.cwd().resolve() / ".citrine" / "logs"
+log_dir.mkdir(parents=True, exist_ok=True)
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    handlers=[logging.FileHandler(log_dir / "tui.log")],
+    force=True
+)
+
+def _sanitize_loggers():
+    """Strips all stdout/stderr StreamHandlers from third-party libraries (LiteLLM, FastMCP, etc.)"""
+    for name, l in logging.root.manager.loggerDict.items():
+        if isinstance(l, logging.Logger):
+            l.handlers = [h for h in l.handlers if getattr(h, 'stream', None) not in (sys.stdout, sys.stderr, sys.__stdout__, sys.__stderr__)]
+            if "litellm" in name.lower():
+                l.setLevel(logging.WARNING)
+                l.propagate = False
+
+_sanitize_loggers()
 
 from textual.app import App, ComposeResult
 from textual.binding import Binding
@@ -77,6 +113,7 @@ class CitrineOS(UIBridgeMixin, App):
     def __init__(self):
         super().__init__()
         self.ui_bridge = self
+        _sanitize_loggers()
 
         from src.core.commands import COMMAND_REGISTRY
 
@@ -133,6 +170,7 @@ class CitrineOS(UIBridgeMixin, App):
         yield Footer()
 
     async def on_mount(self) -> None:
+        _sanitize_loggers()
         self._prewarm_markdown()
 
         from src.core.workspace import WorkspaceManager

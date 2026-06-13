@@ -31,7 +31,8 @@ except Exception:
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-    handlers=handlers
+    handlers=handlers,
+    force=True
 )
 logger = logging.getLogger("mcp_server")
 
