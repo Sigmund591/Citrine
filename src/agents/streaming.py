@@ -110,6 +110,9 @@ class StreamHandler:
                 
                 # Toggle code block tracking so she doesn't read Python aloud
                 if "```" in text:
+                    if not in_code_block:
+                        # We are entering a code block, add a spoken transition
+                        tts_buffer += " Code snippet provided. "
                     in_code_block = not in_code_block
                     
                 if not in_code_block and "```" not in text:
