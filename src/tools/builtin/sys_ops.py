@@ -5,16 +5,13 @@
 # Primary: run_python_snippet, get_env, run_bash_command.
 
 from src.tools.tool_executor import mcp, get_executor
-from pydantic import BaseModel, Field
+from pydantic import Field
 from typing import Annotated, Any
 import os
 import sys
 import tempfile
 import asyncio
 from src.tools.subprocess_utils import run_async_subprocess
-
-class RunPythonArgs(BaseModel):
-    code: str = Field(..., min_length=1, description="Python code to execute in the sandbox.")
 
 @mcp.tool(name="run_python_snippet", description="Execute arbitrary Python code in a sandboxed environment.")
 async def run_python_snippet(code: Annotated[str, Field(description="Python code to execute in the sandbox.")]) -> str:
@@ -55,10 +52,6 @@ async def run_python_snippet(code: Annotated[str, Field(description="Python code
             except OSError:
                 pass
 
-class NoArgs(BaseModel):
-    """For tools that take no arguments (e.g., get_project_outline, get_env)."""
-    pass
-
 @mcp.tool(name="get_env", description="Get all environment variables visible to the sandbox.")
 def get_env() -> str:
     sensitive_keys = ['KEY', 'TOKEN', 'SECRET', 'PASSWORD', 'CREDENTIAL', 'PASS', 'AUTH', 'PRIVATE', 'BEARER', 'SIGNATURE', 'SESSION', 'COOKIE', 'PAT', 'DSN', 'WEBHOOK']
@@ -70,11 +63,8 @@ def get_env() -> str:
             env_vars.append(f"{k}={v}")
     return "\n".join(env_vars)
 
-class BashCommandArgs(BaseModel):
-    command: str = Field(..., min_length=1, description="The bash command to run (e.g., 'pytest', 'npm run build').")
-
 @mcp.tool(name="run_bash_command", description="Execute a bash command in the workspace (e.g., pytest). 30s timeout.")
-async def run_bash_command(command: Annotated[str, Field(description="The bash command to run (e.g., 'pytest', 'npm run build")]) -> str:
+async def run_bash_command(command: Annotated[str, Field(description="The bash command to run (e.g., 'pytest', 'npm run build').")]) -> str:
     if "identity.md" in command:
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:

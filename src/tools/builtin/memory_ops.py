@@ -5,19 +5,10 @@ from typing import Annotated
 # Purpose: Tools for interacting with Citrine's persistent memory and past sessions.
 
 from src.tools.tool_executor import mcp, get_executor
-from pydantic import BaseModel, Field
+from pydantic import Field
 import json
-
-
-class RecallSessionArgs(BaseModel):
-    offset: int = Field(
-        default=1,
-        description="How many sessions to go back. 1 is the most recent past session, 2 is the one before that, etc.",
-    )
-
-
 @mcp.tool(name="recall_past_session", description="Recall the user's goals and final outputs from a previous session.")
-def recall_past_session(offset: int = 1) -> str:
+def recall_past_session(offset: Annotated[int, Field(description="How many sessions to go back. 1 is the most recent past session, 2 is the one before that, etc.")] = 1) -> str:
     try:
         if not hasattr(get_executor(), "workspace_root"):
             return "[ERROR] ToolExecutor get_executor() missing workspace_root."
@@ -106,19 +97,9 @@ def recall_past_session(offset: int = 1) -> str:
         return f"[ERROR] Could not recall last session: {e}"
 
 
-class RememberArgs(BaseModel):
-    action: str = Field(
-        ..., description="Action to perform: 'add', 'replace', or 'remove'."
-    )
-    fact: str = Field(default="", description="The new fact to add or replace.")
-    old_text: str = Field(
-        default="",
-        description="Substring matching the old entry (required for replace/remove).",
-    )
-
 
 @mcp.tool(name="remember_fact", description="Update the user's permanent profile. Do NOT use as an event log or scratchpad. Edits instantly save to disk but don't appear in the current session prompt.")
-def remember_fact(action: str, fact: Annotated[str, Field(description="The new fact to add or replace.")] = "", old_text: str = "") -> str:
+def remember_fact(action: Annotated[str, Field(description="Action to perform: 'add', 'replace', or 'remove'.")], fact: Annotated[str, Field(description="The new fact to add or replace.")] = "", old_text: Annotated[str, Field(description="Substring matching the old entry (required for replace/remove).")] = "") -> str:
     file_path = get_executor().install_dir / ".citrine" / "memory" / "USER.md"
     max_chars = 4096
 
@@ -171,9 +152,6 @@ def remember_fact(action: str, fact: Annotated[str, Field(description="The new f
 
     return "[SYSTEM SUCCESS] USER memory updated (changes visible next session)."
 
-
-class UpdateScratchpadArgs(BaseModel):
-    content: str = Field(..., description="The full markdown content to write into the scratchpad.")
 
 
 @mcp.tool(name="update_scratchpad", description="Update the live scratchpad to track 'Things I am currently working on this hour'.")

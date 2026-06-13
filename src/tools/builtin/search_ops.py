@@ -6,18 +6,15 @@ from typing import Annotated
 # Primary: grep, find, semantic_search, sync_semantic_index.
 
 from src.tools.tool_executor import mcp, get_executor
-from pydantic import BaseModel, Field
+from pydantic import Field
+from typing import Annotated, Any
 import glob
 import asyncio
 from pathlib import Path
 from src.tools.subprocess_utils import run_async_subprocess
 
-class GrepArgs(BaseModel):
-    pattern: str = Field(..., min_length=1, description="Non-empty text pattern to search for.")
-    path: str = Field(default=".", description="Workspace-relative path to search within.")
-
 @mcp.tool(name="grep", description="Search file contents recursively for a text pattern.")
-async def grep(pattern: Annotated[str, Field(description="Glob pattern (e.g., '*.py")], path: Annotated[str, Field(description="Workspace-relative path to search within.")] = ".") -> str:
+async def grep(pattern: Annotated[str, Field(description="Non-empty text pattern to search for.")], path: Annotated[str, Field(description="Workspace-relative path to search within.")] = ".") -> str:
     if not pattern:
         return "[ERROR] search pattern cannot be empty."
     resolved = get_executor()._resolve_path(path)
@@ -49,12 +46,8 @@ async def grep(pattern: Annotated[str, Field(description="Glob pattern (e.g., '*
     except OSError as e:
         return f"[ERROR] search failed: {e}"
 
-class FindArgs(BaseModel):
-    pattern: str = Field(..., min_length=1, description="Glob pattern (e.g., '*.py').")
-    directory: str = Field(default=".", description="Workspace-relative directory to search.")
-
 @mcp.tool(name="find", description="Locate files matching a glob pattern.")
-def find(pattern: Annotated[str, Field(description="Glob pattern (e.g., '*.py")], directory: Annotated[str, Field(description="Workspace-relative directory to search.")] = ".") -> str:
+def find(pattern: Annotated[str, Field(description="Glob pattern (e.g., '*.py').")], directory: Annotated[str, Field(description="Workspace-relative directory to search.")] = ".") -> str:
     resolved = get_executor()._resolve_path(directory)
     if not resolved.is_dir():
         return f"[ERROR] Directory not found: {directory}"
@@ -69,17 +62,9 @@ def find(pattern: Annotated[str, Field(description="Glob pattern (e.g., '*.py")]
     except OSError as e:
         return f"[ERROR] find failed: {e}"
 
-class SemanticSearchArgs(BaseModel):
-    query: str = Field(..., min_length=1, description="Natural language search query.")
-    top_k: int = Field(default=5, description="Number of top results to return.")
-
 @mcp.tool(name="semantic_search", description="Perform a vector-based semantic search over the codebase using embeddings.")
 async def semantic_search(query: Annotated[str, Field(description="Exact keyword search query for past conversational turns.")], top_k: Annotated[int, Field(description="Number of top results to return.")] = 5) -> str:
     return await get_executor().semantic_manager.search(query, top_k)
-
-class SyncSemanticIndexArgs(BaseModel):
-    """Tool arguments to sync the semantic index."""
-    pass
 
 @mcp.tool(name="sync_semantic_index", description="Synchronize the semantic search vector index by scanning for modified files and updating embeddings. Do this if semantic_search cannot find recent changes.")
 async def sync_semantic_index() -> str:
@@ -103,9 +88,6 @@ def _parse_frontmatter(content: str) -> tuple[dict, str]:
             return {}, content
     return {}, content
 
-
-class ListSkillsArgs(BaseModel):
-    pass
 
 @mcp.tool(name="list_skills", description="List all available operational playbooks in the skills/ directory, grouped by category.")
 def list_skills() -> str:
@@ -168,11 +150,8 @@ def list_skills() -> str:
     index_lines.append("</available_skills>")
     return "\n".join(index_lines)
 
-class LoadSkillArgs(BaseModel):
-    skill_name: str = Field(..., description="The name of the skill playbook to load (e.g., 'git-ops', 'web-search').")
-
 @mcp.tool(name="load_skill", description="Load and read the playbook instructions for a specific skill. Unlocks any locked tools associated with that skill.")
-def load_skill(skill_name: Annotated[str, Field(description="The name of the skill playbook to load (e.g., 'git-ops', 'web-search")]) -> str:
+def load_skill(skill_name: Annotated[str, Field(description="The name of the skill playbook to load (e.g., 'git-ops', 'web-search').")]) -> str:
     if get_executor() is None or not hasattr(get_executor(), "install_dir"):
         return "[ERROR] No valid execution get_executor() available (missing install_dir)."
         
@@ -210,9 +189,6 @@ def load_skill(skill_name: Annotated[str, Field(description="The name of the ski
         )
     except Exception as e:
         return f"[ERROR] Could not read skill playbook: {e}"
-
-class SessionSearchArgs(BaseModel):
-    query: str = Field(..., min_length=1, description="Exact keyword search query for past conversational turns.")
 
 @mcp.tool(name="session_search", description="Exact keyword search across all past conversational turns and artifacts.")
 async def session_search(query: Annotated[str, Field(description="Exact keyword search query for past conversational turns.")]) -> str:

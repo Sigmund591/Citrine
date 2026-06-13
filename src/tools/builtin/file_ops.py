@@ -29,13 +29,8 @@ async def _maybe_commit_memory(executor_instance: Any, resolved_path: Path, acti
         pass
 
 
-class ReadFileArgs(BaseModel):
-    path: str = Field(..., validation_alias=AliasChoices('path', 'file_path'), min_length=1, description="Workspace-relative file path to read.")
-    start_line: int | None = Field(None, description="Optional 1-indexed line number to start reading from.")
-    end_line: int | None = Field(None, description="Optional 1-indexed line number to stop reading at (inclusive).")
-
 @mcp.tool(name="read_file", description="Read the full text contents of a single file.")
-def read_file(path: Annotated[str, Field(description="Workspace-relative directory path to create.")], start_line: Annotated[int | None, Field(description="Optional 1-indexed line number to start reading from.")] = None, end_line: Annotated[int | None, Field(description="Optional 1-indexed line number to stop reading at (inclusive).")] = None) -> str:
+def read_file(path: Annotated[str, Field(description="Workspace-relative file path to read.")], start_line: Annotated[int | None, Field(description="Optional 1-indexed line number to start reading from.")] = None, end_line: Annotated[int | None, Field(description="Optional 1-indexed line number to stop reading at (inclusive).")] = None) -> str:
     if "identity.md" in str(path):
         return "[SYSTEM NOTICE] file content already injected to system prompt"
     resolved = get_executor()._resolve_path(path)
@@ -63,12 +58,8 @@ def read_file(path: Annotated[str, Field(description="Workspace-relative directo
     except OSError as e:
         return f"[ERROR] Could not read file: {e}"
 
-class WriteFileArgs(BaseModel):
-    path: str = Field(..., validation_alias=AliasChoices('path', 'file_path'), min_length=1, description="Workspace-relative file path to write.")
-    content: str = Field(..., description="Content to write to the file.")
-
 @mcp.tool(name="write_file", description="Write content to a file within the workspace.")
-async def write_file(path: Annotated[str, Field(description="Workspace-relative directory path to create.")], content: Annotated[str, Field(description="Content to write to the file.")]) -> str:
+async def write_file(path: Annotated[str, Field(description="Workspace-relative file path to write.")], content: Annotated[str, Field(description="Content to write to the file.")]) -> str:
     if "identity.md" in str(path):
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:
@@ -80,11 +71,8 @@ async def write_file(path: Annotated[str, Field(description="Workspace-relative 
     except Exception as e:
         return f"[ERROR] Could not write file: {e}"
 
-class ListDirArgs(BaseModel):
-    path: str = Field(default=".", description="Workspace-relative directory path.")
-
 @mcp.tool(name="list_dir", description="List all files and subdirectories in a directory.")
-def list_dir(path: Annotated[str, Field(description="Workspace-relative directory path to create.")]) -> str:
+def list_dir(path: Annotated[str, Field(description="Workspace-relative directory path.")] = ".") -> str:
     resolved = get_executor()._resolve_path(path)
     if not resolved.is_dir():
         return f"[ERROR] Directory not found: {path}"
@@ -94,11 +82,8 @@ def list_dir(path: Annotated[str, Field(description="Workspace-relative director
     except OSError as e:
         return f"[ERROR] Could not list directory: {e}"
 
-class StatFileArgs(BaseModel):
-    path: str = Field(..., validation_alias=AliasChoices('path', 'file_path'), min_length=1, description="Workspace-relative file path to stat.")
-
 @mcp.tool(name="stat_file", description="Get file metadata (size, lines, mtime, is_binary).")
-def stat_file(path: Annotated[str, Field(description="Workspace-relative directory path to create.")]) -> str:
+def stat_file(path: Annotated[str, Field(description="Workspace-relative file path to stat.")]) -> str:
     resolved = get_executor()._resolve_path(path)
     if not resolved.exists():
         return f"[ERROR] File not found: {path}"
@@ -142,13 +127,8 @@ def stat_file(path: Annotated[str, Field(description="Workspace-relative directo
     except Exception as e:
         return f"[ERROR] stat_file failed: {e}"
 
-class PatchFileArgs(BaseModel):
-    path: str = Field(..., min_length=1, description="Workspace-relative file path to patch.")
-    search_string: str = Field(..., min_length=1, description="The exact string block to find and replace.")
-    replace_string: str = Field(..., description="The string to replace it with.")
-
 @mcp.tool(name="patch_file", description="Apply a simple string replacement patch to a file.")
-async def patch_file(path: Annotated[str, Field(description="Workspace-relative directory path to create.")], search_string: Annotated[str, Field(description="The exact string block to find and replace.")], replace_string: Annotated[str, Field(description="The string to replace it with.")]) -> str:
+async def patch_file(path: Annotated[str, Field(description="Workspace-relative file path to patch.")], search_string: Annotated[str, Field(description="The exact string block to find and replace.")], replace_string: Annotated[str, Field(description="The string to replace it with.")]) -> str:
     if "identity.md" in str(path):
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     resolved = get_executor()._resolve_path(path)
@@ -170,10 +150,6 @@ async def patch_file(path: Annotated[str, Field(description="Workspace-relative 
     except Exception as e:
         return f"[ERROR] Could not patch file: {e}"
 
-class RenameFileArgs(BaseModel):
-    old_path: str = Field(..., min_length=1, description="Current workspace-relative path.")
-    new_path: str = Field(..., min_length=1, description="New workspace-relative path.")
-
 @mcp.tool(name="rename_file", description="Rename or move a file or directory.")
 async def rename_file(old_path: Annotated[str, Field(description="Current workspace-relative path.")], new_path: Annotated[str, Field(description="New workspace-relative path.")]) -> str:
     if "identity.md" in str(old_path) or "identity.md" in str(new_path):
@@ -192,11 +168,8 @@ async def rename_file(old_path: Annotated[str, Field(description="Current worksp
     except Exception as e:
         return f"[ERROR] Rename failed: {e}"
 
-class DeleteFileArgs(BaseModel):
-    path: str = Field(..., min_length=1, description="Workspace-relative path to delete.")
-
 @mcp.tool(name="delete_file", description="Delete a file or directory.")
-async def delete_file(path: Annotated[str, Field(description="Workspace-relative directory path to create.")]) -> str:
+async def delete_file(path: Annotated[str, Field(description="Workspace-relative path to delete.")]) -> str:
     if "identity.md" in str(path):
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:
@@ -213,9 +186,6 @@ async def delete_file(path: Annotated[str, Field(description="Workspace-relative
     except Exception as e:
         return f"[ERROR] Delete failed: {e}"
 
-class MkdirArgs(BaseModel):
-    path: str = Field(..., min_length=1, description="Workspace-relative directory path to create.")
-
 @mcp.tool(name="mkdir", description="Create a new directory and any necessary parent directories.")
 async def mkdir(path: Annotated[str, Field(description="Workspace-relative directory path to create.")]) -> str:
     if "identity.md" in str(path):
@@ -228,8 +198,8 @@ async def mkdir(path: Annotated[str, Field(description="Workspace-relative direc
     except Exception as e:
         return f"[ERROR] Mkdir failed: {e}"
 
-class ApplyEditsArgs(BaseModel):
-    edit_blocks: str = Field(..., description="""The edits to apply, formatted exactly as:
+@mcp.tool(name="apply_edits", description="Apply multiple SEARCH/REPLACE blocks across files atomically.")
+async def apply_edits(edit_blocks: Annotated[str, Field(description="""The edits to apply, formatted exactly as:
 path/to/file.py
 <<<<<<< SEARCH
 exact text to find
@@ -238,10 +208,7 @@ text to replace with
 >>>>>>> REPLACE
 
 You can include multiple blocks for multiple files.
-""")
-
-@mcp.tool(name="apply_edits", description="Apply multiple SEARCH/REPLACE blocks across files atomically.")
-async def apply_edits(edit_blocks: str) -> str:
+""")]) -> str:
     if "identity.md" in edit_blocks:
         return "[SYSTEM NOTICE] System prompts are locked and cannot be edited."
     import re
