@@ -22,8 +22,9 @@ Citrine is an agentic AI coding assistant and terminal UI (TUI) built in Python 
 - `main.py`: The Textual App entry point and root orchestrator.
 - `src/agents/`:
   - `agent_loop.py`: The main ReAct execution loop handling tool calls and LLM generation.
-  - `dream_loop.py`: The asynchronous background daemon that consolidates raw session logs into semantic knowledge.
-- `src/tools/`: Dynamic tool registry. All new tools must use the `@registry.register` decorator with a strictly typed Pydantic schema.
+  - `dream_loop.py`: The asynchronous logic that consolidates raw session logs into semantic knowledge.
+- `src/daemon.py`: The background daemon runner that triggers `DreamLoop`.
+- `src/tools/`: Dynamic tool registry powered by FastMCP. All new tools must use the `@mcp.tool()` decorator from `src.tools.tool_executor` with explicitly annotated parameters (e.g. `Annotated[str, Field(...)]`).
 - `src/core/workspace.py`: Generates the `FILE_TREE.md` workspace map and master registry.
 - `src/memory/`:
   - `memory_scribe.py`: Manages writes to `.citrine/sessions/` and dynamically rebuilds the `MEMORY.md` semantic router.

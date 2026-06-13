@@ -192,7 +192,7 @@ class CitrineOS(UIBridgeMixin, App):
             workspace_root=WORKSPACE_ROOT,
             install_dir=CITRINE_INSTALL_DIR,
             check_interval=10,
-            status_callback=lambda s: self.call_from_thread(self.update_status, s),
+            status_callback=self.update_status,
         )
         self.daemon_task.start()
 
