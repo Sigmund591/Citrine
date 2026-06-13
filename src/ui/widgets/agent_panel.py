@@ -62,9 +62,6 @@ class AgentStatePanel(Vertical):
                 yield Label("USER", classes="sidebar-label")
                 yield Label("0L", id="panel-usr", classes="sidebar-value")
 
-                yield Label(" ", classes="sidebar-icon")
-                yield Label("Turns", classes="sidebar-label")
-                yield Label("0", id="panel-turns", classes="sidebar-value")
 
             yield Label("", id="panel-dreamlock", classes="sidebar-row")
 
@@ -116,29 +113,7 @@ class AgentStatePanel(Vertical):
             self.user_lines = 0
             self._last_user_mtime = 0.0
 
-        sessions_dir = WORKSPACE_ROOT / ".citrine" / "sessions"
-        try:
-            # Get the max mtime across the sessions dir and all turns subdirs
-            t_dirs = list(sessions_dir.glob("*/turns"))
-            mtime = (
-                max(
-                    [d.stat().st_mtime for d in t_dirs] + [sessions_dir.stat().st_mtime]
-                )
-                if t_dirs
-                else sessions_dir.stat().st_mtime
-            )
-            if mtime > self._last_turns_mtime:
-                self.turn_files = len(
-                    [
-                        p
-                        for p in sessions_dir.rglob("turn.md")
-                        if p.parent.name.startswith("turn_")
-                    ]
-                )
-                self._last_turns_mtime = mtime
-        except OSError:
-            self.turn_files = 0
-            self._last_turns_mtime = 0.0
+
 
         self.dream_lock = (memory_dir / ".dream_lock").exists()
 
@@ -159,8 +134,6 @@ class AgentStatePanel(Vertical):
         self.query_one("#panel-usr-icon", Label).update(icon)
         self.query_one("#panel-usr", Label).update(f"{lines}L")
 
-    def watch_turn_files(self, count: int) -> None:
-        self.query_one("#panel-turns", Label).update(str(count))
 
     def watch_dream_lock(self, locked: bool) -> None:
         text = f"  [{_VIOLET}]🔒 Dream lock held[/{_VIOLET}]" if locked else ""
