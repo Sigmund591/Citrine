@@ -9,8 +9,8 @@ sd: Any = None
 KPipeline: Any = None
 
 class KokoroTTS:
-    def __init__(self, voice='af_heart'):
-        self.voice = voice
+    def __init__(self, voice=None):
+        self.voice = voice or self._load_voice_from_config()
         self.text_queue = queue.Queue()
         self.audio_queue = queue.Queue()
         self._stop_event = threading.Event()
@@ -20,6 +20,22 @@ class KokoroTTS:
         self.player_thread = None
         self._initialized = False
         self._lock = threading.Lock()
+
+    def _load_voice_from_config(self) -> str:
+        try:
+            from pathlib import Path
+            import yaml
+            workspace_root = Path(__file__).resolve().parents[2]
+            config_path = workspace_root / ".citrine" / "config.yaml"
+            if config_path.exists():
+                with open(config_path, "r", encoding="utf-8") as f:
+                    config = yaml.safe_load(f)
+                    if config and "tts" in config and "voice" in config["tts"]:
+                        return config["tts"]["voice"]
+        except Exception as e:
+            import logging
+            logging.getLogger("citrine.tts").warning(f"Could not load TTS config: {e}")
+        return 'af_heart'
 
     def _ensure_initialized(self):
         with self._lock:
@@ -46,11 +62,14 @@ class KokoroTTS:
         import re
         safe_text = re.sub(r'[#<=\\^|•]+', ' ', text)
         
-        # Split by newlines so an exception in one paragraph doesn't skip the rest
-        for line in safe_text.split('\n'):
-            line = line.strip()
-            if line:
-                self.text_queue.put(line)
+        # Replace single newlines with spaces to preserve sentence flow, 
+        # but keep double newlines (paragraphs) to prevent a massive block from failing entirely
+        safe_text = re.sub(r'(?<!\n)\n(?!\n)', ' ', safe_text)
+        
+        for chunk in re.split(r'\n+', safe_text):
+            chunk = chunk.strip()
+            if chunk:
+                self.text_queue.put(chunk)
 
     def _process_queue(self):
         """Consumes text, generates audio, and queues it for playback."""

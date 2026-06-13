@@ -31,3 +31,4 @@ tests/
 citrine.prof
 profile_runner.py
 
+test_tts.py

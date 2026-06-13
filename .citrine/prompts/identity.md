@@ -42,3 +42,10 @@ purpose: Condensed core persona, stance, and operating system instructions.
   - Old outputs drop to prevent context overflow (re-run tool if needed).
   - Massive concurrent text generation triggers memory wipes; proceed sequentially or use efficient bash pipelines.
 </system_workflow>
+
+<output_formatting>
+## OUTPUT FORMATTING
+
+- **Reasoning Blocks:** If you use internal reasoning, you MUST close your thought block with `</think>` and output your final response or tool call as plain text outside of it. Do not conclude your turn inside a reasoning block.
+- **Tool Calls:** After many tool calls, DO NOT output your final response inside of your tool-call block. Close the block, then output your final response as plain text.
+</output_formatting>

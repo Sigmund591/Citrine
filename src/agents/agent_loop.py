@@ -181,7 +181,21 @@ class ReActAgent:
             if "name" in msg:
                 new_msg["name"] = msg["name"]
             if "tool_calls" in msg:
-                new_msg["tool_calls"] = msg["tool_calls"]
+                # Sanitize arguments to prevent LiteLLM JSONDecodeError crashes
+                import copy, json
+                sanitized_tool_calls = []
+                for tc in msg["tool_calls"]:
+                    tc_copy = copy.deepcopy(tc)
+                    try:
+                        args_str = tc_copy.get("function", {}).get("arguments", "{}")
+                        if not isinstance(args_str, str):
+                            args_str = json.dumps(args_str)
+                        json.loads(args_str)
+                    except json.JSONDecodeError:
+                        if "function" in tc_copy:
+                            tc_copy["function"]["arguments"] = "{}"
+                    sanitized_tool_calls.append(tc_copy)
+                new_msg["tool_calls"] = sanitized_tool_calls
             if "tool_call_id" in msg:
                 new_msg["tool_call_id"] = msg["tool_call_id"]
             
@@ -386,6 +400,22 @@ class ReActAgent:
                 # Tool-call branch
                 # ----------------------------------------------------------
                 if tool_calls and tools_used < active_tool_budget * 2:
+                    # Sanitize malformed JSON in tool calls to prevent LiteLLM crashes on the next iteration
+                    import copy
+                    sanitized_tool_calls = []
+                    for tc in tool_calls:
+                        tc_copy = copy.deepcopy(tc)
+                        try:
+                            args_str = tc_copy.get("function", {}).get("arguments", "{}")
+                            if not isinstance(args_str, str):
+                                args_str = json.dumps(args_str)
+                            json.loads(args_str)
+                        except json.JSONDecodeError:
+                            if "function" in tc_copy:
+                                tc_copy["function"]["arguments"] = "{}"
+                        sanitized_tool_calls.append(tc_copy)
+                    tool_calls = sanitized_tool_calls
+
                     assistant_msg: dict = {
                         "role": "assistant", 
                         "content": clean_text.strip(),
