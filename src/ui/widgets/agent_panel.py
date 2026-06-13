@@ -48,28 +48,36 @@ class AgentStatePanel(Vertical):
 
         # -- MEMORY --
         with Vertical(classes="sidebar-section"):
-            yield Label("MEMORY", classes="section-header")
+            yield Label("CONTEXT", classes="section-header")
             with Grid(classes="memory-grid"):
-                yield Label(f"[{_DIM}]○[/{_DIM}]", id="panel-idx-icon", classes="sidebar-icon")
-                yield Label("INDEX", classes="sidebar-label")
+                yield Label(
+                    f"[{_DIM}]○[/{_DIM}]", id="panel-idx-icon", classes="sidebar-icon"
+                )
+                yield Label("MEMORY", classes="sidebar-label")
                 yield Label("0L", id="panel-idx", classes="sidebar-value")
 
-                yield Label(f"[{_DIM}]○[/{_DIM}]", id="panel-usr-icon", classes="sidebar-icon")
+                yield Label(
+                    f"[{_DIM}]○[/{_DIM}]", id="panel-usr-icon", classes="sidebar-icon"
+                )
                 yield Label("USER", classes="sidebar-label")
                 yield Label("0L", id="panel-usr", classes="sidebar-value")
 
                 yield Label(" ", classes="sidebar-icon")
                 yield Label("Turns", classes="sidebar-label")
                 yield Label("0", id="panel-turns", classes="sidebar-value")
-            
+
             yield Label("", id="panel-dreamlock", classes="sidebar-row")
 
         # -- TOOLS --
         with Vertical(classes="sidebar-section tools-section"):
             yield Label("TOOLS", classes="section-header")
-            
+
             yield Label("", id="panel-tool-count", classes="sidebar-row")
-            yield Label(f"[{_DIM}]  (none yet)[/{_DIM}]", id="panel-recent-tools", classes="sidebar-value")
+            yield Label(
+                f"[{_DIM}]  (none yet)[/{_DIM}]",
+                id="panel-recent-tools",
+                classes="sidebar-value",
+            )
 
     def on_mount(self) -> None:
         self._last_index_mtime = 0.0
@@ -112,9 +120,21 @@ class AgentStatePanel(Vertical):
         try:
             # Get the max mtime across the sessions dir and all turns subdirs
             t_dirs = list(sessions_dir.glob("*/turns"))
-            mtime = max([d.stat().st_mtime for d in t_dirs] + [sessions_dir.stat().st_mtime]) if t_dirs else sessions_dir.stat().st_mtime
+            mtime = (
+                max(
+                    [d.stat().st_mtime for d in t_dirs] + [sessions_dir.stat().st_mtime]
+                )
+                if t_dirs
+                else sessions_dir.stat().st_mtime
+            )
             if mtime > self._last_turns_mtime:
-                self.turn_files = len([p for p in sessions_dir.rglob("turn.md") if p.parent.name.startswith("turn_")])
+                self.turn_files = len(
+                    [
+                        p
+                        for p in sessions_dir.rglob("turn.md")
+                        if p.parent.name.startswith("turn_")
+                    ]
+                )
                 self._last_turns_mtime = mtime
         except OSError:
             self.turn_files = 0
@@ -157,18 +177,28 @@ class AgentStatePanel(Vertical):
             self.query_one("#panel-tool-count", Label).update("")
             return
 
-        err_part = f", [{_RED}]{self.turn_tool_errors} err[/{_RED}]" if self.turn_tool_errors else ""
+        err_part = (
+            f", [{_RED}]{self.turn_tool_errors} err[/{_RED}]"
+            if self.turn_tool_errors
+            else ""
+        )
         text = f"  [{_DIM}]{self.turn_tool_count} calls{err_part}[/{_DIM}]"
         self.query_one("#panel-tool-count", Label).update(text)
 
     def watch_recent_tools(self, tools: tuple) -> None:
         if not tools:
-            self.query_one("#panel-recent-tools", Label).update(f"[{_DIM}]  (none yet)[/{_DIM}]")
+            self.query_one("#panel-recent-tools", Label).update(
+                f"[{_DIM}]  (none yet)[/{_DIM}]"
+            )
             return
 
         lines = []
         for tool_name, status in tools:
-            icon = f"[{_GREEN}]✓[/{_GREEN}]" if status == "success" else f"[{_RED}]✗[/{_RED}]"
+            icon = (
+                f"[{_GREEN}]✓[/{_GREEN}]"
+                if status == "success"
+                else f"[{_RED}]✗[/{_RED}]"
+            )
             lines.append(f"  {icon} [{_CYAN}]{escape(tool_name)}[/{_CYAN}]")
 
         self.query_one("#panel-recent-tools", Label).update("\n".join(lines))

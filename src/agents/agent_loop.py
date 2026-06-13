@@ -139,6 +139,7 @@ class ReActAgent:
 
         await self.run_loop(
             turn_id,
+            turn_dir,
             user_goal,
             telemetry,
             chat_history,
@@ -283,6 +284,7 @@ class ReActAgent:
     async def run_loop(
         self,
         turn_id: str,
+        turn_dir: Path,
         user_goal: str,
         telemetry: TelemetryEmitter,
         chat_history: list[dict[str, Any]],
@@ -392,6 +394,7 @@ class ReActAgent:
                     request_messages.append(assistant_msg)
 
                     append_history(chat_history, "assistant", clean_text, clean_text, timestamp, current_turn, tool_calls=tool_calls)
+                    await self.scribe.write_turn(turn_dir, turn_id, user_goal, chat_history)
 
                     any_errors = False
                     for tc in tool_calls:
@@ -411,6 +414,7 @@ class ReActAgent:
                                 chat_history, "tool", err_msg, err_msg,
                                 timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id")
                             )
+                            await self.scribe.write_turn(turn_dir, turn_id, user_goal, chat_history)
                             any_errors = True
                             continue
 
@@ -557,6 +561,7 @@ class ReActAgent:
                             chat_history, "tool", tool_result_str, tool_result_str,
                             timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id")
                         )
+                        await self.scribe.write_turn(turn_dir, turn_id, user_goal, chat_history)
 
                     if any_errors:
                         request_messages.append({
@@ -607,6 +612,7 @@ class ReActAgent:
                 # Normal termination
                 # ----------------------------------------------------------
                 append_history(chat_history, "assistant", clean_text, clean_text, timestamp, current_turn)
+                await self.scribe.write_turn(turn_dir, turn_id, user_goal, chat_history)
                 
 
                 break
