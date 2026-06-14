@@ -121,6 +121,20 @@ class KokoroTTS:
             except queue.Empty:
                 continue 
 
+    def shutdown(self):
+        """Cleanly terminates the TTS worker threads."""
+        self._stop_event.set()
+        if self.worker and self.worker.is_alive():
+            self.worker.join(timeout=1.0)
+        if self.player_thread and self.player_thread.is_alive():
+            self.player_thread.join(timeout=1.0)
+        
+        # Stop sounddevice streams if necessary
+        try:
+            import sounddevice as sd
+            sd.stop()
+        except Exception:
+            pass
 
 # Global Singleton
 tts = KokoroTTS()

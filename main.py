@@ -235,12 +235,18 @@ class CitrineOS(UIBridgeMixin, App):
         self.daemon_task.start()
 
     async def on_unmount(self) -> None:
-        # 1. Kill the STT microphone daemon first
+        # 1. Kill the STT and TTS engines first
         try:
             from src.core.stt_engine import stt
             stt.shutdown()
         except Exception as e:
             logger.error(f"Failed to cleanly shutdown STT: {e}")
+            
+        try:
+            from src.core.tts_engine import tts
+            tts.shutdown()
+        except Exception as e:
+            logger.error(f"Failed to cleanly shutdown TTS: {e}")
 
         # 2. Existing cleanups
         if hasattr(self, "mcp_client_manager") and self.mcp_client_manager:
@@ -804,7 +810,10 @@ class CitrineOS(UIBridgeMixin, App):
 
 def main() -> None:
     CitrineOS().run()
-
-
+    
+    # Forcefully terminate to ensure all background threads (e.g. anyio, sounddevice, KokoroTTS, MCP)
+    # die immediately instead of hanging the process in the background.
+    import os
+    os._exit(0)
 if __name__ == "__main__":
     main()

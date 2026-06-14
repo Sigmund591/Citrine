@@ -433,15 +433,16 @@ class ReActAgent:
                             # generated in the assistant message, otherwise the OpenAI API will crash (HTTP 400).
                             tool_name = tc.get("function", {}).get("name", "unknown") if isinstance(tc, dict) else "unknown"
                             err_msg = "[TOOL ERROR] Absolute tool budget exceeded. Call aborted."
+                            err_msg_wrapped = f"<tool_response>\n{err_msg}\n</tool_response>"
                             
                             request_messages.append({
                                 "role": "tool",
                                 "tool_call_id": tc.get("id"),
                                 "name": tool_name,
-                                "content": err_msg,
+                                "content": err_msg_wrapped,
                             })
                             append_history(
-                                chat_history, "tool", err_msg, err_msg,
+                                chat_history, "tool", err_msg_wrapped, err_msg_wrapped,
                                 timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id")
                             )
                             await self.scribe.write_turn(turn_dir, turn_id, user_goal, chat_history)
@@ -578,6 +579,8 @@ class ReActAgent:
                             tool_result_compact += f"\n<system_notice>OUTPUT TOO LARGE: The full output ({len(tool_result)} chars) was saved to {out_path}. Do not re-run the same command. Instead, use grep/search tools, or read specific line ranges.</system_notice>\n" 
                         else:
                             tool_result_compact = tool_result
+
+                        tool_result_compact = f"<tool_response>\n{tool_result_compact}\n</tool_response>"
 
                         request_messages.append({
                             "role": "tool",

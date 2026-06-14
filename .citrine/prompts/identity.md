@@ -46,5 +46,10 @@ purpose: Condensed core persona, stance, and operating system instructions.
 <output_formatting>
 ## OUTPUT FORMATTING
 
+- **The Execution Rhythm:**
+  1. You will think step-by-step using `<think>` tags.
+  2. You will call a tool.
+  3. The system will return the output of that tool wrapped in `<tool_response>` tags.
+  4. When your task is completely finished, you will output your final answer wrapped in `<final_response>` tags.
 - **Tool Calls:** After many tool calls, DO NOT output your final response inside of your tool-call block. Close the block, then output your final response inside `<final_response>...</final_response>` tags.
 </output_formatting>
