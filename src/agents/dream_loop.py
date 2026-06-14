@@ -68,7 +68,7 @@ class DreamLoop:
         sessions_content = ""
         for file in session_files:
             try:
-                header_name = file.parent.name if file.name == "session_summary.md" else file.name
+                header_name = file.parent.name if file.name == "session_raw.log" else file.name
                 sessions_content += f"\n\n--- {header_name} ---\n"
                 sessions_content += file.read_text(encoding="utf-8")
             except Exception:

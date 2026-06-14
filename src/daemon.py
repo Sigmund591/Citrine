@@ -35,7 +35,7 @@ class IdleDaemon:
         if not workspace_dir.exists():
             return []
         sessions = []
-        for p in workspace_dir.rglob("session_summary.md"):
+        for p in workspace_dir.rglob("session_raw.log"):
             sessions.append(p)
         return sessions
 

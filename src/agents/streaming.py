@@ -63,8 +63,20 @@ class StreamHandler:
         def flush_pending() -> None:
             nonlocal pending_text, pending_kind, last_flush
             if pending_text and pending_kind is not None and pending_kind != "hidden":  # type: ignore
-                self.ui.stream_chunk(pending_text)
-                pending_text = ""
+                pending_text = pending_text.replace("<final_response>", "").replace("</final_response>", "")
+                
+                hold_back = ""
+                for i in range(len(pending_text) - 1, max(-1, len(pending_text) - 20), -1):
+                    if pending_text[i] == '<':
+                        partial = pending_text[i:]
+                        if "<final_response>".startswith(partial) or "</final_response>".startswith(partial):
+                            hold_back = partial
+                            pending_text = pending_text[:i]
+                        break
+
+                if pending_text:
+                    self.ui.stream_chunk(pending_text)
+                pending_text = hold_back
             last_flush = time.monotonic()
 
         def dispatch_event(kind: str, text: str) -> None:
@@ -194,5 +206,5 @@ class StreamHandler:
             raw_buffer_list.append("\n</think>\n")
         raw_buffer = "".join(raw_buffer_list)
         thinking_text = "".join(thinking_list)
-        agent_text = "".join(agent_list)
+        agent_text = "".join(agent_list).replace("<final_response>", "").replace("</final_response>", "")
         return raw_buffer, telemetry_data, tool_calls, thinking_text, agent_text  # type: ignore

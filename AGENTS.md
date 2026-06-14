@@ -1,4 +1,5 @@
 <project_overview>
+
 # Citrine Project Rulebook
 
 This is the central `AGENTS.md` configuration for the Citrine repository. It contains essential context, architectural rules, and commands specific to developing the Citrine AI agent framework.
@@ -7,6 +8,7 @@ Citrine is an agentic AI coding assistant and terminal UI (TUI) built in Python 
 </project_overview>
 
 <core_technologies>
+
 ## Core Technologies
 
 - **Python 3.11+** (Strict typing encouraged)
@@ -17,6 +19,7 @@ Citrine is an agentic AI coding assistant and terminal UI (TUI) built in Python 
 </core_technologies>
 
 <file_structure>
+
 ## File Structure & Responsibilities
 
 - `main.py`: The Textual App entry point and root orchestrator.
@@ -32,6 +35,7 @@ Citrine is an agentic AI coding assistant and terminal UI (TUI) built in Python 
 </file_structure>
 
 <architectural_rules>
+
 ## Architectural Rules & Preferences
 
 1. **Terminology**:
@@ -45,6 +49,7 @@ Citrine is an agentic AI coding assistant and terminal UI (TUI) built in Python 
 </architectural_rules>
 
 <common_commands>
+
 ## Common Commands
 
 - **Run the TUI**: `python main.py` or `.venv/bin/python main.py`
@@ -52,9 +57,11 @@ Citrine is an agentic AI coding assistant and terminal UI (TUI) built in Python 
 </common_commands>
 
 <execution_contract>
+
 ## Execution Contract
 
 <stop_rules>
+
 - **Stop when complete**: Once you have fully satisfied the user's prompt, stop exploring files and return the answer immediately.
 - **Do not read tests blindly**: Unless the user explicitly asks you to fix or run tests, do not proactively open files in `tests/`.
 - **Fail fast**: If a tool call or command fails twice in a row, stop attempting to fix it blindly and ask the user for clarification.

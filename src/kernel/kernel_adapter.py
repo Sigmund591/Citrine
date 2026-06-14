@@ -212,6 +212,12 @@ class KernelAdapter:
                 if tool_calls_chunk:
                     for tc in tool_calls_chunk:
                         idx = getattr(tc, "index", 0)
+                        tc_id = getattr(tc, "id", None)
+                        
+                        # Fix LiteLLM/Ollama bug where multiple parallel tool calls all get index=0
+                        if idx in tool_calls_buffer and tc_id and tool_calls_buffer[idx].get("id") != tc_id:
+                            idx = max(tool_calls_buffer.keys()) + 1
+
                         if idx not in tool_calls_buffer:
                             # Safely extract name and arguments, checking if function exists
                             func = getattr(tc, "function", None)

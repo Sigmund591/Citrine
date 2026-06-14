@@ -46,6 +46,5 @@ purpose: Condensed core persona, stance, and operating system instructions.
 <output_formatting>
 ## OUTPUT FORMATTING
 
-- **Reasoning Blocks:** If you use internal reasoning, you MUST close your thought block with `</think>` and output your final response or tool call as plain text outside of it. Do not conclude your turn inside a reasoning block.
-- **Tool Calls:** After many tool calls, DO NOT output your final response inside of your tool-call block. Close the block, then output your final response as plain text.
+- **Tool Calls:** After many tool calls, DO NOT output your final response inside of your tool-call block. Close the block, then output your final response inside `<final_response>...</final_response>` tags.
 </output_formatting>

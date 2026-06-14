@@ -244,7 +244,7 @@ class ReActAgent:
                 "content": (
                     "<system_notice>\nFAILED TO PROGRESS: ABSOLUTE TOOL BUDGET EXCEEDED. "
                     "Do NOT use tools. Think carefully to finalize your reasoning. "
-                    "You MUST output a direct final response to the user NOW.\n</system_notice>"
+                    "You MUST output a direct final response to the user NOW inside `<final_response>...</final_response>` tags.\n</system_notice>"
                 ),
             })
             new_tools_used = active_tool_budget * 2
@@ -254,7 +254,7 @@ class ReActAgent:
                 "content": (
                     "<system_notice>\nYou generated internal reasoning but did not output any tool calls or text to the user. "
                     "If you need to gather information, use a tool now. "
-                    "If you have all the information you need, output your final response to the user in plain text.\n</system_notice>"
+                    "If you have all the information you need, output your final response to the user inside `<final_response>...</final_response>` tags.\n</system_notice>"
                 ),
             })
             
@@ -619,8 +619,8 @@ class ReActAgent:
                     budget_failure = True
                 elif not tool_calls and not clean_text.strip() and thinking.strip():
                     self.ui.warn("Agent produced a thought but failed to output any tool calls or text response.")
-                    failed_to_progress = True
-                    thought_failure = True
+                    # failed_to_progress = True
+                    # thought_failure = True
 
                 if failed_to_progress:
                     stranded_count += 1

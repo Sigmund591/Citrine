@@ -36,7 +36,7 @@ def recall_past_session(offset: Annotated[int, Field(description="How many sessi
         )
 
         # Look for scratchpad
-        scratchpad = target_session / "session_summary.md"
+        scratchpad = target_session / "scratchpad.md"
         if scratchpad.exists():
             output += (
                 f"--- Scratchpad ---\n{scratchpad.read_text(encoding='utf-8')}\n\n"
