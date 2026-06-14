@@ -19,7 +19,8 @@ _STREAM_TELEMETRY_EVERY = 10
 
 
 def clean_for_tts(text: str) -> str:
-    """Prepare text for TTS by translating symbols and removing emojis/markdown."""
+    """Prepare text for TTS by translating symbols and removing emojis/markdown/xml."""
+    text = re.sub(r"<[^>]+>", "", text)
     text = text.replace("_", " underscore ")
     text = re.sub(r"[*~`#]+", "", text)
     text = re.sub(r"\[([^\]]+)\]\([^\)]+\)", r"\1", text)
@@ -161,7 +162,10 @@ class StreamHandler:
                     flush_pending()
 
         current_kind = None
+        api_current_kind = None
         pending_kind = None
+        force_thinking = False
+        tag_holdback = ""
 
         try:
             async for chunk in self.kernel.generate_stream(request):
@@ -175,20 +179,46 @@ class StreamHandler:
                 chunks_seen += 1
 
                 if isinstance(chunk, tuple) and len(chunk) == 2:
-                    kind, text = chunk
+                    api_kind, text = chunk
 
                     # Reconstruct tags for the raw log buffer
-                    if kind == "thinking":
+                    if api_kind == "thinking":
                         if not thinking_list:
                             raw_buffer_list.append("<think>\n" + text)
                         else:
                             raw_buffer_list.append(text)
                     else:
-                        if current_kind == "thinking" and kind != "thinking":
+                        if api_current_kind == "thinking" and api_kind != "thinking":
                             raw_buffer_list.append("\n</think>\n")
                         raw_buffer_list.append(text)
+                        
+                    api_current_kind = api_kind
 
-                    dispatch_event(kind, text)
+                    # UI Presentation logic
+                    ui_kind = api_kind
+                    if ui_kind == "agent":
+                        text_to_process = tag_holdback + text
+                        tag_holdback = ""
+                        
+                        if "<" in text_to_process:
+                            last_open = text_to_process.rfind("<")
+                            if ">" not in text_to_process[last_open:] and len(text_to_process) - last_open < 10:
+                                tag_holdback = text_to_process[last_open:]
+                                text_to_process = text_to_process[:last_open]
+
+                        if "<think>" in text_to_process:
+                            force_thinking = True
+                            text_to_process = text_to_process.replace("<think>", "").lstrip()
+                        if "</think>" in text_to_process:
+                            force_thinking = False
+                            text_to_process = text_to_process.replace("</think>", "").strip()
+                            
+                        if force_thinking:
+                            ui_kind = "thinking"
+                            
+                        text = text_to_process
+
+                    dispatch_event(ui_kind, text)
                 else:
                     raw_buffer_list.append(str(chunk))
 
