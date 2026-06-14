@@ -18,6 +18,16 @@ _STREAM_FLUSH_MS = 150
 _STREAM_TELEMETRY_EVERY = 10
 
 
+def clean_for_tts(text: str) -> str:
+    """Prepare text for TTS by translating symbols and removing emojis/markdown."""
+    text = text.replace("_", " underscore ")
+    text = re.sub(r"[*~`#]+", "", text)
+    text = re.sub(r"\[([^\]]+)\]\([^\)]+\)", r"\1", text)
+    # Strip common emoji ranges
+    text = re.sub(r"[\U0001f300-\U0001f64f\U0001f680-\U0001f6ff\U0001f900-\U0001f9ff\U0001fa70-\U0001faff\u2600-\u26ff\u2700-\u27bf]", "", text)
+    return text.strip()
+
+
 class StreamHandler:
     def __init__(
         self,
@@ -111,11 +121,8 @@ class StreamHandler:
                     flush_pending()
 
                     if current_kind == "agent" and tts_buffer.strip():
-                        clean_text = re.sub(r"[*_~`#]+", "", tts_buffer)
-                        clean_text = re.sub(
-                            r"\[([^\]]+)\]\([^\)]+\)", r"\1", clean_text
-                        )
-                        if clean_text.strip():
+                        clean_text = clean_for_tts(tts_buffer)
+                        if clean_text:
                             tts.speak(clean_text)
                         tts_buffer = ""
 
@@ -198,9 +205,8 @@ class StreamHandler:
             flush_pending()
 
             if tts_buffer.strip():
-                clean_text = re.sub(r"[*_~`#]+", "", tts_buffer)
-                clean_text = re.sub(r"\[([^\]]+)\]\([^\)]+\)", r"\1", clean_text)
-                if clean_text.strip():
+                clean_text = clean_for_tts(tts_buffer)
+                if clean_text:
                     tts.speak(clean_text)
                 tts_buffer = ""
 
