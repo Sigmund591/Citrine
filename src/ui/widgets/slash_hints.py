@@ -1,4 +1,4 @@
-# Citrine v0.0.9
+# Citrine v0.1.0
 # src/ui/widgets/slash_hints.py
 # Version: 1
 # Purpose: Dropdown showing matching slash commands as the user types.
@@ -7,6 +7,7 @@ from textual.binding import Binding
 from textual.reactive import reactive
 from textual.widgets import Static
 from src.ui import theme
+
 
 class SlashHints(Static):
     """

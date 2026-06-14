@@ -1,4 +1,4 @@
-# Citrine v0.0.9
+# Citrine v0.1.0
 # src/widgets/status_bar.py
 # Version: 1
 # Purpose: Top status bar with animated spinner, live TPS, context gauge.
@@ -28,10 +28,11 @@ class StatusBar(Widget):
         # Get the model name from the app's kernel config
         model_name = "Unknown"
         from typing import cast, Any
+
         app = cast(Any, self.app)
         if hasattr(app, "kernel") and app.kernel:
             model_name = app.kernel.config.get("model_synthesizer", "Unknown")
-            
+
         yield Label(f"⚡ {model_name}", id="status-model", classes="status-model-name")
         yield Label("┊", classes="status-separator")
         yield Label("● Idle", id="status-state")

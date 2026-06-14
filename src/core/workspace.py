@@ -1,4 +1,4 @@
-# Citrine v0.0.9
+# Citrine v0.1.0
 # src/core/workspace.py
 # Version: 1
 # Purpose: Manages non-UI filesystem operations including critical file backups, local indexing, and master registry.
@@ -9,6 +9,7 @@ from pathlib import Path
 
 logger = logging.getLogger("citrine.workspace")
 
+
 class WorkspaceManager:
     def __init__(self, workspace_root: Path, install_dir: Path):
         self.root = workspace_root
@@ -18,14 +19,9 @@ class WorkspaceManager:
         """Ported from main.py boilerplate."""
         install_citrine_dir = self.install_dir / ".citrine"
         backup_dir = install_citrine_dir / ".sys_backup"
-        
-        critical_items = [
-            "config.yaml",
-            "murmurs.yaml",
-            "prompts",
-            "memory"
-        ]
-        
+
+        critical_items = ["config.yaml", "murmurs.yaml", "prompts", "memory"]
+
         def _sync_path(src: Path, dst: Path):
             if src.is_dir():
                 if dst.exists():
@@ -44,7 +40,7 @@ class WorkspaceManager:
                         _sync_path(backup_path, target_path)
                     except Exception as e:
                         logger.error(f"Failed to restore {item}: {e}")
-                        
+
         # 2. Update backups from current items
         try:
             backup_dir.mkdir(parents=True, exist_ok=True)
@@ -60,32 +56,45 @@ class WorkspaceManager:
         """Scan local project files and create FILE_TREE.md."""
         if self.root == self.install_dir:
             return
-            
+
         citrine_dir = self.root / ".citrine"
         citrine_dir.mkdir(parents=True, exist_ok=True)
         index_path = citrine_dir / "FILE_TREE.md"
-        
-        ignore_dirs = {".git", "node_modules", ".citrine", "__pycache__", "venv", ".venv"}
-        
+
+        ignore_dirs = {
+            ".git",
+            "node_modules",
+            ".citrine",
+            "__pycache__",
+            "venv",
+            ".venv",
+        }
+
         lines = ["# LOCAL PROJECT FILE TREE\n", "```text", f"{self.root.name}/"]
-        
+
         def _scan(directory: Path, depth: int = 1):
             try:
-                items = sorted(list(directory.iterdir()), key=lambda x: (not x.is_dir(), x.name))
-                filtered = [item for item in items if item.name not in ignore_dirs and not item.name.startswith(".")]
+                items = sorted(
+                    list(directory.iterdir()), key=lambda x: (not x.is_dir(), x.name)
+                )
+                filtered = [
+                    item
+                    for item in items
+                    if item.name not in ignore_dirs and not item.name.startswith(".")
+                ]
             except PermissionError:
                 return
-                
+
             prefix = "  " * depth
             for item in filtered:
                 if item.is_dir():
                     lines.append(f"{prefix}- {item.name}/")
                 else:
                     lines.append(f"{prefix}- {item.name}")
-                    
+
         _scan(self.root)
         lines.append("```")
-        
+
         try:
             index_path.write_text("\n".join(lines), encoding="utf-8")
         except Exception as e:
@@ -95,7 +104,7 @@ class WorkspaceManager:
         """Maintain global registry of known project trees."""
         master_index_path = self.install_dir / ".citrine" / "MASTER_INDEX.md"
         master_index_path.parent.mkdir(parents=True, exist_ok=True)
-        
+
         known_workspaces = set()
         if master_index_path.exists():
             try:
@@ -106,13 +115,13 @@ class WorkspaceManager:
                         known_workspaces.add(line)
             except OSError:
                 pass
-                
+
         known_workspaces.add(str(self.root))
-        
+
         lines = ["# GLOBAL WORKSPACE REGISTRY\n"]
         for ws in sorted(list(known_workspaces)):
             lines.append(ws)
-            
+
         try:
             master_index_path.write_text("\n".join(lines), encoding="utf-8")
         except Exception as e:

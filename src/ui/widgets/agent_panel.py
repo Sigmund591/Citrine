@@ -1,4 +1,4 @@
-# Citrine v0.0.9
+# Citrine v0.1.0
 # src/ui/widgets/agent_panel.py
 # Version: 1
 # Purpose: Sidebar showing live agent state using a modern Grid layout and ProgressBar.
@@ -62,7 +62,6 @@ class AgentStatePanel(Vertical):
                 yield Label("USER", classes="sidebar-label")
                 yield Label("0L", id="panel-usr", classes="sidebar-value")
 
-
             yield Label("", id="panel-dreamlock", classes="sidebar-row")
 
         # -- TOOLS --
@@ -113,8 +112,6 @@ class AgentStatePanel(Vertical):
             self.user_lines = 0
             self._last_user_mtime = 0.0
 
-
-
         self.dream_lock = (memory_dir / ".dream_lock").exists()
 
     def watch_turn_count(self, turn: int) -> None:
@@ -133,7 +130,6 @@ class AgentStatePanel(Vertical):
         icon = f"[{_GREEN}]✓[/{_GREEN}]" if lines > 0 else f"[{_DIM}]○[/{_DIM}]"
         self.query_one("#panel-usr-icon", Label).update(icon)
         self.query_one("#panel-usr", Label).update(f"{lines}L")
-
 
     def watch_dream_lock(self, locked: bool) -> None:
         text = f"  [{_VIOLET}]🔒 Dream lock held[/{_VIOLET}]" if locked else ""

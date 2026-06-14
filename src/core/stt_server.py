@@ -1,3 +1,8 @@
+# Citrine v0.1.0
+# src/core/stt_server.py
+# Version: 1
+# Purpose: Daemon process for RealtimeSTT to prevent GIL blocking the main asyncio loop.
+
 import sys
 import json
 import os
@@ -16,8 +21,12 @@ stt_logger = logging.getLogger("realtimestt")
 stt_logger.setLevel(logging.DEBUG)
 file_handler = logging.FileHandler(log_file)
 file_handler.setLevel(logging.DEBUG)
-file_log_format = "%(asctime)s.%(msecs)03d - RealTimeSTT: %(name)s - %(levelname)s - %(message)s"
-file_handler.setFormatter(logging.Formatter(file_log_format, datefmt='%Y-%m-%d %H:%M:%S'))
+file_log_format = (
+    "%(asctime)s.%(msecs)03d - RealTimeSTT: %(name)s - %(levelname)s - %(message)s"
+)
+file_handler.setFormatter(
+    logging.Formatter(file_log_format, datefmt="%Y-%m-%d %H:%M:%S")
+)
 stt_logger.addHandler(file_handler)
 
 try:
@@ -25,7 +34,11 @@ try:
 
     # Pre-warm the STT model
     recorder = AudioToTextRecorder(
-        model="tiny.en", language="en", device="cpu", silero_sensitivity=0.05, no_log_file=True
+        model="tiny.en",
+        language="en",
+        device="cpu",
+        silero_sensitivity=0.05,
+        no_log_file=True,
     )
     print(json.dumps({"type": "status", "status": "ready"}), flush=True)
 except Exception as e:

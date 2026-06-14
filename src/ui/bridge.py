@@ -1,4 +1,4 @@
-# Citrine v0.0.9
+# Citrine v0.1.0
 # src/ui/bridge.py
 # Version: 1
 # Purpose: UI Bridge Mixin to handle UI orchestration updates off the main thread.
@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from textual.app import App
+
     BaseClass = App
 else:
     BaseClass = object
@@ -38,7 +39,7 @@ class UIBridgeMixin(BaseClass):
       - `_status_bar` (StatusBar)
       - `call_from_thread` method (from textual App)
     """
-    
+
     _timeline: Any
     _panel: Any
     _status_bar: Any
@@ -70,6 +71,7 @@ class UIBridgeMixin(BaseClass):
             if getattr(self, "_timeline", None):
                 self._timeline.mount(SystemMessage(content=msg, level=level))
             self._throttled_scroll(force=True)
+
         self._invoke(_do)
 
     def info(self, msg: str) -> None:
@@ -89,23 +91,29 @@ class UIBridgeMixin(BaseClass):
             if getattr(self, "_timeline", None):
                 self._timeline.mount(Static(content, classes="msg-body"))
             self._throttled_scroll(force=True)
+
         self._invoke(_do)
 
     def print_user_message(self, msg: str) -> None:
         ts = datetime.now().strftime("%H:%M:%S")
+
         def _do():
             if getattr(self, "_timeline", None):
                 self._timeline.mount(UserMessage(msg, ts))
             self._throttled_scroll(force=True)
+
         self._invoke(_do)
 
     def print_turn_header(self, turn_number: int, timestamp: str) -> None:
         def _do():
             if getattr(self, "_timeline", None):
                 self._timeline.mount(TurnHeader(turn_number, timestamp))
+
         self._invoke(_do)
 
-    def stream_begin(self, title: str, kind: str = "agent", style: str = "accent") -> None:
+    def stream_begin(
+        self, title: str, kind: str = "agent", style: str = "accent"
+    ) -> None:
         def _do():
             if kind == "thinking":
                 self._active_stream = ThinkingMessage(title=title)
@@ -114,6 +122,7 @@ class UIBridgeMixin(BaseClass):
             if getattr(self, "_timeline", None):
                 self._timeline.mount(self._active_stream)
             self._throttled_scroll(force=True)
+
         self._invoke(_do)
 
     def stream_chunk(self, chunk: str) -> None:
@@ -125,6 +134,7 @@ class UIBridgeMixin(BaseClass):
                 else:
                     stream.content += chunk
                 self._throttled_scroll(force=False)
+
         self._invoke(_do)
 
     def stream_finalize(self) -> None:
@@ -134,28 +144,48 @@ class UIBridgeMixin(BaseClass):
                 # Force sync of chunks to handle extremely fast generations
                 if hasattr(stream, "_chunks"):
                     stream.content = "".join(stream._chunks)
-                    
+
                 if not getattr(stream, "content", "").strip():
                     stream.remove()
                 elif hasattr(stream, "finalize_stream"):
                     stream.finalize_stream()
                 self._active_stream = None
                 self._throttled_scroll(force=True)
+
         self._invoke(_do)
 
-    def print_tool_call(self, tool_name: str, target: str, length: int, status: str = "success", budget: int | None = None, content: str = "", duration_ms: int | None = None) -> None:
+    def print_tool_call(
+        self,
+        tool_name: str,
+        target: str,
+        length: int,
+        status: str = "success",
+        budget: int | None = None,
+        content: str = "",
+        duration_ms: int | None = None,
+    ) -> None:
         def _do():
             if getattr(self, "_timeline", None):
-                self._timeline.mount(ToolCallMessage(tool_name, target, length, status, budget, content=content, duration_ms=duration_ms))
+                self._timeline.mount(
+                    ToolCallMessage(
+                        tool_name,
+                        target,
+                        length,
+                        status,
+                        budget,
+                        content=content,
+                        duration_ms=duration_ms,
+                    )
+                )
             self._throttled_scroll(force=True)
             if getattr(self, "_status_bar", None):
                 self._status_bar.state = "Executing"
-            
+
             # Use getattr with default to avoid errors
             recent_tools = getattr(self, "_recent_tools", None)
             if recent_tools is not None:
                 recent_tools.appendleft((tool_name, status))
-            
+
             panel = getattr(self, "_panel", None)
             if panel:
                 if recent_tools is not None:
@@ -163,39 +193,59 @@ class UIBridgeMixin(BaseClass):
                 panel.turn_tool_count += 1
                 if status != "success":
                     panel.turn_tool_errors += 1
+
         self._invoke(_do)
 
     def print_directory_tree(self, path: str, content: str) -> None:
-        if content == "(empty directory)" or content.startswith("[ERROR]") or "[TRUNCATED]" in content:
+        if (
+            content == "(empty directory)"
+            or content.startswith("[ERROR]")
+            or "[TRUNCATED]" in content
+        ):
             return
-        tree = Tree(Text.from_markup(f"[bold {theme.ACCENT}]📁 {escape(path)}[/bold {theme.ACCENT}]"))
+        tree = Tree(
+            Text.from_markup(
+                f"[bold {theme.ACCENT}]📁 {escape(path)}[/bold {theme.ACCENT}]"
+            )
+        )
         for line in content.split("\n"):
             line = line.strip()
             if not line:
                 continue
             if line.endswith("/"):
-                tree.add(Text.from_markup(f"[bold blue]📁 {escape(line[:-1])}[/bold blue]"))
+                tree.add(
+                    Text.from_markup(f"[bold blue]📁 {escape(line[:-1])}[/bold blue]")
+                )
             else:
-                tree.add(Text.from_markup(f"[{theme.TEXT_DIM}]📄 {escape(line)}[/{theme.TEXT_DIM}]"))
+                tree.add(
+                    Text.from_markup(
+                        f"[{theme.TEXT_DIM}]📄 {escape(line)}[/{theme.TEXT_DIM}]"
+                    )
+                )
+
         def _do():
             if getattr(self, "_timeline", None):
                 self._timeline.mount(Static(tree, classes="msg-body"))
             self._throttled_scroll(force=True)
+
         self._invoke(_do)
 
     def print_simple_telemetry(self, telemetry: dict) -> None:
         from src.core.telemetry import calculate_metrics
+
         metrics = calculate_metrics(
             telemetry.get("duration", 0.0),
             telemetry.get("prompt_tokens", 0),
             telemetry.get("completion_tokens", 0),
-            telemetry.get("context_limit", 0)
+            telemetry.get("context_limit", 0),
         )
+
         def _do():
             status_bar = getattr(self, "_status_bar", None)
             if status_bar:
                 status_bar.tps = metrics.get("tps", 0.0)
                 status_bar.ctx_pct = metrics.get("context_filled_pct", 0.0)
+
         self._invoke(_do)
 
     def status(self, msg: str):
@@ -203,20 +253,25 @@ class UIBridgeMixin(BaseClass):
             def __init__(self, ui, msg):
                 self.ui = ui
                 self.msg = msg
+
             def __enter__(self):
                 def _do():
                     status_bar = getattr(self.ui, "_status_bar", None)
                     if status_bar:
                         status_bar.state = self.msg.strip() or "Working"
+
                 self.ui._invoke(_do)
                 return self
+
             def __exit__(self, *args):
                 def _do():
                     status_bar = getattr(self.ui, "_status_bar", None)
                     if status_bar:
                         status_bar.state = "Idle"
+
                 self.ui._invoke(_do)
                 return False
+
         return _StatusContext(self, msg)
 
     def update_status(self, state=None, tps=None, ctx_pct=None) -> None:
@@ -228,6 +283,7 @@ class UIBridgeMixin(BaseClass):
                 status_bar.tps = tps
             if status_bar and ctx_pct is not None:
                 status_bar.ctx_pct = ctx_pct
+
         self._invoke(_do)
 
     def set_turn(self, turn_id: str, skill: str) -> None:
@@ -242,6 +298,7 @@ class UIBridgeMixin(BaseClass):
                 panel.turn_count = getattr(self, "turn_count", 1)
                 panel.turn_tool_count = 0
                 panel.turn_tool_errors = 0
+
         self._invoke(_do)
 
     def update_tool_budget(self, used: int, total: int) -> None:
@@ -250,4 +307,5 @@ class UIBridgeMixin(BaseClass):
             if panel:
                 panel.tools_used = used
                 panel.tool_budget = total
+
         self._invoke(_do)

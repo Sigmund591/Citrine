@@ -11,7 +11,7 @@
 
 # Citrine (Prototype)
 
-*A Local-First, Terminal-Based Autonomous Agent Environment (v0.0.9)*
+*A Local-First, Terminal-Based Autonomous Agent Environment (v0.1.0)*
 
 ## What's with the name?
 

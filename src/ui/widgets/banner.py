@@ -1,4 +1,4 @@
-# Citrine v0.0.9
+# Citrine v0.1.0
 # src/ui/widgets/banner.py
 # Version: 2
 # Purpose: Dynamic categorized boot dashboard for Citrine.
@@ -22,6 +22,7 @@ WELCOME_HEADER = """\
  ░░█████████  █████  ░░█████  █████     █████ ████ █████░░██████ 
   ░░░░░░░░░  ░░░░░    ░░░░░  ░░░░░     ░░░░░ ░░░░ ░░░░░  ░░░░░░  """
 
+
 class DashboardWidget(Widget):
     """Dynamic categorized boot dashboard."""
 
@@ -29,22 +30,25 @@ class DashboardWidget(Widget):
         with Horizontal(id="dashboard-container"):
             # Left Pane: Identity & State
             with Vertical(id="dashboard-left"):
-                yield Static(f"[{theme.PRIMARY}]{WELCOME_HEADER}[/{theme.PRIMARY}]", classes="dashboard-ascii")
-                
+                yield Static(
+                    f"[{theme.PRIMARY}]{WELCOME_HEADER}[/{theme.PRIMARY}]",
+                    classes="dashboard-ascii",
+                )
+
                 app = cast(Any, self.app)
-                
+
                 model_name = "Unknown"
                 if hasattr(app, "kernel") and getattr(app, "kernel", None):
                     model_name = app.kernel.config.get("model_synthesizer", "Unknown")
-                
+
                 workspace = "Unknown"
                 if hasattr(app, "scribe") and getattr(app, "scribe", None):
                     workspace = str(app.scribe.workspace_root)
-                
+
                 session_id = getattr(app, "session_id", "Pending")
                 if not session_id:
                     session_id = "Pending"
-                
+
                 info_text = Text.from_markup(
                     f"\n[{theme.PRIMARY}]{model_name}[/{theme.PRIMARY}] [{theme.TEXT_DIM}]· Model Synthesizer[/{theme.TEXT_DIM}]\n"
                     f"[{theme.TEXT_DIM}]{workspace}[/{theme.TEXT_DIM}]\n"
@@ -55,10 +59,16 @@ class DashboardWidget(Widget):
             # Right Pane: Capabilities
             with Vertical(id="dashboard-right"):
                 # Tools
-                tools_text = Text.from_markup(f"[bold {theme.PRIMARY}]Available Tools[/bold {theme.PRIMARY}]")
+                tools_text = Text.from_markup(
+                    f"[bold {theme.PRIMARY}]Available Tools[/bold {theme.PRIMARY}]"
+                )
                 yield Static(tools_text, classes="dashboard-section-header")
-                
-                if hasattr(app, "tool_registry") and getattr(app, "tool_registry", None) and getattr(app.tool_registry, "tools", None):
+
+                if (
+                    hasattr(app, "tool_registry")
+                    and getattr(app, "tool_registry", None)
+                    and getattr(app.tool_registry, "tools", None)
+                ):
                     tools = list(app.tool_registry.tools.keys())
                     grouped = {"file": [], "system": [], "other": []}
                     for t in tools:
@@ -68,23 +78,35 @@ class DashboardWidget(Widget):
                             grouped["system"].append(t)
                         else:
                             grouped["other"].append(t)
-                    
+
                     tool_lines = []
                     if grouped["file"]:
-                        tool_lines.append(f"[{theme.TEXT_DIM}]file:[/{theme.TEXT_DIM}] " + ", ".join(grouped["file"]))
+                        tool_lines.append(
+                            f"[{theme.TEXT_DIM}]file:[/{theme.TEXT_DIM}] "
+                            + ", ".join(grouped["file"])
+                        )
                     if grouped["system"]:
-                        tool_lines.append(f"[{theme.TEXT_DIM}]system:[/{theme.TEXT_DIM}] " + ", ".join(grouped["system"]))
+                        tool_lines.append(
+                            f"[{theme.TEXT_DIM}]system:[/{theme.TEXT_DIM}] "
+                            + ", ".join(grouped["system"])
+                        )
                     if grouped["other"]:
-                        tool_lines.append(f"[{theme.TEXT_DIM}]other:[/{theme.TEXT_DIM}] " + ", ".join(grouped["other"][:8]) + ("..." if len(grouped["other"]) > 8 else ""))
-                    
+                        tool_lines.append(
+                            f"[{theme.TEXT_DIM}]other:[/{theme.TEXT_DIM}] "
+                            + ", ".join(grouped["other"][:8])
+                            + ("..." if len(grouped["other"]) > 8 else "")
+                        )
+
                     yield Static("\n".join(tool_lines), classes="dashboard-list")
                 else:
                     yield Static("Loading tools...", classes="dashboard-list")
-                
+
                 # Skills
-                skills_text = Text.from_markup(f"\n[bold {theme.PRIMARY}]Available Skills[/bold {theme.PRIMARY}]")
+                skills_text = Text.from_markup(
+                    f"\n[bold {theme.PRIMARY}]Available Skills[/bold {theme.PRIMARY}]"
+                )
                 yield Static(skills_text, classes="dashboard-section-header")
-                
+
                 categories = {}
                 if hasattr(app, "scribe") and getattr(app, "scribe", None):
                     # 1. Static playbooks from workspace skills directory
@@ -95,10 +117,12 @@ class DashboardWidget(Widget):
                             parts = rel_path.parts
                             if not parts:
                                 continue
-                            
+
                             cat = parts[0].replace("-", " ").title()
-                            skill_name = "/".join(parts[1:]) if len(parts) > 1 else parts[0]
-                            
+                            skill_name = (
+                                "/".join(parts[1:]) if len(parts) > 1 else parts[0]
+                            )
+
                             if cat not in categories:
                                 categories[cat] = []
                             categories[cat].append(skill_name)
@@ -113,14 +137,24 @@ class DashboardWidget(Widget):
                                     if cat not in categories:
                                         categories[cat] = []
                                     categories[cat].append(f.replace(".md", ""))
-                
+
                 if categories:
                     for cat, cat_skills in sorted(categories.items()):
-                        yield Static(f"[{theme.TEXT_DIM}]{cat}:[/{theme.TEXT_DIM}] " + ", ".join(sorted(cat_skills)), classes="dashboard-list")
+                        yield Static(
+                            f"[{theme.TEXT_DIM}]{cat}:[/{theme.TEXT_DIM}] "
+                            + ", ".join(sorted(cat_skills)),
+                            classes="dashboard-list",
+                        )
                 else:
-                    yield Static(f"[{theme.TEXT_DIM}]No skills permanently encoded yet.[/{theme.TEXT_DIM}]", classes="dashboard-list")
-                
-                yield Static(f"\n[{theme.TEXT_DIM}]Type /help for commands.[/{theme.TEXT_DIM}]", classes="dashboard-footer")
+                    yield Static(
+                        f"[{theme.TEXT_DIM}]No skills permanently encoded yet.[/{theme.TEXT_DIM}]",
+                        classes="dashboard-list",
+                    )
+
+                yield Static(
+                    f"\n[{theme.TEXT_DIM}]Type /help for commands.[/{theme.TEXT_DIM}]",
+                    classes="dashboard-footer",
+                )
 
 
 def create_banner_widget(width: int) -> Widget:

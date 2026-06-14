@@ -1,4 +1,4 @@
-# Citrine v0.0.9
+# Citrine v0.1.0
 # src/daemon.py
 # Version: 1
 # Purpose: Runs the Dream Loop and Librarian daemon in a background thread.
@@ -8,8 +8,15 @@ import time
 from pathlib import Path
 from typing import Optional
 
+
 class IdleDaemon:
-    def __init__(self, workspace_root: Optional[Path] = None, install_dir: Optional[Path] = None, check_interval: int = 10, status_callback=None):
+    def __init__(
+        self,
+        workspace_root: Optional[Path] = None,
+        install_dir: Optional[Path] = None,
+        check_interval: int = 10,
+        status_callback=None,
+    ):
         self.workspace_root = workspace_root or Path.cwd()
         self.install_dir = install_dir or Path(__file__).resolve().parent.parent
         self.memory_dir = self.workspace_root / ".citrine" / "memory"
@@ -58,19 +65,19 @@ class IdleDaemon:
 
     async def run(self):
         from src.agents.dream_loop import DreamLoop
-        
+
         while not self._stop_event.is_set():
             try:
                 await asyncio.sleep(self.check_interval)
             except asyncio.CancelledError:
                 break
-            
+
             sessions = self.get_unconsolidated_sessions()
             count = len(sessions)
-            
+
             if count == 0:
                 continue
-                
+
             current_time = time.time()
             # Find the most recently modified session file to determine inactivity
             latest_session = max(sessions, key=lambda p: p.stat().st_mtime)
@@ -92,7 +99,7 @@ class IdleDaemon:
                             self._status_callback("Dreaming")
                         loop = DreamLoop(self.workspace_root, self.install_dir)
                         await loop.run(sessions)
-                        
+
                         candidates = loop.get_promotion_candidates()
                         if candidates:
                             await loop.run_librarian(candidates)
@@ -100,8 +107,15 @@ class IdleDaemon:
                         try:
                             import logging
                             from logging.handlers import RotatingFileHandler
+
                             logger = logging.getLogger("daemon")
-                            logger.addHandler(RotatingFileHandler(self.memory_dir / "daemon_telemetry.log", maxBytes=5*1024*1024, backupCount=1))
+                            logger.addHandler(
+                                RotatingFileHandler(
+                                    self.memory_dir / "daemon_telemetry.log",
+                                    maxBytes=5 * 1024 * 1024,
+                                    backupCount=1,
+                                )
+                            )
                             logger.error(f"DAEMON_ERROR: {e}")
                         except Exception:
                             pass

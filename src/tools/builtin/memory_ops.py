@@ -1,5 +1,5 @@
 from typing import Annotated
-# Citrine v0.0.9
+# Citrine v0.1.0
 # src/tools/builtin/memory_ops.py
 # Version: 1
 # Purpose: Tools for interacting with Citrine's persistent memory and past sessions.
@@ -7,8 +7,20 @@ from typing import Annotated
 from src.tools.tool_executor import mcp, get_executor
 from pydantic import Field
 import json
-@mcp.tool(name="recall_past_session", description="Recall the user's goals and final outputs from a previous session.")
-def recall_past_session(offset: Annotated[int, Field(description="How many sessions to go back. 1 is the most recent past session, 2 is the one before that, etc.")] = 1) -> str:
+
+
+@mcp.tool(
+    name="recall_past_session",
+    description="Recall the user's goals and final outputs from a previous session.",
+)
+def recall_past_session(
+    offset: Annotated[
+        int,
+        Field(
+            description="How many sessions to go back. 1 is the most recent past session, 2 is the one before that, etc."
+        ),
+    ] = 1,
+) -> str:
     try:
         if not hasattr(get_executor(), "workspace_root"):
             return "[ERROR] ToolExecutor get_executor() missing workspace_root."
@@ -97,9 +109,22 @@ def recall_past_session(offset: Annotated[int, Field(description="How many sessi
         return f"[ERROR] Could not recall last session: {e}"
 
 
-
-@mcp.tool(name="remember_fact", description="Update the user's permanent profile. Do NOT use as an event log or scratchpad. Edits instantly save to disk but don't appear in the current session prompt.")
-def remember_fact(action: Annotated[str, Field(description="Action to perform: 'add', 'replace', or 'remove'.")], fact: Annotated[str, Field(description="The new fact to add or replace.")] = "", old_text: Annotated[str, Field(description="Substring matching the old entry (required for replace/remove).")] = "") -> str:
+@mcp.tool(
+    name="remember_fact",
+    description="Update the user's permanent profile. Do NOT use as an event log or scratchpad. Edits instantly save to disk but don't appear in the current session prompt.",
+)
+def remember_fact(
+    action: Annotated[
+        str, Field(description="Action to perform: 'add', 'replace', or 'remove'.")
+    ],
+    fact: Annotated[str, Field(description="The new fact to add or replace.")] = "",
+    old_text: Annotated[
+        str,
+        Field(
+            description="Substring matching the old entry (required for replace/remove)."
+        ),
+    ] = "",
+) -> str:
     file_path = get_executor().install_dir / ".citrine" / "memory" / "USER.md"
     max_chars = 4096
 
@@ -145,6 +170,7 @@ def remember_fact(action: Annotated[str, Field(description="Action to perform: '
         )
 
     from src.core.workspace import WorkspaceManager
+
     mgr = WorkspaceManager(get_executor().workspace_root, get_executor().install_dir)
     mgr.backup_file(file_path)
 
@@ -153,20 +179,33 @@ def remember_fact(action: Annotated[str, Field(description="Action to perform: '
     return "[SYSTEM SUCCESS] USER memory updated (changes visible next session)."
 
 
-
-@mcp.tool(name="update_scratchpad", description="Update the live scratchpad to track 'Things I am currently working on this hour'.")
-def update_scratchpad(content: Annotated[str, Field(description="The full markdown content to write into the scratchpad.")]) -> str:
+@mcp.tool(
+    name="update_scratchpad",
+    description="Update the live scratchpad to track 'Things I am currently working on this hour'.",
+)
+def update_scratchpad(
+    content: Annotated[
+        str,
+        Field(description="The full markdown content to write into the scratchpad."),
+    ],
+) -> str:
     try:
         if not hasattr(get_executor(), "workspace_root"):
             return "[ERROR] ToolExecutor get_executor() missing workspace_root."
-        
+
         session_id = getattr(get_executor(), "session_id", None)
         if not session_id:
             return "[ERROR] ToolExecutor get_executor() missing session_id."
-            
-        scratchpad_path = get_executor().workspace_root / ".citrine" / "sessions" / session_id / "scratchpad.md"
+
+        scratchpad_path = (
+            get_executor().workspace_root
+            / ".citrine"
+            / "sessions"
+            / session_id
+            / "scratchpad.md"
+        )
         scratchpad_path.parent.mkdir(parents=True, exist_ok=True)
-        
+
         scratchpad_path.write_text(content, encoding="utf-8")
         return "[SYSTEM SUCCESS] Successfully updated scratchpad."
     except Exception as e:

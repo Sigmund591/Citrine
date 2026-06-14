@@ -1,4 +1,4 @@
-# Citrine v0.0.9
+# Citrine v0.1.0
 # src/core/schemas.py
 # Version: 1
 # Purpose: Defines the global state and strict schemas for agent and kernel payloads.
@@ -10,17 +10,19 @@ from typing import Any, Dict, Literal, Optional, List
 
 # --- Kernel Adapter Types ---
 
+
 class KernelRequest(BaseModel):
-
-
     messages: List[Dict[str, Any]]
     model: str
     max_output_tokens: int
     temperature: float = 0.2
     context_window: int
-    enable_thinking: bool = False  # Triggers native out-of-band reasoning via kwargs["think"]=True
+    enable_thinking: bool = (
+        False  # Triggers native out-of-band reasoning via kwargs["think"]=True
+    )
 
     tools: Optional[List[Dict[str, Any]]] = None
+
 
 class KernelResponse(BaseModel):
     text: str

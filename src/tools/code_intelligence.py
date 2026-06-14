@@ -1,4 +1,4 @@
-# Citrine v0.0.9
+# Citrine v0.1.0
 # src/tools/code_intelligence.py
 # Version: 1
 # Purpose: Provides structural awareness of the project to the LLM agent.
@@ -8,11 +8,13 @@ import ast
 from pathlib import Path
 from src.core.file_utils import iter_ast_trees
 
+
 class ASTManager:
     """
     Provides structural awareness of the project to the LLM agent.
     Reduces context window exhaustion by avoiding full file reads via regex/grep.
     """
+
     def __init__(self, workspace_root: Path):
         self.root = workspace_root
 
@@ -35,10 +37,8 @@ class ASTManager:
                 if isinstance(node, ast.FunctionDef):
                     args = [a.arg for a in node.args.args]
                     outline.append(f"    FUNC: {node.name}({', '.join(args)})")
-                
+
         return "\n".join(outline)
-
-
 
     def find_function_references(self, func_name: str) -> str:
         """Finds where a specific function is defined and called."""
@@ -54,18 +54,23 @@ class ASTManager:
                         refs.append(f"\nFILE: {path.relative_to(self.root)}")
                         found_in_file = True
                     refs.append(f"  [DEF] Line {node.lineno}: {func_name}(...)")
-                
+
                 elif isinstance(node, ast.Call):
                     if isinstance(node.func, ast.Name) and node.func.id == func_name:
                         if not found_in_file:
                             refs.append(f"\nFILE: {path.relative_to(self.root)}")
                             found_in_file = True
                         refs.append(f"  [CALL] Line {node.lineno}: {func_name}(...)")
-                    elif isinstance(node.func, ast.Attribute) and node.func.attr == func_name:
+                    elif (
+                        isinstance(node.func, ast.Attribute)
+                        and node.func.attr == func_name
+                    ):
                         if not found_in_file:
                             refs.append(f"\nFILE: {path.relative_to(self.root)}")
                             found_in_file = True
-                        refs.append(f"  [CALL] Line {node.lineno}: obj.{func_name}(...)")
+                        refs.append(
+                            f"  [CALL] Line {node.lineno}: obj.{func_name}(...)"
+                        )
 
         if not refs:
             return f"No references found for '{func_name}'"
@@ -87,14 +92,16 @@ class ASTManager:
                             refs.append(f"\nFILE: {path.relative_to(self.root)}")
                             found_in_file = True
                         refs.append(f"  [DEF] Line {node.lineno}: class {class_name}")
-                    
+
                     # Inheritance
                     for base in node.bases:
                         if isinstance(base, ast.Name) and base.id == class_name:
                             if not found_in_file:
                                 refs.append(f"\nFILE: {path.relative_to(self.root)}")
                                 found_in_file = True
-                            refs.append(f"  [INHERIT] Line {node.lineno}: class {node.name}({class_name})")
+                            refs.append(
+                                f"  [INHERIT] Line {node.lineno}: class {node.name}({class_name})"
+                            )
 
                 # Instantiation or usage
                 elif isinstance(node, ast.Call):
@@ -102,9 +109,13 @@ class ASTManager:
                         if not found_in_file:
                             refs.append(f"\nFILE: {path.relative_to(self.root)}")
                             found_in_file = True
-                        refs.append(f"  [INSTANTIATE] Line {node.lineno}: {class_name}(...)")
+                        refs.append(
+                            f"  [INSTANTIATE] Line {node.lineno}: {class_name}(...)"
+                        )
 
-        return "\n".join(refs) if refs else f"No references found for class: {class_name}"
+        return (
+            "\n".join(refs) if refs else f"No references found for class: {class_name}"
+        )
 
     def get_file_outline(self, rel_path: str) -> str:
         """Parses a single file and returns a highly detailed AST map."""
@@ -121,7 +132,7 @@ class ASTManager:
             return f"Error reading {rel_path}: {e}"
 
         outline = [f"=== DETAILED OUTLINE: {rel_path} ==="]
-        
+
         # File level docstring
         docstring = ast.get_docstring(tree)
         if docstring:
@@ -135,7 +146,7 @@ class ASTManager:
                     imports.append(alias.name)
             elif isinstance(node, ast.ImportFrom):
                 imports.append(f"{node.module} ({len(node.names)} imports)")
-        
+
         if imports:
             outline.append(f"IMPORTS: {', '.join(imports)}")
 
@@ -145,22 +156,26 @@ class ASTManager:
                 bases = [b.id for b in node.bases if isinstance(b, ast.Name)]
                 base_str = f"({', '.join(bases)})" if bases else ""
                 outline.append(f"\nCLASS {node.name}{base_str} (Line {node.lineno}):")
-                
+
                 cls_doc = ast.get_docstring(node)
                 if cls_doc:
-                    outline.append(f"  \"\"\"{cls_doc.split(chr(10))[0]}...\"\"\"")
-                
+                    outline.append(f'  """{cls_doc.split(chr(10))[0]}..."""')
+
                 for item in node.body:
                     if isinstance(item, ast.FunctionDef):
-                        args = [a.arg for a in item.args.args if a.arg != 'self']
-                        outline.append(f"  - def {item.name}(self, {', '.join(args)}) (Line {item.lineno})")
-            
+                        args = [a.arg for a in item.args.args if a.arg != "self"]
+                        outline.append(
+                            f"  - def {item.name}(self, {', '.join(args)}) (Line {item.lineno})"
+                        )
+
             elif isinstance(node, ast.FunctionDef):
                 args = [a.arg for a in node.args.args]
-                outline.append(f"\nFUNCTION {node.name}({', '.join(args)}) (Line {node.lineno}):")
+                outline.append(
+                    f"\nFUNCTION {node.name}({', '.join(args)}) (Line {node.lineno}):"
+                )
                 func_doc = ast.get_docstring(node)
                 if func_doc:
-                    outline.append(f"  \"\"\"{func_doc.split(chr(10))[0]}...\"\"\"")
+                    outline.append(f'  """{func_doc.split(chr(10))[0]}..."""')
 
         return "\n".join(outline)
 
@@ -177,26 +192,26 @@ class ASTManager:
             return f"Error reading/parsing {rel_path}: {e}"
 
         lines = content.splitlines(keepends=True)
-        
+
         for node in ast.walk(tree):
             if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
                 if node.name == symbol_name:
                     # In Python 3.8+, AST nodes have end_lineno
                     s_idx = node.lineno - 1
                     e_idx = getattr(node, "end_lineno", len(lines))
-                    
-                    # For classes, we might want to include decorators that precede the class def, 
+
+                    # For classes, we might want to include decorators that precede the class def,
                     # but node.lineno is usually the first decorator.
                     # Wait, node.lineno actually points to the `def` or `@decorator` line.
-                    
+
                     sliced_lines = lines[s_idx:e_idx]
                     numbered_lines = []
                     for i, line in enumerate(sliced_lines):
                         numbered_lines.append(f"{s_idx + i + 1:4d} | {line}")
-                        
+
                     header = f"--- {rel_path} (Symbol: {symbol_name}, Lines {s_idx + 1}-{e_idx}) ---\n"
                     return header + "".join(numbered_lines)
-                    
+
         return f"Error: Symbol '{symbol_name}' not found in {rel_path}."
 
     def get_imports(self, rel_path: str) -> str:
@@ -219,7 +234,7 @@ class ASTManager:
             elif isinstance(node, ast.ImportFrom):
                 names = [alias.name for alias in node.names]
                 imports.append(f"from {node.module} import {', '.join(names)}")
-        
+
         if not imports:
             return f"No imports found in {rel_path}."
         return "\n".join(imports)
@@ -230,19 +245,24 @@ class ASTManager:
         for path, tree_or_err in self._iter_ast_trees():
             if isinstance(tree_or_err, Exception):
                 continue
-                
+
             found = False
             for node in getattr(tree_or_err, "body", []):
                 if isinstance(node, ast.Import):
                     for alias in node.names:
-                        if alias.name == target_module or alias.name.startswith(f"{target_module}."):
+                        if alias.name == target_module or alias.name.startswith(
+                            f"{target_module}."
+                        ):
                             found = True
                 elif isinstance(node, ast.ImportFrom):
-                    if node.module and (node.module == target_module or node.module.startswith(f"{target_module}.")):
+                    if node.module and (
+                        node.module == target_module
+                        or node.module.startswith(f"{target_module}.")
+                    ):
                         found = True
             if found:
                 refs.append(str(path.relative_to(self.root)))
-                
+
         if not refs:
             return f"No files import '{target_module}'."
         return "\n".join(refs)

@@ -1,4 +1,4 @@
-# Citrine v0.0.9
+# Citrine v0.1.0
 # src/ui/theme.py
 # Version: 1
 # Purpose: Centralized design tokens for the Textual TUI and Rich markup.
@@ -31,6 +31,7 @@ WARNING = _YELLOW
 DANGER = _RED
 THINKING = _VIOLET
 
+
 def status_color(ratio: float) -> str:
     """Single source of truth for healthy→critical gradients (TPS, ctx, budget)."""
     if ratio < 0.60:
@@ -39,12 +40,13 @@ def status_color(ratio: float) -> str:
         return WARNING
     return DANGER
 
+
 def phase_style(phase: str) -> tuple[str, str]:
     """
     Map a phase string to (color_hex, icon).
 
     Single source of truth for the StatusBar so the phase reads the correct
-    color. Icons here are the static "sidebar" icons; StatusBar substitutes 
+    color. Icons here are the static "sidebar" icons; StatusBar substitutes
     its spinner icon when not idle.
 
     Tolerant of phase strings that carry suffixes ("Executing read_file",

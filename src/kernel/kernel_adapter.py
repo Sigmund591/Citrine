@@ -1,4 +1,4 @@
-# Citrine v0.0.9
+# Citrine v0.1.0
 # src/kernel/kernel_adapter.py
 # Version: 1
 # Purpose: Sends validated generation requests to the configured local model backend.
@@ -213,9 +213,13 @@ class KernelAdapter:
                     for tc in tool_calls_chunk:
                         idx = getattr(tc, "index", 0)
                         tc_id = getattr(tc, "id", None)
-                        
+
                         # Fix LiteLLM/Ollama bug where multiple parallel tool calls all get index=0
-                        if idx in tool_calls_buffer and tc_id and tool_calls_buffer[idx].get("id") != tc_id:
+                        if (
+                            idx in tool_calls_buffer
+                            and tc_id
+                            and tool_calls_buffer[idx].get("id") != tc_id
+                        ):
                             idx = max(tool_calls_buffer.keys()) + 1
 
                         if idx not in tool_calls_buffer:

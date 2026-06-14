@@ -1,4 +1,4 @@
-# Citrine v0.0.9
+# Citrine v0.1.0
 # src/core/telemetry.py
 # Version: 1
 # Purpose: Records structured session events to JSONL telemetry sidecar files.
@@ -11,13 +11,13 @@ from pathlib import Path
 
 logger = logging.getLogger("citrine.telemetry")
 
-def calculate_metrics(duration: float, prompt_tokens: int, completion_tokens: int, context_limit: int) -> dict:
+
+def calculate_metrics(
+    duration: float, prompt_tokens: int, completion_tokens: int, context_limit: int
+) -> dict:
     tps = completion_tokens / duration if duration > 0 else 0.0
     filled_pct = prompt_tokens / context_limit if context_limit > 0 else 0.0
-    return {
-        "tps": tps,
-        "context_filled_pct": filled_pct
-    }
+    return {"tps": tps, "context_filled_pct": filled_pct}
 
 
 class TelemetryEmitter:
@@ -31,18 +31,20 @@ class TelemetryEmitter:
         if not isinstance(turn_id, str):
             turn_id = str(turn_id)
         self.turn_id = turn_id
-        
+
         # Path validation
         turns_path = Path(turns_folder).resolve()
         self._path = turns_path / f"turn_{turn_id}_telemetry.jsonl"
-        
+
         # Use direct sync writes instead of a background thread
         pass
 
     def emit(self, event: str, **data) -> None:
         """Queues an event for asynchronous writing."""
         if not isinstance(event, str):
-            logger.warning(f"Invalid telemetry event type: {type(event)}. Event must be a string.")
+            logger.warning(
+                f"Invalid telemetry event type: {type(event)}. Event must be a string."
+            )
             return
 
         record: dict = {
@@ -52,13 +54,9 @@ class TelemetryEmitter:
         }
         if data:
             record["data"] = data
-            
+
         try:
             with open(self._path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(record) + "\n")
         except OSError as e:
             logger.warning(f"Telemetry write failed for turn {self.turn_id}: {e}")
-
-
-
-

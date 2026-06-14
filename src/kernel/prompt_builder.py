@@ -1,4 +1,4 @@
-# Citrine v0.0.9
+# Citrine v0.1.0
 # src/kernel/prompt_builder.py
 # Version: 1
 # Purpose: Builds the master system index by layering identity, context, and protocol prompts.
@@ -34,14 +34,20 @@ class PromptBuilder:
                 raw_content = path.read_text(encoding="utf-8")
                 content = self._strip_frontmatter(raw_content)
                 self._file_cache[cache_key] = (mtime, content)
-                
+
             if tag_name:
                 return f'<system_file name="{tag_name}">\n{content}\n</system_file>\n\n'
             return content + "\n\n"
         except (OSError, UnicodeDecodeError):
             return ""
 
-    def build_master_index_prompt(self, workspace_root: Path, install_dir: Path, required_context: Optional[list[str]] = None, session_id: Optional[str] = None) -> str:
+    def build_master_index_prompt(
+        self,
+        workspace_root: Path,
+        install_dir: Path,
+        required_context: Optional[list[str]] = None,
+        session_id: Optional[str] = None,
+    ) -> str:
         """Loads identity and auxiliary prompt files to build the Master Index."""
         global_prompts = install_dir / ".citrine" / "prompts"
         global_memory = install_dir / ".citrine" / "memory"
@@ -53,18 +59,31 @@ class PromptBuilder:
             system_content = system_content.replace("[session_id]", session_id)
 
         # 2. Context (Body) — inject dynamic memories early.
-        system_content += self._read_optional(local_citrine / "FILE_TREE.md", tag_name="FILE_TREE.md")
-        system_content += self._read_optional(local_citrine / "memory" / "MEMORY.md", tag_name="MEMORY.md")
-        system_content += self._read_optional(global_memory / "USER.md", tag_name="USER.md")
-        system_content += self._read_optional(workspace_root / "AGENTS.md", tag_name="AGENTS.md")
+        system_content += self._read_optional(
+            local_citrine / "FILE_TREE.md", tag_name="FILE_TREE.md"
+        )
+        system_content += self._read_optional(
+            local_citrine / "memory" / "MEMORY.md", tag_name="MEMORY.md"
+        )
+        system_content += self._read_optional(
+            global_memory / "USER.md", tag_name="USER.md"
+        )
+        system_content += self._read_optional(
+            workspace_root / "AGENTS.md", tag_name="AGENTS.md"
+        )
         if session_id:
-            system_content += self._read_optional(local_citrine / "sessions" / session_id / "scratchpad.md", tag_name="scratchpad.md")
+            system_content += self._read_optional(
+                local_citrine / "sessions" / session_id / "scratchpad.md",
+                tag_name="scratchpad.md",
+            )
 
         # 3. Protocol & Format (Recency)
         if required_context is None:
             required_context = []
-            
+
         for file_name in required_context:
-            system_content += self._read_optional(global_prompts / file_name, tag_name=file_name)
+            system_content += self._read_optional(
+                global_prompts / file_name, tag_name=file_name
+            )
 
         return system_content

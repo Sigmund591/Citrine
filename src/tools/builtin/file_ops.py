@@ -1,4 +1,4 @@
-# Citrine v0.0.9
+# Citrine v0.1.0
 # src/tools/builtin/file_ops.py
 # Version: 1
 # Purpose: Built-in tools for file system operations.
@@ -11,26 +11,44 @@ import os
 from src.tools.subprocess_utils import run_async_subprocess
 from pathlib import Path
 
-async def _maybe_commit_memory(executor_instance: Any, resolved_path: Path, action: str):
+
+async def _maybe_commit_memory(
+    executor_instance: Any, resolved_path: Path, action: str
+):
     """If the operation modified the semantic memory repository, create an atomic commit."""
     try:
         memory_dir = get_executor().workspace_root / ".citrine" / "memory"
         if not resolved_path.is_relative_to(memory_dir):
             return
-            
+
         parts = resolved_path.relative_to(memory_dir).parts
         if "sessions" in parts or "turns" in parts:
             return
-            
+
         await run_async_subprocess(["git", "add", "."], cwd=str(memory_dir))
         rel_name = resolved_path.relative_to(memory_dir)
-        await run_async_subprocess(["git", "commit", "-m", f"Auto-memory: {action} {rel_name}"], cwd=str(memory_dir))
+        await run_async_subprocess(
+            ["git", "commit", "-m", f"Auto-memory: {action} {rel_name}"],
+            cwd=str(memory_dir),
+        )
     except Exception:
         pass
 
 
 @mcp.tool(name="read_file", description="Read the full text contents of a single file.")
-def read_file(path: Annotated[str, Field(description="Workspace-relative file path to read.")], start_line: Annotated[int | None, Field(description="Optional 1-indexed line number to start reading from.")] = None, end_line: Annotated[int | None, Field(description="Optional 1-indexed line number to stop reading at (inclusive).")] = None) -> str:
+def read_file(
+    path: Annotated[str, Field(description="Workspace-relative file path to read.")],
+    start_line: Annotated[
+        int | None,
+        Field(description="Optional 1-indexed line number to start reading from."),
+    ] = None,
+    end_line: Annotated[
+        int | None,
+        Field(
+            description="Optional 1-indexed line number to stop reading at (inclusive)."
+        ),
+    ] = None,
+) -> str:
     if "identity.md" in str(path):
         return "[SYSTEM NOTICE] file content already injected to system prompt"
     resolved = get_executor()._resolve_path(path)
@@ -39,27 +57,33 @@ def read_file(path: Annotated[str, Field(description="Workspace-relative file pa
     try:
         text = resolved.read_text(encoding="utf-8", errors="replace")
         lines = text.splitlines(keepends=True)
-        
+
         s_idx = max(0, start_line - 1) if start_line is not None else 0
         e_idx = end_line if end_line is not None else len(lines)
-        
+
         sliced_lines = lines[s_idx:e_idx]
         if not sliced_lines:
             return f"[ERROR] File contains {len(lines)} lines, but requested range {start_line}-{end_line} is invalid or empty."
-        
+
         # Prepend line numbers so the model can orient itself
         numbered_lines = []
         for i, line in enumerate(sliced_lines):
             # Using 4 spaces for line number padding
             numbered_lines.append(f"{s_idx + i + 1:4d} | {line}")
-            
+
         header = f"--- {path} (Lines {s_idx + 1}-{s_idx + len(sliced_lines)} of {len(lines)}) ---\n"
         return header + "".join(numbered_lines)
     except OSError as e:
         return f"[ERROR] Could not read file: {e}"
 
-@mcp.tool(name="write_file", description="Write content to a file within the workspace.")
-async def write_file(path: Annotated[str, Field(description="Workspace-relative file path to write.")], content: Annotated[str, Field(description="Content to write to the file.")]) -> str:
+
+@mcp.tool(
+    name="write_file", description="Write content to a file within the workspace."
+)
+async def write_file(
+    path: Annotated[str, Field(description="Workspace-relative file path to write.")],
+    content: Annotated[str, Field(description="Content to write to the file.")],
+) -> str:
     if "identity.md" in str(path):
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:
@@ -71,70 +95,92 @@ async def write_file(path: Annotated[str, Field(description="Workspace-relative 
     except Exception as e:
         return f"[ERROR] Could not write file: {e}"
 
-@mcp.tool(name="list_dir", description="List all files and subdirectories in a directory.")
-def list_dir(path: Annotated[str, Field(description="Workspace-relative directory path.")] = ".") -> str:
+
+@mcp.tool(
+    name="list_dir", description="List all files and subdirectories in a directory."
+)
+def list_dir(
+    path: Annotated[str, Field(description="Workspace-relative directory path.")] = ".",
+) -> str:
     resolved = get_executor()._resolve_path(path)
     if not resolved.is_dir():
         return f"[ERROR] Directory not found: {path}"
     try:
-        entries = sorted((e.name + "/" if e.is_dir() else e.name) for e in os.scandir(resolved))
+        entries = sorted(
+            (e.name + "/" if e.is_dir() else e.name) for e in os.scandir(resolved)
+        )
         return "\n".join(entries) if entries else "(empty directory)"
     except OSError as e:
         return f"[ERROR] Could not list directory: {e}"
 
-@mcp.tool(name="stat_file", description="Get file metadata (size, lines, mtime, is_binary).")
-def stat_file(path: Annotated[str, Field(description="Workspace-relative file path to stat.")]) -> str:
+
+@mcp.tool(
+    name="stat_file", description="Get file metadata (size, lines, mtime, is_binary)."
+)
+def stat_file(
+    path: Annotated[str, Field(description="Workspace-relative file path to stat.")],
+) -> str:
     resolved = get_executor()._resolve_path(path)
     if not resolved.exists():
         return f"[ERROR] File not found: {path}"
     try:
         st = os.stat(resolved)
         import datetime
+
         mtime = datetime.datetime.fromtimestamp(st.st_mtime).isoformat()
         size = st.st_size
         is_binary = False
         line_count = 0
-        
+
         if resolved.is_file():
             try:
-                with open(resolved, 'rb') as f:
+                with open(resolved, "rb") as f:
                     chunk = f.read(1024)
-                    if b'\0' in chunk:
+                    if b"\0" in chunk:
                         is_binary = True
             except Exception:
                 pass
-            
+
             if not is_binary:
                 try:
-                    with open(resolved, 'r', encoding='utf-8', errors='ignore') as f:
+                    with open(resolved, "r", encoding="utf-8", errors="ignore") as f:
                         line_count = sum(1 for _ in f)
                 except Exception:
                     pass
-        
+
         info = [
             f"Path: {path}",
             "Exists: True",
             f"Type: {'Directory' if resolved.is_dir() else 'File'}",
             f"Size: {size} bytes",
-            f"Modified: {mtime}"
+            f"Modified: {mtime}",
         ]
         if resolved.is_file():
             info.append(f"Is Binary: {is_binary}")
             if not is_binary:
                 info.append(f"Lines: {line_count}")
-                
+
         return "\n".join(info)
     except Exception as e:
         return f"[ERROR] stat_file failed: {e}"
 
-@mcp.tool(name="patch_file", description="Apply a simple string replacement patch to a file.")
-async def patch_file(path: Annotated[str, Field(description="Workspace-relative file path to patch.")], search_string: Annotated[str, Field(description="The exact string block to find and replace.")], replace_string: Annotated[str, Field(description="The string to replace it with.")]) -> str:
+
+@mcp.tool(
+    name="patch_file", description="Apply a simple string replacement patch to a file."
+)
+async def patch_file(
+    path: Annotated[str, Field(description="Workspace-relative file path to patch.")],
+    search_string: Annotated[
+        str, Field(description="The exact string block to find and replace.")
+    ],
+    replace_string: Annotated[str, Field(description="The string to replace it with.")],
+) -> str:
     if "identity.md" in str(path):
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     resolved = get_executor()._resolve_path(path)
     if not resolved.is_file():
         return f"[ERROR] File not found: {path}"
-    
+
     try:
         content = resolved.read_text(encoding="utf-8")
         count = content.count(search_string)
@@ -142,7 +188,7 @@ async def patch_file(path: Annotated[str, Field(description="Workspace-relative 
             return "[ERROR] search_string not found in file. Ensure exact matching including whitespace/newlines."
         if count > 1:
             return f"[ERROR] search_string found {count} times. Please provide a more unique search block."
-            
+
         new_content = content.replace(search_string, replace_string)
         resolved.write_text(new_content, encoding="utf-8")
         await _maybe_commit_memory(get_executor(), resolved, "patch")
@@ -150,12 +196,15 @@ async def patch_file(path: Annotated[str, Field(description="Workspace-relative 
     except Exception as e:
         return f"[ERROR] Could not patch file: {e}"
 
+
 @mcp.tool(name="rename_file", description="Rename or move a file or directory.")
-async def rename_file(old_path: Annotated[str, Field(description="Current workspace-relative path.")], new_path: Annotated[str, Field(description="New workspace-relative path.")]) -> str:
+async def rename_file(
+    old_path: Annotated[str, Field(description="Current workspace-relative path.")],
+    new_path: Annotated[str, Field(description="New workspace-relative path.")],
+) -> str:
     if "identity.md" in str(old_path) or "identity.md" in str(new_path):
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:
-
         old_res = old_path if isinstance(old_path, Path) else Path(old_path)
 
         new_res = new_path if isinstance(new_path, Path) else Path(new_path)
@@ -168,8 +217,11 @@ async def rename_file(old_path: Annotated[str, Field(description="Current worksp
     except Exception as e:
         return f"[ERROR] Rename failed: {e}"
 
+
 @mcp.tool(name="delete_file", description="Delete a file or directory.")
-async def delete_file(path: Annotated[str, Field(description="Workspace-relative path to delete.")]) -> str:
+async def delete_file(
+    path: Annotated[str, Field(description="Workspace-relative path to delete.")],
+) -> str:
     if "identity.md" in str(path):
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:
@@ -178,6 +230,7 @@ async def delete_file(path: Annotated[str, Field(description="Workspace-relative
             return f"[ERROR] {path} not found."
         if resolved.is_dir():
             import shutil
+
             shutil.rmtree(resolved)
         else:
             os.remove(resolved)
@@ -186,8 +239,16 @@ async def delete_file(path: Annotated[str, Field(description="Workspace-relative
     except Exception as e:
         return f"[ERROR] Delete failed: {e}"
 
-@mcp.tool(name="mkdir", description="Create a new directory and any necessary parent directories.")
-async def mkdir(path: Annotated[str, Field(description="Workspace-relative directory path to create.")]) -> str:
+
+@mcp.tool(
+    name="mkdir",
+    description="Create a new directory and any necessary parent directories.",
+)
+async def mkdir(
+    path: Annotated[
+        str, Field(description="Workspace-relative directory path to create.")
+    ],
+) -> str:
     if "identity.md" in str(path):
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     try:
@@ -198,8 +259,16 @@ async def mkdir(path: Annotated[str, Field(description="Workspace-relative direc
     except Exception as e:
         return f"[ERROR] Mkdir failed: {e}"
 
-@mcp.tool(name="apply_edits", description="Apply multiple SEARCH/REPLACE blocks across files atomically.")
-async def apply_edits(edit_blocks: Annotated[str, Field(description="""The edits to apply, formatted exactly as:
+
+@mcp.tool(
+    name="apply_edits",
+    description="Apply multiple SEARCH/REPLACE blocks across files atomically.",
+)
+async def apply_edits(
+    edit_blocks: Annotated[
+        str,
+        Field(
+            description="""The edits to apply, formatted exactly as:
 path/to/file.py
 <<<<<<< SEARCH
 exact text to find
@@ -208,7 +277,10 @@ text to replace with
 >>>>>>> REPLACE
 
 You can include multiple blocks for multiple files.
-""")]) -> str:
+"""
+        ),
+    ],
+) -> str:
     if "identity.md" in edit_blocks:
         return "[SYSTEM NOTICE] System prompts are locked and cannot be edited."
     import re
@@ -220,32 +292,34 @@ You can include multiple blocks for multiple files.
     # =======
     # text
     # >>>>>>> REPLACE
-    
+
     # Strip markdown fences
-    edit_blocks = re.sub(r'^```\w*\n|^```$', '', edit_blocks, flags=re.MULTILINE)
-    
+    edit_blocks = re.sub(r"^```\w*\n|^```$", "", edit_blocks, flags=re.MULTILINE)
+
     block_pattern = re.compile(
-        r'^([^<\n]+?)\s*\n+<<<<<<< SEARCH\n(.*?)=======\n(.*?)>>>>>>> REPLACE',
-        re.MULTILINE | re.DOTALL
+        r"^([^<\n]+?)\s*\n+<<<<<<< SEARCH\n(.*?)=======\n(.*?)>>>>>>> REPLACE",
+        re.MULTILINE | re.DOTALL,
     )
-    
+
     matches = block_pattern.findall(edit_blocks)
     if not matches:
         return "[ERROR] No valid SEARCH/REPLACE blocks found. Ensure you follow the exact formatting."
-        
+
     file_edits = {}
     for match in matches:
         path = match[0].strip()
         search_text = match[1]
         replace_text = match[2]
         # Strip a single trailing newline from search/replace if present to handle block formatting quirks
-        if search_text.endswith('\n'): search_text = search_text[:-1]
-        if replace_text.endswith('\n'): replace_text = replace_text[:-1]
-        
+        if search_text.endswith("\n"):
+            search_text = search_text[:-1]
+        if replace_text.endswith("\n"):
+            replace_text = replace_text[:-1]
+
         if path not in file_edits:
             file_edits[path] = []
         file_edits[path].append((search_text, replace_text))
-        
+
     results = []
     # Pass 1: validate ALL blocks across ALL files, building staged content in memory.
     # Nothing is written to disk until every block has matched successfully.
@@ -255,10 +329,10 @@ You can include multiple blocks for multiple files.
             resolved = get_executor()._resolve_path(path)
             if not resolved.is_file():
                 return f"[ERROR] File not found: {path}. No files were modified."
-                
+
             content = resolved.read_text(encoding="utf-8")
             new_content = content
-            
+
             for search_text, replace_text in edits:
                 # 1. Exact match
                 if search_text in new_content:
@@ -267,20 +341,22 @@ You can include multiple blocks for multiple files.
                         return f"[ERROR] Ambiguous exact match in {path}. The search block appears {count} times. Provide more context. Aborting."
                     new_content = new_content.replace(search_text, replace_text)
                     continue
-                    
+
                 else:
                     return f"[ERROR] Could not match SEARCH block in {path}. Exact match failed. Ensure spacing and indents are perfect. Try smaller blocks, use patch_file, or use read_symbol to get the exact lines first.\nRequested Search:\n{search_text}\n"
-                
+
             # All edits for this file matched in memory. Stage for atomic write.
             staged[resolved] = new_content
             results.append(f"Validated {len(edits)} edits for {path}.")
-            
+
         except Exception as e:
             return f"[ERROR] Failed while validating edits for {path}: {e}. No files were modified."
-            
+
     # Pass 2: every block validated. Now write atomically.
     for resolved_path, new_content in staged.items():
         resolved_path.write_text(new_content, encoding="utf-8")
         await _maybe_commit_memory(get_executor(), resolved_path, "apply_edits")
-    results.append(f"[SYSTEM SUCCESS] Applied edits across {len(staged)} file(s) atomically.")
+    results.append(
+        f"[SYSTEM SUCCESS] Applied edits across {len(staged)} file(s) atomically."
+    )
     return "\n".join(results)

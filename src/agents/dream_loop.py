@@ -1,4 +1,4 @@
-# Citrine v0.0.9
+# Citrine v0.1.0
 # src/agents/dream_loop.py
 # Version: 1
 # Purpose: Runs the Dream Loop and Librarian daemon in a background thread.
@@ -10,15 +10,16 @@ from pathlib import Path
 from src.kernel.kernel_adapter import KernelAdapter
 from src.core.schemas import KernelRequest
 
+
 class DreamLoop:
     def __init__(self, workspace_root: Path, install_dir: Path):
         self.workspace_root = workspace_root
         self.install_dir = install_dir
         self.memory_dir = self.workspace_root / ".citrine" / "memory"
         self.staging_dirs = [
-            self.memory_dir / "tools", 
+            self.memory_dir / "tools",
             self.memory_dir / "domain",
-            self.memory_dir / "workflows" 
+            self.memory_dir / "workflows",
         ]
         self.index_file = self.memory_dir / "MEMORY.md"
         self.user_file = self.install_dir / ".citrine" / "memory" / "USER.md"
@@ -27,24 +28,27 @@ class DreamLoop:
         self.model = self.kernel.config["model_synthesizer"]
         mem_cfg = self.kernel.config.get("memory", {})
         self.promotion_threshold = int(mem_cfg.get("promotion_threshold", 100))
-        
+
         self.logger = logging.getLogger("dream_loop")
         self.logger.setLevel(logging.INFO)
         self.memory_dir.mkdir(parents=True, exist_ok=True)
-        handler = RotatingFileHandler(self.memory_dir / "dream_telemetry.log", maxBytes=5*1024*1024, backupCount=1)
+        handler = RotatingFileHandler(
+            self.memory_dir / "dream_telemetry.log",
+            maxBytes=5 * 1024 * 1024,
+            backupCount=1,
+        )
         self.logger.addHandler(handler)
-        
 
     async def run(self, session_files: list[Path]):
         if not session_files:
             return
-            
+
         # Step 1: Orient (Read the Index & User Profile)
         index_content = ""
         if self.index_file.exists():
             with open(self.index_file, "r", encoding="utf-8") as f:
                 index_content = f.read()
-                
+
         user_content = ""
         if self.user_file.exists():
             with open(self.user_file, "r", encoding="utf-8") as f:
@@ -63,17 +67,19 @@ class DreamLoop:
                         staging_content += content
                     except Exception:
                         pass
-                
+
         # Step 2: Consolidate (Read the Session Logs)
         sessions_content = ""
         for file in session_files:
             try:
-                header_name = file.parent.name if file.name == "session_raw.log" else file.name
+                header_name = (
+                    file.parent.name if file.name == "session_raw.log" else file.name
+                )
                 sessions_content += f"\n\n--- {header_name} ---\n"
                 sessions_content += file.read_text(encoding="utf-8")
             except Exception:
                 pass
-                
+
         # Step 3: Prune & Update (The LLM Call)
         dream_prompt_file = self.prompts_dir / "dream.md"
         dream_system = ""
@@ -81,11 +87,17 @@ class DreamLoop:
             dream_system = dream_prompt_file.read_text(encoding="utf-8")
         else:
             dream_system = "You are performing a dream - a reflective pass over your memory files. Synthesize what you've learned recently into durable, well-organized memories so that future sessions can orient quickly."
-            
+
         dream_system += "\nPrefer appending new observations to USER.md using the append_user_profile tool rather than completely overwriting it."
-            
-        staging_section = f"\n\n=== EXISTING STAGING FILES ===\n{staging_content}" if staging_content else ""
-        memory_section = f"=== CURRENT MEMORY.MD ===\n{index_content}\n\n" if index_content else ""
+
+        staging_section = (
+            f"\n\n=== EXISTING STAGING FILES ===\n{staging_content}"
+            if staging_content
+            else ""
+        )
+        memory_section = (
+            f"=== CURRENT MEMORY.MD ===\n{index_content}\n\n" if index_content else ""
+        )
 
         prompt = (
             f"[SYSTEM: MASTER PROMPT]\n"
@@ -96,9 +108,8 @@ class DreamLoop:
             f"=== RECENT SESSION LOGS ===\n{sessions_content}\n\n"
             f"=== PROTOCOL & OUTPUT FORMAT ===\n{dream_system}\n\n"
         )
-        
-        tools = [
 
+        tools = [
             {
                 "type": "function",
                 "function": {
@@ -107,13 +118,15 @@ class DreamLoop:
                     "parameters": {
                         "type": "object",
                         "properties": {
-                            "content": {"type": "string", "description": "The full updated markdown content for USER.md"}
+                            "content": {
+                                "type": "string",
+                                "description": "The full updated markdown content for USER.md",
+                            }
                         },
-                        "required": ["content"]
-                    }
-                }
+                        "required": ["content"],
+                    },
+                },
             },
-
             {
                 "type": "function",
                 "function": {
@@ -122,11 +135,14 @@ class DreamLoop:
                     "parameters": {
                         "type": "object",
                         "properties": {
-                            "content": {"type": "string", "description": "The new markdown content to append to USER.md"}
+                            "content": {
+                                "type": "string",
+                                "description": "The new markdown content to append to USER.md",
+                            }
                         },
-                        "required": ["content"]
-                    }
-                }
+                        "required": ["content"],
+                    },
+                },
             },
             {
                 "type": "function",
@@ -136,94 +152,122 @@ class DreamLoop:
                     "parameters": {
                         "type": "object",
                         "properties": {
-                            "path": {"type": "string", "description": "Relative path under memory directory (e.g. tools/ollama.md or domain/agent.md)"},
-                            "content": {"type": "string", "description": "The new knowledge to append"}
+                            "path": {
+                                "type": "string",
+                                "description": "Relative path under memory directory (e.g. tools/ollama.md or domain/agent.md)",
+                            },
+                            "content": {
+                                "type": "string",
+                                "description": "The new knowledge to append",
+                            },
                         },
-                        "required": ["path", "content"]
-                    }
-                }
-            }
+                        "required": ["path", "content"],
+                    },
+                },
+            },
         ]
-        
+
         request = KernelRequest(
             messages=[{"role": "user", "content": prompt}],
             model=self.model,
             max_output_tokens=8192,
             context_window=self.kernel.config.get("context_window", 8192),
-            enable_thinking=True, # Allow the Dreamer to reason through the consolidation
+            enable_thinking=True,  # Allow the Dreamer to reason through the consolidation
             temperature=0.7,
-            tools=tools
+            tools=tools,
         )
-        
+
         try:
             response = await self.kernel.generate(request)
-            
+
             if hasattr(response, "tool_calls") and response.tool_calls:
                 import json
+
                 for tc in response.tool_calls:
                     try:
                         name = tc.get("function", {}).get("name")
                         args = json.loads(tc.get("function", {}).get("arguments", "{}"))
-                        
+
                         if name in ("update_user_profile", "append_user_profile"):
                             content = args.get("content", "")
                             is_update = name.startswith("update_")
                             target_file = self.user_file
-                            
+
                             if is_update and len(content.strip()) < 50:
-                                self.logger.warning(f"Rejected suspiciously short {name} operation (len: {len(content)}).")
+                                self.logger.warning(
+                                    f"Rejected suspiciously short {name} operation (len: {len(content)})."
+                                )
                                 continue
-                                
+
                             if target_file.exists():
                                 import shutil
+
                                 backup_path = target_file.with_suffix(".md.bak")
                                 shutil.copy2(target_file, backup_path)
-                            
+
                             target_file.parent.mkdir(parents=True, exist_ok=True)
-                                
+
                             if is_update:
                                 target_file.write_text(content, encoding="utf-8")
                             else:
-                                existing = target_file.read_text(encoding="utf-8") + "\n\n" if target_file.exists() else ""
-                                target_file.write_text(existing + content.strip(), encoding="utf-8")
+                                existing = (
+                                    target_file.read_text(encoding="utf-8") + "\n\n"
+                                    if target_file.exists()
+                                    else ""
+                                )
+                                target_file.write_text(
+                                    existing + content.strip(), encoding="utf-8"
+                                )
 
                         elif name == "append_staging_memory":
                             rel_path = args.get("path", "")
                             content = args.get("content", "")
                             if not content or not rel_path:
                                 continue
-                            if not (rel_path.startswith("tools/") or rel_path.startswith("domain/") or rel_path.startswith("workflows/")):
+                            if not (
+                                rel_path.startswith("tools/")
+                                or rel_path.startswith("domain/")
+                                or rel_path.startswith("workflows/")
+                            ):
                                 continue
                             target = (self.memory_dir / rel_path).resolve()
                             if not target.is_relative_to(self.memory_dir.resolve()):
                                 continue
                             target.parent.mkdir(parents=True, exist_ok=True)
-                            
-                            existing = target.read_text(encoding="utf-8") + "\n\n" if target.exists() else ""
-                            target.write_text(existing + content.strip(), encoding="utf-8")
+
+                            existing = (
+                                target.read_text(encoding="utf-8") + "\n\n"
+                                if target.exists()
+                                else ""
+                            )
+                            target.write_text(
+                                existing + content.strip(), encoding="utf-8"
+                            )
                     except Exception as ex:
                         self.logger.error(f"DREAM_TOOL_ERROR: {ex}")
-            
+
             # Rebuild index via python logic
             try:
                 from src.memory.memory_scribe import MemoryScribe
+
                 # Just use a throwaway session id to call rebuild_index
                 temp_scribe = MemoryScribe(self.workspace_root, "system")
                 await temp_scribe.initialize()
                 temp_scribe.rebuild_index()
             except Exception:
                 pass
-            
+
             # Cleanup processed sessions
             for file in session_files:
                 try:
                     file.unlink()
                     import shutil
+
                     if file.parent.exists() and not any(file.parent.iterdir()):
                         shutil.rmtree(file.parent)
                 except OSError:
                     pass
-                    
+
         except Exception as e:
             # Silently handle errors since this runs in the background
             self.logger.error(f"DREAM_ERROR: {e}")
@@ -258,7 +302,7 @@ class DreamLoop:
                 batch_content += f"\n\n=== STAGING FILE: {staging_file.relative_to(self.memory_dir)} ===\n{raw_content}"
             except OSError:
                 pass
-                
+
         if not batch_content:
             return
 
@@ -282,22 +326,22 @@ class DreamLoop:
                         "type": "object",
                         "properties": {
                             "destination": {
-                                "type": "string", 
+                                "type": "string",
                                 "enum": ["domain", "tools", "workflows"],
-                                "description": "The category folder for this knowledge."
+                                "description": "The category folder for this knowledge.",
                             },
                             "filename": {
                                 "type": "string",
-                                "description": "The target filename, e.g. ollama_integration.md"
+                                "description": "The target filename, e.g. ollama_integration.md",
                             },
                             "content": {
                                 "type": "string",
-                                "description": "The synthesized markdown content."
-                            }
+                                "description": "The synthesized markdown content.",
+                            },
                         },
-                        "required": ["destination", "filename", "content"]
-                    }
-                }
+                        "required": ["destination", "filename", "content"],
+                    },
+                },
             }
         ]
 
@@ -312,21 +356,22 @@ class DreamLoop:
         try:
             request.tools = tools
             response = await self.kernel.generate(request)
-            
+
             extracted_any = False
             if hasattr(response, "tool_calls") and response.tool_calls:
                 import json
+
                 for tc in response.tool_calls:
                     try:
                         name = tc.get("function", {}).get("name")
                         if name != "promote_memory_artifact":
                             continue
-                            
+
                         args = json.loads(tc.get("function", {}).get("arguments", "{}"))
                         destination = args.get("destination", "").lower()
                         filename = args.get("filename", "")
                         artifact_content = args.get("content", "")
-                        
+
                         if not destination or not filename or not artifact_content:
                             continue
 
@@ -363,21 +408,35 @@ class DreamLoop:
                         staging_file.write_text(pointer, encoding="utf-8")
                     except OSError:
                         pass
-                
+
                 # Commit the new semantic memories
                 from src.tools.subprocess_utils import run_async_subprocess
+
                 try:
                     # Rebuild the semantic router before committing
                     try:
                         from src.memory.memory_scribe import MemoryScribe
+
                         temp_scribe = MemoryScribe(self.workspace_root, "system")
                         await temp_scribe.initialize()
                         temp_scribe.rebuild_index()
                     except Exception as ex:
-                        self.logger.error(f"Failed to rebuild index after librarian: {ex}")
+                        self.logger.error(
+                            f"Failed to rebuild index after librarian: {ex}"
+                        )
 
-                    await run_async_subprocess(["git", "add", "."], cwd=str(self.memory_dir))
-                    await run_async_subprocess(["git", "commit", "-m", "DreamLoop: Consolidated staging memories to permanent domain artifacts"], cwd=str(self.memory_dir))
+                    await run_async_subprocess(
+                        ["git", "add", "."], cwd=str(self.memory_dir)
+                    )
+                    await run_async_subprocess(
+                        [
+                            "git",
+                            "commit",
+                            "-m",
+                            "DreamLoop: Consolidated staging memories to permanent domain artifacts",
+                        ],
+                        cwd=str(self.memory_dir),
+                    )
                 except Exception:
                     pass
 

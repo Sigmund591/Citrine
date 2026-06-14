@@ -1,4 +1,4 @@
-# Citrine v0.0.9
+# Citrine v0.1.0
 # src/tools/mcp_client.py
 # Version: 1
 # Purpose: MCP Client managing subprocess server lifecycle, schemas mapping,
@@ -20,7 +20,9 @@ logger = logging.getLogger("mcp_client")
 class MCPClientManager:
     """Manages the lifecycle of the MCP server subprocess and client connection."""
 
-    def __init__(self, workspace_root: Path, install_dir: Path, session_id: Optional[str] = None):
+    def __init__(
+        self, workspace_root: Path, install_dir: Path, session_id: Optional[str] = None
+    ):
         self.workspace_root = workspace_root
         self.install_dir = install_dir
         self.session_id = session_id

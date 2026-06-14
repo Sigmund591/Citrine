@@ -1,3 +1,8 @@
+# Citrine v0.1.0
+# src/memory/database.py
+# Version: 1
+# Purpose: Manages SQLite database for persistent memory and file indexing, including FTS5 for search and vector storage.
+
 import aiosqlite
 import sqlite_vec
 import struct
@@ -6,6 +11,7 @@ from typing import List, Optional
 import logging
 
 logger = logging.getLogger(__name__)
+
 
 class DatabaseManager:
     conn: Optional[aiosqlite.Connection]
@@ -20,20 +26,22 @@ class DatabaseManager:
         if self.conn is None:
             self.conn = await aiosqlite.connect(self.db_path)
             self.conn.row_factory = aiosqlite.Row
-            
+
             # Load sqlite-vec extension
             await self.conn.enable_load_extension(True)
             try:
-                await self.conn.execute(f"SELECT load_extension('{sqlite_vec.loadable_path()}')")
+                await self.conn.execute(
+                    f"SELECT load_extension('{sqlite_vec.loadable_path()}')"
+                )
             except Exception as e:
                 logger.error(f"Failed to load sqlite-vec: {e}")
             await self.conn.enable_load_extension(False)
-            
+
             # Pragmas for performance, concurrency, and integrity
             await self.conn.execute("PRAGMA journal_mode=WAL;")
             await self.conn.execute("PRAGMA synchronous=NORMAL;")
             await self.conn.execute("PRAGMA foreign_keys=ON;")
-            
+
             await self._init_schema()
 
     async def close(self):
@@ -51,7 +59,7 @@ class DatabaseManager:
                 mtime REAL NOT NULL
             );
         """)
-        
+
         # Table: semantic_chunks
         await self.conn.execute("""
             CREATE TABLE IF NOT EXISTS semantic_chunks (
@@ -62,14 +70,14 @@ class DatabaseManager:
                 FOREIGN KEY(file_id) REFERENCES indexed_files(id) ON DELETE CASCADE
             );
         """)
-        
+
         # Virtual Table: vec_chunks (assuming 768 dimensions for nomic-embed-text)
         await self.conn.execute("""
             CREATE VIRTUAL TABLE IF NOT EXISTS vec_chunks USING vec0(
                 chunk_embedding float[768]
             );
         """)
-        
+
         # Trigger: delete from vec_chunks when semantic_chunks is deleted
         await self.conn.execute("""
             CREATE TRIGGER IF NOT EXISTS cascade_vec_chunks 
@@ -78,7 +86,7 @@ class DatabaseManager:
                 DELETE FROM vec_chunks WHERE rowid = OLD.id;
             END;
         """)
-        
+
         # Ensure Turns and Artifacts FTS tables are ready for MemoryScribe
         await self.conn.execute("""
             CREATE VIRTUAL TABLE IF NOT EXISTS turns_fts USING fts5(

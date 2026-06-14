@@ -1,4 +1,4 @@
-# Citrine v0.0.9
+# Citrine v0.1.0
 # src/widgets/messages.py
 # Version: 1
 # Purpose: Custom Textual widgets for the chat timeline.
@@ -48,7 +48,9 @@ class AgentMessage(Vertical):
     content = reactive("")
     _FLUSH_MS = 100
 
-    def __init__(self, content: str = "", title: str = "Agent", style: str = "cyan", **kwargs):
+    def __init__(
+        self, content: str = "", title: str = "Agent", style: str = "cyan", **kwargs
+    ):
         super().__init__(**kwargs)
         self._initial_content = content
         self.title = title
@@ -76,8 +78,13 @@ class AgentMessage(Vertical):
 
     def compose(self) -> ComposeResult:
         with Horizontal(classes="msg-header"):
-            yield Label(self.title, classes=f"msg-author agent-author text-{self.border_style_class}")
-        self._markdown = Markdown("", classes=f"msg-body agent-body border-{self.border_style_class}")
+            yield Label(
+                self.title,
+                classes=f"msg-author agent-author text-{self.border_style_class}",
+            )
+        self._markdown = Markdown(
+            "", classes=f"msg-body agent-body border-{self.border_style_class}"
+        )
         yield self._markdown
 
     def finalize_stream(self) -> None:
@@ -86,7 +93,7 @@ class AgentMessage(Vertical):
         self._is_finalized = True
         if hasattr(self, "_timer"):
             self._timer.stop()
-            
+
         async def _finish():
             if self._pending_writes:
                 new_text = "".join(self._pending_writes)
@@ -95,7 +102,7 @@ class AgentMessage(Vertical):
                     await self._stream.write(new_text)
             if hasattr(self, "_stream"):
                 await self._stream.stop()
-                
+
         self.run_worker(_finish())
         self.content = "".join(self._chunks)
 
@@ -145,7 +152,9 @@ class ThinkingMessage(Vertical):
         with Horizontal(classes="msg-header"):
             yield Label("▼", id="thinking-chevron", classes="tool-chevron text-dim")
             yield Label(self.title, classes="msg-author thinking-author text-dim")
-            yield Label("(reasoning...)", id="thinking-suffix", classes="msg-suffix text-dim")
+            yield Label(
+                "(reasoning...)", id="thinking-suffix", classes="msg-suffix text-dim"
+            )
         yield self._live_static
 
     def finalize_stream(self) -> None:
@@ -161,7 +170,9 @@ class ThinkingMessage(Vertical):
         chars = len(self.content)
         self.expanded = False
         try:
-            self.query_one("#thinking-suffix", Label).update(f"({chars} chars · {elapsed:.1f}s)")
+            self.query_one("#thinking-suffix", Label).update(
+                f"({chars} chars · {elapsed:.1f}s)"
+            )
         except Exception:
             pass
 
@@ -304,25 +315,48 @@ class ToolCallMessage(Vertical):
         """Build the body widget on first expand; cheap to call repeatedly."""
         if self._body_built:
             return
-            
+
         from rich.syntax import Syntax
         import json
-        
+
         body_text = self._format_body()
         renderable = body_text
-        
+
         if body_text.strip().startswith("{") or body_text.strip().startswith("["):
             try:
                 json.loads(body_text)
-                renderable = Syntax(body_text, "json", theme="monokai", word_wrap=True, background_color="default")
+                renderable = Syntax(
+                    body_text,
+                    "json",
+                    theme="monokai",
+                    word_wrap=True,
+                    background_color="default",
+                )
             except Exception:
                 pass
         elif self.tool_name in ("run_command", "send_command_input", "grep_search"):
-            renderable = Syntax(body_text, "bash", theme="monokai", word_wrap=True, background_color="default")
-        elif self.tool_name in ("view_file", "replace_file_content", "multi_replace_file_content", "write_to_file"):
+            renderable = Syntax(
+                body_text,
+                "bash",
+                theme="monokai",
+                word_wrap=True,
+                background_color="default",
+            )
+        elif self.tool_name in (
+            "view_file",
+            "replace_file_content",
+            "multi_replace_file_content",
+            "write_to_file",
+        ):
             # A guess that files are python for the prototype, or just plain text
-            renderable = Syntax(body_text, "python", theme="monokai", word_wrap=True, background_color="default")
-            
+            renderable = Syntax(
+                body_text,
+                "python",
+                theme="monokai",
+                word_wrap=True,
+                background_color="default",
+            )
+
         body = Static(renderable, id="tool-body", classes="tool-body", markup=False)
         body.display = False
         self.mount(body)

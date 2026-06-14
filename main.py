@@ -1,4 +1,4 @@
-# Citrine v0.0.9
+# Citrine v0.1.0
 # main.py
 # Version: 1
 # Purpose: Textual TUI entry point — thin orchestration layer.
@@ -19,11 +19,21 @@ load_dotenv()
 # Mute ALSA C-level errors in the main process so they don't tear the TUI
 try:
     import ctypes
-    ERROR_HANDLER_FUNC = ctypes.CFUNCTYPE(None, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p)
+
+    ERROR_HANDLER_FUNC = ctypes.CFUNCTYPE(
+        None,
+        ctypes.c_char_p,
+        ctypes.c_int,
+        ctypes.c_char_p,
+        ctypes.c_int,
+        ctypes.c_char_p,
+    )
+
     def py_error_handler(filename, line, function, err, fmt):
         pass
+
     c_error_handler = ERROR_HANDLER_FUNC(py_error_handler)
-    asound = ctypes.cdll.LoadLibrary('libasound.so.2')
+    asound = ctypes.cdll.LoadLibrary("libasound.so.2")
     asound.snd_lib_error_set_handler(c_error_handler)
 except Exception:
     pass
@@ -36,6 +46,7 @@ warnings.filterwarnings("ignore", module=".*pydantic.*")
 
 import sys
 import litellm
+
 litellm.suppress_debug_info = True
 
 log_dir = Path.cwd().resolve() / ".citrine" / "logs"
@@ -44,17 +55,24 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     handlers=[logging.FileHandler(log_dir / "tui.log")],
-    force=True
+    force=True,
 )
+
 
 def _sanitize_loggers():
     """Strips all stdout/stderr StreamHandlers from third-party libraries (LiteLLM, FastMCP, etc.)"""
     for name, l in logging.root.manager.loggerDict.items():
         if isinstance(l, logging.Logger):
-            l.handlers = [h for h in l.handlers if getattr(h, 'stream', None) not in (sys.stdout, sys.stderr, sys.__stdout__, sys.__stderr__)]
+            l.handlers = [
+                h
+                for h in l.handlers
+                if getattr(h, "stream", None)
+                not in (sys.stdout, sys.stderr, sys.__stdout__, sys.__stderr__)
+            ]
             if "litellm" in name.lower():
                 l.setLevel(logging.WARNING)
                 l.propagate = False
+
 
 _sanitize_loggers()
 
@@ -238,12 +256,14 @@ class CitrineOS(UIBridgeMixin, App):
         # 1. Kill the STT and TTS engines first
         try:
             from src.core.stt_engine import stt
+
             stt.shutdown()
         except Exception as e:
             logger.error(f"Failed to cleanly shutdown STT: {e}")
-            
+
         try:
             from src.core.tts_engine import tts
+
             tts.shutdown()
         except Exception as e:
             logger.error(f"Failed to cleanly shutdown TTS: {e}")
@@ -263,12 +283,25 @@ class CitrineOS(UIBridgeMixin, App):
         try:
             # Warm up markdown_it
             from markdown_it import MarkdownIt
+
             md = MarkdownIt("gfm-like")
             md.parse("```python\nprint('warmup')\n```")
-            
+
             # Warm up Pygments (the real culprit of the freeze)
             from pygments.lexers import get_lexer_by_name
-            for lang in ["python", "bash", "json", "markdown", "text", "javascript", "typescript", "yaml", "html", "css"]:
+
+            for lang in [
+                "python",
+                "bash",
+                "json",
+                "markdown",
+                "text",
+                "javascript",
+                "typescript",
+                "yaml",
+                "html",
+                "css",
+            ]:
                 try:
                     get_lexer_by_name(lang)
                 except Exception:
@@ -391,7 +424,7 @@ class CitrineOS(UIBridgeMixin, App):
             self._panel.tools_used = 0
             self._panel.turn_tool_count = 0
             self._panel.turn_tool_errors = 0
-            
+
         if notify:
             self.notify("Cognitive timeline cleared", severity="information", timeout=2)
             self.info("Cognitive timeline cleared.")
@@ -548,9 +581,10 @@ class CitrineOS(UIBridgeMixin, App):
         if event.button.id == "stt-toggle":
             from src.core.stt_engine import stt
             import logging
+
             log = logging.getLogger("citrine.stt_debug")
             log.info(f"Button pressed. Current is_listening: {stt._is_listening}")
-            
+
             if stt._is_listening:
                 log.info("Attempting to stop listening...")
                 stt.stop_listening()
@@ -563,8 +597,10 @@ class CitrineOS(UIBridgeMixin, App):
                 event.button.variant = "error"
                 event.button.label = "🛑"
                 self.update_status("Listening...")
+
                 def on_transcription(text: str):
                     self.call_from_thread(self._handle_transcription, text)
+
                 stt.start_listening(on_transcription)
                 log.info("UI updated to Listening.")
 
@@ -572,7 +608,9 @@ class CitrineOS(UIBridgeMixin, App):
         log_dir = WORKSPACE_ROOT / ".citrine" / "logs"
         log_dir.mkdir(parents=True, exist_ok=True)
         with open(log_dir / "stt_debug.txt", "a") as f:
-            f.write(f"[_handle_transcription] Received text in UI thread: '{text}' | Has history input: {bool(self._history_input)}\n")
+            f.write(
+                f"[_handle_transcription] Received text in UI thread: '{text}' | Has history input: {bool(self._history_input)}\n"
+            )
         if self._history_input:
             current = self._history_input.value
             self._history_input.value = f"{current} {text}".strip()
@@ -651,7 +689,7 @@ class CitrineOS(UIBridgeMixin, App):
         # Show agent panel on first prompt
         if self._panel and not self._panel.display:
             self._panel.display = True
-            
+
         # Refresh session panel to update the title with the first prompt
         if hasattr(self, "_session_panel") and self._session_panel:
             self._session_panel.load_sessions()
@@ -733,31 +771,33 @@ class CitrineOS(UIBridgeMixin, App):
             self._history_input.disabled = False
             self._history_input.focus()
 
-
     # ── Session Management ──────────────────────────────────────────────────
 
-    async def on_session_panel_session_selected(self, message: SessionPanel.SessionSelected) -> None:
+    async def on_session_panel_session_selected(
+        self, message: SessionPanel.SessionSelected
+    ) -> None:
         await self.load_session(message.session_id)
 
     async def load_session(self, session_id: str) -> None:
         self.update_status(f"Loading session {session_id}...", None, None)
-        
+
         # 1. Clear current chat UI without notification spam
         self.action_clear_chat(notify=False)
-        
+
         # 2. Update session variables
         self.session_id = session_id
         self.scribe = MemoryScribe(WORKSPACE_ROOT, session_id)
         await self.scribe.initialize()
-        
+
         self.turns_folder = str(self.scribe.turns_dir)
         self.tool_executor.session_id = self.session_id
         self.tool_executor.session_dir = self.scribe.session_dir
         if self.agent:
             self.agent.scribe = self.scribe
-        
+
         # 3. Load latest turn's chat_history.json
         import json
+
         history_loaded = False
         if self.scribe.turns_dir.exists():
             turns = sorted(list(self.scribe.turns_dir.glob("turn_*")))
@@ -766,39 +806,45 @@ class CitrineOS(UIBridgeMixin, App):
                 history_file = latest_turn / "chat_history.json"
                 if history_file.exists():
                     try:
-                        self.chat_history = json.loads(history_file.read_text(encoding="utf-8"))
+                        self.chat_history = json.loads(
+                            history_file.read_text(encoding="utf-8")
+                        )
                         history_loaded = True
                     except Exception as e:
                         logger.error(f"Failed to load chat_history.json: {e}")
-                        
+
         # 4. Re-mount UI visually
         if history_loaded and self.chat_history:
             if self._panel:
                 self._panel.display = True
-            
+
             # Simple mounting of basic messages
             from src.ui.widgets.messages import UserMessage, AgentMessage, TurnHeader
-            
+
             for msg in self.chat_history:
                 role = msg.get("role")
                 if role == "system":
                     continue
-                    
+
                 content = str(msg.get("raw_content", msg.get("content", "")))
                 timestamp = msg.get("timestamp", "")
-                
+
                 if role == "user":
                     turn_num = msg.get("turn", 1)
                     if self._timeline:
-                        await self._timeline.mount(TurnHeader(turn_number=turn_num, timestamp=timestamp))
-                        await self._timeline.mount(UserMessage(content, timestamp=timestamp))
+                        await self._timeline.mount(
+                            TurnHeader(turn_number=turn_num, timestamp=timestamp)
+                        )
+                        await self._timeline.mount(
+                            UserMessage(content, timestamp=timestamp)
+                        )
                 elif role == "assistant":
                     # Recreate an AgentMessage with finalized stream
                     agent_msg = AgentMessage(content=content, title="Agent")
                     if self._timeline:
                         await self._timeline.mount(agent_msg)
                     agent_msg.finalize_stream()
-                
+
             self.turn_count = self.chat_history[-1].get("turn", self.turn_count)
             if self._timeline:
                 self._timeline.scroll_end(animate=False)
@@ -810,10 +856,13 @@ class CitrineOS(UIBridgeMixin, App):
 
 def main() -> None:
     CitrineOS().run()
-    
+
     # Forcefully terminate to ensure all background threads (e.g. anyio, sounddevice, KokoroTTS, MCP)
     # die immediately instead of hanging the process in the background.
     import os
+
     os._exit(0)
+
+
 if __name__ == "__main__":
     main()

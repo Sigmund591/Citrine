@@ -1,4 +1,4 @@
-# Citrine v0.0.9
+# Citrine v0.1.0
 # src/memory/semantic_search.py
 # Version: 1
 # Purpose: Provides zero-dependency vector semantic search over the codebase.
@@ -14,21 +14,25 @@ import litellm
 
 logger = logging.getLogger(__name__)
 
+
 class SemanticSearchManager:
     """
     Provides vector semantic search over the codebase using sqlite-vec natively.
     Uses Ollama/LiteLLM for embeddings.
     """
+
     def __init__(self, workspace_root: Path, kernel_adapter=None):
         self.root = workspace_root
-        
+
         # Initialize native SQLite database
         self.db = DatabaseManager(self.root)
-        
+
         # Pull embedding model from config
         self.kernel = kernel_adapter
         if self.kernel:
-            self.model = self.kernel.config.get("model_embedding", "nomic-embed-text:latest")
+            self.model = self.kernel.config.get(
+                "model_embedding", "nomic-embed-text:latest"
+            )
             self.base_url = self.kernel.config.get("base_url", "http://127.0.0.1:11434")
             self.backend = self.kernel.config.get("backend", "ollama")
         else:
@@ -48,13 +52,13 @@ class SemanticSearchManager:
             return []
         try:
             response = await litellm.aembedding(
-                model=self.litellm_model,
-                input=texts,
-                api_base=self.base_url
+                model=self.litellm_model, input=texts, api_base=self.base_url
             )
             return [d["embedding"] for d in response.data]
         except Exception as e:
-            logger.error(f"Embeddings failed: {e}. If using Ollama, ensure you have pulled the model: `ollama pull {self.model}`")
+            logger.error(
+                f"Embeddings failed: {e}. If using Ollama, ensure you have pulled the model: `ollama pull {self.model}`"
+            )
             return []
 
     async def _get_embedding(self, text: str) -> List[float]:
@@ -71,31 +75,37 @@ class SemanticSearchManager:
             tree = safe_parse_ast(path)
             if not tree:
                 return []
-            
+
             # Module docstring
             mod_doc = ast.get_docstring(tree) if isinstance(tree, ast.Module) else None
             if mod_doc:
-                chunks.append({
-                    "text": f"File {path.name} module description: {mod_doc}",
-                    "line": 1
-                })
+                chunks.append(
+                    {
+                        "text": f"File {path.name} module description: {mod_doc}",
+                        "line": 1,
+                    }
+                )
 
             for node in ast.walk(tree):
                 if isinstance(node, ast.ClassDef):
                     cls_doc = ast.get_docstring(node) or "No docstring"
                     sig = f"class {node.name}"
-                    chunks.append({
-                        "text": f"{sig} in {path.name}: {cls_doc}",
-                        "line": node.lineno
-                    })
+                    chunks.append(
+                        {
+                            "text": f"{sig} in {path.name}: {cls_doc}",
+                            "line": node.lineno,
+                        }
+                    )
                 elif isinstance(node, ast.FunctionDef):
                     func_doc = ast.get_docstring(node) or "No docstring"
                     args = [a.arg for a in node.args.args]
                     sig = f"def {node.name}({', '.join(args)})"
-                    chunks.append({
-                        "text": f"{sig} in {path.name}: {func_doc}",
-                        "line": node.lineno
-                    })
+                    chunks.append(
+                        {
+                            "text": f"{sig} in {path.name}: {func_doc}",
+                            "line": node.lineno,
+                        }
+                    )
         except Exception:
             pass
         return chunks
@@ -105,12 +115,11 @@ class SemanticSearchManager:
         chunks = []
         try:
             content = path.read_text(encoding="utf-8", errors="replace")
-            paragraphs = [p.strip() for p in content.split("\n\n") if len(p.strip()) > 50]
+            paragraphs = [
+                p.strip() for p in content.split("\n\n") if len(p.strip()) > 50
+            ]
             for i, p in enumerate(paragraphs):
-                chunks.append({
-                    "text": f"From {path.name}:\n{p}",
-                    "line": 1
-                })
+                chunks.append({"text": f"From {path.name}:\n{p}", "line": 1})
         except Exception:
             pass
         return chunks
@@ -123,95 +132,109 @@ class SemanticSearchManager:
         extensions = (".py", ".md")
         files_indexed = 0
         chunks_added = 0
-        
+
         # Fetch current index state
         current_mtimes = {}
-        async with self.db.conn.execute("SELECT id, path, mtime FROM indexed_files") as cursor:
+        async with self.db.conn.execute(
+            "SELECT id, path, mtime FROM indexed_files"
+        ) as cursor:
             async for row in cursor:
                 current_mtimes[row["path"]] = {"id": row["id"], "mtime": row["mtime"]}
-            
+
         active_paths = set()
         MAX_FILES = 500
         hit_limit = False
-        
+
         for path in iter_workspace_files(self.root, extensions):
             if len(active_paths) >= MAX_FILES:
-                logger.warning(f"Workspace too large. Stopping semantic index at {MAX_FILES} files.")
+                logger.warning(
+                    f"Workspace too large. Stopping semantic index at {MAX_FILES} files."
+                )
                 hit_limit = True
                 break
-                
+
             ext = path.suffix
             rel_path = str(path.relative_to(self.root))
             mtime = path.stat().st_mtime
             if rel_path in active_paths:
                 continue
             active_paths.add(rel_path)
-            
+
             # Check if up to date
-            if rel_path in current_mtimes and current_mtimes[rel_path]["mtime"] == mtime:
+            if (
+                rel_path in current_mtimes
+                and current_mtimes[rel_path]["mtime"] == mtime
+            ):
                 continue
-                
+
             # Needs update - delete existing first so cascade clears chunks
             if rel_path in current_mtimes:
-                await self.db.conn.execute("DELETE FROM indexed_files WHERE path = ?", (rel_path,))
-                
+                await self.db.conn.execute(
+                    "DELETE FROM indexed_files WHERE path = ?", (rel_path,)
+                )
+
             # Chunk file
             chunks = []
             if ext == ".py":
                 chunks = self._chunk_python_file(path)
             elif ext == ".md":
                 chunks = self._chunk_markdown_file(path)
-                
+
             valid_chunks = [c for c in chunks if c["text"].strip()]
             if not valid_chunks:
                 continue
-                
+
             # Insert new file record (use REPLACE to prevent UNIQUE constraint failures during race conditions)
-            cursor = await self.db.conn.execute("INSERT OR REPLACE INTO indexed_files (path, mtime) VALUES (?, ?)", (rel_path, mtime))
+            cursor = await self.db.conn.execute(
+                "INSERT OR REPLACE INTO indexed_files (path, mtime) VALUES (?, ?)",
+                (rel_path, mtime),
+            )
             file_id = cursor.lastrowid
-            
+
             # Vectorize chunks
             texts_to_embed = [c["text"] for c in valid_chunks]
             all_embeddings = []
             batch_size = 50
             for i in range(0, len(texts_to_embed), batch_size):
-                batch_texts = texts_to_embed[i:i+batch_size]
+                batch_texts = texts_to_embed[i : i + batch_size]
                 batch_embeddings = await self._get_embeddings(batch_texts)
                 all_embeddings.extend(batch_embeddings)
-                
+
             # Insert chunks into sqlite and virtual table
             for chunk, vec in zip(valid_chunks, all_embeddings):
                 if vec:
                     cursor = await self.db.conn.execute(
                         "INSERT INTO semantic_chunks (file_id, chunk_text, line_number) VALUES (?, ?, ?)",
-                        (file_id, chunk["text"], chunk["line"])
+                        (file_id, chunk["text"], chunk["line"]),
                     )
                     chunk_id = cursor.lastrowid
-                    
+
                     vec_bytes = self.db.serialize_vector(vec)
                     await self.db.conn.execute(
                         "INSERT INTO vec_chunks(rowid, chunk_embedding) VALUES (?, ?)",
-                        (chunk_id, vec_bytes)
+                        (chunk_id, vec_bytes),
                     )
-            
+
             await self.db.conn.commit()
             files_indexed += 1
             chunks_added += len(valid_chunks)
             dirty = True
-            
+
         # Clean up deleted files from DB
         if hit_limit:
             deleted_paths = set()
         else:
             deleted_paths = set(current_mtimes.keys()) - active_paths
-            
+
         for rel_path in deleted_paths:
-            await self.db.conn.execute("DELETE FROM indexed_files WHERE path = ?", (rel_path,))
+            await self.db.conn.execute(
+                "DELETE FROM indexed_files WHERE path = ?", (rel_path,)
+            )
             dirty = True
-            
+
         if deleted_paths:
             await self.db.conn.commit()
-            
+
         if dirty:
             msg = f"Successfully synced semantic index. Indexed {files_indexed} files and created {chunks_added} chunks."
             if hit_limit:
@@ -226,31 +249,36 @@ class SemanticSearchManager:
         query_vec = await self._get_embedding(query)
         if not query_vec:
             return "Error: Failed to embed search query."
-            
+
         vec_bytes = self.db.serialize_vector(query_vec)
-        
-        cursor = await self.db.conn.execute('''
+
+        cursor = await self.db.conn.execute(
+            """
             SELECT s.path, c.chunk_text, c.line_number, v.distance
             FROM vec_chunks v
             JOIN semantic_chunks c ON c.id = v.rowid
             JOIN indexed_files s ON s.id = c.file_id
             WHERE v.chunk_embedding MATCH ? AND k = ?
             ORDER BY v.distance
-        ''', (vec_bytes, top_k))
-        
+        """,
+            (vec_bytes, top_k),
+        )
+
         results = await cursor.fetchall()
         if not results:
-            return "No semantic results found. Ensure your workspace has .py or .md files."
-            
+            return (
+                "No semantic results found. Ensure your workspace has .py or .md files."
+            )
+
         out = [f"=== SEMANTIC SEARCH RESULTS FOR: '{query}' ==="]
         for i, row in enumerate(results):
             path = row["path"]
             line = row["line_number"]
             text = row["chunk_text"]
             score = round(float(row["distance"]), 3)
-            
-            out.append(f"\n[{i+1}] {path} (Line {line}) [Distance: {score}]")
+
+            out.append(f"\n[{i + 1}] {path} (Line {line}) [Distance: {score}]")
             display_text = text if len(text) < 1500 else text[:1500] + "..."
             out.append(f"  {display_text}")
-            
+
         return "\n".join(out)

@@ -1,4 +1,4 @@
-# Citrine v0.0.9
+# Citrine v0.1.0
 # src/tools/mcp_server.py
 # Version: 1
 # Purpose: Decoupled MCP Server wrapping all legacy workspace tools via FastMCP.
@@ -32,7 +32,7 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     handlers=handlers,
-    force=True
+    force=True,
 )
 logger = logging.getLogger("mcp_server")
 
@@ -44,7 +44,9 @@ executor = ToolExecutor(workspace_root, install_dir)
 session_id_env = os.environ.get("CITRINE_SESSION_ID")
 if session_id_env:
     executor.session_id = os.environ.get("CITRINE_SESSION_ID", "default_session")
-    executor.session_dir = executor.workspace_root / ".citrine" / "sessions" / session_id_env  # type: ignore
+    executor.session_dir = (
+        executor.workspace_root / ".citrine" / "sessions" / session_id_env
+    )  # type: ignore
 
 # This imports all the tools and registers them with the `@mcp.tool()` decorators
 discover_builtin_tools()

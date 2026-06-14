@@ -1,3 +1,8 @@
+# Citrine v0.1.0
+# src/core/stt_engine.py
+# Version: 1
+# Purpose: Handles speech-to-text using Whisper, running in a separate daemon process to prevent GIL blocking.
+
 import queue
 import threading
 from typing import Any
@@ -8,13 +13,14 @@ np: Any = None
 sd: Any = None
 KPipeline: Any = None
 
+
 class KokoroTTS:
     def __init__(self, voice=None):
         self.voice = voice or self._load_voice_from_config()
         self.text_queue = queue.Queue()
         self.audio_queue = queue.Queue()
         self._stop_event = threading.Event()
-        
+
         self.pipeline = None
         self.worker = None
         self.player_thread = None
@@ -25,6 +31,7 @@ class KokoroTTS:
         try:
             from pathlib import Path
             import yaml
+
             workspace_root = Path(__file__).resolve().parents[2]
             config_path = workspace_root / ".citrine" / "config.yaml"
             if config_path.exists():
@@ -34,39 +41,45 @@ class KokoroTTS:
                         return config["tts"]["voice"]
         except Exception as e:
             import logging
+
             logging.getLogger("citrine.tts").warning(f"Could not load TTS config: {e}")
-        return 'af_heart'
+        return "af_heart"
 
     def _ensure_initialized(self):
         with self._lock:
             if self._initialized:
                 return
-            
+
             # Start the background worker
-            self.worker = threading.Thread(target=self._process_queue, daemon=True, name="TTS_Worker")
+            self.worker = threading.Thread(
+                target=self._process_queue, daemon=True, name="TTS_Worker"
+            )
             self.worker.start()
-            
-            self.player_thread = threading.Thread(target=self._playback_worker, daemon=True, name="TTS_Player")
+
+            self.player_thread = threading.Thread(
+                target=self._playback_worker, daemon=True, name="TTS_Player"
+            )
             self.player_thread.start()
-            
+
             self._initialized = True
 
     def speak(self, text: str):
         """Pushes text chunks to the audio engine."""
         if not text.strip():
             return
-            
+
         self._ensure_initialized()
-        
+
         # Sanitize text to remove characters that crash py-kokoro/misaki
         import re
-        safe_text = re.sub(r'[#<=\\^|•]+', ' ', text)
-        
-        # Replace single newlines with spaces to preserve sentence flow, 
+
+        safe_text = re.sub(r"[#<=\\^|•]+", " ", text)
+
+        # Replace single newlines with spaces to preserve sentence flow,
         # but keep double newlines (paragraphs) to prevent a massive block from failing entirely
-        safe_text = re.sub(r'(?<!\n)\n(?!\n)', ' ', safe_text)
-        
-        for chunk in re.split(r'\n+', safe_text):
+        safe_text = re.sub(r"(?<!\n)\n(?!\n)", " ", safe_text)
+
+        for chunk in re.split(r"\n+", safe_text):
             chunk = chunk.strip()
             if chunk:
                 self.text_queue.put(chunk)
@@ -84,7 +97,7 @@ class KokoroTTS:
         torch.set_num_threads(4)
 
         # Load the pipeline (lang_code 'a' = American English), force CPU to prevent CUDA OOM
-        self.pipeline = KPipeline(lang_code='a', device='cpu')
+        self.pipeline = KPipeline(lang_code="a", device="cpu")
 
         while not self._stop_event.is_set():
             try:
@@ -102,24 +115,27 @@ class KokoroTTS:
                 for i, (_, _, audio) in enumerate(generator):
                     if audio is not None:
                         full_audio.append(audio)
-                        
+
                 if full_audio:
                     import numpy as np
+
                     self.audio_queue.put(np.concatenate(full_audio))
             except Exception as e:
                 import logging
-                logging.getLogger("citrine.tts").error(f"TTS generation failed: {e}") 
+
+                logging.getLogger("citrine.tts").error(f"TTS generation failed: {e}")
 
     def _playback_worker(self):
         """Plays audio chunks sequentially as they are generated."""
         import sounddevice as sd
+
         while not self._stop_event.is_set():
             try:
                 audio = self.audio_queue.get(timeout=0.5)
                 sd.play(audio, samplerate=24000)
                 sd.wait()
             except queue.Empty:
-                continue 
+                continue
 
     def shutdown(self):
         """Cleanly terminates the TTS worker threads."""
@@ -128,13 +144,15 @@ class KokoroTTS:
             self.worker.join(timeout=1.0)
         if self.player_thread and self.player_thread.is_alive():
             self.player_thread.join(timeout=1.0)
-        
+
         # Stop sounddevice streams if necessary
         try:
             import sounddevice as sd
+
             sd.stop()
         except Exception:
             pass
+
 
 # Global Singleton
 tts = KokoroTTS()

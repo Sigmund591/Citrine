@@ -1,4 +1,4 @@
-# Citrine v0.0.9
+# Citrine v0.1.0
 # src/widgets/history_input.py
 # Version: 1
 # Purpose: Input widget with persistent file-backed history navigation.
@@ -8,6 +8,7 @@ from textual.binding import Binding
 from textual.widgets import TextArea
 from textual.message import Message
 from textual import events
+
 
 class HistoryInput(TextArea):
     """Input widget with persistent file-backed history navigation."""
