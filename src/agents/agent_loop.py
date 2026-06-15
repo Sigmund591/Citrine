@@ -157,12 +157,7 @@ class ReActAgent:
         )
 
         # Finalize turn
-        MAX_HISTORY_TURNS = 5
         if chat_history:
-            last_turn = chat_history[-1].get("turn", 0)
-            cutoff = last_turn - MAX_HISTORY_TURNS + 1
-            chat_history[:] = [m for m in chat_history if m.get("turn", 0) >= cutoff]
-
             final_raw = chat_history[-1].get("raw_content", "")
             chat_path = await self.scribe.write_artifact(
                 f"chat_{turn_id}.txt", final_raw, str(turn_dir)
@@ -335,8 +330,7 @@ class ReActAgent:
             "</system_notice>"
         )
 
-        # Check and compress mid-session context if we've hit 50% capacity
-        await self._compress_history_if_needed(chat_history)
+        # (Mid-session compression removed so UI visual state is preserved perfectly)
 
         request_messages = self._prepare_iteration_messages(
             chat_history, system_content
