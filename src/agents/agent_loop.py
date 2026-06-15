@@ -66,7 +66,7 @@ class ReActAgent:
             tool_registry = registry
         self.tool_registry = tool_registry
 
-        self.synthesizer_model = self.kernel.config["model_synthesizer"]
+        self.synthesizer_model = self.kernel.config["citrine_model"]
         self.context_window = self.kernel.config.get("context_window", 8192)
         self.enable_thinking_synthesizer = self.kernel.config.get(
             "enable_thinking_synthesizer", False

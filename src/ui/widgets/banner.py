@@ -39,7 +39,7 @@ class DashboardWidget(Widget):
 
                 model_name = "Unknown"
                 if hasattr(app, "kernel") and getattr(app, "kernel", None):
-                    model_name = app.kernel.config.get("model_synthesizer", "Unknown")
+                    model_name = app.kernel.config.get("citrine_model", "Unknown")
 
                 workspace = "Unknown"
                 if hasattr(app, "scribe") and getattr(app, "scribe", None):

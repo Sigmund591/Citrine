@@ -31,7 +31,7 @@ class StatusBar(Widget):
 
         app = cast(Any, self.app)
         if hasattr(app, "kernel") and app.kernel:
-            model_name = app.kernel.config.get("model_synthesizer", "Unknown")
+            model_name = app.kernel.config.get("citrine_model", "Unknown")
 
         yield Label(f"⚡ {model_name}", id="status-model", classes="status-model-name")
         yield Label("┊", classes="status-separator")

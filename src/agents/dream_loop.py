@@ -25,7 +25,7 @@ class DreamLoop:
         self.user_file = self.install_dir / ".citrine" / "memory" / "USER.md"
         self.prompts_dir = self.install_dir / ".citrine" / "prompts"
         self.kernel = KernelAdapter()
-        self.model = self.kernel.config["model_synthesizer"]
+        self.model = self.kernel.config["citrine_model"]
         mem_cfg = self.kernel.config.get("memory", {})
         self.promotion_threshold = int(mem_cfg.get("promotion_threshold", 100))
 
