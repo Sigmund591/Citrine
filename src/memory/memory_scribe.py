@@ -25,8 +25,9 @@ class MemoryScribe:
         self.turns_dir = self.session_dir / "turns"
 
         self.global_memory_dir.mkdir(parents=True, exist_ok=True)
-        self.session_dir.mkdir(parents=True, exist_ok=True)
-        self.turns_dir.mkdir(parents=True, exist_ok=True)
+        if self.session_id != "system":
+            self.session_dir.mkdir(parents=True, exist_ok=True)
+            self.turns_dir.mkdir(parents=True, exist_ok=True)
 
         tools_dir = self.global_memory_dir / "tools"
         tools_dir.mkdir(parents=True, exist_ok=True)
@@ -251,11 +252,12 @@ class MemoryScribe:
                     assistant_response = assistant_response[:1500] + "... (truncated)"
 
                 digest_parts.append(
-                    f"### Turn {idx + 1}\n"
-                    f"**User Goal:** {goal}\n"
-                    f"**Assistant Response:**\n{assistant_response}\n"
+                    f'<turn id="{idx + 1}">\n'
+                    f'    <user_goal>\n        {goal}\n    </user_goal>\n'
+                    f'    <assistant_response>\n        {assistant_response}\n    </assistant_response>\n'
+                    f'</turn>\n'
                 )
             except Exception as e:
-                digest_parts.append(f"### Turn {idx + 1}\n[Error reading turn: {e}]\n")
+                digest_parts.append(f'<turn id="{idx + 1}">\n    <error>Error reading turn: {e}</error>\n</turn>\n')
 
         return "\n".join(digest_parts)
