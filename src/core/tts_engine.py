@@ -85,6 +85,14 @@ class KokoroTTS:
         import re
 
         safe_text = re.sub(r"[#<=\\^|•]+", " ", text)
+        
+        # Differentiate 'deamonic' / 'daemon' from 'demonic' / 'demon'
+        safe_text = re.sub(r"\bdeamonic\b", "daymonic", safe_text, flags=re.IGNORECASE)
+        safe_text = re.sub(r"\bdaemonic\b", "daymonic", safe_text, flags=re.IGNORECASE)
+        safe_text = re.sub(r"\bdeamon\b", "daymon", safe_text, flags=re.IGNORECASE)
+        safe_text = re.sub(r"\bdaemon\b", "daymon", safe_text, flags=re.IGNORECASE)
+        safe_text = re.sub(r"\bdeamons\b", "daymons", safe_text, flags=re.IGNORECASE)
+        safe_text = re.sub(r"\bdaemons\b", "daymons", safe_text, flags=re.IGNORECASE)
 
         # Replace single newlines with spaces to preserve sentence flow,
         # but keep double newlines (paragraphs) to prevent a massive block from failing entirely
