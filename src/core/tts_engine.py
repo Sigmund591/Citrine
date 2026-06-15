@@ -16,7 +16,12 @@ KPipeline: Any = None
 
 class KokoroTTS:
     def __init__(self, voice=None):
-        self.voice = voice or self._load_voice_from_config()
+        self.voice = voice
+        self.speed = 1.2
+        self.device = "cpu"
+        self.lang_code = "a"
+        self._load_tts_config()
+        
         self.text_queue = queue.Queue()
         self.audio_queue = queue.Queue()
         self._stop_event = threading.Event()
@@ -27,7 +32,7 @@ class KokoroTTS:
         self._initialized = False
         self._lock = threading.Lock()
 
-    def _load_voice_from_config(self) -> str:
+    def _load_tts_config(self) -> None:
         try:
             from pathlib import Path
             import yaml
@@ -37,13 +42,19 @@ class KokoroTTS:
             if config_path.exists():
                 with open(config_path, "r", encoding="utf-8") as f:
                     config = yaml.safe_load(f)
-                    if config and "tts" in config and "voice" in config["tts"]:
-                        return config["tts"]["voice"]
+                    if config and "tts" in config:
+                        tts_cfg = config["tts"]
+                        self.voice = self.voice or tts_cfg.get("voice", "af_heart")
+                        self.speed = float(tts_cfg.get("speed", 1.2))
+                        self.device = str(tts_cfg.get("device", "cpu"))
+                        self.lang_code = str(tts_cfg.get("lang_code", "a"))
+                        return
         except Exception as e:
             import logging
 
             logging.getLogger("citrine.tts").warning(f"Could not load TTS config: {e}")
-        return "af_heart"
+            
+        self.voice = self.voice or "af_heart"
 
     def _ensure_initialized(self):
         with self._lock:
@@ -96,8 +107,8 @@ class KokoroTTS:
         # Limit PyTorch CPU threads so the TTS generation doesn't starve the Textual UI
         torch.set_num_threads(4)
 
-        # Load the pipeline (lang_code 'a' = American English), force CPU to prevent CUDA OOM
-        self.pipeline = KPipeline(lang_code="a", device="cpu")
+        # Load the pipeline dynamically from config
+        self.pipeline = KPipeline(lang_code=self.lang_code, device=self.device)
 
         while not self._stop_event.is_set():
             try:
@@ -109,8 +120,8 @@ class KokoroTTS:
             try:
                 if self.pipeline is None:
                     continue
-                # Generate the audio chunks for the whole sentence (speed bumped to 1.2x)
-                generator = self.pipeline(text, voice=self.voice, speed=1.2)  # type: ignore
+                # Generate the audio chunks for the whole sentence
+                generator = self.pipeline(text, voice=self.voice, speed=self.speed)  # type: ignore
                 full_audio = []
                 for i, (_, _, audio) in enumerate(generator):
                     if audio is not None:
