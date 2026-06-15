@@ -72,10 +72,11 @@ class PromptBuilder:
             workspace_root / "AGENTS.md", tag_name="AGENTS.md"
         )
         if session_id:
-            system_content += self._read_optional(
-                local_citrine / "sessions" / session_id / "scratchpad.md",
-                tag_name="scratchpad.md",
-            )
+            scratchpad_content = self._read_optional(
+                local_citrine / "sessions" / session_id / "scratchpad.md"
+            ).strip()
+            if scratchpad_content:
+                system_content += f"<active_scratchpad>\n{scratchpad_content}\n</active_scratchpad>\n\n"
 
         # 3. Protocol & Format (Recency)
         if required_context is None:
