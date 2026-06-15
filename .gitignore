@@ -19,7 +19,6 @@ env/
 .citrine/sessions/
 snapshot/
 .citrine/prompts/identity.bak
-.citrine/config.yaml
 .citrine/MASTER_INDEX.md
 .citrine/scratchpad.md
 docs/Transcript.md
