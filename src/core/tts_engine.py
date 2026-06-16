@@ -94,6 +94,9 @@ class KokoroTTS:
         safe_text = re.sub(r"\bdeamons\b", "daymons", safe_text, flags=re.IGNORECASE)
         safe_text = re.sub(r"\bdaemons\b", "daymons", safe_text, flags=re.IGNORECASE)
 
+        # Differentiate 'Franz' from 'France'
+        safe_text = re.sub(r"\bFranz\b", "Frahnz", safe_text, flags=re.IGNORECASE)
+
         # Replace single newlines with spaces to preserve sentence flow,
         # but keep double newlines (paragraphs) to prevent a massive block from failing entirely
         safe_text = re.sub(r"(?<!\n)\n(?!\n)", " ", safe_text)
