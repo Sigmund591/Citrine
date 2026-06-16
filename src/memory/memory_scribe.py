@@ -25,9 +25,6 @@ class MemoryScribe:
         self.turns_dir = self.session_dir / "turns"
 
         self.global_memory_dir.mkdir(parents=True, exist_ok=True)
-        if self.session_id != "system":
-            self.session_dir.mkdir(parents=True, exist_ok=True)
-            self.turns_dir.mkdir(parents=True, exist_ok=True)
 
         tools_dir = self.global_memory_dir / "tools"
         tools_dir.mkdir(parents=True, exist_ok=True)

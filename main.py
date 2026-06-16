@@ -486,6 +486,9 @@ class CitrineOS(UIBridgeMixin, App):
     @work(exclusive=True)
     async def _summarize_and_exit(self) -> None:
         try:
+            if not self.chat_history:
+                return
+
             if self.scribe is not None:
                 from src.core.schemas import KernelRequest
 
@@ -529,6 +532,7 @@ class CitrineOS(UIBridgeMixin, App):
                     summary_text = f"# Session Summary\n\n(Warning: Summary generation returned an empty response. Falling back to the raw chronology below.)\n\n{history_text}"
 
                 scratchpad_file = self.scribe.session_dir / "session_summary.md"
+                scratchpad_file.parent.mkdir(parents=True, exist_ok=True)
                 scratchpad_file.write_text(summary_text, encoding="utf-8")
         except Exception as e:
             logger.error("Failed to summarize session: %s", e)

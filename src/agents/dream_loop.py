@@ -70,15 +70,18 @@ class DreamLoop:
 
         # Step 2: Consolidate (Read the Session Logs)
         sessions_content = ""
-        for file in session_files:
+        from src.memory.memory_scribe import MemoryScribe
+
+        for session_dir in session_files:
             try:
-                header_name = (
-                    file.parent.name if file.name == "session_raw.log" else file.name
-                )
-                sessions_content += f"\n\n--- {header_name} ---\n"
-                sessions_content += file.read_text(encoding="utf-8")
-            except Exception:
-                pass
+                session_id = session_dir.name
+                scribe = MemoryScribe(self.workspace_root, session_id)
+                chronology = scribe.get_session_chronology()
+                
+                sessions_content += f"\n\n--- Session: {session_id} ---\n"
+                sessions_content += chronology
+            except Exception as e:
+                self.logger.error(f"Error reading chronology for {session_dir}: {e}")
 
         # Step 3: Prune & Update (The LLM Call)
         dream_prompt_file = self.prompts_dir / "dream.md"
@@ -186,7 +189,8 @@ class DreamLoop:
                 for tc in response.tool_calls:
                     try:
                         name = tc.get("function", {}).get("name")
-                        args = json.loads(tc.get("function", {}).get("arguments", "{}"))
+                        args_raw = tc.get("function", {}).get("arguments", "{}")
+                        args = json.loads(args_raw) if isinstance(args_raw, str) else args_raw
 
                         if name in ("update_user_profile", "append_user_profile"):
                             content = args.get("content", "")
@@ -254,17 +258,17 @@ class DreamLoop:
                 temp_scribe = MemoryScribe(self.workspace_root, "system")
                 await temp_scribe.initialize()
                 temp_scribe.rebuild_index()
+                await temp_scribe.db.close()
             except Exception:
                 pass
 
             # Cleanup processed sessions
-            for file in session_files:
+            for session_dir in session_files:
                 try:
-                    file.unlink()
-                    import shutil
-
-                    if file.parent.exists() and not any(file.parent.iterdir()):
-                        shutil.rmtree(file.parent)
+                    (session_dir / ".dreamed").touch()
+                    raw_log = session_dir / "session_raw.log"
+                    if raw_log.exists():
+                        raw_log.unlink()
                 except OSError:
                     pass
 
@@ -367,7 +371,8 @@ class DreamLoop:
                         if name != "promote_memory_artifact":
                             continue
 
-                        args = json.loads(tc.get("function", {}).get("arguments", "{}"))
+                        args_raw = tc.get("function", {}).get("arguments", "{}")
+                        args = json.loads(args_raw) if isinstance(args_raw, str) else args_raw
                         destination = args.get("destination", "").lower()
                         filename = args.get("filename", "")
                         artifact_content = args.get("content", "")
@@ -420,6 +425,7 @@ class DreamLoop:
                         temp_scribe = MemoryScribe(self.workspace_root, "system")
                         await temp_scribe.initialize()
                         temp_scribe.rebuild_index()
+                        await temp_scribe.db.close()
                     except Exception as ex:
                         self.logger.error(
                             f"Failed to rebuild index after librarian: {ex}"

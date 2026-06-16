@@ -42,8 +42,11 @@ class IdleDaemon:
         if not workspace_dir.exists():
             return []
         sessions = []
-        for p in workspace_dir.rglob("session_raw.log"):
-            sessions.append(p)
+        for p in workspace_dir.iterdir():
+            if not p.is_dir():
+                continue
+            if not (p / ".dreamed").exists() and (p / "turns").exists():
+                sessions.append(p)
         return sessions
 
     def start(self):
@@ -79,9 +82,16 @@ class IdleDaemon:
                 continue
 
             current_time = time.time()
-            # Find the most recently modified session file to determine inactivity
-            latest_session = max(sessions, key=lambda p: p.stat().st_mtime)
-            age_of_last_turn = current_time - latest_session.stat().st_mtime
+            # Find the most recently modified file across sessions to determine inactivity
+            latest_time = 0.0
+            for session in sessions:
+                for file in session.rglob("*"):
+                    try:
+                        if file.is_file() and file.stat().st_mtime > latest_time:
+                            latest_time = file.stat().st_mtime
+                    except OSError:
+                        pass
+            age_of_last_turn = current_time - latest_time if latest_time > 0 else 0
 
             # THE DREAM LOOP TRIGGER: 1+ session AND 10 minutes (600s) of absolute typing silence
             if count >= 1 and age_of_last_turn > 600:
