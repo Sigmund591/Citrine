@@ -9,13 +9,13 @@ kernel:
   backend: ollama
   # Base HTTP endpoint for the local model server. KernelAdapter appends /api/generate internally.
   base_url: http://127.0.0.1:11434
-  citrine_model: gemma4_12b_citrine:latest
+  citrine_model: qwen3.5_9b_citrine:latest
   # Model used for Semantic Vector Search to embed code chunks.
   model_embedding: nomic-embed-text:latest
   # Default context window passed to model requests as Ollama's num_ctx value.
-  context_window: 65536
+  context_window: 262144
   # Reference output-token budget for model calls. The current runtime passes per-agent limits explicitly in orchestrator.py.
-  max_output_tokens: 16384
+  max_output_tokens: 32768
   # Per-request network timeout in seconds when calling the backend API.
   timeout_seconds: 300
 

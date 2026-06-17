@@ -36,8 +36,8 @@ class PromptBuilder:
                 self._file_cache[cache_key] = (mtime, content)
 
             if tag_name:
-                return f'<system_file name="{tag_name}">\n{content}\n</system_file>\n\n'
-            return content + "\n\n"
+                return f'<document name="{tag_name}">\n{content}\n</document>\n'
+            return content + "\n"
         except (OSError, UnicodeDecodeError):
             return ""
 
@@ -59,6 +59,7 @@ class PromptBuilder:
             system_content = system_content.replace("[session_id]", session_id)
 
         # 2. Context (Body) — inject dynamic memories early.
+        system_content += "\n<documents>\n"
         system_content += self._read_optional(
             local_citrine / "FILE_TREE.md", tag_name="FILE_TREE.md"
         )
@@ -76,7 +77,8 @@ class PromptBuilder:
                 local_citrine / "sessions" / session_id / "scratchpad.md"
             ).strip()
             if scratchpad_content:
-                system_content += f"<active_scratchpad>\n{scratchpad_content}\n</active_scratchpad>\n\n"
+                system_content += f'<document name="scratchpad.md">\n{scratchpad_content}\n</document>\n'
+        system_content += "</documents>\n\n"
 
         # 3. Protocol & Format (Recency)
         if required_context is None:

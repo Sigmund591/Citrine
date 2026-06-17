@@ -29,7 +29,7 @@ def recall_past_session(
         if not sessions_dir.exists():
             return "[SYSTEM NOTICE] No previous sessions found."
 
-        session_dirs = sorted([d for d in sessions_dir.iterdir() if d.is_dir()])
+        session_dirs = sorted([d for d in sessions_dir.iterdir() if d.is_dir()], key=lambda x: x.stat().st_mtime)
         past_sessions_count = len(session_dirs) - 1
 
         if past_sessions_count < 1:
@@ -65,11 +65,10 @@ def recall_past_session(
                         lines = turn_file.read_text(encoding="utf-8").splitlines()
                         for line in lines:
                             data = json.loads(line)
-                            if (
-                                data.get("event") == "TURN_START"
-                                and "user_goal" in data
-                            ):
-                                goals.append(data["user_goal"])
+                            if data.get("event") == "TURN_START":
+                                goal = data.get("data", {}).get("user_goal")
+                                if goal:
+                                    goals.append(goal)
                     except Exception:
                         pass
 
@@ -80,9 +79,9 @@ def recall_past_session(
                     output += "\n"
 
         # Also check output artifacts
-        output_dir = target_session / "output"
-        if output_dir.exists():
-            artifacts = sorted([f for f in output_dir.iterdir() if f.is_file()])
+        artifacts = []
+        if turns_dir.exists():
+            artifacts = sorted([f for f in turns_dir.rglob("Artifacts/*") if f.is_file()])
             if artifacts:
                 output += "--- Generated Outputs/Chat Logs ---\n"
                 for art in artifacts:

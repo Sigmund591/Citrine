@@ -38,6 +38,7 @@ class _LegacyRegistryProxy:
         self.unlocked_tools = {
             "read_file",
             "write_file",
+            "list_dir",
             "stat_file",
             "patch_file",
             "rename_file",
@@ -55,9 +56,25 @@ class _LegacyRegistryProxy:
             "get_project_outline",
             "find_function_references",
             "find_class_references",
+            "get_file_outline",
+            "read_symbol",
+            "get_imports",
+            "get_imported_by",
             "semantic_search",
             "sync_semantic_index",
+            "grep",
+            "find",
             "get_env",
+            "run_bash_command",
+            "run_python_snippet",
+            "git_log",
+            "git_blame",
+            "git_commit",
+            "get_git_status",
+            "get_git_diff",
+            "web_search",
+            "fetch_url",
+            "fetch_urls",
         }
 
     def unlock_tool(self, name: str):
