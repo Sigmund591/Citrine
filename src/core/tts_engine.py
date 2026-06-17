@@ -97,6 +97,29 @@ class KokoroTTS:
         # Differentiate 'Franz' from 'France'
         safe_text = re.sub(r"\bFranz\b", "Frahnz", safe_text, flags=re.IGNORECASE)
 
+        # Expand WWI and WWII
+        safe_text = re.sub(r"\bWWI\b", "World War One", safe_text)
+        safe_text = re.sub(r"\bWWII\b", "World War Two", safe_text)
+
+        # Pronunciation for Universitas
+        safe_text = re.sub(r"\bUniversitas\b", "yoo-nih-ver-sih-tahs", safe_text, flags=re.IGNORECASE)
+
+        # Roman numerals followed by a period (e.g., "VII.")
+        def replace_roman(match):
+            roman_map = {
+                "I": "One", "II": "Two", "III": "Three", "IV": "Four", "V": "Five",
+                "VI": "Six", "VII": "Seven", "VIII": "Eight", "IX": "Nine", "X": "Ten",
+                "XI": "Eleven", "XII": "Twelve", "XIII": "Thirteen", "XIV": "Fourteen",
+                "XV": "Fifteen", "XVI": "Sixteen", "XVII": "Seventeen", "XVIII": "Eighteen",
+                "XIX": "Nineteen", "XX": "Twenty"
+            }
+            numeral = match.group(1).upper()
+            if numeral in roman_map:
+                return roman_map[numeral] + "."
+            return match.group(0)
+
+        safe_text = re.sub(r"\b([IVX]+)\.(?=\s|$)", replace_roman, safe_text, flags=re.IGNORECASE)
+
         # Replace single newlines with spaces to preserve sentence flow,
         # but keep double newlines (paragraphs) to prevent a massive block from failing entirely
         safe_text = re.sub(r"(?<!\n)\n(?!\n)", " ", safe_text)
