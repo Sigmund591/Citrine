@@ -45,6 +45,7 @@ If in doubt, prefer `domain`.
 - Use `##` headers to organize by subtopic. No nested headers beyond `###`.
 - Use bullet lists for gotchas, constraints, and options. Use numbered lists only for strict sequences.
 - Remove duplicates ruthlessly. If two notes say the same thing differently, keep the more precise one.
+- **EPISTEMOLOGICAL SELF-CORRECTION:** If two staging entries contradict each other (e.g., an old note says X, a newer note says Y), assume the chronologically later entry is the corrected truth. Discard the older, incorrect information.
 - Entries should be timeless where possible — strip session-specific context unless it explains *why* the rule exists.
 - Do not include a "last updated" date. The file system handles that.
 </quality_rules>

@@ -248,9 +248,9 @@ class ReActAgent:
                 {
                     "role": "user",
                     "content": (
-                        "<instructions>\nFAILED TO PROGRESS: ABSOLUTE TOOL BUDGET EXCEEDED. "
+                        "<system_notice>\nFAILED TO PROGRESS: ABSOLUTE TOOL BUDGET EXCEEDED. "
                         "Do NOT use tools. Think carefully to finalize your reasoning. "
-                        "You MUST output a direct final response to the user NOW inside `<final_response>...</final_response>` tags.\n</instructions>"
+                        "You MUST output a direct final response to the user NOW inside `<final_response>...</final_response>` tags.\n</system_notice>"
                     ),
                 }
             )
@@ -260,9 +260,9 @@ class ReActAgent:
                 {
                     "role": "user",
                     "content": (
-                        "<instructions>\nYou generated internal reasoning but did not output any tool calls or text to the user. "
+                        "<system_notice>\nYou generated internal reasoning but did not output any tool calls or text to the user. "
                         "If you need to gather information, use a tool now. "
-                        "If you have all the information you need, output your final response to the user inside `<final_response>...</final_response>` tags.\n</instructions>"
+                        "If you have all the information you need, output your final response to the user inside `<final_response>...</final_response>` tags.\n</system_notice>"
                     ),
                 }
             )
@@ -323,11 +323,11 @@ class ReActAgent:
         telemetry.emit("AGENT_LOOP_START")
 
         system_content += (
-            "\n\n<instructions>\n"
+            "\n\n<system_notice>\n"
             f"You have a live scratchpad at `.citrine/sessions/{self.scribe.session_id}/scratchpad.md`. "
             "Use the `update_scratchpad` tool to update this scratchpad "
             "as a running list of 'Things I am currently working on this hour'.\n"
-            "</instructions>"
+            "</system_notice>"
         )
 
         # (Mid-session compression removed so UI visual state is preserved perfectly)
@@ -370,8 +370,8 @@ class ReActAgent:
                         {
                             "role": "user",
                             "content": (
-                                "<instructions>\nABSOLUTE TOOL BUDGET OR MAX ITERATIONS REACHED. You may NOT call any more tools. "
-                                "Respond to the user NOW using ONLY the information you have already gathered.\n</instructions>"
+                                "<system_notice>\nABSOLUTE TOOL BUDGET OR MAX ITERATIONS REACHED. You may NOT call any more tools. "
+                                "Respond to the user NOW using ONLY the information you have already gathered.\n</system_notice>"
                             ),
                         }
                     )
@@ -592,10 +592,10 @@ class ReActAgent:
                                         f"Stagnant loop detected for '{tool_name}'."
                                     )
                                     tool_result += (
-                                        f"\n\n<instructions>\nSTAGNANT LOOP DETECTED: You executed '{tool_name}' with these exact arguments "
+                                        f"\n\n<system_notice>\nSTAGNANT LOOP DETECTED: You executed '{tool_name}' with these exact arguments "
                                         f"{repeat_count + 1} times consecutively, and the output was IDENTICAL every time. "
                                         "If you are polling for a change, the state has not changed. If you made a typo, you failed to correct it. "
-                                        "Do not repeat this action again immediately. Rethink your approach.\n</instructions>"
+                                        "Do not repeat this action again immediately. Rethink your approach.\n</system_notice>"
                                     )
                                     is_error = True
                                     status = "error"
@@ -705,7 +705,7 @@ class ReActAgent:
                             tool_result_compact = llm_utils.truncate_output(
                                 tool_result, max_chars=MAX_TOOL_RESULT_CHARS
                             )
-                            tool_result_compact += f"\n<instructions>OUTPUT TOO LARGE: The full output ({len(tool_result)} chars) was saved to {out_path}. Do not re-run the same command. Instead, use grep/search tools, or read specific line ranges.</instructions>\n"
+                            tool_result_compact += f"\n<system_notice>OUTPUT TOO LARGE: The full output ({len(tool_result)} chars) was saved to {out_path}. Do not re-run the same command. Instead, use grep/search tools, or read specific line ranges.</system_notice>\n"
                         else:
                             tool_result_compact = tool_result
 
@@ -742,10 +742,10 @@ class ReActAgent:
                             {
                                 "role": "user",
                                 "content": (
-                                    "<instructions>\nTOOL EXECUTION FAILED. "
+                                    "<system_notice>\nTOOL EXECUTION FAILED. "
                                     "One or more tools returned an error. Think carefully about WHY it failed. "
                                     "If it was a simple typo or syntax error, correct your arguments and try again. "
-                                    "If the tool is the wrong approach entirely, attempt a different strategy.\n</instructions>"
+                                    "If the tool is the wrong approach entirely, attempt a different strategy.\n</system_notice>"
                                 ),
                             }
                         )

@@ -33,6 +33,7 @@ Before making any tool calls, classify each new learning into one of four bucket
 - **TOOL**: Knowledge about a specific external tool, CLI, or integration (e.g., Ollama, httpx, a library quirk). Destination: `tools/{tool_name}.md` using the `append_staging_memory` tool.
 - **DOMAIN**: Knowledge about a product area, codebase module, or business process. Destination: `domain/{topic_name}.md` using the `append_staging_memory` tool.
 - **WORKFLOWS**: Step-by-step successful procedures, bug fixes, or task sequences. If you solved a complex problem this turn, write down *exactly* how you did it step-by-step. Destination: `workflows/{task_name}.md` using the `append_staging_memory` tool.
+- **ANTI-PATTERNS (SELF-CORRECTION)**: If a tool, approach, or assumption failed during the session, explicitly record the mistake. Note *why* it failed and what the correct approach is. Append this as a "Gotcha" or "Anti-Pattern" to the relevant `tools/` or `domain/` staging file.
 </categorize>
 
 <prune_and_rebuild>
