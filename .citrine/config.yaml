@@ -1,4 +1,4 @@
-# Citrine v0.0.8
+# Citrine v0.1.0
 # config.yaml
 # Purpose: Central runtime configuration for model routing, tool execution, and Memory.
 # Primary: kernel and memory sections - Control backend requests, context injection, and JIT indexing.
@@ -12,27 +12,25 @@ kernel:
   context_window: 262144                    # Default context window passed to model requests as Ollama's num_ctx value.
   max_output_tokens: 32768                  # Reference output-token budget for model calls. The current runtime passes per-agent limits explicitly in orchestrator.py.
   timeout_seconds: 300                      # Per-request network timeout in seconds when calling the backend API.
-  enable_thinking_synthesizer: true         # Reasoning hint injected into Synthesizer's Harmony system message for final artifact generation.
+  enable_model_thinking: true               # Reasoning hint injected into Synthesizer's Harmony system message for final artifact generation.
   chat_tool_budget: 15                      # Maximum number of read-only tool calls the Chat Agent can make per conversational turn.
   chat_max_iterations: 20 
-                    
-  # Backend-specific Ollama options (hardware flags belong in the Modelfile to prevent VRAM thrashing).
-  advanced_options:
+  advanced_options:                         # Ollama specific options (hardware flags belong in the Modelfile to prevent VRAM thrashing).
     num_keep: 256                           # Keeps this many initial prompt tokens fixed in the context cache across generation. 
     keep_alive: -1                          # "-1" prevents Ollama from unloading during the polling wait between agents.
     seed: 42                                # Fixed random seed for more reproducible generations across runs.
 
-# Verbose output: when true, prints each agent's prompt and raw response to the terminal.
-verbose: false
+# Terminal output: 
+verbose: false                              # When true, prints each agent's prompt and raw response to the terminal. 
 
-# Ambient murmurs: when true, the agent will occasionally print idle thoughts to the terminal when bored.
-enable_murmurs: true
+# Citrine's murmurs: 
+enable_murmurs: true                        # When true, the agent will occasionally print idle thoughts to the terminal when bored.
 murmurs_tts: false                          # When true, the agent will speak its murmurs out loud using TTS.
 
-# Memory pipeline settings: controls DreamLoop staging and Librarian promotion.
+# Memory pipeline settings: DreamLoop staging and Librarian promotion.
 memory:
   promotion_threshold: 100                  # Line count at which a staging file (tools/ or domain/) is flagged for Librarian promotion.
-  staging_dirs:                             # Subdirectories under .citrine/memory/ that are scanned for promotion candidates.
+  staging_dirs:                             # Subdirectories under .citrine/memory/ scanned for promotion candidates. 
     - tools
     - domain
     - workflows

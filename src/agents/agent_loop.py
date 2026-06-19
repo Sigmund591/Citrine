@@ -69,8 +69,8 @@ class ReActAgent:
         self.synthesizer_model = self.kernel.config["citrine_model"]
         self.context_window = self.kernel.config.get("context_window", 8192)
         self.max_output_tokens = self.kernel.config.get("max_output_tokens", 8192)
-        self.enable_thinking_synthesizer = self.kernel.config.get(
-            "enable_thinking_synthesizer", False
+        self.enable_model_thinking = self.kernel.config.get(
+            "enable_model_thinking", False
         )
 
         self.chat_tool_budget = self.kernel.config.get("chat_tool_budget", 15)
@@ -379,7 +379,7 @@ class ReActAgent:
                     max_output_tokens=self.max_output_tokens,
                     context_window=self.context_window,
                     temperature=0.5,
-                    enable_thinking=self.enable_thinking_synthesizer,
+                    enable_thinking=self.enable_model_thinking,
                     tools=self.tool_registry.get_litellm_tools()
                     if not budget_exhausted
                     else None,  # type: ignore
