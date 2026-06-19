@@ -16,11 +16,6 @@ class DreamLoop:
         self.workspace_root = workspace_root
         self.install_dir = install_dir
         self.memory_dir = self.workspace_root / ".citrine" / "memory"
-        self.staging_dirs = [
-            self.memory_dir / "tools",
-            self.memory_dir / "domain",
-            self.memory_dir / "workflows",
-        ]
         self.index_file = self.memory_dir / "MEMORY.md"
         self.user_file = self.install_dir / ".citrine" / "memory" / "USER.md"
         self.prompts_dir = self.install_dir / ".citrine" / "prompts"
@@ -29,6 +24,9 @@ class DreamLoop:
         self.max_output_tokens = self.kernel.config.get("max_output_tokens", 8192)
         mem_cfg = self.kernel.config.get("memory", {})
         self.promotion_threshold = int(mem_cfg.get("promotion_threshold", 100))
+
+        self.configured_dirs = mem_cfg.get("staging_dirs", ["domain", "tools"])
+        self.staging_dirs = [self.memory_dir / d for d in self.configured_dirs]
 
         self.logger = logging.getLogger("dream_loop")
         self.logger.setLevel(logging.INFO)
@@ -158,7 +156,7 @@ class DreamLoop:
                         "properties": {
                             "path": {
                                 "type": "string",
-                                "description": "Relative path under memory directory (e.g. tools/ollama.md or domain/agent.md)",
+                                "description": f"Relative path under memory directory (e.g. {self.configured_dirs[0]}/something.md)",
                             },
                             "content": {
                                 "type": "string",
@@ -229,11 +227,8 @@ class DreamLoop:
                             content = args.get("content", "")
                             if not content or not rel_path:
                                 continue
-                            if not (
-                                rel_path.startswith("tools/")
-                                or rel_path.startswith("domain/")
-                                or rel_path.startswith("workflows/")
-                            ):
+                            is_valid_dir = any(rel_path.startswith(f"{d}/") for d in self.configured_dirs)
+                            if not is_valid_dir:
                                 continue
                             target = (self.memory_dir / rel_path).resolve()
                             if not target.is_relative_to(self.memory_dir.resolve()):
@@ -332,7 +327,7 @@ class DreamLoop:
                         "properties": {
                             "destination": {
                                 "type": "string",
-                                "enum": ["domain", "tools", "workflows"],
+                                "enum": self.configured_dirs,
                                 "description": "The category folder for this knowledge.",
                             },
                             "filename": {
@@ -381,10 +376,8 @@ class DreamLoop:
                         if not destination or not filename or not artifact_content:
                             continue
 
-                        if destination == "tools":
-                            target_dir = self.memory_dir / "tools"
-                        elif destination == "workflows":
-                            target_dir = self.memory_dir / "workflows"
+                        if destination in self.configured_dirs:
+                            target_dir = self.memory_dir / destination
                         else:
                             target_dir = self.memory_dir / "domain"
 

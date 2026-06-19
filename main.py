@@ -628,7 +628,9 @@ class CitrineOS(UIBridgeMixin, App):
 
     def _check_ambient_murmur(self) -> None:
         """Play a subtle murmur if the UI is idle for 3 minutes."""
-        if os.environ.get("CITRINE_MURMUR_ENABLED", "false").lower() != "true":
+        config_enabled = self.kernel.full_config.get("enable_murmurs", False)
+        env_enabled = os.environ.get("CITRINE_MURMUR_ENABLED", "false").lower() == "true"
+        if not (config_enabled or env_enabled):
             return
 
         if self._status_bar is not None and self._status_bar.state == "Idle":
@@ -668,7 +670,9 @@ class CitrineOS(UIBridgeMixin, App):
                 murmur_msg.finalize_stream()
                 self.ui_bridge._throttled_scroll(force=True)
 
-                if os.environ.get("CITRINE_MURMUR_TTS", "false").lower() == "true":
+                config_tts = self.kernel.full_config.get("murmurs_tts", False)
+                env_tts = os.environ.get("CITRINE_MURMUR_TTS", "false").lower() == "true"
+                if config_tts or env_tts:
                     tts.speak(clean_text)
 
                 self._last_activity_time = time.time()

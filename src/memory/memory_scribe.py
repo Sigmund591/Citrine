@@ -17,7 +17,6 @@ class MemoryScribe:
         self.session_id = session_id
         self.db = DatabaseManager(self.workspace_root)
 
-        # Route specifically to the session workspace folder
         self.global_memory_dir = self.workspace_root / ".citrine" / "memory"
         self.session_dir = (
             self.workspace_root / ".citrine" / "sessions" / self.session_id
@@ -26,14 +25,18 @@ class MemoryScribe:
 
         self.global_memory_dir.mkdir(parents=True, exist_ok=True)
 
-        tools_dir = self.global_memory_dir / "tools"
-        tools_dir.mkdir(parents=True, exist_ok=True)
+        config_file = self.workspace_root / ".citrine" / "config.yaml"
+        self.staging_dirs = ["domain", "tools"]
+        try:
+            import yaml
+            with open(config_file, "r", encoding="utf-8") as f:
+                cfg = yaml.safe_load(f)
+            self.staging_dirs = cfg.get("memory", {}).get("staging_dirs", ["domain", "tools"])
+        except Exception:
+            pass
 
-        domain_dir = self.global_memory_dir / "domain"
-        domain_dir.mkdir(parents=True, exist_ok=True)
-
-        workflows_dir = self.global_memory_dir / "workflows"
-        workflows_dir.mkdir(parents=True, exist_ok=True)
+        for d in self.staging_dirs:
+            (self.global_memory_dir / d).mkdir(parents=True, exist_ok=True)
 
         # Build the index dynamically on init
         # Deferred to initialize() since db needs await
@@ -53,7 +56,7 @@ class MemoryScribe:
             "",
         ]
 
-        folders = ["domain", "tools", "workflows"]
+        folders = self.staging_dirs
 
         for folder in folders:
             folder_path = self.global_memory_dir / folder

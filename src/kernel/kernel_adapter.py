@@ -32,10 +32,17 @@ class KernelAdapter:
         with open(config_file, "r", encoding="utf-8") as f:
             _raw = yaml.safe_load(f)
         self.full_config = _raw
-        self.config = _raw["kernel"]
+        self.config = _raw.get("kernel", {})
+        self.verbose = _raw.get("verbose", False)
 
         self.backend = self.config.get("backend", "ollama")
-        litellm.suppress_debug_info = True
+        
+        if self.verbose:
+            litellm.suppress_debug_info = False
+            litellm.set_verbose = True
+        else:
+            litellm.suppress_debug_info = True
+            litellm.set_verbose = False
 
         self.base_url = self.config.get("base_url", "http://127.0.0.2:11434")
         self.timeout = self.config.get("timeout_seconds", 120)

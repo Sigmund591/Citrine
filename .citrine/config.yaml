@@ -5,54 +5,43 @@
 
 # Kernel Adapter settings: transport endpoint, model selection, reasoning mode, and backend generation knobs.
 kernel:
-  # Backend driver selected by KernelAdapter. The current runtime supports "ollama".
   backend: ollama
-  # Base HTTP endpoint for the local model server. KernelAdapter appends /api/generate internally.
   base_url: http://127.0.0.1:11434
   citrine_model: qwen3.5_9b_citrine:latest
-  # Model used for Semantic Vector Search to embed code chunks.
   model_embedding: nomic-embed-text:latest
-  # Default context window passed to model requests as Ollama's num_ctx value.
-  context_window: 262144
-  # Reference output-token budget for model calls. The current runtime passes per-agent limits explicitly in orchestrator.py.
-  max_output_tokens: 32768
-  # Per-request network timeout in seconds when calling the backend API.
-  timeout_seconds: 300
-
-  # Reasoning hint injected into Synthesizer's Harmony system message for final artifact generation.
-  enable_thinking_synthesizer: true
-  # Maximum number of read-only tool calls the Chat Agent can make per conversational turn.
-  chat_tool_budget: 15
-  # Maximum number of loop iterations for the chat agent's tool-aware loop.
-  chat_max_iterations: 20
-  # Backend-specific Ollama options merged into every request before call-time overrides are applied.
-  # Hardware and layout flags (num_ctx, num_gpu, flash_attention) have been moved to the Modelfile
-  # to prevent VRAM thrashing and optimize performance.
+  context_window: 262144                    # Default context window passed to model requests as Ollama's num_ctx value.
+  max_output_tokens: 32768                  # Reference output-token budget for model calls. The current runtime passes per-agent limits explicitly in orchestrator.py.
+  timeout_seconds: 300                      # Per-request network timeout in seconds when calling the backend API.
+  enable_thinking_synthesizer: true         # Reasoning hint injected into Synthesizer's Harmony system message for final artifact generation.
+  chat_tool_budget: 15                      # Maximum number of read-only tool calls the Chat Agent can make per conversational turn.
+  chat_max_iterations: 20 
+                    
+  # Backend-specific Ollama options (hardware flags belong in the Modelfile to prevent VRAM thrashing).
   advanced_options:
-    # Keeps this many initial prompt tokens fixed in the context cache across generation.
-    num_keep: 256
-    # "-1" prevents Ollama from unloading during the polling wait between agents.
-    keep_alive: -1
-    # Fixed random seed for more reproducible generations across runs.
-    seed: 42
+    num_keep: 256                           # Keeps this many initial prompt tokens fixed in the context cache across generation. 
+    keep_alive: -1                          # "-1" prevents Ollama from unloading during the polling wait between agents.
+    seed: 42                                # Fixed random seed for more reproducible generations across runs.
 
 # Verbose output: when true, prints each agent's prompt and raw response to the terminal.
-verbose: true
+verbose: false
+
+# Ambient murmurs: when true, the agent will occasionally print idle thoughts to the terminal when bored.
+enable_murmurs: true
+murmurs_tts: false                          # When true, the agent will speak its murmurs out loud using TTS.
 
 # Memory pipeline settings: controls DreamLoop staging and Librarian promotion.
 memory:
-  # Line count at which a staging file (tools/ or domain/) is flagged for Librarian promotion.
-  promotion_threshold: 100
-  # Subdirectories under .citrine/memory/ that are scanned for promotion candidates.
-  staging_dirs:
+  promotion_threshold: 100                  # Line count at which a staging file (tools/ or domain/) is flagged for Librarian promotion.
+  staging_dirs:                             # Subdirectories under .citrine/memory/ that are scanned for promotion candidates.
     - tools
     - domain
+    - workflows
   repeat_intercept_threshold: 2
 
 # Text-to-Speech settings
 tts:
-  voice: "af_heart"   # Options: "af_bella", "af_sarah", "af_heart"
+  voice: "af_heart"                          # Options: "af_bella", "af_sarah", "af_heart"
   speed: 1.2
-  device: "cpu"       # Try "cuda" if you have a capable Nvidia GPU!
-  lang_code: "a"      # "a" for American English, "b" for British, etc.
+  device: "cpu"                              # Try "cuda" if you have a capable Nvidia GPU!
+  lang_code: "a"                             # "a" for American English, "b" for British, etc.
 
