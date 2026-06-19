@@ -68,6 +68,7 @@ class ReActAgent:
 
         self.synthesizer_model = self.kernel.config["citrine_model"]
         self.context_window = self.kernel.config.get("context_window", 8192)
+        self.max_output_tokens = self.kernel.config.get("max_output_tokens", 8192)
         self.enable_thinking_synthesizer = self.kernel.config.get(
             "enable_thinking_synthesizer", False
         )
@@ -375,7 +376,7 @@ class ReActAgent:
                 request_kwargs = dict(
                     messages=loop_messages,
                     model=self.synthesizer_model,
-                    max_output_tokens=8192,
+                    max_output_tokens=self.max_output_tokens,
                     context_window=self.context_window,
                     temperature=0.5,
                     enable_thinking=self.enable_thinking_synthesizer,

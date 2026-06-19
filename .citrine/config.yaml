@@ -22,7 +22,6 @@ kernel:
   # Reasoning hint injected into Synthesizer's Harmony system message for final artifact generation.
   enable_thinking_synthesizer: true
   # Maximum number of read-only tool calls the Chat Agent can make per conversational turn.
-  # The chat agent uses safe tools (read_file, list_dir, grep, find) but can never write.
   chat_tool_budget: 15
   # Maximum number of loop iterations for the chat agent's tool-aware loop.
   chat_max_iterations: 20
