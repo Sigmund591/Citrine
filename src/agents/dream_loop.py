@@ -22,6 +22,7 @@ class DreamLoop:
         self.kernel = KernelAdapter()
         self.model = self.kernel.config["citrine_model"]
         self.max_output_tokens = self.kernel.config.get("max_output_tokens", 8192)
+        self.dreamer_temperature = self.kernel.config.get("dreamer_temperature", 0.7)
         mem_cfg = self.kernel.config.get("memory", {})
         self.promotion_threshold = int(mem_cfg.get("promotion_threshold", 100))
 
@@ -175,7 +176,7 @@ class DreamLoop:
             max_output_tokens=self.max_output_tokens,
             context_window=self.kernel.config.get("context_window", 8192),
             enable_thinking=True,  # Allow the Dreamer to reason through the consolidation
-            temperature=0.7,
+            temperature=self.dreamer_temperature,
             tools=tools,
         )
 
@@ -350,7 +351,7 @@ class DreamLoop:
             model=self.model,
             max_output_tokens=self.max_output_tokens,
             context_window=self.kernel.config.get("context_window", 8192),
-            temperature=0.7,
+            temperature=self.dreamer_temperature,
         )
 
         try:

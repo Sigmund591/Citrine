@@ -12,6 +12,8 @@ kernel:
   context_window: 262144                    # Default context window passed to model requests as Ollama's num_ctx value.
   max_output_tokens: 32768                  # Reference output-token budget for model calls. The current runtime passes per-agent limits explicitly in orchestrator.py.
   timeout_seconds: 300                      # Per-request network timeout in seconds when calling the backend API.
+  chat_temperature: 0.5                     # Creativity limit for the main chat agent's tool-loop and responses.
+  dreamer_temperature: 0.7                  # Creativity limit for the background consolidation daemon (Dream Loop).
   enable_model_thinking: true               # Reasoning hint injected into the network system kwargs for final artifact generation.
   turn_tool_budget: 15                      # Maximum number of tool calls the agent can make per conversational turn.
   turn_max_iterations: 20 

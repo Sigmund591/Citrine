@@ -75,6 +75,7 @@ class ReActAgent:
 
         self.turn_tool_budget = self.kernel.config.get("turn_tool_budget", 15)
         self.turn_max_iterations = self.kernel.config.get("turn_max_iterations", 20)
+        self.chat_temperature = self.kernel.config.get("chat_temperature", 0.5)
 
         memory_cfg = self.kernel.config.get("memory", {}) or {}
         self.repeat_intercept_threshold = int(
@@ -378,7 +379,7 @@ class ReActAgent:
                     model=self.synthesizer_model,
                     max_output_tokens=self.max_output_tokens,
                     context_window=self.context_window,
-                    temperature=0.5,
+                    temperature=self.chat_temperature,
                     enable_thinking=self.enable_model_thinking,
                     tools=self.tool_registry.get_litellm_tools()
                     if not budget_exhausted
