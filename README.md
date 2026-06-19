@@ -9,7 +9,7 @@
   ░░░░░░░░░  ░░░░░    ░░░░░  ░░░░░     ░░░░░ ░░░░ ░░░░░  ░░░░░░  
 ```
 
-# Citrine (Prototype)
+# Citrine
 
 *A Local-First, Terminal-Based Autonomous Agent Environment (v0.1.0)*
 
@@ -70,7 +70,7 @@ python main.py
 
 Inside the unified cognitive shell, use standard natural language or try the slash commands:
 
-- `/clear` - Wipes the active timeline memory.
+- `/clear` - Wipes the nable_model_thinking: trueactive timeline memory.
 - `/exit` - Shuts down the agent and daemon.
 
 ## Architecture & Documentation
