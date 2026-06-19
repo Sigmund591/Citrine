@@ -73,8 +73,8 @@ class ReActAgent:
             "enable_model_thinking", False
         )
 
-        self.chat_tool_budget = self.kernel.config.get("chat_tool_budget", 15)
-        self.chat_max_iterations = self.kernel.config.get("chat_max_iterations", 20)
+        self.turn_tool_budget = self.kernel.config.get("turn_tool_budget", 15)
+        self.turn_max_iterations = self.kernel.config.get("turn_max_iterations", 20)
 
         memory_cfg = self.kernel.config.get("memory", {}) or {}
         self.repeat_intercept_threshold = int(
@@ -337,8 +337,8 @@ class ReActAgent:
         stranded_count = 0
         last_sig: Optional[str] = None
         repeat_count = 0
-        active_tool_budget = self.chat_tool_budget
-        active_max_iterations = self.chat_max_iterations
+        active_tool_budget = self.turn_tool_budget
+        active_max_iterations = self.turn_max_iterations
 
         self.ui.update_tool_budget(tools_used, active_tool_budget)
 

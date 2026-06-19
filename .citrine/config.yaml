@@ -12,18 +12,18 @@ kernel:
   context_window: 262144                    # Default context window passed to model requests as Ollama's num_ctx value.
   max_output_tokens: 32768                  # Reference output-token budget for model calls. The current runtime passes per-agent limits explicitly in orchestrator.py.
   timeout_seconds: 300                      # Per-request network timeout in seconds when calling the backend API.
-  enable_model_thinking: true               # Reasoning hint injected into Synthesizer's Harmony system message for final artifact generation.
-  chat_tool_budget: 15                      # Maximum number of read-only tool calls the Chat Agent can make per conversational turn.
-  chat_max_iterations: 20 
+  enable_model_thinking: true               # Reasoning hint injected into the network system kwargs for final artifact generation.
+  turn_tool_budget: 15                      # Maximum number of tool calls the agent can make per conversational turn.
+  turn_max_iterations: 20 
   advanced_options:                         # Ollama specific options (hardware flags belong in the Modelfile to prevent VRAM thrashing).
     num_keep: 256                           # Keeps this many initial prompt tokens fixed in the context cache across generation. 
     keep_alive: -1                          # "-1" prevents Ollama from unloading during the polling wait between agents.
     seed: 42                                # Fixed random seed for more reproducible generations across runs.
 
-# Terminal output: 
+# Terminal output. 
 verbose: false                              # When true, prints each agent's prompt and raw response to the terminal. 
 
-# Citrine's murmurs: 
+# Citrine's murmurs. 
 enable_murmurs: true                        # When true, the agent will occasionally print idle thoughts to the terminal when bored.
 murmurs_tts: false                          # When true, the agent will speak its murmurs out loud using TTS.
 
