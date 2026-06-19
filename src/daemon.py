@@ -93,8 +93,13 @@ class IdleDaemon:
                         pass
             age_of_last_turn = current_time - latest_time if latest_time > 0 else 0
 
-            # THE DREAM LOOP TRIGGER: 1+ session AND 10 minutes (600s) of absolute typing silence
-            if count >= 1 and age_of_last_turn > 600:
+            from src.kernel.kernel_adapter import KernelAdapter
+            kernel = KernelAdapter()
+            memory_cfg = kernel.full_config.get("memory", {})
+            idle_timeout = int(memory_cfg.get("dream_idle_timeout", 600))
+
+            # THE DREAM LOOP TRIGGER: 1+ session AND configured seconds of absolute typing silence
+            if count >= 1 and age_of_last_turn > idle_timeout:
                 self._try_clear_stale_lock()
                 try:
                     with open(self.lock_file, "x") as f:

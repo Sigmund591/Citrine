@@ -31,6 +31,7 @@ murmurs_tts: false                          # When true, the agent will speak it
 
 # Memory pipeline settings: DreamLoop staging and Librarian promotion.
 memory:
+  dream_idle_timeout: 600                   # Seconds of absolute typing silence before the background DreamLoop triggers.
   promotion_threshold: 100                  # Line count at which a staging file (tools/ or domain/) is flagged for Librarian promotion.
   staging_dirs:                             # Subdirectories under .citrine/memory/ scanned for promotion candidates. 
     - tools
