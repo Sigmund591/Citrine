@@ -1,6 +1,6 @@
 # Citrine v0.1.0
 # src/memory/memory_scribe.py
-# Version: 1
+# Version: 2
 # Purpose: Writes structured session data (turns and artifacts) to the session directory.
 # Primary: MemoryScribe class managing session paths and file operations.
 
@@ -208,12 +208,7 @@ class MemoryScribe:
         return artifact_path
 
     def get_session_chronology(self) -> str:
-        """
-        Scans the turns directory, reads turn.md files chronologically,
-        and builds a compact summary of goals and final assistant responses for all turns.
-        """
-        import re
-
+        """Reads structured chat_history.json files chronologically and serializes directly to XML."""
         if not self.turns_dir.exists():
             return "No turns recorded."
 
@@ -223,38 +218,44 @@ class MemoryScribe:
 
         digest_parts = []
         for idx, td in enumerate(turn_dirs):
-            turn_file = td / "turn.md"
-            if not turn_file.exists():
+            json_file = td / "chat_history.json"
+            if not json_file.exists():
                 continue
 
             try:
-                content = turn_file.read_text(encoding="utf-8")
+                import json
 
-                # Extract goal
-                goal_match = re.search(r"\*\*User Goal:\*\*\s*(.*)", content)
-                goal = goal_match.group(1).strip() if goal_match else "Unknown Goal"
+                chat_data = json.loads(json_file.read_text(encoding="utf-8"))
 
-                # Extract last Assistant response
-                assistant_headers = list(
-                    re.finditer(r"^###\s+.*Assistant.*$", content, re.MULTILINE)
+                # Find the original user prompt and the final text responses
+                user_goals = [
+                    m["content"] for m in chat_data if m.get("role") == "user"
+                ]
+                assistant_responses = [
+                    m["content"]
+                    for m in chat_data
+                    if m.get("role") == "assistant" and m.get("content")
+                ]
+
+                goal = user_goals[0].strip() if user_goals else "Unknown Goal"
+                response = (
+                    assistant_responses[-1].strip()
+                    if assistant_responses
+                    else "No response recorded."
                 )
-                if assistant_headers:
-                    last_header = assistant_headers[-1]
-                    assistant_response = content[last_header.end() :].strip()
-                else:
-                    assistant_response = "No response recorded."
 
-                # Truncate assistant response to prevent overflowing context
-                if len(assistant_response) > 1500:
-                    assistant_response = assistant_response[:1500] + "... (truncated)"
+                if len(response) > 1500:
+                    response = response[:1500] + "... (truncated)"
 
                 digest_parts.append(
                     f'<turn id="{idx + 1}">\n'
-                    f'    <user_goal>\n        {goal}\n    </user_goal>\n'
-                    f'    <assistant_response>\n        {assistant_response}\n    </assistant_response>\n'
-                    f'</turn>\n'
+                    f"    <user_goal><![CDATA[{goal}]]></user_goal>\n"
+                    f"    <assistant_response><![CDATA[{response}]]></assistant_response>\n"
+                    f"</turn>"
                 )
             except Exception as e:
-                digest_parts.append(f'<turn id="{idx + 1}">\n    <error>Error reading turn: {e}</error>\n</turn>\n')
+                digest_parts.append(
+                    f'<turn id="{idx + 1}">\n    <error>Error reading turn state: {e}</error>\n</turn>'
+                )
 
         return "\n".join(digest_parts)

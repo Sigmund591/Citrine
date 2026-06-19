@@ -1,6 +1,6 @@
 # Citrine v0.1.0
 # src/agents/agent_loop.py
-# Version: 1
+# Version: 2
 # Purpose: Bounded ReAct loop with Pydantic-validated tools, hash-based loop
 #          detection, tool-result clearing, and streaming for terminal iterations.
 
@@ -139,11 +139,7 @@ class ReActAgent:
             if not semantic_results.startswith(
                 "Error"
             ) and not semantic_results.startswith("No semantic results"):
-                if chat_history and chat_history[-1].get("role") == "user":
-                    chat_history[-1]["content"] += (
-                        f"\n\n<semantic_memory_injection>\n{semantic_results}\n</semantic_memory_injection>\n"
-                    )
-                    chat_history[-1].pop("_tokens", None)
+                system_content += f"\n\n<semantic_memory_injection>\n{semantic_results}\n</semantic_memory_injection>\n"
 
         self.ui.set_turn(turn_id, "")
 

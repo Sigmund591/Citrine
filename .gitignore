@@ -27,6 +27,7 @@ citrine.prof
 
 #Development
 tests/
+scratch/
 citrine.prof
 profile_runner.py
 
