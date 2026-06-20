@@ -26,9 +26,9 @@ src/citrine.egg-info/
 citrine.prof
 
 #Development
+scripts/
 tests/
 scratch/
 citrine.prof
 profile_runner.py
 
-test_tts.py

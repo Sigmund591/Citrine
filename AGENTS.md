@@ -2,6 +2,8 @@
 
 # Citrine Project Rulebook
 
+(FOR CITRINE ONLY)
+
 This is the central `AGENTS.md` configuration for the Citrine repository. It contains essential context, architectural rules, and commands specific to developing the Citrine AI agent framework.
 
 Citrine is an agentic AI coding assistant and terminal UI (TUI) built in Python using the `textual` framework. It features a persistent memory system, background asynchronous task consolidation (Dream Loop), and a dynamic tool execution registry.

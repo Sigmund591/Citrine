@@ -42,9 +42,11 @@ Instead of relying on single-pass stochastic text generation, the agent relies o
 
 1. Ensure Python 3.11+ is installed.
 2. Install [Ollama](https://ollama.ai) locally and ensure it's running. You must pull the required embedding model:
+
    ```bash
    ollama pull nomic-embed-text:latest
    ```
+
 3. Install system dependencies for Audio (TTS & STT):
 
 ```bash
@@ -52,7 +54,7 @@ Instead of relying on single-pass stochastic text generation, the agent relies o
 sudo apt-get install -y espeak-ng portaudio19-dev python3-pyaudio
 ```
 
-4. Setup the environment:
+1. Setup the environment:
 
 ```bash
 python -m venv .venv
@@ -70,8 +72,12 @@ python main.py
 
 Inside the unified cognitive shell, use standard natural language or try the slash commands:
 
-- `/clear` - Wipes the nable_model_thinking: trueactive timeline memory.
+- `/clear` - Wipes the active timeline memory.
 - `/exit` - Shuts down the agent and daemon.
+
+## Configuration
+
+You can customize Citrine's behavior (models, tool budgets, reasoning modes, TTS, and memory timeouts) by editing the `.citrine/config.yaml` file.
 
 ## Architecture & Documentation
 

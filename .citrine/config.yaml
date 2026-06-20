@@ -14,9 +14,9 @@ kernel:
   timeout_seconds: 300                      # Per-request network timeout in seconds when calling the backend API.
   chat_temperature: 0.5                     # Creativity limit for the main chat agent's tool-loop and responses.
   dreamer_temperature: 0.7                  # Creativity limit for the background consolidation daemon (Dream Loop).
-  enable_model_thinking: true               # Reasoning hint injected into the network system kwargs for final artifact generation.
+  enable_model_thinking: true               # Passes 'think=True' to the Ollama backend to enable reasoning/thinking tokens for compatible models.
   turn_tool_budget: 15                      # Maximum number of tool calls the agent can make per conversational turn.
-  turn_max_iterations: 20 
+  turn_max_iterations: 20                   # Maximum number of ReAct loop iterations (model round-trips) allowed per conversational turn.
   advanced_options:                         # Ollama specific options (hardware flags belong in the Modelfile to prevent VRAM thrashing).
     num_keep: 256                           # Keeps this many initial prompt tokens fixed in the context cache across generation. 
     keep_alive: -1                          # "-1" prevents Ollama from unloading during the polling wait between agents.
