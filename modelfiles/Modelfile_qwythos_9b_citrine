@@ -1,0 +1,11 @@
+FROM /mnt/860Evo/Projects/Citrine/Citrine-main/modelfiles/Qwythos-9B-Claude-Mythos-5-1M-Q4_K_M.gguf
+
+# Pre-allocate max context window for 4-bit quantization on 16GB VRAM
+PARAMETER num_ctx 262144
+
+# Force it fully onto the GPU
+PARAMETER num_gpu 99
+
+# Repetition penalties so litellm doesn't have to send them
+PARAMETER repeat_penalty 1.05
+PARAMETER repeat_last_n 64
