@@ -7,6 +7,8 @@ import time
 from typing import Optional, Any
 
 import re
+import json
+import uuid
 from src.core.schemas import KernelRequest
 from src.kernel.kernel_adapter import KernelAdapter
 from src.core.tts_engine import tts
@@ -264,4 +266,36 @@ class StreamHandler:
             .replace("<final_response>", "")
             .replace("</final_response>", "")
         )
+
+        # Self-healing intercept for model quirk: extract tool calls wrapped in <tool_code>
+        tool_code_pattern = r"<tool_code>\s*(\{.*?\})\s*</tool_code>"
+        matches = list(re.finditer(tool_code_pattern, agent_text, re.DOTALL))
+        if matches:
+            if tool_calls is None:
+                tool_calls = []
+            
+            for match in matches:
+                try:
+                    payload = json.loads(match.group(1))
+                    name = payload.get("name")
+                    arguments = payload.get("arguments", {})
+                    
+                    if name:
+                        tc = {
+                            "id": f"call_{uuid.uuid4().hex[:8]}",
+                            "type": "function",
+                            "function": {
+                                "name": name,
+                                "arguments": json.dumps(arguments) if not isinstance(arguments, str) else arguments
+                            }
+                        }
+                        tool_calls.append(tc)
+                    
+                    # Remove the xml tag from the clean text
+                    agent_text = agent_text.replace(match.group(0), "")
+                except Exception:
+                    pass
+            
+            agent_text = agent_text.strip()
+
         return raw_buffer, telemetry_data, tool_calls, thinking_text, agent_text  # type: ignore
