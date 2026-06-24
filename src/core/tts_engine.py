@@ -111,6 +111,10 @@ class KokoroTTS:
         # Pronunciation for amor fati
         safe_text = re.sub(r"\bamor fati\b", "amor fah-tee", safe_text, flags=re.IGNORECASE)
 
+        # Pronunciation for Puer Aeternus/Eternus
+        safe_text = re.sub(r"\bPuer Aeternus\b", "poo-air ee-tur-nus", safe_text, flags=re.IGNORECASE)
+        safe_text = re.sub(r"\bPuer Eternus\b", "poo-air ee-tur-nus", safe_text, flags=re.IGNORECASE)
+
         # Roman numerals followed by a period (e.g., "VII.")
         def replace_roman(match):
             roman_map = {

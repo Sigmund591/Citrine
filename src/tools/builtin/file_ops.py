@@ -11,6 +11,19 @@ import os
 from src.tools.subprocess_utils import run_async_subprocess
 from pathlib import Path
 
+INJECTED_PROMPT_FILES = {
+    "identity.md",
+    "FILE_TREE.md",
+    "MEMORY.md",
+    "USER.md",
+    "AGENTS.md",
+}
+
+def _is_system_prompt(path: str | Path) -> bool:
+    """Check if the given path targets a file already injected into the context."""
+    path_str = str(path)
+    return any(f in path_str for f in INJECTED_PROMPT_FILES)
+
 
 async def _maybe_commit_memory(
     executor_instance: Any, resolved_path: Path, action: str
@@ -49,8 +62,8 @@ def read_file(
         ),
     ] = None,
 ) -> str:
-    if "identity.md" in str(path):
-        return "[SYSTEM NOTICE] file content already injected to system prompt"
+    if _is_system_prompt(path):
+        return "[SYSTEM NOTICE] <error>File content is already injected into the system prompt. Redundant read aborted.</error>"
     resolved = get_executor()._resolve_path(path)
     if not resolved.is_file():
         return f"[ERROR] File not found: {path}"
@@ -84,8 +97,8 @@ async def write_file(
     path: Annotated[str, Field(description="Workspace-relative file path to write.")],
     content: Annotated[str, Field(description="Content to write to the file.")],
 ) -> str:
-    if "identity.md" in str(path):
-        return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
+    if _is_system_prompt(path):
+        return "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed by the framework. Manual edits aborted.</error>"
     try:
         resolved = get_executor()._resolve_path(path)
         resolved.parent.mkdir(parents=True, exist_ok=True)
@@ -175,8 +188,8 @@ async def patch_file(
     ],
     replace_string: Annotated[str, Field(description="The string to replace it with.")],
 ) -> str:
-    if "identity.md" in str(path):
-        return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
+    if _is_system_prompt(path):
+        return "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed by the framework. Manual edits aborted.</error>"
     resolved = get_executor()._resolve_path(path)
     if not resolved.is_file():
         return f"[ERROR] File not found: {path}"
@@ -202,8 +215,8 @@ async def rename_file(
     old_path: Annotated[str, Field(description="Current workspace-relative path.")],
     new_path: Annotated[str, Field(description="New workspace-relative path.")],
 ) -> str:
-    if "identity.md" in str(old_path) or "identity.md" in str(new_path):
-        return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
+    if _is_system_prompt(old_path) or _is_system_prompt(new_path):
+        return "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed by the framework. Manual edits aborted.</error>"
     try:
         old_res = old_path if isinstance(old_path, Path) else Path(old_path)
 
@@ -222,8 +235,8 @@ async def rename_file(
 async def delete_file(
     path: Annotated[str, Field(description="Workspace-relative path to delete.")],
 ) -> str:
-    if "identity.md" in str(path):
-        return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
+    if _is_system_prompt(path):
+        return "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed by the framework. Manual edits aborted.</error>"
     try:
         resolved = get_executor()._resolve_path(path)
         if not resolved.exists():
@@ -249,8 +262,8 @@ async def mkdir(
         str, Field(description="Workspace-relative directory path to create.")
     ],
 ) -> str:
-    if "identity.md" in str(path):
-        return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
+    if _is_system_prompt(path):
+        return "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed by the framework. Manual edits aborted.</error>"
     try:
         resolved = get_executor()._resolve_path(path)
         resolved.mkdir(parents=True, exist_ok=True)
@@ -281,8 +294,8 @@ You can include multiple blocks for multiple files.
         ),
     ],
 ) -> str:
-    if "identity.md" in edit_blocks:
-        return "[SYSTEM NOTICE] System prompts are locked and cannot be edited."
+    if _is_system_prompt(edit_blocks):
+        return "[SYSTEM NOTICE] <error>System prompts are locked and cannot be edited manually.</error>"
     import re
     # Parse SEARCH/REPLACE blocks.
     # Format is:
