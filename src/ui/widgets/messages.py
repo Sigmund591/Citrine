@@ -372,3 +372,32 @@ class ToolCallMessage(Vertical):
         head = "\n".join(lines[:_TOOL_BODY_MAX_LINES])
         omitted = len(lines) - _TOOL_BODY_MAX_LINES
         return f"{head}\n\n… {omitted} more lines (output truncated; full result in tool-result file)"
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ToolTerminalWidget
+# ─────────────────────────────────────────────────────────────────────────────
+
+from textual.widgets import Collapsible, RichLog
+from textual.binding import Binding
+
+class ToolTerminalWidget(Collapsible):
+    """An inline, expandable terminal pane nested inside a specific tool call turn."""
+    
+    def __init__(self, tool_name: str, target: str, **kwargs):
+        # The title shows the tool name and target (e.g., "$ run_bash_command -> pip install")
+        title = f" 🛠️  {tool_name} {f'({target})' if target else ''}"
+        
+        # Create the log instance attached to this specific tool execution
+        self.terminal_log = RichLog(
+            highlight=True,
+            markup=True,
+            auto_scroll=True,
+            max_lines=500,
+            classes="inline-terminal"
+        )
+        super().__init__(self.terminal_log, title=title, collapsed=True, **kwargs)
+
+    def write_line(self, text: str) -> None:
+        """Pipes a line of streaming stdout directly into this widget's console log."""
+        self.terminal_log.write(text)

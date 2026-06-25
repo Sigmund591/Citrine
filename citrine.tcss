@@ -561,3 +561,31 @@ Screen.-narrow SessionPanel {
     background: $c-elevated;
 }
 
+/* ── ToolTerminalWidget (Collapsible Embedded Terminal) ───────────── */
+
+ToolTerminalWidget {
+    margin: 1 2;
+    background: #121212;
+    border: round #262626;
+}
+
+/* Style the Textual Collapsible title bar and arrow button */
+ToolTerminalWidget > CollapsibleTitle {
+    color: #00d7ff;
+    background: #1a1a1a;
+    text-style: bold;
+}
+
+ToolTerminalWidget > CollapsibleTitle:hover {
+    background: #242424;
+}
+
+/* Style the terminal console area inside */
+.inline-terminal {
+    background: #080808;
+    color: #00ff66;
+    height: 12; /* Locks the expanded height, adding internal scrollbars */
+    padding: 0 1;
+    border-top: solid #262626;
+}
+

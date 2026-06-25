@@ -27,6 +27,7 @@ from src.ui.widgets.messages import (
     SystemMessage,
     ToolCallMessage,
     TurnHeader,
+    ToolTerminalWidget,
 )
 
 
@@ -49,6 +50,7 @@ class UIBridgeMixin(BaseClass):
     _recent_tools: Any
     turn_count: int
     _main_thread_id: Any
+    _active_terminals: dict[str, Any]
 
     def _invoke(self, func, *args, **kwargs):
         if threading.get_ident() == getattr(self, "_main_thread_id", None):
@@ -154,6 +156,24 @@ class UIBridgeMixin(BaseClass):
 
         self._invoke(_do)
 
+    def create_streaming_terminal(self, tool_call_id: str, tool_name: str, target: str) -> None:
+        """Mounts a new expandable terminal widget into the timeline timeline log."""
+        def _do():
+            widget = ToolTerminalWidget(tool_name, target, id=f"term_{tool_call_id}")
+            if getattr(self, "_timeline", None):
+                self._timeline.mount(widget)
+            if hasattr(self, "_active_terminals"):
+                self._active_terminals[tool_call_id] = widget
+            self._throttled_scroll(force=True)
+        self._invoke(_do)
+    
+    def stream_to_terminal(self, tool_call_id: str, text: str) -> None:
+        """Streams a chunk of stdout directly to the designated tool panel instance."""
+        def _do():
+            if hasattr(self, "_active_terminals") and tool_call_id in getattr(self, "_active_terminals", {}):
+                self._active_terminals[tool_call_id].write_line(text)
+        self._invoke(_do)
+
     def print_tool_call(
         self,
         tool_name: str,
@@ -165,18 +185,7 @@ class UIBridgeMixin(BaseClass):
         duration_ms: int | None = None,
     ) -> None:
         def _do():
-            if getattr(self, "_timeline", None):
-                self._timeline.mount(
-                    ToolCallMessage(
-                        tool_name,
-                        target,
-                        length,
-                        status,
-                        budget,
-                        content=content,
-                        duration_ms=duration_ms,
-                    )
-                )
+            # We no longer mount ToolCallMessage here, since create_streaming_terminal handles the widget.
             self._throttled_scroll(force=True)
             if getattr(self, "_status_bar", None):
                 self._status_bar.state = "Executing"

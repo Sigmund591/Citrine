@@ -162,6 +162,7 @@ class CitrineOS(UIBridgeMixin, App):
         self.chat_history: list[dict[str, Any]] = []
         self.turn_count = 1
         self._recent_tools: deque = deque(maxlen=MAX_RECENT_TOOLS)
+        self._active_terminals: dict[str, Any] = {}
         self.daemon: IdleDaemon | None = None
         self._main_thread_id = threading.get_ident()
         self._active_worker = None

@@ -124,6 +124,17 @@ class ReActAgent:
         user_goal = str(last.get("raw_content", last.get("content", "Chat")))
         telemetry.emit("TURN_START", user_goal=user_goal, mode="execution")
 
+        try:
+            session_dir = self.scribe.workspace_root / ".citrine" / "sessions" / self.scribe.session_id
+            session_dir.mkdir(parents=True, exist_ok=True)
+            raw_log_file = session_dir / "session_raw.log"
+            timestamp_now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            with open(raw_log_file, "a", encoding="utf-8") as f:
+                f.write(f"\n\n=== TURN {turn_count} | USER REQUEST | {timestamp_now} ===\n")
+                f.write(user_goal)
+        except Exception:
+            pass
+
         system_content = prompt_builder.build_master_index_prompt(
             workspace_root,
             install_dir,
@@ -422,7 +433,7 @@ class ReActAgent:
                     session_dir.mkdir(parents=True, exist_ok=True)
                     raw_log_file = session_dir / "session_raw.log"
                     with open(raw_log_file, "a", encoding="utf-8") as f:
-                        f.write(f"\n\n=== TURN {current_turn + 1} | {timestamp} ===\n")
+                        f.write(f"\n\n=== TURN {current_turn} | MODEL RESPONSE | {timestamp} ===\n")
                         f.write(raw_text)
                 except Exception:
                     pass
@@ -517,6 +528,8 @@ class ReActAgent:
                             any_errors = True
                             tools_used += 1
                             budget_remaining = active_tool_budget - tools_used
+                            self.ui.create_streaming_terminal(tc.get("id"), tool_name, target)
+                            self.ui.stream_to_terminal(tc.get("id"), tool_result)
                             self.ui.print_tool_call(
                                 tool_name,
                                 target,
@@ -564,12 +577,14 @@ class ReActAgent:
 
                             # Update UI *before* dispatch so the user knows what is freezing the background thread
                             self.ui.update_status(state=f"Executing {tool_name}")
+                            self.ui.create_streaming_terminal(tc.get("id"), tool_name, target)
                             start_ts = time.monotonic()
                             tool_result = self.tool_registry.dispatch(
                                 tool_name, arguments_raw
                             )  # type: ignore
                             if asyncio.iscoroutine(tool_result):
                                 tool_result = await tool_result
+                            self.ui.stream_to_terminal(tc.get("id"), str(tool_result))
                             duration_ms = int((time.monotonic() - start_ts) * 1000)
 
                             is_error = tool_result.startswith(
