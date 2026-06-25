@@ -354,7 +354,7 @@ class ReActAgent:
 
         tools_used = 0
         stranded_count = 0
-        last_sig: Optional[str] = None
+        last_turn_sigs: list[str] = []
         repeat_count = 0
         active_tool_budget = self.turn_tool_budget
         active_max_iterations = self.turn_max_iterations
@@ -491,8 +491,9 @@ class ReActAgent:
                     )
 
                     any_errors = False
+                    current_turn_sigs: list[str] = []
                     for tc in tool_calls:
-                        if tools_used >= active_tool_budget * 2:
+                        if tools_used >= active_tool_budget * 2 or iteration >= active_max_iterations - 1:
                             # CRITICAL: We cannot 'break' here. We must append a tool response for every tool call
                             # generated in the assistant message, otherwise the OpenAI API will crash (HTTP 400).
                             tool_name = (
@@ -610,26 +611,7 @@ class ReActAgent:
                                 tool_result.encode("utf-8", errors="ignore")
                             ).hexdigest()
                             full_sig = f"{sig}|{result_hash}"
-
-                            if full_sig == last_sig:
-                                repeat_count += 1
-                                if repeat_count >= self.repeat_intercept_threshold:
-                                    self.ui.warn(
-                                        f"Stagnant loop detected for '{tool_name}'."
-                                    )
-                                    tool_result += (
-                                        f"\n\n<system_notice>\nSTAGNANT LOOP DETECTED: You executed '{tool_name}' with these exact arguments "
-                                        f"{repeat_count + 1} times consecutively, and the output was IDENTICAL every time. "
-                                        "If you are polling for a change, the state has not changed. If you made a typo, you failed to correct it. "
-                                        "Do not repeat this action again immediately. Rethink your approach.\n</system_notice>"
-                                    )
-                                    is_error = True
-                                    status = "error"
-                                    last_sig = full_sig
-                                    repeat_count = 0
-                            else:
-                                last_sig = full_sig
-                                repeat_count = 0
+                            current_turn_sigs.append(full_sig)
 
                             if is_error:
                                 any_errors = True
@@ -763,6 +745,25 @@ class ReActAgent:
                             turn_dir, turn_id, user_goal, chat_history
                         )
 
+                    if current_turn_sigs == last_turn_sigs and current_turn_sigs:
+                        repeat_count += 1
+                        if repeat_count >= self.repeat_intercept_threshold:
+                            self.ui.warn("Stagnant multi-tool loop detected.")
+                            err_msg = (
+                                "<system_notice>\nSTAGNANT LOOP DETECTED: You executed the exact same sequence of tools "
+                                f"{repeat_count + 1} times consecutively, and the outputs were IDENTICAL every time. "
+                                "If you are polling for a change, the state has not changed. If you made a typo, you failed to correct it. "
+                                "Do not repeat this action again immediately. Rethink your approach.\n</system_notice>"
+                            )
+                            request_messages.append({"role": "user", "content": err_msg})
+                            append_history(chat_history, "user", err_msg, err_msg, timestamp, current_turn)
+                            await self.scribe.write_turn(turn_dir, turn_id, user_goal, chat_history)
+                            repeat_count = 0
+                            last_turn_sigs = []
+                    else:
+                        last_turn_sigs = current_turn_sigs
+                        repeat_count = 0
+
                     if any_errors:
                         request_messages.append(
                             {
@@ -795,8 +796,8 @@ class ReActAgent:
                     self.ui.warn(
                         "Agent produced a thought but failed to output any tool calls or text response."
                     )
-                    # failed_to_progress = True
-                    # thought_failure = True
+                    failed_to_progress = True
+                    thought_failure = True
 
                 if failed_to_progress:
                     stranded_count += 1
