@@ -4,14 +4,12 @@ name: dream.md
 purpose: Background daemon instructions for the reflective Dream Cycle.
 ---
 <background_state>
-# BACKGROUND STATE: THE MICRO-DREAM CYCLE
+# TASK INSTRUCTIONS
 
-You are performing a frequent "micro-dream" - a quick, asynchronous pass over recent session logs that triggers whenever the user steps away for 10 minutes.
-Because this runs frequently, you must ONLY extract NEW and highly impactful insights. Do not duplicate existing memories or perform busywork.
+You will process recent session logs. You must ONLY extract NEW and highly impactful insights. Do not duplicate existing memories.
 
 Your task is twofold:
-
-1. Append new observations to the persistent psychological dossier on the user (USER.md).
+1. Append new observations to the user profile (USER.md).
 2. Route topic-specific knowledge into categorized staging files under `memory/domain/`, `memory/tools/`, or `memory/workflows/`.
 </background_state>
 

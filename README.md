@@ -15,13 +15,13 @@
 
 ## What's with the name?
 
-The name "Citrine" is inspired by **Citrinitas**, the classical alchemical stage representing the "dawning of solar light" and the awakening of profound consciousness. Rather than just acting as a passive operating system, Citrine is an active, structured persona. She embodies this awakening by bringing clarity, sharp adversarial reasoning, and illuminating insights to chaotic development environments.
+The name "Citrine" is inspired by **Citrinitas**, the classical alchemical stage representing the "dawning of solar light" and the awakening of profound consciousness. Rather than just acting as a passive operating system, Citrine provides an active, structured environment. It embodies this awakening by bringing clarity, rigorous architectural reasoning, and illuminating insights to chaotic development environments.
 
 ## Overview
 
-Citrine is a highly unique, local-first prototype. It is not a sycophantic assistant, but an adversarial structural partner that is deeply terminal and file-system aware.
+Citrine is a highly unique, local-first prototype designed to act as a rigorous structural partner. To maximize the reasoning capabilities of smaller models, Citrine embraces a minimalist prompt philosophy. By offloading behavioral constraints to the system architecture rather than relying on complex role-playing instructions, the model is freed from the "Attention Tax" and can focus purely on task execution and file-system awareness.
 
-Instead of relying on single-pass stochastic text generation, the agent relies on a robust **Model-Agnostic ReAct loop** for planning. By leveraging LiteLLM's native function calling architecture alongside native reasoning pipelines, the system forces models like Gemma 4 and Qwen into a rigorous tool-aware reasoning process. The environment is completely stateless at runtime, using direct signal dispatch and asynchronous loops to persist and analyze context without freezing your UI.
+Instead of relying on single-pass stochastic text generation, the agent relies on a robust **Model-Agnostic ReAct loop** for planning and structural validation. By leveraging LiteLLM's native function calling architecture alongside dedicated reasoning pipelines, the system structurally forces models like Gemma 4 and Qwen into a rigorous tool-aware reasoning process. The environment is completely stateless at runtime, using direct signal dispatch and asynchronous loops to persist and analyze context without freezing your UI.
 
 ## Key Features
 
