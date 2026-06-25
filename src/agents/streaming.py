@@ -9,6 +9,7 @@ from typing import Optional, Any
 import re
 import json
 import uuid
+import xml.etree.ElementTree as ET
 from src.core.schemas import KernelRequest
 from src.kernel.kernel_adapter import KernelAdapter
 from src.core.tts_engine import tts
@@ -292,6 +293,41 @@ class StreamHandler:
                         tool_calls.append(tc)
                     
                     # Remove the xml tag from the clean text
+                    agent_text = agent_text.replace(match.group(0), "")
+                except Exception:
+                    pass
+            
+            agent_text = agent_text.strip()
+
+        # Fallback intercept for pure XML tool calls
+        xml_tool_pattern = r"<tool_call>.*?</tool_call>"
+        xml_matches = list(re.finditer(xml_tool_pattern, agent_text, re.DOTALL))
+        if xml_matches:
+            if tool_calls is None:
+                tool_calls = []
+            
+            for match in xml_matches:
+                try:
+                    root = ET.fromstring(match.group(0))
+                    name_node = root.find('name')
+                    if name_node is not None and name_node.text:
+                        name = name_node.text.strip()
+                        
+                        args_node = root.find('arguments')
+                        arguments = {}
+                        if args_node is not None:
+                            for child in args_node:
+                                arguments[child.tag] = child.text.strip() if child.text else ""
+                                
+                        tc = {
+                            "id": f"call_{uuid.uuid4().hex[:8]}",
+                            "type": "function",
+                            "function": {
+                                "name": name,
+                                "arguments": json.dumps(arguments)
+                            }
+                        }
+                        tool_calls.append(tc)
                     agent_text = agent_text.replace(match.group(0), "")
                 except Exception:
                     pass

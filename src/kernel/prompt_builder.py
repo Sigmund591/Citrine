@@ -87,4 +87,12 @@ class PromptBuilder:
                 global_prompts / file_name, tag_name=file_name
             )
 
+        system_content += (
+            "<critical_format_instruction>\n"
+            "Even though your cognitive architecture uses XML tags for thinking and boundaries, "
+            "you MUST use the native tool calling format (or the strict <tool_code>{json}</tool_code> convention) "
+            "for execution. Never emit tool arguments using XML tags.\n"
+            "</critical_format_instruction>\n\n"
+        )
+
         return system_content

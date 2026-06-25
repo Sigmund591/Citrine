@@ -122,7 +122,8 @@ class CitrineOS(UIBridgeMixin, App):
         Binding("ctrl+l", "clear_chat", "Clear"),
         Binding("escape", "abort", "Abort"),
         Binding("ctrl+b", "toggle_sidebar", "Sidebar"),
-        Binding("ctrl+y", "copy_last", "Copy Last"),
+        Binding("ctrl+y", "copy_last", "Copy Last", priority=True),
+        Binding("ctrl+r", "read_last", "Read Last", priority=True),
         Binding("pageup", "scroll_up", "PgUp", show=True),
         Binding("pagedown", "scroll_down", "PgDn", show=True),
         Binding("end", "jump_to_bottom", "End", show=True),
@@ -379,6 +380,19 @@ class CitrineOS(UIBridgeMixin, App):
                     break
         except Exception as e:
             self.error(f"Failed to copy: {e}")
+
+    def action_read_last(self) -> None:
+        try:
+            if not self.chat_history:
+                return
+            for msg in reversed(self.chat_history):
+                if msg.get("role") == "assistant":
+                    content = msg.get("content", "")
+                    tts.speak(content)
+                    self.info("Reading last agent response...")
+                    break
+        except Exception as e:
+            self.error(f"Failed to read: {e}")
 
     def on_scroll(self, event) -> None:
         if self._timeline:
