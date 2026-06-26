@@ -493,7 +493,10 @@ class ReActAgent:
                     any_errors = False
                     current_turn_sigs: list[str] = []
                     for tc in tool_calls:
-                        if tools_used >= active_tool_budget * 2 or iteration >= active_max_iterations - 1:
+                        if (
+                            tools_used >= active_tool_budget * 2
+                            or iteration >= active_max_iterations - 1
+                        ):
                             # CRITICAL: We cannot 'break' here. We must append a tool response for every tool call
                             # generated in the assistant message, otherwise the OpenAI API will crash (HTTP 400).
                             tool_name = (
@@ -755,9 +758,20 @@ class ReActAgent:
                                 "If you are polling for a change, the state has not changed. If you made a typo, you failed to correct it. "
                                 "Do not repeat this action again immediately. Rethink your approach.\n</system_notice>"
                             )
-                            request_messages.append({"role": "user", "content": err_msg})
-                            append_history(chat_history, "user", err_msg, err_msg, timestamp, current_turn)
-                            await self.scribe.write_turn(turn_dir, turn_id, user_goal, chat_history)
+                            request_messages.append(
+                                {"role": "user", "content": err_msg}
+                            )
+                            append_history(
+                                chat_history,
+                                "user",
+                                err_msg,
+                                err_msg,
+                                timestamp,
+                                current_turn,
+                            )
+                            await self.scribe.write_turn(
+                                turn_dir, turn_id, user_goal, chat_history
+                            )
                             repeat_count = 0
                             last_turn_sigs = []
                     else:
@@ -796,8 +810,8 @@ class ReActAgent:
                     self.ui.warn(
                         "Agent produced a thought but failed to output any tool calls or text response."
                     )
-                    failed_to_progress = True
-                    thought_failure = True
+                    # failed_to_progress = True
+                    # thought_failure = True
 
                 if failed_to_progress:
                     stranded_count += 1
