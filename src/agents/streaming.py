@@ -306,6 +306,11 @@ class StreamHandler:
                                     payload = json.loads(inner_content)
                                     name = payload.get("name")
                                     arguments = payload.get("arguments", {})
+                                    
+                                    # Fallback for flattened JSON formats (e.g. {"action": "list_dir", "path": "."})
+                                    if not name and "action" in payload:
+                                        name = payload.get("action")
+                                        arguments = {k: v for k, v in payload.items() if k != "action"}
                                 except json.JSONDecodeError:
                                     pass
                         

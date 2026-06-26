@@ -190,6 +190,15 @@ class ReActAgent:
         for msg in chat_history:
             content = msg["content"]
 
+            # Inject Turn and Timestamp awareness for the LLM
+            if msg["role"] == "user" or msg["role"] == "tool":
+                turn = msg.get("turn", "?")
+                timestamp = msg.get("timestamp", "?")
+                if turn != "?" and timestamp != "?":
+                    prefix = f"[Metadata: Time={timestamp} | Turn={turn}]\n"
+                    if not content.startswith("[Metadata: Time="):
+                        content = f"{prefix}{content}"
+
             # CRITICAL: Strip whitespace from previous assistant messages to prevent
             # models like Gemma 4 from emitting early stop tokens when tool_calls are present.
             if msg["role"] == "assistant":
