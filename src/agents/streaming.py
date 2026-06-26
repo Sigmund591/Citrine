@@ -9,6 +9,7 @@ from typing import Optional, Any
 import re
 import json
 import uuid
+import xml.etree.ElementTree as ET
 from src.core.schemas import KernelRequest
 from src.kernel.kernel_adapter import KernelAdapter
 from src.core.tts_engine import tts
@@ -267,20 +268,168 @@ class StreamHandler:
             .replace("</final_response>", "")
         )
 
-        # Self-healing intercept for model quirk: extract tool calls wrapped in <tool_code>
-        tool_code_pattern = r"<tool_code>\s*(\{.*?\})\s*</tool_code>"
-        matches = list(re.finditer(tool_code_pattern, agent_text, re.DOTALL))
+        # Self-healing intercept for model quirk: extract tool calls wrapped in XML tags.
+        # We match code blocks first and ignore them, so that if the model is just 
+        # "talking about" tools in markdown code, it doesn't accidentally execute them.
+<<<<<<< HEAD
+        tool_pattern = r"(```.*?```|`.*?`)|<(tool_code|tool_call|tool|function_call|call|action)>\s*(.*?)\s*</\2>"
+=======
+        tool_pattern = r"(```.*?```|`.*?`)|<([a-zA-Z0-9_]+)([^>]*)>\s*(.*?)\s*</\2>"
+>>>>>>> 708475f (refactor: improve tool call extraction robustness by supporting multiple XML formats and ignoring code-blocked content)
+        matches = list(re.finditer(tool_pattern, agent_text, re.DOTALL | re.IGNORECASE))
+        
         if matches:
-            if tool_calls is None:
+            if not isinstance(tool_calls, list):
                 tool_calls = []
             
             for match in matches:
+                # If group 1 matched, it's a code block (inline or block). Skip it.
+                if match.group(1) is not None:
+                    continue
+                
                 try:
-                    payload = json.loads(match.group(1))
-                    name = payload.get("name")
-                    arguments = payload.get("arguments", {})
+<<<<<<< HEAD
+                    inner_content = match.group(3).strip()
+                    name = None
+                    arguments = {}
                     
-                    if name:
+                    # 1. Try parsing as pure JSON
+                    if inner_content.startswith("{") and inner_content.endswith("}"):
+                        try:
+                            payload = json.loads(inner_content)
+                            name = payload.get("name")
+                            arguments = payload.get("arguments", {})
+                        except json.JSONDecodeError:
+                            pass
+                    
+                    # 2. Mythos/Hermes format: <function=name> ... </function>
+                    if not name:
+                        func_match = re.search(r"<function=([^>]+)>\s*(.*?)\s*</function>", inner_content, re.DOTALL | re.IGNORECASE)
+                        if func_match:
+                            name = func_match.group(1).strip()
+                            params_text = func_match.group(2)
+                            
+                            param_pattern = r"<parameter=([^>]+)>\s*(.*?)\s*</parameter>"
+                            for p_match in re.finditer(param_pattern, params_text, re.DOTALL | re.IGNORECASE):
+                                p_key = p_match.group(1).strip()
+                                p_val = p_match.group(2).strip()
+                                arguments[p_key] = p_val
+                                
+                    # 3. Standard XML fallback using ET
+                    if not name:
+                        try:
+                            # Wrap in a root element to ensure it's well-formed
+                            xml_elem = ET.fromstring(f"<root>{inner_content}</root>")
+                            
+                            name_node = xml_elem.find("name")
+                            if name_node is not None and name_node.text:
+                                name = name_node.text.strip()
+                                
+                            args_node = xml_elem.find("arguments")
+                            if args_node is None:
+                                args_node = xml_elem.find("parameters")
+                                
+                            if args_node is not None:
+                                args_text = (args_node.text or "").strip()
+                                
+                                if args_text.startswith("{") and args_text.endswith("}"):
+                                    try:
+                                        arguments = json.loads(args_text)
+                                    except json.JSONDecodeError:
+                                        arguments = args_text
+                                elif len(args_node) > 0:
+                                    arguments = {child.tag: (child.text or "").strip() for child in args_node}
+                                elif args_text:
+                                    arguments = args_text
+                        except ET.ParseError:
+                            pass
+=======
+                    tag_name = match.group(2).lower()
+                    inner_content = match.group(4).strip()
+                    
+                    name = None
+                    arguments = {}
+                    
+                    wrapper_tags = {"tool_code", "tool_call", "tool", "function_call", "call", "action", "invoke"}
+                    html_tags = {"a", "b", "i", "p", "div", "span", "img", "br", "ul", "li", "ol", "strong", "em", "code", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "table", "tr", "td", "th", "tbody", "thead"}
+                    
+                    if tag_name in wrapper_tags:
+                        # 1. Try parsing as pure JSON
+                        if inner_content.startswith("{") and inner_content.endswith("}"):
+                            try:
+                                payload = json.loads(inner_content)
+                                name = payload.get("name")
+                                arguments = payload.get("arguments", {})
+                            except json.JSONDecodeError:
+                                pass
+                        
+                        # 2. Mythos/Hermes format: <function=name> ... </function>
+                        if not name:
+                            func_match = re.search(r"<function=([^>]+)>\s*(.*?)\s*</function>", inner_content, re.DOTALL | re.IGNORECASE)
+                            if func_match:
+                                name = func_match.group(1).strip()
+                                params_text = func_match.group(2)
+                                
+                                param_pattern = r"<parameter=([^>]+)>\s*(.*?)\s*</parameter>"
+                                for p_match in re.finditer(param_pattern, params_text, re.DOTALL | re.IGNORECASE):
+                                    p_key = p_match.group(1).strip()
+                                    p_val = p_match.group(2).strip()
+                                    arguments[p_key] = p_val
+                                    
+                        # 3. Standard XML fallback using ET
+                        if not name:
+                            try:
+                                # Wrap in a root element to ensure it's well-formed
+                                xml_elem = ET.fromstring(f"<root>{inner_content}</root>")
+                                
+                                name_node = xml_elem.find("name")
+                                if name_node is not None and name_node.text:
+                                    name = name_node.text.strip()
+                                    
+                                args_node = xml_elem.find("arguments")
+                                if args_node is None:
+                                    args_node = xml_elem.find("parameters")
+                                    
+                                if args_node is not None:
+                                    args_text = (args_node.text or "").strip()
+                                    
+                                    if args_text.startswith("{") and args_text.endswith("}"):
+                                        try:
+                                            arguments = json.loads(args_text)
+                                        except json.JSONDecodeError:
+                                            arguments = args_text
+                                    elif len(args_node) > 0:
+                                        arguments = {child.tag: (child.text or "").strip() for child in args_node}
+                                    elif args_text:
+                                        arguments = args_text
+                            except ET.ParseError:
+                                pass
+                                
+                    elif tag_name not in html_tags:
+                        # 4. Direct tool tag format: <tool_name arg="val"> ... </tool_name>
+                        name = match.group(2)
+                        
+                        try:
+                            xml_elem = ET.fromstring(match.group(0))
+                            arguments = dict(xml_elem.attrib)
+                        except ET.ParseError:
+                            # Fallback attribute extraction if ET fails
+                            attr_matches = re.finditer(r'([a-zA-Z0-9_]+)="([^"]*)"', match.group(3))
+                            for a_match in attr_matches:
+                                arguments[a_match.group(1)] = a_match.group(2)
+                                
+                        # If no attributes, maybe inner content is JSON or pure text
+                        if inner_content and not arguments:
+                            if inner_content.startswith("{") and inner_content.endswith("}"):
+                                try:
+                                    arguments = json.loads(inner_content)
+                                except json.JSONDecodeError:
+                                    arguments = {"content": inner_content}
+                            else:
+                                arguments = {"content": inner_content}
+>>>>>>> 708475f (refactor: improve tool call extraction robustness by supporting multiple XML formats and ignoring code-blocked content)
+                    
+                    if name and isinstance(name, str):
                         tc = {
                             "id": f"call_{uuid.uuid4().hex[:8]}",
                             "type": "function",
