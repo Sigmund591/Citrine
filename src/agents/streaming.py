@@ -269,6 +269,7 @@ class StreamHandler:
         )
 
         # Self-healing intercept for model quirk: extract tool calls wrapped in XML tags.
+        # This is purely to support `qwmythos` which emits Hermes-style XML function calling.
         # We match code blocks first and ignore them, so that if the model is just 
         # "talking about" tools in markdown code, it doesn't accidentally execute them.
         tool_pattern = r"(```.*?```|`.*?`)|<([a-zA-Z0-9_]+)([^>]*)>\s*(.*?)\s*</\2>"
