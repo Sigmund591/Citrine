@@ -190,7 +190,10 @@ class ReActAgent:
         for msg in chat_history:
             content = msg["content"]
 
-            # Inject Turn and Timestamp awareness for the LLM
+            # SPITEFUL PATCH: The prompt 'identity.md' has ALWAYS literally told the model to 
+            # "read the [Metadata: Time=... | Turn=X] prefix", but the original genius who
+            # wrote this pipeline forgot to actually inject it, leaving the model blind and confused.
+            # We explicitly inject it here so the system prompt actually works.
             if msg["role"] == "user" or msg["role"] == "tool":
                 turn = msg.get("turn", "?")
                 timestamp = msg.get("timestamp", "?")
