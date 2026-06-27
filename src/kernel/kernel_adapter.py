@@ -87,6 +87,10 @@ class KernelAdapter:
             if "api_base" in kwargs:
                 del kwargs["api_base"]
 
+        elif self.backend == "openai":
+            kwargs["api_base"] = self.base_url
+            kwargs["api_key"] = "dummy"
+
         return kwargs, request.messages
 
     def _calculate_telemetry_metrics(

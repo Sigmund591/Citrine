@@ -2,10 +2,10 @@
 # Mirrors pyproject.toml [project.dependencies]
 # Install: pip install -r requirements.txt
 
-# Schema validation and global state model (The Parser Firewall)
+# Schema validation and global state model
 pydantic>=2.7,<3
 
-# Universal API translation layer (Version pinned to patch Gemma 4 tool loop bug)
+# Universal API translation layer
 litellm>=1.83.7
 
 # config.yaml parsing

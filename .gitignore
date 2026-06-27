@@ -24,6 +24,8 @@ snapshot/
 docs/Transcript.md
 src/citrine.egg-info/
 citrine.prof
+modelfiles/.cache/
+modelfiles/*.gguf
 
 #Development
 scripts/
