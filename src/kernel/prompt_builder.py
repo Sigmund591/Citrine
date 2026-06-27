@@ -88,11 +88,16 @@ class PromptBuilder:
             )
 
         system_content += (
-            "<critical_format_instruction>\n"
-            "Even though your cognitive architecture uses XML tags for thinking and boundaries, "
-            "you MUST use the native tool calling format (or the strict <tool_code>{json}</tool_code> convention) "
-            "for execution. Never emit tool arguments using XML tags.\n"
-            "</critical_format_instruction>\n\n"
+            """<stop_rules>
+
+- **Stop when complete**: Once you have fully satisfied the user's prompt, stop exploring files and return your answer inside <final_response>...</final_response>` tags.
+- **Do not read tests blindly**: Unless the user explicitly asks you to fix or run tests, do not proactively open files in `tests/`.
+- **Fail fast**: If a tool call or command fails twice in a row, stop attempting to fix it blindly and ask the user for clarification.
+- **Scope limitation**: Limit file exploration strictly to the `src/` directory unless instructed otherwise.
+- **Answer directly**: Make your best guess if a configuration file is ambiguous instead of asking an endless string of clarifying questions.
+</stop_rules>
+
+"""
         )
 
         import datetime

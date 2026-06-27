@@ -19,7 +19,8 @@ Search and retrieve academic papers from arXiv via their free REST API. No API k
 
 | Action | Command |
 |--------|---------|
-| Search papers | `curl "https://export.arxiv.org/api/query?search_query=all:QUERY&max_results=5"` |
+| Search papers | `python skills/research/arxiv/scripts/search_arxiv.py "QUERY" --max 5` |
+| Search papers (curl) | `curl "https://export.arxiv.org/api/query?search_query=all:QUERY_NO_SPACES&max_results=5"` (Use `+` or `%20` instead of spaces) |
 | Get specific paper | `curl "https://export.arxiv.org/api/query?id_list=2402.03300"` |
 | Read abstract (web) | `web_extract(urls=["https://arxiv.org/abs/2402.03300"])` |
 | Read full paper (PDF) | `web_extract(urls=["https://arxiv.org/pdf/2402.03300"])` |
@@ -80,7 +81,7 @@ search_query=all:GPT+OR+all:BERT
 # AND NOT
 search_query=all:language+model+ANDNOT+all:vision
 
-# Exact phrase
+# Exact phrase (spaces MUST be encoded as + or %20)
 search_query=ti:"chain+of+thought"
 
 # Combined
@@ -174,15 +175,15 @@ Full list: https://arxiv.org/category_taxonomy
 
 ## Helper Script
 
-The `scripts/search_arxiv.py` script handles XML parsing and provides clean output:
+The `skills/research/arxiv/scripts/search_arxiv.py` script handles XML parsing and provides clean output:
 
 ```bash
-python scripts/search_arxiv.py "GRPO reinforcement learning"
-python scripts/search_arxiv.py "transformer attention" --max 10 --sort date
-python scripts/search_arxiv.py --author "Yann LeCun" --max 5
-python scripts/search_arxiv.py --category cs.AI --sort date
-python scripts/search_arxiv.py --id 2402.03300
-python scripts/search_arxiv.py --id 2402.03300,2401.12345
+python skills/research/arxiv/scripts/search_arxiv.py "GRPO reinforcement learning"
+python skills/research/arxiv/scripts/search_arxiv.py "transformer attention" --max 10 --sort date
+python skills/research/arxiv/scripts/search_arxiv.py --author "Yann LeCun" --max 5
+python skills/research/arxiv/scripts/search_arxiv.py --category cs.AI --sort date
+python skills/research/arxiv/scripts/search_arxiv.py --id 2402.03300
+python skills/research/arxiv/scripts/search_arxiv.py --id 2402.03300,2401.12345
 ```
 
 No dependencies — uses only Python stdlib.
@@ -243,7 +244,7 @@ curl -s "https://api.semanticscholar.org/graph/v1/author/search?query=Yann+LeCun
 
 ## Complete Research Workflow
 
-1. **Discover**: `python scripts/search_arxiv.py "your topic" --sort date --max 10`
+1. **Discover**: `python skills/research/arxiv/scripts/search_arxiv.py "your topic" --sort date --max 10`
 2. **Assess impact**: `curl -s "https://api.semanticscholar.org/graph/v1/paper/arXiv:ID?fields=citationCount,influentialCitationCount"`
 3. **Read abstract**: `web_extract(urls=["https://arxiv.org/abs/ID"])`
 4. **Read full paper**: `web_extract(urls=["https://arxiv.org/pdf/ID"])`
