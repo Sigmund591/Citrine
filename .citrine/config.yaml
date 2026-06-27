@@ -5,9 +5,9 @@
 
 # Kernel Adapter settings: transport endpoint, model selection, reasoning mode, and backend generation knobs.
 kernel:
-  backend: openai
-  base_url: http://127.0.0.1:8080/v1
-  citrine_model: openai/qwythos
+  backend: ollama
+  base_url: http://127.0.0.1:11434
+  citrine_model: qwythos_9b_citrine:latest
   model_embedding: nomic-embed-text:latest
   context_window: 262144                    # Default context window passed to model requests as Ollama's num_ctx value.
   max_output_tokens: 32768                  # Reference output-token budget for model calls. The current runtime passes per-agent limits explicitly in orchestrator.py.
