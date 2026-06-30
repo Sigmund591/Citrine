@@ -1,6 +1,6 @@
 # Citrine v0.1.0
 # src/daemon.py
-# Version: 1
+# Version: 2
 # Purpose: Runs the Dream Loop and Librarian daemon in a background thread.
 
 import asyncio
@@ -71,73 +71,91 @@ class IdleDaemon:
 
         while not self._stop_event.is_set():
             try:
-                await asyncio.sleep(self.check_interval)
-            except asyncio.CancelledError:
-                break
-
-            sessions = self.get_unconsolidated_sessions()
-            count = len(sessions)
-
-            if count == 0:
-                continue
-
-            current_time = time.time()
-            # Find the most recently modified file across sessions to determine inactivity
-            latest_time = 0.0
-            for session in sessions:
-                for file in session.rglob("*"):
-                    try:
-                        if file.is_file() and file.stat().st_mtime > latest_time:
-                            latest_time = file.stat().st_mtime
-                    except OSError:
-                        pass
-            age_of_last_turn = current_time - latest_time if latest_time > 0 else 0
-
-            from src.kernel.kernel_adapter import KernelAdapter
-            kernel = KernelAdapter()
-            memory_cfg = kernel.full_config.get("memory", {})
-            idle_timeout = int(memory_cfg.get("dream_idle_timeout", 600))
-
-            # THE DREAM LOOP TRIGGER: 1+ session AND configured seconds of absolute typing silence
-            if count >= 1 and age_of_last_turn > idle_timeout:
-                self._try_clear_stale_lock()
                 try:
-                    with open(self.lock_file, "x") as f:
-                        f.write("locked")
-                    locked = True
-                except FileExistsError:
-                    locked = False
+                    await asyncio.sleep(self.check_interval)
+                except asyncio.CancelledError:
+                    break
 
-                if locked:
-                    try:
-                        if self._status_callback:
-                            self._status_callback("Dreaming")
-                        loop = DreamLoop(self.workspace_root, self.install_dir)
-                        await loop.run(sessions)
+                sessions = self.get_unconsolidated_sessions()
+                count = len(sessions)
 
-                        candidates = loop.get_promotion_candidates()
-                        if candidates:
-                            await loop.run_librarian(candidates)
-                    except Exception as e:
+                if count == 0:
+                    continue
+
+                current_time = time.time()
+                # Find the most recently modified file across sessions to determine inactivity
+                latest_time = 0.0
+                for session in sessions:
+                    for file in session.rglob("*"):
                         try:
-                            import logging
-                            from logging.handlers import RotatingFileHandler
-
-                            logger = logging.getLogger("daemon")
-                            logger.addHandler(
-                                RotatingFileHandler(
-                                    self.memory_dir / "daemon_telemetry.log",
-                                    maxBytes=5 * 1024 * 1024,
-                                    backupCount=1,
-                                )
-                            )
-                            logger.error(f"DAEMON_ERROR: {e}")
-                        except Exception:
-                            pass
-                    finally:
-                        try:
-                            self.lock_file.unlink()
+                            if file.is_file() and file.stat().st_mtime > latest_time:
+                                latest_time = file.stat().st_mtime
                         except OSError:
                             pass
-                        if self._status_callback:
-                            self._status_callback("Idle")
+                age_of_last_turn = current_time - latest_time if latest_time > 0 else 0
+
+                from src.kernel.kernel_adapter import KernelAdapter
+                kernel = KernelAdapter()
+                memory_cfg = kernel.full_config.get("memory", {})
+                idle_timeout = int(memory_cfg.get("dream_idle_timeout", 600))
+
+                # THE DREAM LOOP TRIGGER: 1+ session AND configured seconds of absolute typing silence
+                if count >= 1 and age_of_last_turn > idle_timeout:
+                    self._try_clear_stale_lock()
+                    try:
+                        with open(self.lock_file, "x") as f:
+                            f.write("locked")
+                        locked = True
+                    except FileExistsError:
+                        locked = False
+
+                    if locked:
+                        try:
+                            if self._status_callback:
+                                self._status_callback("Dreaming")
+                            loop = DreamLoop(self.workspace_root, self.install_dir)
+                            await loop.run(sessions)
+
+                            candidates = loop.get_promotion_candidates()
+                            if candidates:
+                                await loop.run_librarian(candidates)
+                        except Exception as e:
+                            try:
+                                import logging
+                                from logging.handlers import RotatingFileHandler
+
+                                logger = logging.getLogger("daemon")
+                                logger.addHandler(
+                                    RotatingFileHandler(
+                                        self.memory_dir / "daemon_telemetry.log",
+                                        maxBytes=5 * 1024 * 1024,
+                                        backupCount=1,
+                                    )
+                                )
+                                logger.error(f"DAEMON_ERROR: {e}")
+                            except Exception:
+                                pass
+                        finally:
+                            try:
+                                self.lock_file.unlink()
+                            except OSError:
+                                pass
+                            if self._status_callback:
+                                self._status_callback("Idle")
+            except asyncio.CancelledError:
+                break
+            except Exception as outer_e:
+                try:
+                    import logging
+                    from logging.handlers import RotatingFileHandler
+                    logger = logging.getLogger("daemon")
+                    logger.addHandler(
+                        RotatingFileHandler(
+                            self.memory_dir / "daemon_telemetry.log",
+                            maxBytes=5 * 1024 * 1024,
+                            backupCount=1,
+                        )
+                    )
+                    logger.error(f"DAEMON_OUTER_ERROR: {outer_e}")
+                except Exception:
+                    pass
