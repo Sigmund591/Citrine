@@ -63,6 +63,7 @@ class _LegacyRegistryProxy:
             "web_search",
             "fetch_url",
             "fetch_urls",
+            "final_response",
         }
 
     def unlock_tool(self, name: str):

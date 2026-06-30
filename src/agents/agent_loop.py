@@ -278,7 +278,7 @@ class ReActAgent:
                     "content": (
                         "<system_notice>\nFAILED TO PROGRESS: ABSOLUTE TOOL BUDGET EXCEEDED. "
                         "Do NOT use tools. Think carefully to finalize your reasoning. "
-                        "You MUST output a direct final response to the user NOW inside `<final_response>...</final_response>` tags.\n</system_notice>"
+                        "You MUST output a direct final response to the user NOW using the `final_response` tool.\n</system_notice>"
                     ),
                 }
             )
@@ -290,7 +290,7 @@ class ReActAgent:
                     "content": (
                         "<system_notice>\nYou did not output any tool calls or text to the user. "
                         "If you need to gather information, use a tool now. "
-                        "If you have all the information you need, output your final response to the user inside `<final_response>...</final_response>` tags.\n</system_notice>"
+                        "If you have all the information you need, output your final response to the user using the `final_response` tool.\n</system_notice>"
                     ),
                 }
             )
@@ -503,6 +503,7 @@ class ReActAgent:
                     )
 
                     any_errors = False
+                    is_final_response = False
                     current_turn_sigs: list[str] = []
                     for tc in tool_calls:
                         if (
@@ -573,6 +574,55 @@ class ReActAgent:
                             arguments_raw = tc.get("function", {}).get(
                                 "arguments", "{}"
                             )
+
+                            if tool_name == "final_response":
+                                try:
+                                    args_for_target = (
+                                        json.loads(arguments_raw)
+                                        if isinstance(arguments_raw, str)
+                                        else arguments_raw
+                                    )
+                                    final_text = args_for_target.get("content", "") if isinstance(args_for_target, dict) else str(arguments_raw)
+                                except Exception:
+                                    final_text = str(arguments_raw)
+
+                                self.ui.stream_begin(self.synthesizer_model, kind="agent")
+                                await asyncio.sleep(0.1)
+                                
+                                # Fake-stream the block in 30-character chunks for standard reading cadence
+                                chunk_size = 30
+                                for i in range(0, len(final_text), chunk_size):
+                                    self.ui.stream_chunk(final_text[i:i+chunk_size])
+                                    await asyncio.sleep(0.01)
+                                
+                                self.ui.stream_finalize()
+                                
+                                try:
+                                    from src.core.tts_engine import tts
+                                    from src.agents.streaming import clean_for_tts
+                                    
+                                    # Replace code blocks with a spoken transition before passing to TTS
+                                    spoken_text = re.sub(r'```.*?```', ' Code snippet provided. ', final_text, flags=re.DOTALL)
+                                    
+                                    clean_text_tts = clean_for_tts(spoken_text)
+                                    if clean_text_tts:
+                                        tts.speak(clean_text_tts)
+                                except Exception:
+                                    pass
+
+                                append_history(
+                                    chat_history,
+                                    "assistant",
+                                    final_text,
+                                    final_text,
+                                    timestamp,
+                                    current_turn,
+                                )
+                                await self.scribe.write_turn(
+                                    turn_dir, turn_id, user_goal, chat_history
+                                )
+                                is_final_response = True
+                                break
 
                             sig = _sig(tool_name, arguments_raw)
 
@@ -759,6 +809,9 @@ class ReActAgent:
                         await self.scribe.write_turn(
                             turn_dir, turn_id, user_goal, chat_history
                         )
+
+                    if is_final_response:
+                        break
 
                     if current_turn_sigs == last_turn_sigs and current_turn_sigs:
                         repeat_count += 1

@@ -90,7 +90,7 @@ class PromptBuilder:
         system_content += (
             """<stop_rules>
 
-- **Stop when complete**: Once you have fully satisfied the user's prompt, stop exploring files and return your answer inside <final_response>...</final_response>` tags.
+- **Stop when complete**: Once you have fully satisfied the user's prompt, stop exploring files and return your answer using the `final_response` tool. Do not output text directly, you must use the tool.
 - **Do not read tests blindly**: Unless the user explicitly asks you to fix or run tests, do not proactively open files in `tests/`.
 - **Fail fast**: If a tool call or command fails twice in a row, stop attempting to fix it blindly and ask the user for clarification.
 - **Scope limitation**: Limit file exploration strictly to the `src/` directory unless instructed otherwise.

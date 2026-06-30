@@ -138,3 +138,16 @@ def list_workspaces() -> str:
         return master_index_path.read_text(encoding="utf-8")
     except Exception as e:
         return f"[ERROR] Could not read workspace registry: {e}"
+
+
+@mcp.tool(
+    name="final_response",
+    description="Call this tool to deliver your final, formatted answer to the user once you have gathered all necessary information. Do not output text directly; you MUST use this tool to answer.",
+)
+def final_response(
+    content: Annotated[
+        str, Field(description="The complete, final markdown response to show the human.")
+    ]
+) -> str:
+    """This function is an intercept target; it will be caught by the ReAct loop."""
+    return "SUCCESS"
