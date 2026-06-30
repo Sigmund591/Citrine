@@ -237,6 +237,11 @@ async def delete_file(
 ) -> str:
     if _is_system_prompt(path):
         return "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed by the framework. Manual edits aborted.</error>"
+    
+    forbidden_indicators = [".git", ".citrine"]
+    if any(ind in str(path) for ind in forbidden_indicators):
+        return "[TOOL ERROR] Command blocked by security policy."
+        
     try:
         resolved = get_executor()._resolve_path(path)
         if not resolved.exists():
