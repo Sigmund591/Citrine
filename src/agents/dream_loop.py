@@ -255,7 +255,6 @@ class DreamLoop:
                 temp_scribe = MemoryScribe(self.workspace_root, "system")
                 await temp_scribe.initialize()
                 temp_scribe.rebuild_index()
-                await temp_scribe.db.close()
             except Exception:
                 pass
 
@@ -420,7 +419,6 @@ class DreamLoop:
                         temp_scribe = MemoryScribe(self.workspace_root, "system")
                         await temp_scribe.initialize()
                         temp_scribe.rebuild_index()
-                        await temp_scribe.db.close()
                     except Exception as ex:
                         self.logger.error(
                             f"Failed to rebuild index after librarian: {ex}"

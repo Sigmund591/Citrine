@@ -1,4 +1,3 @@
-from typing import Annotated
 # Citrine v0.1.0
 # src/tools/builtin/search_ops.py
 # Version: 1
@@ -7,7 +6,7 @@ from typing import Annotated
 
 from src.tools.tool_executor import mcp, get_executor
 from pydantic import Field
-from typing import Annotated, Any
+from typing import Annotated
 import glob
 import asyncio
 from pathlib import Path
@@ -259,23 +258,19 @@ async def session_search(
         from src.memory.database import DatabaseManager
 
         db = DatabaseManager(get_executor().workspace_root)
-        await db.connect()
+        async with db.session() as conn:
+            cursor = await conn.execute(
+                """
+                SELECT turn_id, timestamp, snippet(turns_fts, -1, '[', ']', '...', 64) as snippet
+                FROM turns_fts 
+                WHERE turns_fts MATCH ? 
+                ORDER BY rank 
+                LIMIT 5;
+            """,
+                (query,),
+            )
 
-        if not db.conn:
-            return "[ERROR] Could not connect to session database."
-
-        cursor = await db.conn.execute(
-            """
-            SELECT turn_id, timestamp, snippet(turns_fts, -1, '[', ']', '...', 64) as snippet
-            FROM turns_fts 
-            WHERE turns_fts MATCH ? 
-            ORDER BY rank 
-            LIMIT 5;
-        """,
-            (query,),
-        )
-
-        results = await cursor.fetchall()
+            results = await cursor.fetchall()
         if not results:
             return f"No results found in past sessions for '{query}'."
 

@@ -275,9 +275,6 @@ class CitrineOS(UIBridgeMixin, App):
             await self.mcp_client_manager.stop()
         if hasattr(self, "daemon_task") and self.daemon_task:
             await self.daemon_task.stop()
-        if hasattr(self, "tool_executor") and self.tool_executor:
-            if hasattr(self.tool_executor.semantic_manager, "db"):
-                await self.tool_executor.semantic_manager.db.close()
 
     @work(thread=True)
     def _prewarm_markdown(self) -> None:
@@ -664,7 +661,7 @@ class CitrineOS(UIBridgeMixin, App):
                     logger.error(f"Failed to load murmurs.yaml: {e}")
 
                 if not murmurs:
-                    murmurs = ["[dim]✦ Citrinitas is stagnant.[/dim]"]
+                    murmurs = ["[dim]✦ Citrine is stagnant.[/dim]"]
                 selected = random.choice(murmurs)
 
                 clean_text = re.sub(r"\[dim\]|\[/dim\]|✦|⚙|⚡|✿", "", selected).strip()
@@ -676,7 +673,7 @@ class CitrineOS(UIBridgeMixin, App):
                     clean_text += "..."
 
                 murmur_msg = ThinkingMessage(
-                    content=clean_text, title="Citrinitas (Ambient)"
+                    content=clean_text, title="Citrine (Ambient)"
                 )
 
                 # We are in the main UI thread (via set_interval), so just mount it directly
