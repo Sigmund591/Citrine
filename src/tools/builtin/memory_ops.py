@@ -11,15 +11,21 @@ import json
 
 @mcp.tool(
     name="recall_past_session",
-    description="Recall the user's goals and final outputs from a previous session.",
+    description="Recall the user's goals and final outputs from a previous session. Can use an offset or a specific session_id.",
 )
 def recall_past_session(
     offset: Annotated[
         int,
         Field(
-            description="How many sessions to go back. 1 is the most recent past session, 2 is the one before that, etc."
+            description="How many sessions to go back (1 = most recent). Ignored if session_id is provided."
         ),
     ] = 1,
+    session_id: Annotated[
+        str,
+        Field(
+            description="Specific session ID to recall (e.g., '20260701_015858'). If provided, offset is ignored."
+        ),
+    ] = "",
 ) -> str:
     try:
         if not hasattr(get_executor(), "workspace_root"):
@@ -29,23 +35,26 @@ def recall_past_session(
         if not sessions_dir.exists():
             return "[SYSTEM NOTICE] No previous sessions found."
 
-        session_dirs = sorted([d for d in sessions_dir.iterdir() if d.is_dir()], key=lambda x: x.stat().st_mtime)
-        past_sessions_count = len(session_dirs) - 1
+        if session_id:
+            target_session = sessions_dir / session_id
+            if not target_session.exists() or not target_session.is_dir():
+                return f"[ERROR] Session '{session_id}' not found."
+            output = f"--- Previous Session: {target_session.name} ---\n\n"
+        else:
+            session_dirs = sorted([d for d in sessions_dir.iterdir() if d.is_dir()], key=lambda x: x.name)
+            past_sessions_count = len(session_dirs) - 1
 
-        if past_sessions_count < 1:
-            return "[SYSTEM NOTICE] No previous sessions found (only the current session exists)."
+            if past_sessions_count < 1:
+                return "[SYSTEM NOTICE] No previous sessions found (only the current session exists)."
 
-        if offset < 1:
-            offset = 1
+            if offset < 1:
+                offset = 1
 
-        if past_sessions_count < offset:
-            return f"[SYSTEM NOTICE] Cannot go back {offset} sessions. Only {past_sessions_count} past session(s) available."
+            if past_sessions_count < offset:
+                return f"[SYSTEM NOTICE] Cannot go back {offset} sessions. Only {past_sessions_count} past session(s) available."
 
-        target_session = session_dirs[-(offset + 1)]
-
-        output = (
-            f"--- Previous Session: {target_session.name} (Offset: {offset}) ---\n\n"
-        )
+            target_session = session_dirs[-(offset + 1)]
+            output = f"--- Previous Session: {target_session.name} (Offset: {offset}) ---\n\n"
 
         # Look for scratchpad
         scratchpad = target_session / "scratchpad.md"
