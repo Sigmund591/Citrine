@@ -127,160 +127,159 @@ class SemanticSearchManager:
 
     async def sync_index(self) -> str:
         """Scans the workspace, finds modified files, and updates their embeddings."""
-        await self.db.connect()
-        assert self.db.conn is not None
-        dirty = False
-        extensions = (".py", ".md")
-        files_indexed = 0
-        chunks_added = 0
+        async with self.db.session() as conn:
+            dirty = False
+            extensions = (".py", ".md")
+            files_indexed = 0
+            chunks_added = 0
 
-        # Fetch current index state
-        current_mtimes = {}
-        async with self.db.conn.execute(
-            "SELECT id, path, mtime FROM indexed_files"
-        ) as cursor:
-            async for row in cursor:
-                current_mtimes[row["path"]] = {"id": row["id"], "mtime": row["mtime"]}
+            # Fetch current index state
+            current_mtimes = {}
+            async with conn.execute(
+                "SELECT id, path, mtime FROM indexed_files"
+            ) as cursor:
+                async for row in cursor:
+                    current_mtimes[row["path"]] = {"id": row["id"], "mtime": row["mtime"]}
 
-        active_paths = set()
-        MAX_FILES = 500
-        hit_limit = False
+            active_paths = set()
+            MAX_FILES = 500
+            hit_limit = False
 
-        for path in iter_workspace_files(self.root, extensions):
-            if len(active_paths) >= MAX_FILES:
-                logger.warning(
-                    f"Workspace too large. Stopping semantic index at {MAX_FILES} files."
+            for path in iter_workspace_files(self.root, extensions):
+                if len(active_paths) >= MAX_FILES:
+                    logger.warning(
+                        f"Workspace too large. Stopping semantic index at {MAX_FILES} files."
+                    )
+                    hit_limit = True
+                    break
+
+                ext = path.suffix
+                rel_path = str(path.relative_to(self.root))
+                mtime_stat = await asyncio.to_thread(path.stat)
+                mtime = mtime_stat.st_mtime
+                if rel_path in active_paths:
+                    continue
+                active_paths.add(rel_path)
+
+                # Check if up to date
+                if (
+                    rel_path in current_mtimes
+                    and current_mtimes[rel_path]["mtime"] == mtime
+                ):
+                    continue
+
+                # Needs update - delete existing first so cascade clears chunks
+                if rel_path in current_mtimes:
+                    await conn.execute(
+                        "DELETE FROM indexed_files WHERE path = ?", (rel_path,)
+                    )
+
+                # Chunk file
+                chunks = []
+                if ext == ".py":
+                    chunks = await asyncio.to_thread(self._chunk_python_file, path)
+                elif ext == ".md":
+                    chunks = await asyncio.to_thread(self._chunk_markdown_file, path)
+
+                valid_chunks = [c for c in chunks if c["text"].strip()]
+                if not valid_chunks:
+                    continue
+
+                # Insert new file record (use REPLACE to prevent UNIQUE constraint failures during race conditions)
+                cursor = await conn.execute(
+                    "INSERT OR REPLACE INTO indexed_files (path, mtime) VALUES (?, ?)",
+                    (rel_path, mtime),
                 )
-                hit_limit = True
-                break
+                file_id = cursor.lastrowid
 
-            ext = path.suffix
-            rel_path = str(path.relative_to(self.root))
-            mtime_stat = await asyncio.to_thread(path.stat)
-            mtime = mtime_stat.st_mtime
-            if rel_path in active_paths:
-                continue
-            active_paths.add(rel_path)
+                # Vectorize chunks
+                texts_to_embed = [c["text"] for c in valid_chunks]
+                all_embeddings = []
+                batch_size = 50
+                for i in range(0, len(texts_to_embed), batch_size):
+                    batch_texts = texts_to_embed[i : i + batch_size]
+                    batch_embeddings = await self._get_embeddings(batch_texts)
+                    all_embeddings.extend(batch_embeddings)
 
-            # Check if up to date
-            if (
-                rel_path in current_mtimes
-                and current_mtimes[rel_path]["mtime"] == mtime
-            ):
-                continue
+                # Insert chunks into sqlite and virtual table
+                for chunk, vec in zip(valid_chunks, all_embeddings):
+                    if vec:
+                        cursor = await conn.execute(
+                            "INSERT INTO semantic_chunks (file_id, chunk_text, line_number) VALUES (?, ?, ?)",
+                            (file_id, chunk["text"], chunk["line"]),
+                        )
+                        chunk_id = cursor.lastrowid
 
-            # Needs update - delete existing first so cascade clears chunks
-            if rel_path in current_mtimes:
-                await self.db.conn.execute(
+                        vec_bytes = self.db.serialize_vector(vec)
+                        await conn.execute(
+                            "INSERT INTO vec_chunks(rowid, chunk_embedding) VALUES (?, ?)",
+                            (chunk_id, vec_bytes),
+                        )
+
+                await conn.commit()
+                files_indexed += 1
+                chunks_added += len(valid_chunks)
+                dirty = True
+
+            # Clean up deleted files from DB
+            if hit_limit:
+                deleted_paths = set()
+            else:
+                deleted_paths = set(current_mtimes.keys()) - active_paths
+
+            for rel_path in deleted_paths:
+                await conn.execute(
                     "DELETE FROM indexed_files WHERE path = ?", (rel_path,)
                 )
+                dirty = True
 
-            # Chunk file
-            chunks = []
-            if ext == ".py":
-                chunks = await asyncio.to_thread(self._chunk_python_file, path)
-            elif ext == ".md":
-                chunks = await asyncio.to_thread(self._chunk_markdown_file, path)
+            if deleted_paths:
+                await conn.commit()
 
-            valid_chunks = [c for c in chunks if c["text"].strip()]
-            if not valid_chunks:
-                continue
-
-            # Insert new file record (use REPLACE to prevent UNIQUE constraint failures during race conditions)
-            cursor = await self.db.conn.execute(
-                "INSERT OR REPLACE INTO indexed_files (path, mtime) VALUES (?, ?)",
-                (rel_path, mtime),
-            )
-            file_id = cursor.lastrowid
-
-            # Vectorize chunks
-            texts_to_embed = [c["text"] for c in valid_chunks]
-            all_embeddings = []
-            batch_size = 50
-            for i in range(0, len(texts_to_embed), batch_size):
-                batch_texts = texts_to_embed[i : i + batch_size]
-                batch_embeddings = await self._get_embeddings(batch_texts)
-                all_embeddings.extend(batch_embeddings)
-
-            # Insert chunks into sqlite and virtual table
-            for chunk, vec in zip(valid_chunks, all_embeddings):
-                if vec:
-                    cursor = await self.db.conn.execute(
-                        "INSERT INTO semantic_chunks (file_id, chunk_text, line_number) VALUES (?, ?, ?)",
-                        (file_id, chunk["text"], chunk["line"]),
-                    )
-                    chunk_id = cursor.lastrowid
-
-                    vec_bytes = self.db.serialize_vector(vec)
-                    await self.db.conn.execute(
-                        "INSERT INTO vec_chunks(rowid, chunk_embedding) VALUES (?, ?)",
-                        (chunk_id, vec_bytes),
-                    )
-
-            await self.db.conn.commit()
-            files_indexed += 1
-            chunks_added += len(valid_chunks)
-            dirty = True
-
-        # Clean up deleted files from DB
-        if hit_limit:
-            deleted_paths = set()
-        else:
-            deleted_paths = set(current_mtimes.keys()) - active_paths
-
-        for rel_path in deleted_paths:
-            await self.db.conn.execute(
-                "DELETE FROM indexed_files WHERE path = ?", (rel_path,)
-            )
-            dirty = True
-
-        if deleted_paths:
-            await self.db.conn.commit()
-
-        if dirty:
-            msg = f"Successfully synced semantic index. Indexed {files_indexed} files and created {chunks_added} chunks."
-            if hit_limit:
-                msg += f" (Capped at {MAX_FILES} files due to large workspace)"
-            return msg
-        return "Semantic index is already up to date."
+            if dirty:
+                msg = f"Successfully synced semantic index. Indexed {files_indexed} files and created {chunks_added} chunks."
+                if hit_limit:
+                    msg += f" (Capped at {MAX_FILES} files due to large workspace)"
+                return msg
+            return "Semantic index is already up to date."
 
     async def search(self, query: str, top_k: int = 5) -> str:
         """Embeds the query and returns the top k closest chunks via sqlite-vec."""
-        await self.db.connect()
-        assert self.db.conn is not None
         query_vec = await self._get_embedding(query)
         if not query_vec:
             return "Error: Failed to embed search query."
 
         vec_bytes = self.db.serialize_vector(query_vec)
 
-        cursor = await self.db.conn.execute(
-            """
-            SELECT s.path, c.chunk_text, c.line_number, v.distance
-            FROM vec_chunks v
-            JOIN semantic_chunks c ON c.id = v.rowid
-            JOIN indexed_files s ON s.id = c.file_id
-            WHERE v.chunk_embedding MATCH ? AND k = ?
-            ORDER BY v.distance
-        """,
-            (vec_bytes, top_k),
-        )
+        async with self.db.session() as conn:
 
-        results = await cursor.fetchall()
-        if not results:
-            return (
-                "No semantic results found. Ensure your workspace has .py or .md files."
+            cursor = await conn.execute(
+                """
+                SELECT s.path, c.chunk_text, c.line_number, v.distance
+                FROM vec_chunks v
+                JOIN semantic_chunks c ON c.id = v.rowid
+                JOIN indexed_files s ON s.id = c.file_id
+                WHERE v.chunk_embedding MATCH ? AND k = ?
+                ORDER BY v.distance
+            """,
+                (vec_bytes, top_k),
             )
 
-        out = [f"=== SEMANTIC SEARCH RESULTS FOR: '{query}' ==="]
-        for i, row in enumerate(results):
-            path = row["path"]
-            line = row["line_number"]
-            text = row["chunk_text"]
-            score = round(float(row["distance"]), 3)
+            results = await cursor.fetchall()
+            if not results:
+                return (
+                    "No semantic results found. Ensure your workspace has .py or .md files."
+                )
 
-            out.append(f"\n[{i + 1}] {path} (Line {line}) [Distance: {score}]")
-            display_text = text if len(text) < 1500 else text[:1500] + "..."
-            out.append(f"  {display_text}")
+            out = [f"=== SEMANTIC SEARCH RESULTS FOR: '{query}' ==="]
+            for i, row in enumerate(results):
+                path = row["path"]
+                line = row["line_number"]
+                text = row["chunk_text"]
+                score = round(float(row["distance"]), 3)
 
-        return "\n".join(out)
+                out.append(f"\n[{i + 1}] {path} (Line {line}) [Distance: {score}]")
+                display_text = text if len(text) < 1500 else text[:1500] + "..."
+                out.append(f"  {display_text}")
+
+            return "\n".join(out)

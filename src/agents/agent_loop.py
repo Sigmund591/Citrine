@@ -504,6 +504,7 @@ class ReActAgent:
 
                     any_errors = False
                     is_final_response = False
+                    budget_blown = False
                     current_turn_sigs: list[str] = []
                     for tc in tool_calls:
                         if (
@@ -544,6 +545,7 @@ class ReActAgent:
                                 turn_dir, turn_id, user_goal, chat_history
                             )
                             any_errors = True
+                            budget_blown = True
                             continue
 
                         if tc.get("type") == "error":
@@ -810,7 +812,7 @@ class ReActAgent:
                             turn_dir, turn_id, user_goal, chat_history
                         )
 
-                    if is_final_response:
+                    if is_final_response or budget_blown:
                         break
 
                     if current_turn_sigs == last_turn_sigs and current_turn_sigs:

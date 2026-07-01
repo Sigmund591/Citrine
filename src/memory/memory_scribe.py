@@ -45,7 +45,8 @@ class MemoryScribe:
 
     async def initialize(self) -> None:
         """Initializes the async database connection and rebuilds index."""
-        await self.db.connect()
+        async with self.db.session():
+            pass
         await asyncio.to_thread(self.rebuild_index)
 
     def rebuild_index(self) -> None:
@@ -174,12 +175,12 @@ class MemoryScribe:
                 if chat_history_copy
                 else ""
             )
-            if self.db.conn:
-                await self.db.conn.execute(
+            async with self.db.session() as conn:
+                await conn.execute(
                     "INSERT INTO turns_fts (turn_id, timestamp, user_goal, chat_history) VALUES (?, ?, ?, ?)",
                     (turn_id, now.isoformat(), user_goal, history_text),
                 )
-                await self.db.conn.commit()
+                await conn.commit()
         except Exception as e:
             import logging
 
@@ -198,12 +199,12 @@ class MemoryScribe:
 
         try:
             category = Path(output_folder).name
-            if self.db.conn:
-                await self.db.conn.execute(
+            async with self.db.session() as conn:
+                await conn.execute(
                     "INSERT INTO artifacts_fts (path, category, content) VALUES (?, ?, ?)",
                     (artifact_path, category, content),
                 )
-                await self.db.conn.commit()
+                await conn.commit()
         except Exception as e:
             import logging
 
