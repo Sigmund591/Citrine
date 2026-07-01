@@ -10,20 +10,38 @@ import json
 
 
 @mcp.tool(
-    name="recall_past_session",
-    description="Recall the user's goals and final outputs from a previous session. Can use an offset or a specific session_id.",
+    name="session_manager",
+    description="Manage and recall past sessions. Actions: 'list' (see past session IDs), 'read' (read specific session by offset/id), or 'search' (keyword search across past turns).",
 )
-def recall_past_session(
+async def session_manager(
+    action: Annotated[
+        str,
+        Field(
+            description="The action to perform: 'list', 'read', or 'search'."
+        ),
+    ] = "read",
     offset: Annotated[
         int,
         Field(
-            description="How many sessions to go back (1 = most recent). Ignored if session_id is provided."
+            description="How many sessions to go back (1 = most recent). Used for 'read'."
         ),
     ] = 1,
     session_id: Annotated[
         str,
         Field(
-            description="Specific session ID to recall (e.g., '20260701_015858'). If provided, offset is ignored."
+            description="Specific session ID to recall (e.g., '20260701_015858'). Used for 'read'."
+        ),
+    ] = "",
+    limit: Annotated[
+        int,
+        Field(
+            description="Number of sessions to return for the 'list' action."
+        ),
+    ] = 10,
+    query: Annotated[
+        str,
+        Field(
+            description="Keyword to search across past conversational turns. Used for 'search'."
         ),
     ] = "",
 ) -> str:
@@ -31,90 +49,140 @@ def recall_past_session(
         if not hasattr(get_executor(), "workspace_root"):
             return "[ERROR] ToolExecutor get_executor() missing workspace_root."
 
+        if action == "search":
+            if not query:
+                return "[ERROR] Must provide 'query' for search action."
+            from src.memory.database import DatabaseManager
+
+            db = DatabaseManager(get_executor().workspace_root)
+            async with db.session() as conn:
+                cursor = await conn.execute(
+                    """
+                    SELECT turn_id, timestamp, snippet(turns_fts, -1, '[', ']', '...', 64) as snippet
+                    FROM turns_fts 
+                    WHERE turns_fts MATCH ? 
+                    ORDER BY rank 
+                    LIMIT 5;
+                """,
+                    (query,),
+                )
+
+                results = await cursor.fetchall()
+            if not results:
+                return f"No results found in past sessions for '{query}'."
+
+            out = [f"=== SESSION SEARCH RESULTS FOR: '{query}' ==="]
+            for row in results:
+                out.append(f"\n[Turn {row['turn_id']}] ({row['timestamp']})")
+                out.append(f"  {row['snippet']}")
+
+            return "\n".join(out)
+
         sessions_dir = get_executor().workspace_root / ".citrine" / "sessions"
         if not sessions_dir.exists():
             return "[SYSTEM NOTICE] No previous sessions found."
+        
+        session_dirs = sorted([d for d in sessions_dir.iterdir() if d.is_dir()], key=lambda x: x.name)
+        
+        # Filter out the current active session to make it blind to this tool
+        current_session_id = getattr(get_executor(), "session_id", None)
+        if current_session_id:
+            session_dirs = [d for d in session_dirs if d.name != current_session_id]
 
-        if session_id:
-            target_session = sessions_dir / session_id
-            if not target_session.exists() or not target_session.is_dir():
-                return f"[ERROR] Session '{session_id}' not found."
-            output = f"--- Previous Session: {target_session.name} ---\n\n"
-        else:
-            session_dirs = sorted([d for d in sessions_dir.iterdir() if d.is_dir()], key=lambda x: x.name)
-            past_sessions_count = len(session_dirs) - 1
+        if not session_dirs:
+            return "[SYSTEM NOTICE] No previous sessions found."
 
-            if past_sessions_count < 1:
-                return "[SYSTEM NOTICE] No previous sessions found (only the current session exists)."
+        if action == "list":
+            # List the most recent 'limit' sessions
+            recent_sessions = session_dirs[-limit:]
+            output = f"--- Past Sessions (Most Recent {len(recent_sessions)}) ---\n"
+            # Show the most recent at the top
+            for d in reversed(recent_sessions):
+                output += f"- {d.name}\n"
+            return output
+            
+        elif action == "read":
+            if session_id:
+                target_session = sessions_dir / session_id
+                if not target_session.exists() or not target_session.is_dir():
+                    return f"[ERROR] Session '{session_id}' not found."
+                output = f"--- Previous Session: {target_session.name} ---\n\n"
+            else:
+                past_sessions_count = len(session_dirs)
 
-            if offset < 1:
-                offset = 1
+                if past_sessions_count < 1:
+                    return "[SYSTEM NOTICE] No previous sessions found."
 
-            if past_sessions_count < offset:
-                return f"[SYSTEM NOTICE] Cannot go back {offset} sessions. Only {past_sessions_count} past session(s) available."
+                if offset < 1:
+                    offset = 1
 
-            target_session = session_dirs[-(offset + 1)]
-            output = f"--- Previous Session: {target_session.name} (Offset: {offset}) ---\n\n"
+                if past_sessions_count < offset:
+                    return f"[SYSTEM NOTICE] Cannot go back {offset} sessions. Only {past_sessions_count} past session(s) available."
 
-        # Look for scratchpad
-        scratchpad = target_session / "scratchpad.md"
-        if scratchpad.exists():
-            output += (
-                f"--- Scratchpad ---\n{scratchpad.read_text(encoding='utf-8')}\n\n"
-            )
+                target_session = session_dirs[-offset]
+                output = f"--- Previous Session: {target_session.name} (Offset: {offset}) ---\n\n"
 
-        # Read the telemetry/turns to get the final goal
-        turns_dir = target_session / "turns"
-        if turns_dir.exists():
-            turns = sorted(list(turns_dir.rglob("*_telemetry.jsonl")))
-            if turns:
-                goals = []
-                for turn_file in turns:
-                    try:
-                        lines = turn_file.read_text(encoding="utf-8").splitlines()
-                        for line in lines:
-                            data = json.loads(line)
-                            if data.get("event") == "TURN_START":
-                                goal = data.get("data", {}).get("user_goal")
-                                if goal:
-                                    goals.append(goal)
-                    except Exception:
-                        pass
+            # Look for scratchpad
+            scratchpad = target_session / "scratchpad.md"
+            if scratchpad.exists():
+                output += (
+                    f"--- Scratchpad ---\n{scratchpad.read_text(encoding='utf-8')}\n\n"
+                )
 
-                if goals:
-                    output += "--- User Goals From Session ---\n"
-                    for i, goal in enumerate(goals):
-                        output += f"{i + 1}. {goal}\n"
-                    output += "\n"
-
-        # Also check output artifacts
-        artifacts = []
-        if turns_dir.exists():
-            artifacts = sorted([f for f in turns_dir.rglob("Artifacts/*") if f.is_file()])
-            if artifacts:
-                output += "--- Generated Outputs/Chat Logs ---\n"
-                for art in artifacts:
-                    if art.name.startswith("chat_"):
+            # Read the telemetry/turns to get the final goal
+            turns_dir = target_session / "turns"
+            if turns_dir.exists():
+                turns = sorted(list(turns_dir.rglob("*_telemetry.jsonl")))
+                if turns:
+                    goals = []
+                    for turn_file in turns:
                         try:
-                            chat_lines = art.read_text(encoding="utf-8").splitlines()
-                            last_msg = (
-                                "\n".join(chat_lines[-5:])
-                                if len(chat_lines) > 5
-                                else "\n".join(chat_lines)
-                            )
-                            output += (
-                                f"Artifact [{art.name}] ending with:\n{last_msg}\n\n"
-                            )
+                            lines = turn_file.read_text(encoding="utf-8").splitlines()
+                            for line in lines:
+                                data = json.loads(line)
+                                if data.get("event") == "TURN_START":
+                                    goal = data.get("data", {}).get("user_goal")
+                                    if goal:
+                                        goals.append(goal)
                         except Exception:
                             pass
-                    else:
-                        output += (
-                            f"Artifact [{art.name}]: {len(art.read_bytes())} bytes\n"
-                        )
 
-        return output
+                    if goals:
+                        output += "--- User Goals From Session ---\n"
+                        for i, goal in enumerate(goals):
+                            output += f"{i + 1}. {goal}\n"
+                        output += "\n"
+
+            # Also check output artifacts
+            artifacts = []
+            if turns_dir.exists():
+                artifacts = sorted([f for f in turns_dir.rglob("Artifacts/*") if f.is_file()])
+                if artifacts:
+                    output += "--- Generated Outputs/Chat Logs ---\n"
+                    for art in artifacts:
+                        if art.name.startswith("chat_"):
+                            try:
+                                chat_lines = art.read_text(encoding="utf-8").splitlines()
+                                last_msg = (
+                                    "\n".join(chat_lines[-5:])
+                                    if len(chat_lines) > 5
+                                    else "\n".join(chat_lines)
+                                )
+                                output += (
+                                    f"Artifact [{art.name}] ending with:\n{last_msg}\n\n"
+                                )
+                            except Exception:
+                                pass
+                        else:
+                            output += (
+                                f"Artifact [{art.name}]: {len(art.read_bytes())} bytes\n"
+                            )
+
+            return output
+        else:
+            return f"[ERROR] Invalid action '{action}'. Use 'list', 'read', or 'search'."
     except Exception as e:
-        return f"[ERROR] Could not recall last session: {e}"
+        return f"[ERROR] Could not manage session: {e}"
 
 
 @mcp.tool(
