@@ -4,6 +4,7 @@
 # Purpose: Provides zero-dependency vector semantic search over the codebase.
 
 import ast
+import asyncio
 import logging
 from pathlib import Path
 from typing import List, Dict, Any
@@ -155,7 +156,8 @@ class SemanticSearchManager:
 
             ext = path.suffix
             rel_path = str(path.relative_to(self.root))
-            mtime = path.stat().st_mtime
+            mtime_stat = await asyncio.to_thread(path.stat)
+            mtime = mtime_stat.st_mtime
             if rel_path in active_paths:
                 continue
             active_paths.add(rel_path)
@@ -176,9 +178,9 @@ class SemanticSearchManager:
             # Chunk file
             chunks = []
             if ext == ".py":
-                chunks = self._chunk_python_file(path)
+                chunks = await asyncio.to_thread(self._chunk_python_file, path)
             elif ext == ".md":
-                chunks = self._chunk_markdown_file(path)
+                chunks = await asyncio.to_thread(self._chunk_markdown_file, path)
 
             valid_chunks = [c for c in chunks if c["text"].strip()]
             if not valid_chunks:

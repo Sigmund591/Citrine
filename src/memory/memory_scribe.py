@@ -4,6 +4,7 @@
 # Purpose: Writes structured session data (turns and artifacts) to the session directory.
 # Primary: MemoryScribe class managing session paths and file operations.
 
+import asyncio
 import os
 from pathlib import Path
 from datetime import datetime
@@ -45,7 +46,7 @@ class MemoryScribe:
     async def initialize(self) -> None:
         """Initializes the async database connection and rebuilds index."""
         await self.db.connect()
-        self.rebuild_index()
+        await asyncio.to_thread(self.rebuild_index)
 
     def rebuild_index(self) -> None:
         """Dynamically rebuilds MEMORY.md acting as a semantic routing table."""

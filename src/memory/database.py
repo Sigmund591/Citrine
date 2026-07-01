@@ -24,7 +24,7 @@ class DatabaseManager:
 
     async def connect(self):
         if self.conn is None:
-            self.conn = await aiosqlite.connect(self.db_path)
+            self.conn = await aiosqlite.connect(self.db_path, timeout=20.0)
             self.conn.row_factory = aiosqlite.Row
 
             # Load sqlite-vec extension

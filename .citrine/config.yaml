@@ -7,9 +7,9 @@
 kernel:
   backend: ollama
   base_url: http://127.0.0.1:11434
-  citrine_model: qwen3.5_9b_citrine:latest
+  citrine_model: gemma4_12b_citrine:latest
   model_embedding: nomic-embed-text:latest
-  context_window: 262144                    # Default context window passed to model requests as Ollama's num_ctx value.
+  context_window: 65536                     # Default context window passed to model requests as Ollama's num_ctx value.
   max_output_tokens: 32768                  # Reference output-token budget for model calls. The current runtime passes per-agent limits explicitly in orchestrator.py.
   timeout_seconds: 300                      # Per-request network timeout in seconds when calling the backend API.
   chat_temperature: 0.5                     # Creativity limit for the main chat agent's tool-loop and responses.
