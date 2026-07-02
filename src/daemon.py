@@ -4,7 +4,9 @@
 # Purpose: Runs the Dream Loop and Librarian daemon in a background thread.
 
 import asyncio
+import logging
 import time
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Optional
 
@@ -26,6 +28,18 @@ class IdleDaemon:
         self._status_callback = status_callback
         self._task: Optional[asyncio.Task] = None
         self._stop_event = asyncio.Event()
+
+        # Initialize logger once to avoid handler leak on repeated errors
+        self.logger = logging.getLogger("daemon")
+        if not self.logger.handlers:
+            self.memory_dir.mkdir(parents=True, exist_ok=True)
+            self.logger.addHandler(
+                RotatingFileHandler(
+                    self.memory_dir / "daemon_telemetry.log",
+                    maxBytes=5 * 1024 * 1024,
+                    backupCount=1,
+                )
+            )
 
     def _try_clear_stale_lock(self) -> None:
         """Unlink a stale lock left by a crashed dream-loop (>1 hour old)."""
@@ -120,21 +134,7 @@ class IdleDaemon:
                             if candidates:
                                 await loop.run_librarian(candidates)
                         except Exception as e:
-                            try:
-                                import logging
-                                from logging.handlers import RotatingFileHandler
-
-                                logger = logging.getLogger("daemon")
-                                logger.addHandler(
-                                    RotatingFileHandler(
-                                        self.memory_dir / "daemon_telemetry.log",
-                                        maxBytes=5 * 1024 * 1024,
-                                        backupCount=1,
-                                    )
-                                )
-                                logger.error(f"DAEMON_ERROR: {e}")
-                            except Exception:
-                                pass
+                            self.logger.error(f"DAEMON_ERROR: {e}")
                         finally:
                             try:
                                 self.lock_file.unlink()
@@ -145,17 +145,4 @@ class IdleDaemon:
             except asyncio.CancelledError:
                 break
             except Exception as outer_e:
-                try:
-                    import logging
-                    from logging.handlers import RotatingFileHandler
-                    logger = logging.getLogger("daemon")
-                    logger.addHandler(
-                        RotatingFileHandler(
-                            self.memory_dir / "daemon_telemetry.log",
-                            maxBytes=5 * 1024 * 1024,
-                            backupCount=1,
-                        )
-                    )
-                    logger.error(f"DAEMON_OUTER_ERROR: {outer_e}")
-                except Exception:
-                    pass
+                self.logger.error(f"DAEMON_OUTER_ERROR: {outer_e}")

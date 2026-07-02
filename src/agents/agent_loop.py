@@ -172,14 +172,7 @@ class ReActAgent:
             system_content,
         )
 
-        # Finalize turn
-        if chat_history:
-            final_raw = chat_history[-1].get("raw_content", "")
-            chat_path = await self.scribe.write_artifact(
-                f"chat_{turn_id}.txt", final_raw, str(turn_dir)
-            )
-            telemetry.emit("AGENT_LOOP_COMPLETE", output=chat_path)
-
+        # Finalize turn (single write at turn end instead of per-tool-call)
         await self.scribe.write_turn(turn_dir, turn_id, user_goal, chat_history or [])
         telemetry.emit("TURN_END")
 
@@ -491,18 +484,22 @@ class ReActAgent:
                     }
                     request_messages.append(assistant_msg)
 
-                    append_history(
-                        chat_history,
-                        "assistant",
-                        clean_text,
-                        clean_text,
-                        timestamp,
-                        current_turn,
-                        tool_calls=tool_calls,
+                    # Only append to persistent history if this isn't a pure final_response.
+                    # final_response content gets its own append_history at the decode site below.
+                    is_only_final = all(
+                        tc.get("function", {}).get("name") == "final_response"
+                        for tc in tool_calls if tc.get("type") != "error"
                     )
-                    await self.scribe.write_turn(
-                        turn_dir, turn_id, user_goal, chat_history
-                    )
+                    if not is_only_final:
+                        append_history(
+                            chat_history,
+                            "assistant",
+                            clean_text,
+                            clean_text,
+                            timestamp,
+                            current_turn,
+                            tool_calls=tool_calls,
+                        )
 
                     any_errors = False
                     is_final_response = False
@@ -542,9 +539,6 @@ class ReActAgent:
                                 current_turn,
                                 name=tool_name,
                                 tool_call_id=tc.get("id"),
-                            )
-                            await self.scribe.write_turn(
-                                turn_dir, turn_id, user_goal, chat_history
                             )
                             any_errors = True
                             budget_blown = True
@@ -621,9 +615,6 @@ class ReActAgent:
                                     final_text,
                                     timestamp,
                                     current_turn,
-                                )
-                                await self.scribe.write_turn(
-                                    turn_dir, turn_id, user_goal, chat_history
                                 )
                                 is_final_response = True
                                 break
@@ -815,9 +806,7 @@ class ReActAgent:
                             name=tool_name,
                             tool_call_id=tc.get("id"),
                         )
-                        await self.scribe.write_turn(
-                            turn_dir, turn_id, user_goal, chat_history
-                        )
+
 
                     if is_final_response or budget_blown:
                         break
@@ -843,9 +832,7 @@ class ReActAgent:
                                 timestamp,
                                 current_turn,
                             )
-                            await self.scribe.write_turn(
-                                turn_dir, turn_id, user_goal, chat_history
-                            )
+
                             repeat_count = 0
                             last_turn_sigs = []
                     else:
@@ -918,11 +905,15 @@ class ReActAgent:
                     timestamp,
                     current_turn,
                 )
-                await self.scribe.write_turn(turn_dir, turn_id, user_goal, chat_history)
 
                 break
 
         except Exception as e:
             self.ui.error(f"Chat Error: {e}")
             telemetry.emit("AGENT_LOOP_ERROR", error=str(e))
+            # Crash recovery: persist whatever we have so far
+            try:
+                await self.scribe.write_turn(turn_dir, turn_id, user_goal, chat_history)
+            except Exception:
+                pass
             return

@@ -50,7 +50,16 @@ class MemoryScribe:
         await asyncio.to_thread(self.rebuild_index)
 
     def rebuild_index(self) -> None:
-        """Dynamically rebuilds MEMORY.md acting as a semantic routing table."""
+        """Instance method that delegates to the static implementation."""
+        MemoryScribe.rebuild_memory_index(self.global_memory_dir, self.staging_dirs)
+
+    @staticmethod
+    def rebuild_memory_index(global_memory_dir: Path, staging_dirs: list[str]) -> None:
+        """Dynamically rebuilds MEMORY.md acting as a semantic routing table.
+
+        Can be called without a MemoryScribe instance — only needs the memory
+        directory path and the list of staging subdirectory names.
+        """
         lines = [
             "# Citrine Memory Index",
             "This file acts as the semantic routing table and master map for the agent's long-term memory and project domain knowledge.",
@@ -58,10 +67,8 @@ class MemoryScribe:
             "",
         ]
 
-        folders = self.staging_dirs
-
-        for folder in folders:
-            folder_path = self.global_memory_dir / folder
+        for folder in staging_dirs:
+            folder_path = global_memory_dir / folder
 
             if folder_path.exists() and folder_path.is_dir():
                 md_files = sorted(list(folder_path.glob("*.md")))
@@ -81,7 +88,7 @@ class MemoryScribe:
                             lines.append(f"- `{f.name}`")
                     lines.append("")
 
-        memory_file = self.global_memory_dir / "MEMORY.md"
+        memory_file = global_memory_dir / "MEMORY.md"
         try:
             memory_file.write_text("\n".join(lines), encoding="utf-8")
         except OSError as e:
@@ -145,12 +152,19 @@ class MemoryScribe:
         # Snapshot for thread safety
         chat_history_copy = list(chat_history) if chat_history else None
 
+        # turn.md: only include messages from THIS turn, not the full cumulative history.
+        # The full history is preserved in chat_history.json for session restoration.
+        current_turn_msgs = None
+        if chat_history_copy:
+            max_turn = max((m.get("turn", 0) for m in chat_history_copy), default=0)
+            current_turn_msgs = [m for m in chat_history_copy if m.get("turn") == max_turn]
+
         lines = []
         lines.append(f"# Turn {turn_id}")
         lines.append(f"**Date:** {now.isoformat()}")
         lines.append(f"**User Goal:** {user_goal}")
-        if chat_history_copy:
-            lines.append(self._format_chat_history(chat_history_copy))
+        if current_turn_msgs:
+            lines.append(self._format_chat_history(current_turn_msgs))
         try:
             file_path.write_text("\n".join(lines), encoding="utf-8")
 
@@ -162,8 +176,10 @@ class MemoryScribe:
                 json_path.write_text(
                     json.dumps(chat_history_copy, indent=2), encoding="utf-8"
                 )
-        except OSError:
-            pass
+        except OSError as e:
+            import logging
+
+            logging.getLogger(__name__).warning(f"Failed to write turn artifacts to {turn_dir}: {e}")
 
         try:
             history_text = (
@@ -190,8 +206,10 @@ class MemoryScribe:
         try:
             with open(artifact_path, "w", encoding="utf-8") as f:
                 f.write(content)
-        except OSError:
-            pass
+        except OSError as e:
+            import logging
+
+            logging.getLogger(__name__).warning(f"Failed to write artifact {safe_name} to {output_folder}: {e}")
 
         try:
             category = Path(output_folder).name
@@ -228,7 +246,8 @@ class MemoryScribe:
 
                 chat_data = json.loads(json_file.read_text(encoding="utf-8"))
 
-                # Find the original user prompt and the final text responses
+                # Since chat_history.json is cumulative, user_goals[0] is always
+                # Turn 1's message. Use user_goals[idx] to get THIS turn's goal.
                 user_goals = [
                     m["content"] for m in chat_data if m.get("role") == "user"
                 ]
@@ -238,7 +257,11 @@ class MemoryScribe:
                     if m.get("role") == "assistant" and m.get("content")
                 ]
 
-                goal = user_goals[0].strip() if user_goals else "Unknown Goal"
+                goal = (
+                    user_goals[idx].strip()
+                    if idx < len(user_goals)
+                    else (user_goals[-1].strip() if user_goals else "Unknown Goal")
+                )
                 response = (
                     assistant_responses[-1].strip()
                     if assistant_responses

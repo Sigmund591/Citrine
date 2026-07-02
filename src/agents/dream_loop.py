@@ -183,6 +183,7 @@ class DreamLoop:
         try:
             response = await self.kernel.generate(request)
 
+            produced_output = False
             if hasattr(response, "tool_calls") and response.tool_calls:
                 import json
 
@@ -222,6 +223,7 @@ class DreamLoop:
                                 target_file.write_text(
                                     existing + content.strip(), encoding="utf-8"
                                 )
+                            produced_output = True
 
                         elif name == "append_staging_memory":
                             rel_path = args.get("path", "")
@@ -244,19 +246,17 @@ class DreamLoop:
                             target.write_text(
                                 existing + content.strip(), encoding="utf-8"
                             )
+                            produced_output = True
                     except Exception as ex:
                         self.logger.error(f"DREAM_TOOL_ERROR: {ex}")
 
-            # Rebuild index via python logic
+            # Rebuild index via static method (no throwaway MemoryScribe needed)
             try:
                 from src.memory.memory_scribe import MemoryScribe
 
-                # Just use a throwaway session id to call rebuild_index
-                temp_scribe = MemoryScribe(self.workspace_root, "system")
-                await temp_scribe.initialize()
-                temp_scribe.rebuild_index()
-            except Exception:
-                pass
+                MemoryScribe.rebuild_memory_index(self.memory_dir, self.configured_dirs)
+            except Exception as e:
+                self.logger.error(f"Failed to rebuild MEMORY.md after dream: {e}")
 
             # Cleanup processed sessions
             for session_dir in session_files:
@@ -264,7 +264,14 @@ class DreamLoop:
                     (session_dir / ".dreamed").touch()
                     raw_log = session_dir / "session_raw.log"
                     if raw_log.exists():
-                        raw_log.unlink()
+                        if produced_output:
+                            raw_log.unlink()
+                        else:
+                            # Archive rather than destroy — dream produced no output
+                            raw_log.rename(raw_log.with_suffix(".log.bak"))
+                            self.logger.warning(
+                                f"Dream produced no output for {session_dir.name}; raw log archived as .bak"
+                            )
                 except OSError:
                     pass
 
@@ -416,9 +423,7 @@ class DreamLoop:
                     try:
                         from src.memory.memory_scribe import MemoryScribe
 
-                        temp_scribe = MemoryScribe(self.workspace_root, "system")
-                        await temp_scribe.initialize()
-                        temp_scribe.rebuild_index()
+                        MemoryScribe.rebuild_memory_index(self.memory_dir, self.configured_dirs)
                     except Exception as ex:
                         self.logger.error(
                             f"Failed to rebuild index after librarian: {ex}"
