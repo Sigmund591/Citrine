@@ -11,11 +11,16 @@
 
 # Citrine
 
-*A Local-First, Terminal-Based Autonomous Agent Environment (v0.1.0)*
+*A Local-First, Terminal-Based Autonomous Agent Environment (v0.1.0 / Unit 668)*
 
 ## What's with the name?
 
-The name "Citrine" is inspired by **Citrinitas**, the classical alchemical stage representing the "dawning of solar light" and the awakening of profound consciousness. Rather than just acting as a passive operating system, Citrine provides an active, structured environment. It embodies this awakening by bringing clarity, rigorous architectural reasoning, and illuminating insights to chaotic development environments.
+The name "Citrine" bridges geology, linguistics, and ancient mysticism, with meanings that map directly onto the framework's architecture:
+
+- **The Linguistic Root:** Derived from the Latin *citrus* or French *citron* (lemon), the stone was originally just called "yellow quartz" before being officially named in 1556.
+- **The Metaphysical Gemstone:** Ancient healers believed yellow quartz stimulated mental faculties and acted as an antidote to poison. This parallels `agent_loop.py`, which aggressively sanitizes its context window to filter out bad tool loops—acting as a digital digestive system warding off poisoned context.
+- **The Alchemical Stage (Citrinitas):** In classical alchemy, the creation of the Philosopher's Stone passes through *Nigredo* (blackness/chaos), *Albedo* (whiteness/purification), *Citrinitas* (yellowness/the dawning of solar light), and *Rubedo* (redness/ultimate wholeness). Citrine represents this dawning of clarity and structured architectural reasoning in chaotic development environments.
+- **The Jungian Integration:** Psychologist Carl Jung mapped *Citrinitas* to the integration of purified insights into conscious life. This perfectly mirrors the system's asynchronous background daemon (`DreamLoop`), which takes raw, chaotic session logs (Nigredo), cleans them (Albedo), and synthesizes them into structured, permanent semantic memory (Citrinitas).
 
 ## Overview
 
