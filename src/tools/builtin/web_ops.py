@@ -40,11 +40,7 @@ def web_search(
         return f"[ERROR] Web search failed: {e}"
 
 
-@mcp.tool(
-    name="fetch_url",
-    description="Fetch and read the text content of a URL (e.g., docs, StackOverflow).",
-)
-def fetch_url(
+def _fetch_url(
     url: Annotated[
         str,
         Field(description="The full URL to fetch (e.g. https://docs.python.org/...)."),
@@ -123,8 +119,8 @@ async def fetch_urls(
     import asyncio
 
     async def fetch_single(url: str):
-        # Run the synchronous fetch_url in a background thread
-        res = await asyncio.to_thread(fetch_url, url, get_executor())
+        # Run the synchronous _fetch_url in a background thread
+        res = await asyncio.to_thread(_fetch_url, url)
         return f"=== Content from {url} ===\n{res}\n"
 
     tasks = [fetch_single(u) for u in urls]

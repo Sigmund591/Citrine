@@ -1,7 +1,7 @@
 ---
 name: code-intelligence
 description: Use when investigating codebase structure, mapping out files, reading code symbols, or modifying source code.
-allowed-tools: get_file_outline get_imports get_imported_by read_symbol patch_file list_dir run_bash_command
+allowed-tools: get_file_outline get_imports get_imported_by read_symbol patch_file file_system_op run_bash_command
 compatibility: ">=gpt-4o, >=claude-3-5-sonnet"
 version: 1.0.0
 author: Citrine Core
@@ -39,7 +39,7 @@ Do not use this skill for:
 
 ### 1. Mapping Before Reading
 
-- You are **FORBIDDEN** from using `read_file` blindly on large files.
+- You are **FORBIDDEN** from using `file_system_op` (action="read") blindly on large files.
 - Use `get_file_outline` on a specific file to map its classes and functions before reading it.
 - Use `get_imports` and `get_imported_by` to map dependencies before making sweeping architectural changes.
 - Instead of reading arbitrary file line ranges, you **MUST** use `read_symbol` to pull exact function/class definitions dynamically.
@@ -50,7 +50,7 @@ Do not use this skill for:
 
 ### 3. Deep Directory Mapping
 
-- Do **NOT** spam `list_dir` to map out deep directory structures recursively.
+- Do **NOT** spam `file_system_op` (action="list") to map out deep directory structures recursively.
 - Instead, use `run_bash_command` with commands like `tree` or `find` to capture the entire structure efficiently in a single step.
 
 ## Codebase Environment Standards

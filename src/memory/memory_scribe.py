@@ -62,11 +62,11 @@ class MemoryScribe:
 
         for folder in folders:
             folder_path = self.global_memory_dir / folder
-            lines.append(f"## {folder.capitalize()} (./{folder}/)")
 
             if folder_path.exists() and folder_path.is_dir():
                 md_files = sorted(list(folder_path.glob("*.md")))
                 if md_files:
+                    lines.append(f"## {folder.capitalize()} (./{folder}/)")
                     for f in md_files:
                         try:
                             content = f.read_text(encoding="utf-8").strip()
@@ -79,11 +79,7 @@ class MemoryScribe:
                             lines.append(f"- `{f.name}`{desc}")
                         except OSError:
                             lines.append(f"- `{f.name}`")
-                else:
-                    lines.append("- *(Empty)*")
-            else:
-                lines.append("- *(Empty)*")
-            lines.append("")
+                    lines.append("")
 
         memory_file = self.global_memory_dir / "MEMORY.md"
         try:

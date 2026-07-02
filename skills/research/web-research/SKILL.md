@@ -1,7 +1,7 @@
 ---
 name: web-research
 description: Use when internal training data is outdated, when encountering unfamiliar libraries or error codes, or when looking up external documentation.
-allowed-tools: web_search fetch_url
+allowed-tools: web_search fetch_urls
 compatibility: ">=gpt-4o, >=claude-3-5-sonnet"
 version: 1.0.0
 author: Citrine Core
@@ -45,15 +45,15 @@ Do not use this skill for:
 
 ### 2. Reading External Documentation
 
-- Use `fetch_url(url)` to retrieve the actual text content of web pages rather than relying on search snippets.
+- Use `fetch_urls([url])` to retrieve the actual text content of web pages rather than relying on search snippets.
 
 ## Common Pitfalls
 
-1. **Relying solely on search snippets**: Snippets are often incomplete or misleading. Always `fetch_url` the full page content for key documentation.
+1. **Relying solely on search snippets**: Snippets are often incomplete or misleading. Always `fetch_urls` the full page content for key documentation.
 2. **Copying outdated code examples**: The web contains many deprecated patterns. Verify API versions and compatibility against local requirements before using.
 
 ## Verification Checklist
 
 - [ ] Queries constructed target specific official sources.
-- [ ] Documentation read in full using `fetch_url` where needed.
+- [ ] Documentation read in full using `fetch_urls` where needed.
 - [ ] Retrieved APIs/methods validated for compatibility with Python 3.11+.

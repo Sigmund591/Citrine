@@ -36,19 +36,10 @@ def get_executor() -> "ToolExecutor":
 class _LegacyRegistryProxy:
     def __init__(self):
         self.unlocked_tools = {
-            "read_file",
-            "write_file",
-            "list_dir",
-            "stat_file",
-            "patch_file",
-            "rename_file",
-            "delete_file",
-            "mkdir",
-            "apply_edits",
+            "file_system_op",
             "session_manager",
             "remember_fact",
             "update_scratchpad",
-            "type_check_file",
             "list_skills",
             "load_skill",
             "list_workspaces",
@@ -57,10 +48,7 @@ class _LegacyRegistryProxy:
             "grep",
             "find",
             "get_env",
-            "run_bash_command",
-            "run_python_snippet",
             "web_search",
-            "fetch_url",
             "fetch_urls",
             "final_response",
         }

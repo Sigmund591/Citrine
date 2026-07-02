@@ -48,8 +48,7 @@ async def _maybe_commit_memory(
         pass
 
 
-@mcp.tool(name="read_file", description="Read the full text contents of a single file.")
-def read_file(
+def _read_file(
     path: Annotated[str, Field(description="Workspace-relative file path to read.")],
     start_line: Annotated[
         int | None,
@@ -90,10 +89,7 @@ def read_file(
         return f"[ERROR] Could not read file: {e}"
 
 
-@mcp.tool(
-    name="write_file", description="Write content to a file within the workspace."
-)
-async def write_file(
+async def _write_file(
     path: Annotated[str, Field(description="Workspace-relative file path to write.")],
     content: Annotated[str, Field(description="Content to write to the file.")],
 ) -> str:
@@ -109,10 +105,7 @@ async def write_file(
         return f"[ERROR] Could not write file: {e}"
 
 
-@mcp.tool(
-    name="list_dir", description="List all files and subdirectories in a directory."
-)
-def list_dir(
+def _list_dir(
     path: Annotated[str, Field(description="Workspace-relative directory path.")] = ".",
 ) -> str:
     resolved = get_executor()._resolve_path(path)
@@ -127,10 +120,7 @@ def list_dir(
         return f"[ERROR] Could not list directory: {e}"
 
 
-@mcp.tool(
-    name="stat_file", description="Get file metadata (size, lines, mtime, is_binary)."
-)
-def stat_file(
+def _stat_file(
     path: Annotated[str, Field(description="Workspace-relative file path to stat.")],
 ) -> str:
     resolved = get_executor()._resolve_path(path)
@@ -210,8 +200,7 @@ async def patch_file(
         return f"[ERROR] Could not patch file: {e}"
 
 
-@mcp.tool(name="rename_file", description="Rename or move a file or directory.")
-async def rename_file(
+async def _rename_file(
     old_path: Annotated[str, Field(description="Current workspace-relative path.")],
     new_path: Annotated[str, Field(description="New workspace-relative path.")],
 ) -> str:
@@ -231,8 +220,7 @@ async def rename_file(
         return f"[ERROR] Rename failed: {e}"
 
 
-@mcp.tool(name="delete_file", description="Delete a file or directory.")
-async def delete_file(
+async def _delete_file(
     path: Annotated[str, Field(description="Workspace-relative path to delete.")],
 ) -> str:
     if _is_system_prompt(path):
@@ -258,11 +246,7 @@ async def delete_file(
         return f"[ERROR] Delete failed: {e}"
 
 
-@mcp.tool(
-    name="mkdir",
-    description="Create a new directory and any necessary parent directories.",
-)
-async def mkdir(
+async def _mkdir(
     path: Annotated[
         str, Field(description="Workspace-relative directory path to create.")
     ],
@@ -378,3 +362,35 @@ You can include multiple blocks for multiple files.
         f"[SYSTEM SUCCESS] Applied edits across {len(staged)} file(s) atomically."
     )
     return "\n".join(results)
+
+
+@mcp.tool(
+    name="file_system_op",
+    description="Perform a standard file system operation (read, write, list, stat, rename, delete)."
+)
+async def file_system_op(
+    action: Annotated[str, Field(description="The action to perform: 'read', 'write', 'list', 'stat', 'rename', or 'delete'.")],
+    path: Annotated[str, Field(description="Workspace-relative path to the file or directory.")],
+    content: Annotated[str | None, Field(description="Content to write (required for 'write').")] = None,
+    new_path: Annotated[str | None, Field(description="New path (required for 'rename').")] = None,
+    start_line: Annotated[int | None, Field(description="Optional 1-indexed start line (for 'read').")] = None,
+    end_line: Annotated[int | None, Field(description="Optional 1-indexed end line (for 'read').")] = None,
+) -> str:
+    if action == "read":
+        return _read_file(path, start_line, end_line)
+    elif action == "write":
+        if content is None:
+            return "[ERROR] 'content' is required for 'write' action."
+        return await _write_file(path, content)
+    elif action == "list":
+        return _list_dir(path)
+    elif action == "stat":
+        return _stat_file(path)
+    elif action == "rename":
+        if new_path is None:
+            return "[ERROR] 'new_path' is required for 'rename' action."
+        return await _rename_file(path, new_path)
+    elif action == "delete":
+        return await _delete_file(path)
+    else:
+        return f"[ERROR] Unknown action: {action}"

@@ -84,7 +84,7 @@ def find(
 async def semantic_search(
     query: Annotated[
         str,
-        Field(description="Exact keyword search query for past conversational turns."),
+        Field(description="The natural language query to search the codebase for."),
     ],
     top_k: Annotated[int, Field(description="Number of top results to return.")] = 5,
 ) -> str:

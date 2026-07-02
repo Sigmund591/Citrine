@@ -43,7 +43,7 @@ If the task is code-related, include exact file paths, likely test targets, and 
 
 ## Save location
 
-Save the plan with `write_file` under:
+Save the plan with `file_system_op` (action="write") under:
 
 - `.citrine/workspace/[session id]/plans/YYYY-MM-DD_HHMMSS-<slug>.md`
 

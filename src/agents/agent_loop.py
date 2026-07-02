@@ -697,7 +697,7 @@ class ReActAgent:
                             self.ui.update_tool_budget(tools_used, active_tool_budget)
                             target_clean = re.sub(r"\s*\(Lines.*?\)$", "", target)
                             if (
-                                tool_name == "read_file"
+                                tool_name in ("read_file", "file_system_op")
                                 and "skills/" in target_clean.replace("\\", "/")
                                 and target_clean.endswith("SKILL.md")
                             ) or tool_name == "load_skill":
@@ -743,7 +743,7 @@ class ReActAgent:
                                     except Exception:
                                         pass
 
-                            if tool_name == "list_dir" and status == "success":
+                            if (tool_name == "list_dir" or (tool_name == "file_system_op" and '"action": "list"' in str(arguments_raw))) and status == "success":
                                 self.ui.print_directory_tree(target, tool_result)
 
                         telemetry.emit(
@@ -765,7 +765,7 @@ class ReActAgent:
                         MAX_TOOL_RESULT_CHARS = min(12_000, safe_token_budget * 3)
                         if (
                             len(tool_result) > MAX_TOOL_RESULT_CHARS
-                            and tool_name != "read_file"
+                            and tool_name not in ("read_file", "file_system_op")
                         ):
                             safe_name = (
                                 f"tool_out_{tool_name}_{uuid.uuid4().hex[:8]}.txt"
