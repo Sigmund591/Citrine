@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "citrine"
 version = "0.1.0"
-description = "Unified system and dialectic orchestrator for local LLMs"
+description = "Unified Agentic System for local LLMs"
 requires-python = ">=3.11"
 
 dependencies = [
