@@ -82,15 +82,21 @@ Inside the unified cognitive shell, use standard natural language or try the sla
 
 ## Configuration
 
-You can customize Citrine's behavior (models, tool budgets, reasoning modes, TTS, and memory timeouts) by editing the `.citrine/config.yaml` file.
+Customize Citrine's behavior by editing `.citrine/config.yaml`. See the [Configuration Reference](docs/CONFIG.md) for every tunable with defaults, consumers, and tuning guides for different model sizes.
 
 ## Architecture & Documentation
 
-Dive deep into the architecture of Citrine in the `docs/` folder:
+Each subsystem has its own deep-dive document in `docs/`:
 
-- [Core Architecture & MCP Decoupling](docs/01_core_architecture.md)
-- [Memory, Semantic Auto-Injection & Daemons](docs/02_memory_and_daemon.md)
-- [Skills Architecture & Playbooks](docs/03_skills_and_playbooks.md)
+| Document | Covers |
+| --- | --- |
+| [ReAct Loop](docs/REACT_LOOP.md) | The orchestration engine — turn lifecycle, tool dispatch, budget enforcement, stuck-agent recovery, streaming, context hygiene |
+| [Tool System](docs/TOOL_SYSTEM.md) | FastMCP registry, MCP server/client, built-in tool catalog, skill playbooks, security model, authoring guide |
+| [Memory System](docs/MEMORY_SYSTEM.md) | Five-level memory architecture — prompt injection, session timeline, instant memory, semantic search, DreamLoop consolidation |
+| [Kernel](docs/KERNEL.md) | LLM transport — request/response schemas, backend preparation, streaming, token telemetry, config system |
+| [Prompt Strategy](docs/PROMPT_STRATEGY.md) | Prompt philosophy — the Attention Tax, three prompt personas, runtime injection taxonomy, murmurs, XML conventions |
+| [Configuration](docs/CONFIG.md) | Unified config reference — every key, type, default, consumer, tuning guides |
+| [UI Conventions](docs/UI_CONVENTIONS.md) | Widget rules, key binding priorities, theme tokens |
 
 ---
 *Citrine is an active prototype. Treat paths, commands, and requirements as rapidly evolving.*
