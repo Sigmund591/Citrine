@@ -12,6 +12,7 @@ from src.core.file_utils import iter_workspace_files, safe_parse_ast
 from src.memory.database import DatabaseManager
 
 import litellm
+from src.core import config as citrine_config
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +47,15 @@ class SemanticSearchManager:
             self.litellm_model = f"ollama/{self.model}"
         else:
             self.litellm_model = self.model
+
+        # Semantic search tunables from config.yaml -> memory.semantic:
+        sem_cfg = citrine_config.get("memory.semantic", {}) or {}
+        self.max_indexed_files = int(sem_cfg.get("max_indexed_files", 500))
+        self.embedding_batch_size = int(sem_cfg.get("embedding_batch_size", 50))
+        self.default_top_k = int(sem_cfg.get("default_top_k", 5))
+        ext_list = sem_cfg.get("indexed_extensions", [".py", ".md"])
+        self.indexed_extensions = tuple(ext_list) if isinstance(ext_list, list) else (".py", ".md")
+        self.result_display_max_chars = int(sem_cfg.get("result_display_max_chars", 1500))
 
     async def _get_embeddings(self, texts: List[str]) -> List[List[float]]:
         """Call LiteLLM to get vectors for a list of strings asynchronously."""
@@ -129,7 +139,7 @@ class SemanticSearchManager:
         """Scans the workspace, finds modified files, and updates their embeddings."""
         async with self.db.session() as conn:
             dirty = False
-            extensions = (".py", ".md")
+            extensions = self.indexed_extensions
             files_indexed = 0
             chunks_added = 0
 
@@ -142,7 +152,7 @@ class SemanticSearchManager:
                     current_mtimes[row["path"]] = {"id": row["id"], "mtime": row["mtime"]}
 
             active_paths = set()
-            MAX_FILES = 500
+            MAX_FILES = self.max_indexed_files
             hit_limit = False
 
             for path in iter_workspace_files(self.root, extensions):
@@ -195,7 +205,7 @@ class SemanticSearchManager:
                 # Vectorize chunks
                 texts_to_embed = [c["text"] for c in valid_chunks]
                 all_embeddings = []
-                batch_size = 50
+                batch_size = self.embedding_batch_size
                 for i in range(0, len(texts_to_embed), batch_size):
                     batch_texts = texts_to_embed[i : i + batch_size]
                     batch_embeddings = await self._get_embeddings(batch_texts)
@@ -243,8 +253,10 @@ class SemanticSearchManager:
                 return msg
             return "Semantic index is already up to date."
 
-    async def search(self, query: str, top_k: int = 5) -> str:
+    async def search(self, query: str, top_k: int | None = None) -> str:
         """Embeds the query and returns the top k closest chunks via sqlite-vec."""
+        if top_k is None:
+            top_k = self.default_top_k
         query_vec = await self._get_embedding(query)
         if not query_vec:
             return "Error: Failed to embed search query."
@@ -279,7 +291,7 @@ class SemanticSearchManager:
                 score = round(float(row["distance"]), 3)
 
                 out.append(f"\n[{i + 1}] {path} (Line {line}) [Distance: {score}]")
-                display_text = text if len(text) < 1500 else text[:1500] + "..."
+                display_text = text if len(text) < self.result_display_max_chars else text[:self.result_display_max_chars] + "..."
                 out.append(f"  {display_text}")
 
             return "\n".join(out)

@@ -102,11 +102,12 @@ from src.ui.bridge import UIBridgeMixin
 from src.ui.widgets.slash_hints import SlashHints
 from src.ui.widgets.messages import ThinkingMessage
 from src.ui.widgets.session_panel import SessionPanel
+from src.core import config as citrine_config
 
 logger = logging.getLogger("citrine.tui")
 
 HISTORY_FILE = Path.home() / ".citrine_prompt_history"
-MAX_RECENT_TOOLS = 8
+MAX_RECENT_TOOLS = int(citrine_config.get("ui.max_recent_tools", 8))
 
 CITRINE_INSTALL_DIR = Path(__file__).resolve().parent
 WORKSPACE_ROOT = Path.cwd().resolve()
@@ -202,7 +203,8 @@ class CitrineOS(UIBridgeMixin, App):
         self.workspace_mgr.update_master_index()
 
         self._last_activity_time = time.time()
-        self.set_interval(60.0, self._check_ambient_murmur)
+        murmur_interval = float(citrine_config.get("murmurs.check_interval", 60))
+        self.set_interval(murmur_interval, self._check_ambient_murmur)
         self._timeline = self.query_one("#chat-timeline", VerticalScroll)
         self._panel = self.query_one(AgentStatePanel)
         self._panel.display = False  # Hidden until first prompt
@@ -246,10 +248,11 @@ class CitrineOS(UIBridgeMixin, App):
         self._start_mcp_client()
 
         # IdleDaemon
+        daemon_interval = int(citrine_config.get("memory.daemon_check_interval", 10))
         self.daemon_task = IdleDaemon(
             workspace_root=WORKSPACE_ROOT,
             install_dir=CITRINE_INSTALL_DIR,
-            check_interval=10,
+            check_interval=daemon_interval,
             status_callback=self.update_status,
         )
         self.daemon_task.start()
@@ -514,9 +517,10 @@ class CitrineOS(UIBridgeMixin, App):
                         history_text = "No history available."
 
                 # Safeguard: truncate characters if history is excessively large
-                if len(history_text) > 60000:
+                exit_max_chars = int(citrine_config.get("memory.exit_summary_max_chars", 60000))
+                if len(history_text) > exit_max_chars:
                     history_text = (
-                        "... (earlier turns omitted) ...\n" + history_text[-60000:]
+                        "... (earlier turns omitted) ...\n" + history_text[-exit_max_chars:]
                     )
 
                 prompt = "Summarize the key events, goals, and findings from this session into a concise scratchpad log. Output ONLY the markdown text for the scratchpad."
@@ -639,14 +643,15 @@ class CitrineOS(UIBridgeMixin, App):
         self._last_activity_time = time.time()
 
     def _check_ambient_murmur(self) -> None:
-        """Play a subtle murmur if the UI is idle for 3 minutes."""
-        config_enabled = self.kernel.full_config.get("enable_murmurs", False)
+        """Play a subtle murmur if the UI is idle for the configured threshold."""
+        config_enabled = citrine_config.get("murmurs.enabled", False)
         env_enabled = os.environ.get("CITRINE_MURMUR_ENABLED", "false").lower() == "true"
         if not (config_enabled or env_enabled):
             return
 
+        idle_threshold = int(citrine_config.get("murmurs.idle_threshold", 180))
         if self._status_bar is not None and self._status_bar.state == "Idle":
-            if time.time() - getattr(self, "_last_activity_time", time.time()) > 180:
+            if time.time() - getattr(self, "_last_activity_time", time.time()) > idle_threshold:
                 murmurs = []
                 try:
                     import yaml
@@ -682,7 +687,7 @@ class CitrineOS(UIBridgeMixin, App):
                 murmur_msg.finalize_stream()
                 self.ui_bridge._throttled_scroll(force=True)
 
-                config_tts = self.kernel.full_config.get("murmurs_tts", False)
+                config_tts = citrine_config.get("murmurs.tts", False)
                 env_tts = os.environ.get("CITRINE_MURMUR_TTS", "false").lower() == "true"
                 if config_tts or env_tts:
                     tts.speak(clean_text)

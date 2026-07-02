@@ -26,15 +26,8 @@ class MemoryScribe:
 
         self.global_memory_dir.mkdir(parents=True, exist_ok=True)
 
-        config_file = self.workspace_root / ".citrine" / "config.yaml"
-        self.staging_dirs = ["domain", "tools"]
-        try:
-            import yaml
-            with open(config_file, "r", encoding="utf-8") as f:
-                cfg = yaml.safe_load(f)
-            self.staging_dirs = cfg.get("memory", {}).get("staging_dirs", ["domain", "tools"])
-        except Exception:
-            pass
+        from src.core import config as citrine_config
+        self.staging_dirs = citrine_config.get("memory.staging_dirs", ["domain", "tools"])
 
         for d in self.staging_dirs:
             (self.global_memory_dir / d).mkdir(parents=True, exist_ok=True)

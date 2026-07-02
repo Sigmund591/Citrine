@@ -6,6 +6,7 @@
 import logging
 import shutil
 from pathlib import Path
+from src.core import config as citrine_config
 
 logger = logging.getLogger("citrine.workspace")
 
@@ -61,14 +62,8 @@ class WorkspaceManager:
         citrine_dir.mkdir(parents=True, exist_ok=True)
         index_path = citrine_dir / "FILE_TREE.md"
 
-        ignore_dirs = {
-            ".git",
-            "node_modules",
-            ".citrine",
-            "__pycache__",
-            "venv",
-            ".venv",
-        }
+        default_ignores = [".git", "node_modules", ".citrine", "__pycache__", "venv", ".venv"]
+        ignore_dirs = set(citrine_config.get("workspace.ignore_dirs", default_ignores))
 
         lines = ["# LOCAL PROJECT FILE TREE\n", "```text", f"{self.root.name}/"]
 

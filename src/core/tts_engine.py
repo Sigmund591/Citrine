@@ -34,27 +34,21 @@ class KokoroTTS:
 
     def _load_tts_config(self) -> None:
         try:
-            from pathlib import Path
-            import yaml
+            from src.core import config as citrine_config
 
-            workspace_root = Path(__file__).resolve().parents[2]
-            config_path = workspace_root / ".citrine" / "config.yaml"
-            if config_path.exists():
-                with open(config_path, "r", encoding="utf-8") as f:
-                    config = yaml.safe_load(f)
-                    if config and "tts" in config:
-                        tts_cfg = config["tts"]
-                        self.voice = self.voice or tts_cfg.get("voice", "af_heart")
-                        self.speed = float(tts_cfg.get("speed", 1.2))
-                        self.device = str(tts_cfg.get("device", "cpu"))
-                        self.lang_code = str(tts_cfg.get("lang_code", "a"))
-                        return
+            self.voice = self.voice or str(citrine_config.get("tts.voice", "af_heart"))
+            self.speed = float(citrine_config.get("tts.speed", 1.2))
+            self.device = str(citrine_config.get("tts.device", "cpu"))
+            self.lang_code = str(citrine_config.get("tts.lang_code", "a"))
+            self.torch_threads = int(citrine_config.get("tts.torch_threads", 4))
+            self.samplerate = int(citrine_config.get("tts.samplerate", 24000))
         except Exception as e:
             import logging
 
             logging.getLogger("citrine.tts").warning(f"Could not load TTS config: {e}")
-
-        self.voice = self.voice or "af_heart"
+            self.voice = self.voice or "af_heart"
+            self.torch_threads = 4
+            self.samplerate = 24000
 
     def _ensure_initialized(self):
         with self._lock:
@@ -170,7 +164,7 @@ class KokoroTTS:
         from kokoro import KPipeline
 
         # Limit PyTorch CPU threads so the TTS generation doesn't starve the Textual UI
-        torch.set_num_threads(4)
+        torch.set_num_threads(self.torch_threads)
 
         # Load the pipeline dynamically from config
         self.pipeline = KPipeline(lang_code=self.lang_code, device=self.device)
@@ -208,7 +202,7 @@ class KokoroTTS:
         while not self._stop_event.is_set():
             try:
                 audio = self.audio_queue.get(timeout=0.5)
-                sd.play(audio, samplerate=24000)
+                sd.play(audio, samplerate=self.samplerate)
                 sd.wait()
             except queue.Empty:
                 continue

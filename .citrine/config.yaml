@@ -25,11 +25,25 @@ kernel:
 # Terminal output. 
 verbose: false                              # When true, prints each agent's prompt and raw response to the terminal. 
 
-# Citrine's murmurs. 
-enable_murmurs: true                        # When true, the agent will occasionally print idle thoughts to the terminal when bored.
-murmurs_tts: false                          # When true, the agent will speak its murmurs out loud using TTS.
+# Agent loop internals: tuning knobs for the ReAct loop, streaming, and context compression.
+agent:
+  max_thinking_chars: 8000                  # Max chars of thinking blocks preserved when the agent gets stuck. Larger models may benefit from more headroom.
+  final_response_chunk_size: 30             # Char chunk size for fake-streaming final_response tool output. Affects perceived responsiveness.
+  max_tool_result_chars: 12000              # Hard cap on tool output chars before truncation. Scales with context window dynamically.
+  semantic_auto_inject_top_k: 3             # Number of semantic memory results auto-injected per turn.
+  compression_threshold_pct: 0.5            # Context fullness % that triggers mid-session compression (0.0–1.0).
+  compression_compress_pct: 0.7             # Fraction of oldest history to compress when triggered (0.0–1.0).
+  stream_flush_ms: 150                      # Min interval (ms) between UI flushes during streaming. Lower = smoother but heavier.
+  stream_telemetry_interval: 10             # How often (every Nth chunk) to recalculate tok/s during streaming.
 
-# Memory pipeline settings: DreamLoop staging and Librarian promotion.
+# Citrine's murmurs: ambient idle thoughts.
+murmurs:
+  enabled: true                             # When true, the agent will occasionally print idle thoughts to the terminal when bored.
+  tts: false                                # When true, the agent will speak its murmurs out loud using TTS.
+  check_interval: 60                        # Seconds between ambient murmur timer checks.
+  idle_threshold: 180                       # Seconds of UI inactivity before a murmur plays.
+
+# Memory pipeline settings: DreamLoop staging, Librarian promotion, and semantic search.
 memory:
   dream_idle_timeout: 600                   # Seconds of absolute typing silence before the background DreamLoop triggers.
   promotion_threshold: 100                  # Line count at which a staging file (tools/ or domain/) is flagged for Librarian promotion.
@@ -38,6 +52,19 @@ memory:
     - domain
     - workflows
   repeat_intercept_threshold: 2
+  daemon_check_interval: 10                 # Seconds between daemon checks for unconsolidated sessions.
+  stale_lock_timeout: 3600                  # Age (seconds) at which a dream lock file is considered stale and auto-cleared.
+  user_profile_max_chars: 4096              # Hard cap on USER.md character count. Power users may want more.
+  session_search_limit: 5                   # Number of FTS results returned by session_manager search.
+  exit_summary_max_chars: 60000             # Max chars of session history fed to the exit summarizer.
+  semantic:                                 # Semantic search / indexing settings.
+    max_indexed_files: 500                  # Cap on files indexed. Monorepos need higher, small projects need lower.
+    embedding_batch_size: 50                # Batching for embedding API calls. Affects memory/speed tradeoff.
+    default_top_k: 5                        # Default number of results returned from semantic search.
+    indexed_extensions:                     # File extensions indexed for semantic search. Add ".js", ".ts", ".rs" etc. for non-Python projects.
+      - ".py"
+      - ".md"
+    result_display_max_chars: 1500          # Max chars shown per search result.
 
 # Text-to-Speech settings
 tts:
@@ -45,4 +72,19 @@ tts:
   speed: 1.2
   device: "cpu"                              # Try "cuda" if you have a capable Nvidia GPU!
   lang_code: "a"                             # "a" for American English, "b" for British, etc.
+  torch_threads: 4                           # CPU threads for TTS generation. Too high starves the UI, too low stutters.
+  samplerate: 24000                          # Audio playback sample rate. Should match model output.
 
+# Workspace indexing settings.
+workspace:
+  ignore_dirs:                               # Directories excluded from FILE_TREE.md generation.
+    - ".git"
+    - "node_modules"
+    - ".citrine"
+    - "__pycache__"
+    - "venv"
+    - ".venv"
+
+# UI behavior settings.
+ui:
+  max_recent_tools: 8                        # Max tool calls shown in the sidebar panel history.

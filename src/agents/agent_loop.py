@@ -23,6 +23,7 @@ from src.core.schemas import KernelRequest  # noqa: E402
 from src.core.telemetry import TelemetryEmitter  # noqa: E402
 from src.tools.tool_executor import registry  # noqa: E402
 from src.core import llm_utils  # noqa: E402
+from src.core import config  # noqa: E402
 from src.memory.memory_scribe import MemoryScribe  # noqa: E402
 
 from src.agents.history import (
@@ -77,16 +78,25 @@ class ReActAgent:
         self.turn_max_iterations = self.kernel.config.get("turn_max_iterations", 20)
         self.chat_temperature = self.kernel.config.get("chat_temperature", 0.5)
 
-        memory_cfg = self.kernel.config.get("memory", {}) or {}
         self.repeat_intercept_threshold = int(
-            memory_cfg.get("repeat_intercept_threshold", 2)
+            config.get("memory.repeat_intercept_threshold", 2)
         )
+
+        # Agent loop tunables from config.yaml -> agent:
+        self.max_thinking_chars = int(config.get("agent.max_thinking_chars", 8000))
+        self.final_response_chunk_size = int(config.get("agent.final_response_chunk_size", 30))
+        self.max_tool_result_chars_base = int(config.get("agent.max_tool_result_chars", 12000))
+        self.semantic_auto_inject_top_k = int(config.get("agent.semantic_auto_inject_top_k", 3))
+        self.compression_threshold_pct = float(config.get("agent.compression_threshold_pct", 0.5))
+        self.compression_compress_pct = float(config.get("agent.compression_compress_pct", 0.7))
 
         self.stream_handler = StreamHandler(
             kernel=self.kernel,
             ui=self.ui,
             synthesizer_model=self.synthesizer_model,
             context_window=self.context_window,
+            stream_flush_ms=int(config.get("agent.stream_flush_ms", 150)),
+            stream_telemetry_interval=int(config.get("agent.stream_telemetry_interval", 10)),
         )
 
     async def execute_turn(
@@ -154,7 +164,7 @@ class ReActAgent:
             await tool_executor.semantic_manager.sync_index()
             self.ui.update_status(state="Searching Memory...")
             semantic_results = await tool_executor.semantic_manager.search(
-                user_goal, top_k=3
+                user_goal, top_k=self.semantic_auto_inject_top_k
             )
             if not semantic_results.startswith(
                 "Error"
@@ -249,7 +259,7 @@ class ReActAgent:
         thought_failure: bool,
         active_tool_budget: int,
     ) -> tuple[dict, list[dict], int | None]:
-        MAX_THINKING_CHARS = 8000
+        MAX_THINKING_CHARS = self.max_thinking_chars
 
         # Determine if this was purely a thinking block
         is_pure_thought = not clean_text.strip()
@@ -292,7 +302,7 @@ class ReActAgent:
 
     async def _compress_history_if_needed(self, chat_history: list[dict[str, Any]]):
         start_idx, end_idx, text_to_compress = get_compressible_slice(
-            chat_history, self.context_window, threshold_pct=0.5, compress_pct=0.7
+            chat_history, self.context_window, threshold_pct=self.compression_threshold_pct, compress_pct=self.compression_compress_pct
         )
         if start_idx == -1:
             return
@@ -587,8 +597,8 @@ class ReActAgent:
                                 self.ui.stream_begin(self.synthesizer_model, kind="agent")
                                 await asyncio.sleep(0.1)
                                 
-                                # Fake-stream the block in 30-character chunks for standard reading cadence
-                                chunk_size = 30
+                                # Fake-stream the block in configurable chunks for standard reading cadence
+                                chunk_size = self.final_response_chunk_size
                                 for i in range(0, len(final_text), chunk_size):
                                     self.ui.stream_chunk(final_text[i:i+chunk_size])
                                     await asyncio.sleep(0.01)
@@ -760,7 +770,7 @@ class ReActAgent:
                         safe_token_budget = max(
                             1000, self.context_window - current_tokens - 1000
                         )
-                        MAX_TOOL_RESULT_CHARS = min(12_000, safe_token_budget * 3)
+                        MAX_TOOL_RESULT_CHARS = min(self.max_tool_result_chars_base, safe_token_budget * 3)
                         if (
                             len(tool_result) > MAX_TOOL_RESULT_CHARS
                             and tool_name not in ("read_file", "file_system_op")

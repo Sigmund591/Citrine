@@ -6,6 +6,7 @@ from typing import Annotated
 
 from src.tools.tool_executor import mcp, get_executor
 from pydantic import Field
+from src.core import config as citrine_config
 import json
 
 
@@ -55,6 +56,7 @@ async def session_manager(
             from src.memory.database import DatabaseManager
 
             db = DatabaseManager(get_executor().workspace_root)
+            search_limit = int(citrine_config.get("memory.session_search_limit", 5))
             async with db.session() as conn:
                 cursor = await conn.execute(
                     """
@@ -62,9 +64,9 @@ async def session_manager(
                     FROM turns_fts 
                     WHERE turns_fts MATCH ? 
                     ORDER BY rank 
-                    LIMIT 5;
+                    LIMIT ?;
                 """,
-                    (query,),
+                    (query, search_limit),
                 )
 
                 results = await cursor.fetchall()
@@ -202,7 +204,7 @@ def remember_fact(
     ] = "",
 ) -> str:
     file_path = get_executor().install_dir / ".citrine" / "memory" / "USER.md"
-    max_chars = 4096
+    max_chars = int(citrine_config.get("memory.user_profile_max_chars", 4096))
 
     file_path.parent.mkdir(parents=True, exist_ok=True)
     if not file_path.exists():

@@ -15,11 +15,6 @@ from src.kernel.kernel_adapter import KernelAdapter
 from src.core.tts_engine import tts
 import asyncio
 
-# Min interval between UI flushes during streaming (50ms = 20fps update rate).
-_STREAM_FLUSH_MS = 150
-# Telemetry update cadence during streaming (every Nth chunk).
-_STREAM_TELEMETRY_EVERY = 10
-
 
 def clean_for_tts(text: str) -> str:
     """Prepare text for TTS by translating symbols and removing emojis/markdown/xml."""
@@ -39,11 +34,15 @@ class StreamHandler:
         ui: Any,
         synthesizer_model: str,
         context_window: int,
+        stream_flush_ms: int = 150,
+        stream_telemetry_interval: int = 10,
     ):
         self.kernel = kernel
         self.ui = ui
         self.synthesizer_model = synthesizer_model
         self.context_window = context_window
+        self.stream_flush_ms = stream_flush_ms
+        self.stream_telemetry_interval = stream_telemetry_interval
 
     async def stream_response(
         self, request: KernelRequest
@@ -144,7 +143,7 @@ class StreamHandler:
             if kind not in ("hidden", "tool_call"):
                 pending_text += text
                 now = time.monotonic()
-                if (now - last_flush) * 1000 >= _STREAM_FLUSH_MS:
+                if (now - last_flush) * 1000 >= self.stream_flush_ms:
                     flush_pending()
 
         current_kind = None
@@ -209,7 +208,7 @@ class StreamHandler:
                     raw_buffer_list.append(str(chunk))
 
                 # Live token-rate updates during the stream.
-                if chunks_seen % _STREAM_TELEMETRY_EVERY == 0:
+                if chunks_seen % self.stream_telemetry_interval == 0:
                     elapsed = time.monotonic() - start_time
                     if elapsed > 0:
                         tps = chunks_seen / elapsed if elapsed > 0 else 0.0

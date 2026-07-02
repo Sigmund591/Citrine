@@ -9,6 +9,7 @@ import time
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Optional
+from src.core import config as citrine_config
 
 
 class IdleDaemon:
@@ -42,11 +43,12 @@ class IdleDaemon:
             )
 
     def _try_clear_stale_lock(self) -> None:
-        """Unlink a stale lock left by a crashed dream-loop (>1 hour old)."""
+        """Unlink a stale lock left by a crashed dream-loop (default >1 hour old)."""
+        stale_timeout = int(citrine_config.get("memory.stale_lock_timeout", 3600))
         try:
             if self.lock_file.exists():
                 age = time.time() - self.lock_file.stat().st_mtime
-                if age > 3600:
+                if age > stale_timeout:
                     self.lock_file.unlink(missing_ok=True)
         except OSError:
             pass
@@ -108,10 +110,7 @@ class IdleDaemon:
                             pass
                 age_of_last_turn = current_time - latest_time if latest_time > 0 else 0
 
-                from src.kernel.kernel_adapter import KernelAdapter
-                kernel = KernelAdapter()
-                memory_cfg = kernel.full_config.get("memory", {})
-                idle_timeout = int(memory_cfg.get("dream_idle_timeout", 600))
+                idle_timeout = int(citrine_config.get("memory.dream_idle_timeout", 600))
 
                 # THE DREAM LOOP TRIGGER: 1+ session AND configured seconds of absolute typing silence
                 if count >= 1 and age_of_last_turn > idle_timeout:
