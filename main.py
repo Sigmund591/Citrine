@@ -859,13 +859,31 @@ class CitrineOS(UIBridgeMixin, App):
                             UserMessage(content, timestamp=timestamp)
                         )
                 elif role == "assistant":
+                    if not content.strip() and "tool_calls" in msg:
+                        continue # Skip empty assistant messages that just make tool calls
+                    
                     # Recreate an AgentMessage with finalized stream
-                    agent_msg = AgentMessage(content=content, title="Agent")
+                    if content.strip():
+                        agent_msg = AgentMessage(content=content, title="Agent")
+                        if self._timeline:
+                            await self._timeline.mount(agent_msg)
+                        agent_msg.finalize_stream()
+                elif role == "tool":
+                    from src.ui.widgets.messages import ToolCallMessage
+                    tool_name = msg.get("name", "unknown")
+                    is_error = content.startswith("<tool_response>\n[TOOL ERROR]") or content.startswith("[TOOL ERROR]")
+                    status = "error" if is_error else "success"
+                    tool_msg = ToolCallMessage(
+                        tool_name=tool_name,
+                        target="Restored",
+                        length=len(content),
+                        status=status,
+                        content=content
+                    )
                     if self._timeline:
-                        await self._timeline.mount(agent_msg)
-                    agent_msg.finalize_stream()
+                        await self._timeline.mount(tool_msg)
 
-            self.turn_count = self.chat_history[-1].get("turn", self.turn_count)
+            self.turn_count = self.chat_history[-1].get("turn", 0) + 1
             if self._timeline:
                 self._timeline.scroll_end(animate=False)
             self.update_status("Idle", None, None)

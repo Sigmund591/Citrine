@@ -456,6 +456,8 @@ class ReActAgent:
                             f"\n\n=== TURN {current_turn} | MODEL RESPONSE | {timestamp} ===\n"
                         )
                         f.write(raw_text)
+                        if tool_calls:
+                            f.write(f"\n[Tool Calls: {json.dumps(tool_calls)}]\n")
                 except Exception:
                     pass
 
