@@ -628,7 +628,7 @@ class ReActAgent:
 
                             sig = _sig(tool_name, arguments_raw)
 
-                            # Resolve a display target (path/dir/pattern/func) for the UI line.
+                            # Resolve a display target (path/dir/pattern/func/query) for the UI line.
                             target = ""
                             try:
                                 args_for_target = (
@@ -649,8 +649,13 @@ class ReActAgent:
                                             or args_for_target.get("skill_name")
                                             or args_for_target.get("pattern")
                                             or args_for_target.get("func_name")
+                                            or args_for_target.get("query")
                                             or ""
                                         )
+                                        
+                                    if "action" in args_for_target:
+                                        action_val = str(args_for_target["action"])
+                                        target = f"{action_val} {target}".strip()
                             except Exception:
                                 target = ""
 
