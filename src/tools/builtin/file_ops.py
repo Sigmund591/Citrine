@@ -366,10 +366,10 @@ You can include multiple blocks for multiple files.
 
 @mcp.tool(
     name="file_system_op",
-    description="Perform a standard file system operation (read, write, list, stat, rename, delete)."
+    description="Perform a standard file system operation (read, write, list, stat, rename, delete, mkdir)."
 )
 async def file_system_op(
-    action: Annotated[str, Field(description="The action to perform: 'read', 'write', 'list', 'stat', 'rename', or 'delete'.")],
+    action: Annotated[str, Field(description="The action to perform: 'read', 'write', 'list', 'stat', 'rename', 'delete', or 'mkdir'.")],
     path: Annotated[str, Field(description="Workspace-relative path to the file or directory.")],
     content: Annotated[str | None, Field(description="Content to write (required for 'write').")] = None,
     new_path: Annotated[str | None, Field(description="New path (required for 'rename').")] = None,
@@ -392,5 +392,7 @@ async def file_system_op(
         return await _rename_file(path, new_path)
     elif action == "delete":
         return await _delete_file(path)
+    elif action == "mkdir":
+        return await _mkdir(path)
     else:
         return f"[ERROR] Unknown action: {action}"

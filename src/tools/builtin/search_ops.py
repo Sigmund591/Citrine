@@ -14,81 +14,59 @@ from src.tools.subprocess_utils import run_async_subprocess
 
 
 @mcp.tool(
-    name="grep", description="Search file contents recursively for a text pattern."
+    name="codebase_search",
+    description="Search the codebase using path globs, regex patterns, or semantic meaning.",
 )
-async def grep(
-    pattern: Annotated[str, Field(description="Non-empty text pattern to search for.")],
-    path: Annotated[
-        str, Field(description="Workspace-relative path to search within.")
-    ] = ".",
+async def codebase_search(
+    action: Annotated[str, Field(description="'path_glob', 'regex_pattern', or 'semantic'.")],
+    query: Annotated[str, Field(description="The search string, glob pattern, or semantic natural language query.")],
+    directory: Annotated[str, Field(description="Workspace-relative directory to search (for path_glob or regex_pattern).")] = ".",
+    top_k: Annotated[int, Field(description="Number of top results (only for semantic search).")] = 5,
 ) -> str:
-    if not pattern:
-        return "[ERROR] search pattern cannot be empty."
-    resolved = get_executor()._resolve_path(path)
+    if action == "semantic":
+        return await get_executor().semantic_manager.search(query, top_k)
+        
+    resolved = get_executor()._resolve_path(directory)
     if not resolved.exists():
-        return f"[ERROR] Path not found: {path}"
+        return f"[ERROR] Directory not found: {directory}"
+        
     try:
-        import shutil
-
-        has_rg = shutil.which("rg") is not None
-
-        if has_rg:
-            cmd = ["rg", "-n", "-C", "1", pattern, str(resolved)]
-        else:
-            cmd = ["grep", "-r", "-n", "-C", "1", "-e", pattern, str(resolved)]
-
-        try:
-            returncode, stdout, stderr = await run_async_subprocess(
-                cmd, timeout=10, is_shell=False
+        if action == "path_glob":
+            if "*" not in query and "?" not in query:
+                query = f"*{query}*"
+            matches = glob.glob(str(resolved / "**" / query), recursive=True)
+            if not matches:
+                return "(no files matched)"
+            rel_matches = sorted(
+                str(Path(m).relative_to(get_executor().workspace_root)) for m in matches
             )
-        except asyncio.TimeoutError:
-            return "[ERROR] search timed out."
-
-        if returncode > 1:
-            return f"[ERROR] search failed:\n{stderr}"
-
-        output = stdout or stderr or "(no matches)"
-        return output
+            return "\n".join(rel_matches)
+            
+        elif action == "regex_pattern":
+            if not query:
+                return "[ERROR] search pattern cannot be empty."
+            import shutil
+            has_rg = shutil.which("rg") is not None
+            if has_rg:
+                cmd = ["rg", "-n", "-C", "1", query, str(resolved)]
+            else:
+                cmd = ["grep", "-r", "-n", "-C", "1", "-e", query, str(resolved)]
+                
+            try:
+                returncode, stdout, stderr = await run_async_subprocess(
+                    cmd, timeout=10, is_shell=False
+                )
+            except asyncio.TimeoutError:
+                return "[ERROR] search timed out."
+                
+            if returncode > 1:
+                return f"[ERROR] search failed:\n{stderr}"
+            return stdout or stderr or "(no matches)"
+            
+        else:
+            return "[ERROR] Invalid action. Must be 'path_glob', 'regex_pattern', or 'semantic'."
     except OSError as e:
         return f"[ERROR] search failed: {e}"
-
-
-@mcp.tool(name="find", description="Locate files matching a glob pattern.")
-def find(
-    pattern: Annotated[str, Field(description="Glob pattern (e.g., '*.py').")],
-    directory: Annotated[
-        str, Field(description="Workspace-relative directory to search.")
-    ] = ".",
-) -> str:
-    resolved = get_executor()._resolve_path(directory)
-    if not resolved.is_dir():
-        return f"[ERROR] Directory not found: {directory}"
-    try:
-        if "*" not in pattern and "?" not in pattern:
-            pattern = f"*{pattern}*"
-        matches = glob.glob(str(resolved / "**" / pattern), recursive=True)
-        if not matches:
-            return "(no files matched)"
-        rel_matches = sorted(
-            str(Path(m).relative_to(get_executor().workspace_root)) for m in matches
-        )
-        return "\n".join(rel_matches)
-    except OSError as e:
-        return f"[ERROR] find failed: {e}"
-
-
-@mcp.tool(
-    name="semantic_search",
-    description="Perform a vector-based semantic search over the codebase using embeddings.",
-)
-async def semantic_search(
-    query: Annotated[
-        str,
-        Field(description="The natural language query to search the codebase for."),
-    ],
-    top_k: Annotated[int, Field(description="Number of top results to return.")] = 5,
-) -> str:
-    return await get_executor().semantic_manager.search(query, top_k)
 
 
 @mcp.tool(

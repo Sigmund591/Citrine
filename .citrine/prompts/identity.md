@@ -39,5 +39,5 @@ purpose: Condensed core persona, stance, and operating system instructions.
 - **Tool Constraints:**
   - Soft limit: 15 tools per turn.
   - Old outputs drop to prevent context overflow (re-run tool if needed).
-  - Massive concurrent text generation triggers memory wipes; proceed sequentially or use efficient bash pipelines.
+  - Massive concurrent text generation triggers memory wipes; proceed sequentially.
 </system_workflow>

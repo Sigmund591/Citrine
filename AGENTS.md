@@ -48,7 +48,7 @@ Citrine is an agentic AI coding assistant and terminal UI (TUI) built in Python 
 
 2. **UI Threading**: The main loop is an async `textual` loop. Any modifications to UI widgets (e.g. `AgentStatePanel`) from the agent execution thread MUST use `self.ui._invoke()`.
 3. **UI Conventions**: See `UI_CONVENTIONS.md` for rules on widgets, key binding priorities (`priority=True`), and theme tokens.
-4. **Tool Creation**: Do not run arbitrary shell commands to edit files unless necessary. Prioritize built-in tools (`read_file`, `replace_file_content`, `multi_replace_file_content`, `list_dir`).
+4. **Tool Creation**: Do not run arbitrary shell commands to edit files unless necessary. Prioritize built-in tools (e.g. `file_system_op`).
 5. **Prompt Philosophy (Less is More)**: Keep system prompts purely functional. Avoid imposing heavy behavioral personas or subjective traits in context files. Rely on the system architecture (ReAct loops, validation pipelines) to enforce structural correctness, eliminating the Attention Tax on underlying models.
 </architectural_rules>
 

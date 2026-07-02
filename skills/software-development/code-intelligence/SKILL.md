@@ -1,7 +1,7 @@
 ---
 name: code-intelligence
 description: Use when investigating codebase structure, mapping out files, reading code symbols, or modifying source code.
-allowed-tools: get_file_outline get_imports get_imported_by read_symbol patch_file file_system_op run_bash_command
+allowed-tools: get_file_outline get_imports get_imported_by read_symbol patch_file apply_edits type_check_file file_system_op run_bash_command
 compatibility: ">=gpt-4o, >=claude-3-5-sonnet"
 version: 1.0.0
 author: Citrine Core
@@ -51,7 +51,7 @@ Do not use this skill for:
 ### 3. Deep Directory Mapping
 
 - Do **NOT** spam `file_system_op` (action="list") to map out deep directory structures recursively.
-- Instead, use `run_bash_command` with commands like `tree` or `find` to capture the entire structure efficiently in a single step.
+- Instead, use `codebase_search` (with action="path_glob") to capture the entire structure efficiently in a single step, rather than running arbitrary bash commands.
 
 ## Codebase Environment Standards
 
@@ -67,7 +67,7 @@ Do not use this skill for:
 
 ## Common Pitfalls
 
-1. **Reading large files blindly**: Causes token waste and context pollution. Always run `get_file_outline` or use `grep` first.
+1. **Reading large files blindly**: Causes token waste and context pollution. Always run `get_file_outline` or use `codebase_search` first.
 2. **Rewriting entire files**: Introducing unnecessary edits can cause syntax errors or destroy untracked work. Use precise patches.
 3. **Omitting test execution**: Making modifications without running `pytest` risks regression bugs. Always run tests after code changes.
 
