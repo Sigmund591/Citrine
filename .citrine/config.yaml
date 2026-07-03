@@ -71,12 +71,14 @@ memory:
 
 # Text-to-Speech settings
 tts:
-  voice: "af_heart"                          # Options: "af_bella", "af_sarah", "af_heart"
+  enabled: true                                # Master switch. Set to false to disable all TTS output.
+  voice: "af_heart"                            # Options: "af_bella", "af_sarah", "af_heart", or blended: "af_heart(1)+af_nicole(5)"
   speed: 1.2
-  device: "cpu"                              # Try "cuda" if you have a capable Nvidia GPU!
-  lang_code: "a"                             # "a" for American English, "b" for British, etc.
-  torch_threads: 4                           # CPU threads for TTS generation. Too high starves the UI, too low stutters.
-  samplerate: 24000                          # Audio playback sample rate. Should match model output.
+  device: "cpu"                                # Try "cuda" if you have a capable Nvidia GPU!
+  lang_code: "a"                               # "a" for American English, "b" for British, "e" Spanish, "f" French, etc.
+  torch_threads: 4                             # CPU threads for TTS generation. Too high starves the UI, too low stutters.
+  samplerate: 24000                            # Audio playback sample rate. Should match model output (Kokoro outputs 24kHz).
+  split_pattern: "\\n+"                        # Regex pattern for KPipeline text chunking. Splits long text into chunks for incremental synthesis.
 
 # Workspace indexing settings.
 workspace:

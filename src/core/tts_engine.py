@@ -1,11 +1,17 @@
 # Citrine v0.1.0
 # src/core/tts_engine.py
-# Version: 2
-# Purpose: Handles text-to-speech using Kokoro, with lazy initialization to prevent blocking the main asyncio loop.
+# Version: 3
+# Purpose: Handles text-to-speech using Kokoro, with lazy initialization,
+#          interrupt/flush support, incremental audio streaming, and robust
+#          lifecycle management.
 
 import queue
+import re
+import logging
 import threading
-from typing import Any
+from typing import Any, Optional
+
+logger = logging.getLogger("citrine.tts")
 
 # Type hints for lazy-loaded globals
 torch: Any = None
@@ -15,47 +21,61 @@ KPipeline: Any = None
 
 
 class KokoroTTS:
-    def __init__(self, voice=None):
-        self.voice = voice
-        self.speed = 1.2
-        self.device = "cpu"
-        self.lang_code = "a"
+    """Kokoro TTS engine with background generation and playback threads.
+
+    Architecture:
+        speak() → text_queue → [Worker Thread: KPipeline] → audio_queue → [Player Thread: sounddevice]
+
+    Thread safety:
+        - speak(), flush(), interrupt(), shutdown() are safe to call from any thread.
+        - _process_queue() and _playback_worker() run on dedicated daemon threads.
+        - _ensure_initialized() uses a lock to prevent race conditions on startup.
+    """
+
+    def __init__(self, voice: Optional[str] = None) -> None:
+        self.voice: str = voice or "af_heart"
+        self.speed: float = 1.2
+        self.device: str = "cpu"
+        self.lang_code: str = "a"
+        self.torch_threads: int = 4
+        self.samplerate: int = 24000
+        self.split_pattern: str = r"\n+"
+        self.enabled: bool = True
         self._load_tts_config()
 
-        self.text_queue = queue.Queue()
-        self.audio_queue = queue.Queue()
+        self.text_queue: queue.Queue[str] = queue.Queue()
+        self.audio_queue: queue.Queue[Any] = queue.Queue()
         self._stop_event = threading.Event()
+        self._interrupt_event = threading.Event()
 
-        self.pipeline = None
-        self.worker = None
-        self.player_thread = None
-        self._initialized = False
+        self.pipeline: Any = None
+        self.worker: Optional[threading.Thread] = None
+        self.player_thread: Optional[threading.Thread] = None
+        self._initialized: bool = False
         self._lock = threading.Lock()
 
     def _load_tts_config(self) -> None:
+        """Load TTS settings from Citrine's config.yaml."""
         try:
             from src.core import config as citrine_config
 
-            self.voice = self.voice or str(citrine_config.get("tts.voice", "af_heart"))
-            self.speed = float(citrine_config.get("tts.speed", 1.2))
-            self.device = str(citrine_config.get("tts.device", "cpu"))
-            self.lang_code = str(citrine_config.get("tts.lang_code", "a"))
-            self.torch_threads = int(citrine_config.get("tts.torch_threads", 4))
-            self.samplerate = int(citrine_config.get("tts.samplerate", 24000))
+            self.enabled = bool(citrine_config.get("tts.enabled", True))
+            self.voice = str(citrine_config.get("tts.voice", self.voice))
+            self.speed = float(citrine_config.get("tts.speed", self.speed))
+            self.device = str(citrine_config.get("tts.device", self.device))
+            self.lang_code = str(citrine_config.get("tts.lang_code", self.lang_code))
+            self.torch_threads = int(citrine_config.get("tts.torch_threads", self.torch_threads))
+            self.samplerate = int(citrine_config.get("tts.samplerate", self.samplerate))
+            self.split_pattern = str(citrine_config.get("tts.split_pattern", self.split_pattern))
         except Exception as e:
-            import logging
+            logger.warning(f"Could not load TTS config: {e}")
 
-            logging.getLogger("citrine.tts").warning(f"Could not load TTS config: {e}")
-            self.voice = self.voice or "af_heart"
-            self.torch_threads = 4
-            self.samplerate = 24000
-
-    def _ensure_initialized(self):
+    def _ensure_initialized(self) -> None:
+        """Lazily start worker and player threads on first speak() call."""
         with self._lock:
             if self._initialized:
                 return
 
-            # Start the background worker
             self.worker = threading.Thread(
                 target=self._process_queue, daemon=True, name="TTS_Worker"
             )
@@ -68,95 +88,157 @@ class KokoroTTS:
 
             self._initialized = True
 
-    def speak(self, text: str):
-        """Pushes text chunks to the audio engine."""
-        if not text.strip():
+    def speak(self, text: str) -> None:
+        """Push text to the TTS pipeline for synthesis and playback.
+
+        Text is sanitized through tts_parser.sanitize_text() before being
+        split on newlines and queued for the background worker.
+        """
+        if not self.enabled or not text.strip():
             return
 
         self._ensure_initialized()
 
-        # Sanitize text to remove characters that crash py-kokoro/misaki
-        import re
+        # Clear any previous interrupt so new speech can flow
+        self._interrupt_event.clear()
 
-        safe_text = re.sub(r"[#<=\\^|•]+", " ", text)
-
-        # Differentiate 'deamonic' / 'daemon' from 'demonic' / 'demon'
+        # Run through the unified text normalization pipeline
         from src.core.tts_parser import sanitize_text
         safe_text = sanitize_text(text)
 
-        for chunk in re.split(r"\n+", safe_text):
+        if not safe_text.strip():
+            return
+
+        # Split on paragraph boundaries and queue each chunk
+        for chunk in re.split(r"\n\n+", safe_text):
             chunk = chunk.strip()
             if chunk:
                 self.text_queue.put(chunk)
 
-    def _process_queue(self):
-        """Consumes text, generates audio, and queues it for playback."""
-        # Import heavy libraries here in the background thread to prevent blocking the UI
+    def flush(self) -> None:
+        """Clear all pending text and audio without stopping the threads.
+
+        Use this when the user starts a new turn and old speech is no longer relevant.
+        """
+        self._drain_queue(self.text_queue)
+        self._drain_queue(self.audio_queue)
+
+    def interrupt(self) -> None:
+        """Immediately stop current playback and clear all pending speech.
+
+        Use this when the user presses Escape/abort.
+        """
+        self._interrupt_event.set()
+        self.flush()
+        try:
+            import sounddevice as sd
+            sd.stop()
+        except Exception:
+            pass
+
+    def _process_queue(self) -> None:
+        """Worker thread: consume text, generate audio via KPipeline, queue for playback."""
+        # Import heavy libraries here in the background thread to avoid blocking the UI
         global torch, np, sd, KPipeline
         import torch
         import numpy as np
         import sounddevice as sd
         from kokoro import KPipeline
 
-        # Limit PyTorch CPU threads so the TTS generation doesn't starve the Textual UI
+        # Limit PyTorch CPU threads so TTS generation doesn't starve the Textual UI
         torch.set_num_threads(self.torch_threads)
 
-        # Load the pipeline dynamically from config
+        # Initialize the pipeline
         self.pipeline = KPipeline(lang_code=self.lang_code, device=self.device)
+        logger.info(
+            f"Kokoro pipeline initialized: voice={self.voice}, device={self.device}, "
+            f"lang_code={self.lang_code}, speed={self.speed}"
+        )
 
         while not self._stop_event.is_set():
             try:
-                # Wait for text from the agent
                 text = self.text_queue.get(timeout=0.5)
             except queue.Empty:
+                continue
+
+            # Skip if interrupted while waiting
+            if self._interrupt_event.is_set():
                 continue
 
             try:
                 if self.pipeline is None:
                     continue
-                # Generate the audio chunks for the whole sentence
-                generator = self.pipeline(text, voice=self.voice, speed=self.speed)  # type: ignore
-                full_audio = []
-                for i, (_, _, audio) in enumerate(generator):
+
+                generator = self.pipeline(
+                    text,
+                    voice=self.voice,
+                    speed=self.speed,
+                    split_pattern=self.split_pattern,
+                )
+
+                # Stream audio chunks incrementally instead of concatenating everything.
+                # This reduces time-to-first-audio for long paragraphs.
+                for _gs, _ps, audio in generator:
+                    if self._interrupt_event.is_set():
+                        break
                     if audio is not None:
-                        full_audio.append(audio)
+                        self.audio_queue.put(audio)
 
-                if full_audio:
-                    import numpy as np
-
-                    self.audio_queue.put(np.concatenate(full_audio))
             except Exception as e:
-                import logging
+                logger.error(f"TTS generation failed: {e}")
 
-                logging.getLogger("citrine.tts").error(f"TTS generation failed: {e}")
-
-    def _playback_worker(self):
-        """Plays audio chunks sequentially as they are generated."""
+    def _playback_worker(self) -> None:
+        """Player thread: dequeue and play audio chunks sequentially."""
         import sounddevice as sd
 
         while not self._stop_event.is_set():
             try:
                 audio = self.audio_queue.get(timeout=0.5)
-                sd.play(audio, samplerate=self.samplerate)
-                sd.wait()
             except queue.Empty:
                 continue
 
-    def shutdown(self):
-        """Cleanly terminates the TTS worker threads."""
-        self._stop_event.set()
-        if self.worker and self.worker.is_alive():
-            self.worker.join(timeout=1.0)
-        if self.player_thread and self.player_thread.is_alive():
-            self.player_thread.join(timeout=1.0)
+            # Skip playback if interrupted
+            if self._interrupt_event.is_set():
+                continue
 
-        # Stop sounddevice streams if necessary
+            try:
+                sd.play(audio, samplerate=self.samplerate)
+                # Poll for completion so we can respond to interrupts quickly
+                stream = sd.get_stream()
+                while stream is not None and stream.active:
+                    if self._interrupt_event.is_set():
+                        sd.stop()
+                        break
+                    self._stop_event.wait(timeout=0.05)
+                    stream = sd.get_stream()
+            except Exception as e:
+                # sounddevice may raise if no output device is available
+                logger.debug(f"TTS playback issue: {e}")
+
+    def shutdown(self) -> None:
+        """Cleanly terminate the TTS worker threads and stop all playback."""
+        self._stop_event.set()
+        self.flush()
+
+        if self.worker and self.worker.is_alive():
+            self.worker.join(timeout=2.0)
+        if self.player_thread and self.player_thread.is_alive():
+            self.player_thread.join(timeout=2.0)
+
         try:
             import sounddevice as sd
-
             sd.stop()
         except Exception:
             pass
+
+    @staticmethod
+    def _drain_queue(q: queue.Queue) -> None:
+        """Empty a queue without blocking."""
+        while True:
+            try:
+                q.get_nowait()
+            except queue.Empty:
+                break
 
 
 # Global Singleton

@@ -603,12 +603,10 @@ class ReActAgent:
                                 
                                 try:
                                     from src.core.tts_engine import tts
-                                    from src.agents.streaming import clean_for_tts
+                                    from src.core.tts_parser import clean_for_tts
                                     
-                                    # Replace code blocks with a spoken transition before passing to TTS
-                                    spoken_text = re.sub(r'```.*?```', ' Code snippet provided. ', final_text, flags=re.DOTALL)
-                                    
-                                    clean_text_tts = clean_for_tts(spoken_text)
+                                    # clean_for_tts now handles code blocks, markdown, emojis, etc.
+                                    clean_text_tts = clean_for_tts(final_text)
                                     if clean_text_tts:
                                         tts.speak(clean_text_tts)
                                 except Exception:

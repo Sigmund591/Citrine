@@ -1,6 +1,26 @@
-# Add words or names that the TTS engine mispronounces here.
+# Citrine Pronunciation Dictionary
+# ─────────────────────────────────────────────────────────────────────────────
+# Fixes words that Kokoro/Misaki mispronounces.
+#
 # Format:
-# "Word": "Phonetic Pronunciation"
+#   "Word": "Phonetic Spelling"
+#
+# The phonetic spelling should be how you want Kokoro to SAY the word,
+# written as a natural English respelling that Kokoro will pronounce correctly.
+#
+# For Kokoro's bracket phoneme override syntax, use:
+#   "Word": "[Word/IPA phonemes/]"
+# Example:
+#   "Kokoro": "[Kokoro/kˈOkəɹO/]"
+#
+# Tips:
+#   - Test your respelling by saying it aloud — if it sounds right to YOU,
+#     Kokoro will likely handle it too.
+#   - Entries are case-insensitive by default (matches "daemon", "Daemon", "DAEMON").
+#   - Word boundaries are enforced, so "daemon" won't match "daemonic".
+#
+# ── Daemon / Daemonic ────────────────────────────────────────────────────────
+# Technical term from Unix/computing. Kokoro tends to say "demon" instead of "daymon".
 
 "deamonic": "daymonic"
 "daemonic": "daymonic"
@@ -8,19 +28,88 @@
 "daemon": "daymon"
 "deamons": "daymons"
 "daemons": "daymons"
+
+# ── Proper Names ─────────────────────────────────────────────────────────────
+
 "Franz": "Frahnz"
-"WWI": "World War One"
-"WWII": "World War Two"
-"World War I": "World War One"
-"World War II": "World War Two"
+"Cyrus": "Sai Rus"
+"Berneal": "Bur nail"
+"Eleanor": "El-uh-nor"
+"Mai": "my"
+
+# ── Latin / Foreign Phrases ──────────────────────────────────────────────────
+
 "Universitas": "yoo-nih-ver-sih-tahs"
 "amor fati": "amor fah-tee"
 "Puer Aeternus": "poo-air ee-tur-nus"
 "Puer Eternus": "poo-air ee-tur-nus"
 "Unus Mundus": "oo-noos moon-doos"
+"et cetera": "et setera"
+"mea culpa": "may-ah kulpah"
+"ad hoc": "ad hok"
+"vice versa": "vy-suh vur-suh"
+"per se": "pur say"
+"bona fide": "bona fydee"
+"de facto": "deh fakto"
+"quid pro quo": "kwid pro kwo"
+"status quo": "stah-tus kwo"
+
+# ── Japanese Names ───────────────────────────────────────────────────────────
+
 "Susano-oh": "soo-sah-no-oh"
-"Eleanor": "El-uh-nor"
-"Cyrus": "Sai Rus"
-"Berneal": "Bur nail"
+"Kokoro": "[Kokoro/kˈOkəɹO/]"
+
+# ── Historical / War References ──────────────────────────────────────────────
+
+"WWI": "World War One"
+"WWII": "World War Two"
+"World War I": "World War One"
+"World War II": "World War Two"
+
+# ── Technology Terms ─────────────────────────────────────────────────────────
+
+"async": "a-sink"
+"CUDA": "koodah"
+"ONNX": "onyx"
+"PyTorch": "pie torch"
+"NumPy": "num pie"
+"FastAPI": "fast A P I"
+"SQLite": "sequel lite"
+"PostgreSQL": "post gres Q L"
+"MySQL": "my sequel"
+"sudo": "sue doo"
+"CLI": "C L I"
+"GUI": "gooey"
+"API": "A P I"
+"JSON": "jay son"
+"YAML": "yammel"
+"TOML": "tommel"
+"OAuth": "oh auth"
+"UUID": "you you eye dee"
+"regex": "rej ex"
+"STDIN": "standard in"
+"STDOUT": "standard out"
+"STDERR": "standard error"
+"localhost": "local host"
+"IPv4": "I P version four"
+"IPv6": "I P version six"
+"HTTP": "H T T P"
+"HTTPS": "H T T P S"
+"SSH": "S S H"
+"SSL": "S S L"
+"TLS": "T L S"
+"DNS": "D N S"
+"TCP": "T C P"
+"UDP": "U D P"
+
+# ── Citrine-Specific ─────────────────────────────────────────────────────────
+
 "LORIAN": "Lorian"
-"Mai": "my"
+"Citrine": "Sihtreen"
+"Misaki": "Mee-sah-kee"
+"LiteLLM": "Lite L L M"
+"ReAct": "Re Act"
+"MCP": "M C P"
+"TUI": "T U I"
+"Textual": "Tex-chew-ul"
+"FastMCP": "Fast M C P"

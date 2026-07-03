@@ -419,6 +419,8 @@ class CitrineOS(UIBridgeMixin, App):
             self._active_worker.cancel()
             self._active_worker = None
             self._active_stream = None
+            # Immediately stop any in-progress TTS playback and clear pending speech
+            tts.interrupt()
             self.warn("Action aborted by user.")
             self.notify("Aborted", severity="warning", timeout=2)
             self.update_status("Idle", None, None)

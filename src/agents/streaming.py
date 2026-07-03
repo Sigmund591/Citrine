@@ -1,6 +1,6 @@
 # Citrine v0.1.0
 # src/agents/streaming.py
-# Version: 1
+# Version: 2
 # Purpose: Encapsulates streaming from the kernel, parsing reasoning tags, and updating the UI.
 
 import time
@@ -13,18 +13,12 @@ import xml.etree.ElementTree as ET
 from src.core.schemas import KernelRequest
 from src.kernel.kernel_adapter import KernelAdapter
 from src.core.tts_engine import tts
+from src.core.tts_parser import clean_for_tts
 import asyncio
 
 
-def clean_for_tts(text: str) -> str:
-    """Prepare text for TTS by translating symbols and removing emojis/markdown/xml."""
-    text = re.sub(r"<[^>]+>", "", text)
-    text = text.replace("_", " underscore ")
-    text = re.sub(r"[*~`#]+", "", text)
-    text = re.sub(r"\[([^\]]+)\]\([^\)]+\)", r"\1", text)
-    # Strip common emoji ranges
-    text = re.sub(r"[\U0001f300-\U0001f64f\U0001f680-\U0001f6ff\U0001f900-\U0001f9ff\U0001fa70-\U0001faff\u2600-\u26ff\u2700-\u27bf]", "", text)
-    return text.strip()
+# clean_for_tts is now imported from src.core.tts_parser
+# It provides a comprehensive text normalization pipeline for Kokoro TTS.
 
 
 class StreamHandler:
@@ -130,12 +124,14 @@ class StreamHandler:
             elif kind == "agent":
                 agent_list.append(text)
 
-                # Toggle code block tracking so she doesn't read Python aloud
-                if "```" in text:
-                    if not in_code_block:
-                        # We are entering a code block, add a spoken transition
-                        tts_buffer += " Code snippet provided. "
-                    in_code_block = not in_code_block
+                # Toggle code block tracking so she doesn't read Python aloud.
+                # Count fence markers to handle chunks with multiple ``` correctly.
+                fence_count = text.count("```")
+                if fence_count > 0:
+                    for _ in range(fence_count):
+                        if not in_code_block:
+                            tts_buffer += " Code snippet provided. "
+                        in_code_block = not in_code_block
 
                 if not in_code_block and "```" not in text:
                     tts_buffer += text

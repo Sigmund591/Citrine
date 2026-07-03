@@ -1,22 +1,37 @@
+# Citrine v0.1.0
+# src/core/tts_parser.py
+# Version: 3
+# Purpose: Comprehensive text normalization and pronunciation override pipeline for Kokoro TTS.
+# Handles: numbers, currencies, abbreviations, URLs, emails, emojis, markdown,
+#           Roman numerals, pronunciation dictionary with Kokoro bracket notation support,
+#           and unsafe character stripping.
+
 import re
 import os
 import yaml
 import logging
 from pathlib import Path
+from typing import Optional
 
-_PRONUNCIATION_CACHE = {}
-_LAST_MODIFIED_TIME = 0.0
+logger = logging.getLogger("citrine.tts_parser")
+
+# ── Pronunciation Dictionary Cache ──────────────────────────────────────────────
+
+_PRONUNCIATION_CACHE: dict = {}
+_COMPILED_PATTERNS: list[tuple[re.Pattern, str]] = []
+_LAST_MODIFIED_TIME: float = 0.0
+
 
 def get_pronunciations() -> dict:
     """Loads the pronunciations.yaml file, caching it unless it has been modified."""
-    global _PRONUNCIATION_CACHE, _LAST_MODIFIED_TIME
-    
+    global _PRONUNCIATION_CACHE, _COMPILED_PATTERNS, _LAST_MODIFIED_TIME
+
     workspace_root = Path(__file__).resolve().parents[2]
     config_path = workspace_root / ".citrine" / "pronunciations.yaml"
-    
+
     if not config_path.exists():
         return {}
-        
+
     try:
         current_mtime = os.path.getmtime(config_path)
         if current_mtime > _LAST_MODIFIED_TIME:
@@ -27,44 +42,602 @@ def get_pronunciations() -> dict:
                 else:
                     _PRONUNCIATION_CACHE = {}
             _LAST_MODIFIED_TIME = current_mtime
+            # Precompile regex patterns for all dictionary entries
+            _COMPILED_PATTERNS = _compile_pronunciation_patterns(_PRONUNCIATION_CACHE)
     except Exception as e:
-        logging.getLogger("citrine.tts_parser").warning(f"Could not load pronunciations.yaml: {e}")
-        
+        logger.warning(f"Could not load pronunciations.yaml: {e}")
+
     return _PRONUNCIATION_CACHE
 
+
+def _compile_pronunciation_patterns(
+    pronunciations: dict,
+) -> list[tuple[re.Pattern, str]]:
+    """Precompile regex patterns from the pronunciation dictionary for efficient reuse."""
+    patterns = []
+    for word, phonetic in pronunciations.items():
+        escaped = re.escape(word)
+        # Use case-insensitive matching by default for natural text
+        pattern = re.compile(rf"\b{escaped}\b", re.IGNORECASE)
+        patterns.append((pattern, str(phonetic)))
+    return patterns
+
+
+# ── Number-to-Words Conversion ──────────────────────────────────────────────────
+
+_ONES = [
+    "", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+    "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
+    "seventeen", "eighteen", "nineteen",
+]
+_TENS = [
+    "", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
+]
+_SCALES = ["", "thousand", "million", "billion", "trillion"]
+
+
+def _int_to_words(n: int) -> str:
+    """Convert a non-negative integer to English words."""
+    if n == 0:
+        return "zero"
+    if n < 0:
+        return "negative " + _int_to_words(-n)
+
+    parts = []
+    scale_idx = 0
+    while n > 0:
+        chunk = n % 1000
+        if chunk:
+            chunk_words = _three_digit_to_words(chunk)
+            scale = _SCALES[scale_idx] if scale_idx < len(_SCALES) else ""
+            if scale:
+                parts.append(f"{chunk_words} {scale}")
+            else:
+                parts.append(chunk_words)
+        n //= 1000
+        scale_idx += 1
+
+    return " ".join(reversed(parts))
+
+
+def _three_digit_to_words(n: int) -> str:
+    """Convert a number 1-999 to English words."""
+    if n >= 100:
+        hundreds = _ONES[n // 100] + " hundred"
+        remainder = n % 100
+        if remainder:
+            return hundreds + " " + _two_digit_to_words(remainder)
+        return hundreds
+    return _two_digit_to_words(n)
+
+
+def _two_digit_to_words(n: int) -> str:
+    """Convert a number 1-99 to English words."""
+    if n < 20:
+        return _ONES[n]
+    tens = _TENS[n // 10]
+    ones = _ONES[n % 10]
+    return f"{tens} {ones}".strip() if ones else tens
+
+
+def _year_to_words(year: int) -> str:
+    """Convert a 4-digit year to natural spoken English."""
+    if 2000 <= year <= 2009:
+        return "two thousand" + (" " + _ONES[year - 2000] if year > 2000 else "")
+    if 2010 <= year <= 2099:
+        return "twenty " + _two_digit_to_words(year - 2000)
+    if 1000 <= year <= 1999:
+        first_half = year // 100
+        second_half = year % 100
+        result = _two_digit_to_words(first_half)
+        if second_half == 0:
+            return result + " hundred"
+        if second_half < 10:
+            return result + " oh " + _ONES[second_half]
+        return result + " " + _two_digit_to_words(second_half)
+    return _int_to_words(year)
+
+
+_ORDINAL_MAP = {
+    "1st": "first", "2nd": "second", "3rd": "third", "4th": "fourth",
+    "5th": "fifth", "6th": "sixth", "7th": "seventh", "8th": "eighth",
+    "9th": "ninth", "10th": "tenth", "11th": "eleventh", "12th": "twelfth",
+    "13th": "thirteenth", "14th": "fourteenth", "15th": "fifteenth",
+    "16th": "sixteenth", "17th": "seventeenth", "18th": "eighteenth",
+    "19th": "nineteenth", "20th": "twentieth", "21st": "twenty first",
+    "22nd": "twenty second", "23rd": "twenty third", "30th": "thirtieth",
+    "31st": "thirty first",
+}
+
+
+# ── Roman Numeral Conversion ────────────────────────────────────────────────────
+
+_ROMAN_VALUES = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
+_ROMAN_PATTERN = re.compile(
+    r"\b(M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3}))\b"
+)
+
+
+def _roman_to_int(s: str) -> int:
+    """Convert a Roman numeral string to an integer."""
+    result = 0
+    prev = 0
+    for char in reversed(s.upper()):
+        val = _ROMAN_VALUES.get(char, 0)
+        if val < prev:
+            result -= val
+        else:
+            result += val
+        prev = val
+    return result
+
+
+def _replace_roman_numerals(text: str) -> str:
+    """Replace Roman numerals in context (preceded by chapter/act/part/section/etc.)."""
+    # Only replace Roman numerals when preceded by contextual words to avoid
+    # false positives on "I" (pronoun), "a" etc.
+    context_words = r"(?:chapter|act|part|section|volume|book|episode|appendix|figure|table|item|step|phase|tier|level|grade|class|type|version|v|no\.|number|#)"
+
+    def replace_match(match: re.Match) -> str:
+        numeral = match.group(2).upper()
+        value = _roman_to_int(numeral)
+        if value == 0:
+            return match.group(0)
+        return f"{match.group(1)} {_int_to_words(value)}"
+
+    return re.sub(
+        rf"({context_words})\s+([IVXLCDM]+)\b",
+        replace_match,
+        text,
+        flags=re.IGNORECASE,
+    )
+
+
+# ── Abbreviation Expansion ──────────────────────────────────────────────────────
+
+_ABBREVIATIONS: dict[str, str] = {
+    "e.g.": "for example",
+    "i.e.": "that is",
+    "etc.": "et cetera",
+    "vs.": "versus",
+    "vs": "versus",
+    "Dr.": "Doctor",
+    "Mr.": "Mister",
+    "Mrs.": "Missus",
+    "Ms.": "Miz",
+    "Prof.": "Professor",
+    "Jr.": "Junior",
+    "Sr.": "Senior",
+    "St.": "Saint",
+    "Dept.": "Department",
+    "approx.": "approximately",
+    "govt.": "government",
+    "Ave.": "Avenue",
+    "Blvd.": "Boulevard",
+    "Rd.": "Road",
+    "Ln.": "Lane",
+    "Ct.": "Court",
+    "Inc.": "Incorporated",
+    "Ltd.": "Limited",
+    "Corp.": "Corporation",
+    "Co.": "Company",
+    "Jan.": "January",
+    "Feb.": "February",
+    "Mar.": "March",
+    "Apr.": "April",
+    "Jun.": "June",
+    "Jul.": "July",
+    "Aug.": "August",
+    "Sep.": "September",
+    "Oct.": "October",
+    "Nov.": "November",
+    "Dec.": "December",
+    "w/": "with",
+    "w/o": "without",
+    "b/c": "because",
+    "b/w": "between",
+}
+
+# Precompile abbreviation patterns (sorted longest-first to prevent partial matches)
+_ABBREV_PATTERNS: list[tuple[re.Pattern, str]] = []
+for _abbr, _expansion in sorted(_ABBREVIATIONS.items(), key=lambda x: -len(x[0])):
+    _escaped = re.escape(_abbr)
+    # Use word boundary where appropriate; abbreviations ending in "/" need special handling
+    if _abbr.endswith("/"):
+        _ABBREV_PATTERNS.append((re.compile(rf"{_escaped}"), _expansion + " "))
+    else:
+        _ABBREV_PATTERNS.append((re.compile(rf"\b{_escaped}"), _expansion))
+
+
+# ── Currency Symbols ────────────────────────────────────────────────────────────
+
+_CURRENCY_MAP = {
+    "$": "dollars",
+    "€": "euros",
+    "£": "pounds",
+    "¥": "yen",
+    "₹": "rupees",
+    "₩": "won",
+    "₿": "bitcoin",
+}
+
+
+def _expand_currency(text: str) -> str:
+    """Expand currency symbols with amounts to spoken form."""
+    def replace_currency(match: re.Match) -> str:
+        symbol = match.group(1)
+        amount_str = match.group(2).replace(",", "")
+        currency_name = _CURRENCY_MAP.get(symbol, "units")
+
+        if "." in amount_str:
+            parts = amount_str.split(".", 1)
+            main = int(parts[0]) if parts[0] else 0
+            cents = int(parts[1][:2]) if parts[1] else 0  # Truncate to 2 decimal places
+            main_words = _int_to_words(main)
+            if cents > 0:
+                cents_words = _int_to_words(cents)
+                if symbol == "$":
+                    return f"{main_words} dollars and {cents_words} cents"
+                elif symbol == "€":
+                    return f"{main_words} euros and {cents_words} cents"
+                elif symbol == "£":
+                    return f"{main_words} pounds and {cents_words} pence"
+                else:
+                    return f"{main_words} point {cents_words} {currency_name}"
+            return f"{main_words} {currency_name}"
+        else:
+            amount = int(amount_str)
+            return f"{_int_to_words(amount)} {currency_name}"
+
+    # Match currency symbol followed by a number
+    currency_symbols = re.escape("".join(_CURRENCY_MAP.keys()))
+    return re.sub(
+        rf"([{currency_symbols}])\s*(\d[\d,]*\.?\d*)",
+        replace_currency,
+        text,
+    )
+
+
+# ── Fractions ───────────────────────────────────────────────────────────────────
+
+_FRACTION_MAP: dict[str, str] = {
+    "1/2": "one half",
+    "1/3": "one third",
+    "2/3": "two thirds",
+    "1/4": "one quarter",
+    "3/4": "three quarters",
+    "1/5": "one fifth",
+    "2/5": "two fifths",
+    "3/5": "three fifths",
+    "4/5": "four fifths",
+    "1/8": "one eighth",
+    "3/8": "three eighths",
+    "5/8": "five eighths",
+    "7/8": "seven eighths",
+    "1/10": "one tenth",
+    "1/16": "one sixteenth",
+}
+
+
+def _expand_fractions(text: str) -> str:
+    """Replace common fractions with spoken equivalents."""
+    for frac, spoken in _FRACTION_MAP.items():
+        text = text.replace(frac, spoken)
+    return text
+
+
+# ── Percentages ─────────────────────────────────────────────────────────────────
+
+_PERCENT_PATTERN = re.compile(r"(\d+\.?\d*)\s*%")
+
+
+def _expand_percentages(text: str) -> str:
+    """Expand percentage notation to spoken form."""
+    def replace_pct(match: re.Match) -> str:
+        num_str = match.group(1)
+        if "." in num_str:
+            return f"{num_str} percent"  # Leave decimal for Kokoro
+        try:
+            num = int(num_str)
+            if num <= 100:
+                return f"{_int_to_words(num)} percent"
+            return f"{num_str} percent"
+        except ValueError:
+            return f"{num_str} percent"
+    return _PERCENT_PATTERN.sub(replace_pct, text)
+
+
+# ── Time Expansion ──────────────────────────────────────────────────────────────
+
+_TIME_PATTERN = re.compile(
+    r"\b(\d{1,2}):(\d{2})\s*(AM|PM|am|pm|a\.m\.|p\.m\.)?\b"
+)
+
+
+def _expand_times(text: str) -> str:
+    """Expand time notation to spoken form (3:30 PM → three thirty PM)."""
+    def replace_time(match: re.Match) -> str:
+        hour = int(match.group(1))
+        minute = int(match.group(2))
+        period = match.group(3) or ""
+
+        hour_word = _int_to_words(hour)
+        if minute == 0:
+            minute_word = "o'clock" if not period else ""
+        elif minute < 10:
+            minute_word = f"oh {_int_to_words(minute)}"
+        else:
+            minute_word = _int_to_words(minute)
+
+        # Normalize period
+        period_clean = period.upper().replace(".", "") if period else ""
+        if period_clean == "AM":
+            period_clean = "A M"
+        elif period_clean == "PM":
+            period_clean = "P M"
+
+        parts = [hour_word, minute_word, period_clean]
+        return " ".join(p for p in parts if p)
+
+    return _TIME_PATTERN.sub(replace_time, text)
+
+
+# ── Hashtags and Usernames ──────────────────────────────────────────────────────
+
+_HASHTAG_PATTERN = re.compile(r"#([A-Za-z][A-Za-z0-9_]*)")
+_USERNAME_PATTERN = re.compile(r"@([A-Za-z][A-Za-z0-9_]*)")
+
+
+def _split_camel_case(s: str) -> str:
+    """Split CamelCase, PascalCase, and trailing acronyms into separate words.
+    
+    Examples:
+        KokoroTTS -> Kokoro TTS
+        OpenSource -> Open Source  
+        HTMLParser -> HTML Parser
+    """
+    # Insert space before a run of uppercase followed by lowercase (HTMLParser -> HTML Parser)
+    s = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1 \2", s)
+    # Insert space between lowercase and uppercase (openSource -> open Source)
+    s = re.sub(r"([a-z])([A-Z])", r"\1 \2", s)
+    return s
+
+
+def _expand_hashtags(text: str) -> str:
+    """Expand #HashTags to spoken form by splitting camelCase."""
+    def replace_hashtag(match: re.Match) -> str:
+        tag = match.group(1)
+        return _split_camel_case(tag)
+    return _HASHTAG_PATTERN.sub(replace_hashtag, text)
+
+
+def _expand_usernames(text: str) -> str:
+    """Expand @usernames to spoken form."""
+    def replace_username(match: re.Match) -> str:
+        name = match.group(1)
+        return f"at {name}"
+    return _USERNAME_PATTERN.sub(replace_username, text)
+
+
+# ── Units and Measurements ──────────────────────────────────────────────────────
+
+_UNIT_MAP: dict[str, str] = {
+    "kg": "kilograms", "g": "grams", "mg": "milligrams",
+    "lb": "pounds", "lbs": "pounds", "oz": "ounces",
+    "km": "kilometers", "m": "meters", "cm": "centimeters", "mm": "millimeters",
+    "mi": "miles", "ft": "feet", "in": "inches", "yd": "yards",
+    "mph": "miles per hour", "kph": "kilometers per hour",
+    "GB": "gigabytes", "MB": "megabytes", "KB": "kilobytes", "TB": "terabytes",
+    "GHz": "gigahertz", "MHz": "megahertz", "kHz": "kilohertz", "Hz": "hertz",
+    "ms": "milliseconds", "ns": "nanoseconds",
+    "kW": "kilowatts", "MW": "megawatts",
+}
+
+# Build pattern matching number+unit (e.g., 5kg, 100mph, 2.5GB)
+# Sort by length descending so "MHz" matches before "Hz"
+_UNIT_PATTERN = re.compile(
+    r"(\d+\.?\d*)\s*(" + "|".join(
+        re.escape(u) for u in sorted(_UNIT_MAP.keys(), key=len, reverse=True)
+    ) + r")\b"
+)
+
+
+def _expand_units(text: str) -> str:
+    """Expand number+unit combinations to spoken form."""
+    def replace_unit(match: re.Match) -> str:
+        num = match.group(1)
+        unit = match.group(2)
+        spoken_unit = _UNIT_MAP.get(unit, unit)
+        return f"{num} {spoken_unit}"
+    return _UNIT_PATTERN.sub(replace_unit, text)
+
+
+# ── Symbol Expansion ────────────────────────────────────────────────────────────
+
+def _expand_symbols(text: str) -> str:
+    """Expand common symbols to their spoken equivalents."""
+    # Degree symbol
+    text = re.sub(r"(\d+)°([CF])\b", lambda m: f"{m.group(1)} degrees {'Fahrenheit' if m.group(2) == 'F' else 'Celsius'}", text)
+    text = re.sub(r"(\d+)°", r"\1 degrees", text)
+    # Ampersand
+    text = text.replace(" & ", " and ")
+    text = re.sub(r"&(?=[A-Za-z])", "and ", text)
+    # C++ and similar
+    text = re.sub(r"\bC\+\+", "C plus plus", text)
+    text = re.sub(r"\bC\#", "C sharp", text)
+    text = re.sub(r"\bF\#", "F sharp", text)
+    # At sign (standalone, not username)
+    text = re.sub(r"(?<![A-Za-z0-9])@(?![A-Za-z])", "at ", text)
+    return text
+
+
+# ── URL and Email Handling ──────────────────────────────────────────────────────
+
+_URL_PATTERN = re.compile(
+    r"https?://[^\s<>\"\')]+|www\.[^\s<>\"\')]+",
+    re.IGNORECASE,
+)
+_EMAIL_PATTERN = re.compile(
+    r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b"
+)
+
+
+# ── Emoji Stripping ────────────────────────────────────────────────────────────
+
+_EMOJI_PATTERN = re.compile(
+    "["
+    "\U0001f300-\U0001f64f"  # Emoticons & Symbols
+    "\U0001f680-\U0001f6ff"  # Transport & Map Symbols
+    "\U0001f700-\U0001f77f"  # Alchemical Symbols
+    "\U0001f780-\U0001f7ff"  # Geometric Shapes Extended
+    "\U0001f800-\U0001f8ff"  # Supplemental Arrows-C
+    "\U0001f900-\U0001f9ff"  # Supplemental Symbols
+    "\U0001fa00-\U0001fa6f"  # Chess Symbols
+    "\U0001fa70-\U0001faff"  # Symbols and Pictographs Extended-A
+    "\u2600-\u26ff"          # Misc Symbols
+    "\u2700-\u27bf"          # Dingbats
+    "\u200d"                 # Zero Width Joiner
+    "\ufe0f"                 # Variation Selector
+    "✦⚙⚡✿🔹🔸💡🎯📌🔧"   # Common decorative chars used in Citrine
+    "]+",
+    flags=re.UNICODE,
+)
+
+# ── Markdown / Markup Stripping ─────────────────────────────────────────────────
+
+_XML_TAG_PATTERN = re.compile(r"<[^>]+>")
+_MARKDOWN_LINK_PATTERN = re.compile(r"\[([^\]]+)\]\([^\)]+\)")
+_MARKDOWN_FORMATTING = re.compile(r"[*~`#]+")
+_CODE_BLOCK_PATTERN = re.compile(r"```.*?```", re.DOTALL)
+_INLINE_CODE_PATTERN = re.compile(r"`[^`]+`")
+
+# ── Unsafe Characters for Kokoro / Misaki ────────────────────────────────────────
+# NOTE: Do NOT strip characters that have spoken equivalents (°, &, %, +).
+# Those are handled by dedicated expansion functions above.
+
+_UNSAFE_CHARS = re.compile(r"[#<=\\|•→←↑↓≥≤≠±×÷∞∑∏∫√∂∇∈∉⊂⊃∪∩]+")
+
+
+# ── Core Pipeline ────────────────────────────────────────────────────────────────
+
 def sanitize_text(text: str) -> str:
-    """Cleans up text and applies phonetic substitutions for the TTS engine."""
-    if not text.strip():
+    """Full text normalization pipeline for TTS.
+
+    Applies all transformations in the correct order:
+    1. Strip XML/HTML tags
+    2. Strip markdown formatting and links
+    3. Strip emojis
+    4. Expand symbols (°, &, C++, etc.) — BEFORE stripping unsafe chars
+    5. Strip remaining unsafe characters for Kokoro/Misaki
+    6. Expand abbreviations
+    7. Expand currencies
+    8. Expand percentages
+    9. Expand fractions
+    10. Expand times (3:30 PM → three thirty P M)
+    11. Expand hashtags and usernames
+    12. Expand units and measurements
+    13. Handle URLs and emails
+    14. Expand ordinals and numbers
+    15. Replace Roman numerals in context
+    16. Apply user pronunciation dictionary
+    17. Replace underscores with spaces
+    18. Normalize whitespace
+    """
+    if not text or not text.strip():
         return text
 
-    # Remove characters that crash py-kokoro/misaki
-    safe_text = re.sub(r"[#<=\\^|•]+", " ", text)
-    
-    pronunciations = get_pronunciations()
-    
-    # Apply user-defined phonetic dictionary substitutions
-    for word, phonetic in pronunciations.items():
-        escaped_word = re.escape(word)
-        safe_text = re.sub(rf"\b{escaped_word}\b", str(phonetic), safe_text, flags=re.IGNORECASE)
+    result = text
 
-    # Convert Roman numerals followed by a period (e.g., "VII.") to words
-    def replace_roman(match):
-        roman_map = {
-            "I": "One", "II": "Two", "III": "Three", "IV": "Four", "V": "Five",
-            "VI": "Six", "VII": "Seven", "VIII": "Eight", "IX": "Nine", "X": "Ten",
-            "XI": "Eleven", "XII": "Twelve", "XIII": "Thirteen", "XIV": "Fourteen",
-            "XV": "Fifteen", "XVI": "Sixteen", "XVII": "Seventeen", "XVIII": "Eighteen",
-            "XIX": "Nineteen", "XX": "Twenty"
-        }
-        numeral = match.group(1).upper()
-        if numeral in roman_map:
-            return roman_map[numeral] + "."
-        return match.group(0)
+    # 1. Strip XML/HTML tags
+    result = _XML_TAG_PATTERN.sub("", result)
 
-    safe_text = re.sub(r"\b([IVX]+)\.(?=\s|$)", replace_roman, safe_text, flags=re.IGNORECASE)
+    # 2. Extract semantic content from # and @ BEFORE markdown stripping removes them
+    result = _URL_PATTERN.sub(" link provided ", result)
+    result = _EMAIL_PATTERN.sub(" email address ", result)
+    result = _expand_hashtags(result)
+    result = _expand_usernames(result)
 
-    # Replace single newlines with spaces to preserve sentence flow,
-    # but keep double newlines (paragraphs) to prevent a massive block from failing entirely
-    safe_text = re.sub(r"(?<!\n)\n(?!\n)", " ", safe_text)
+    # 3. Strip markdown
+    result = _CODE_BLOCK_PATTERN.sub(" Code snippet provided. ", result)
+    result = _INLINE_CODE_PATTERN.sub(lambda m: m.group(0)[1:-1], result)  # Keep inline code content
+    result = _MARKDOWN_LINK_PATTERN.sub(r"\1", result)  # Keep link text
+    result = _MARKDOWN_FORMATTING.sub("", result)
 
-    return safe_text
+    # 3. Strip emojis
+    result = _EMOJI_PATTERN.sub("", result)
+
+    # 4. Expand symbols BEFORE stripping unsafe chars (so °, &, ++ get spoken equivalents)
+    result = _expand_symbols(result)
+
+    # 5. Strip remaining unsafe characters
+    result = _UNSAFE_CHARS.sub(" ", result)
+
+    # 6. Expand abbreviations
+    for pattern, expansion in _ABBREV_PATTERNS:
+        result = pattern.sub(expansion, result)
+
+    # 7. Expand currencies
+    result = _expand_currency(result)
+
+    # 8. Expand percentages (before number expansion to avoid conflicts)
+    result = _expand_percentages(result)
+
+    # 9. Expand fractions
+    result = _expand_fractions(result)
+
+    # 10. Expand time notation
+    result = _expand_times(result)
+
+    # 12. Expand units and measurements
+    result = _expand_units(result)
+
+    # 14. Expand ordinals (1st, 2nd, 3rd, etc.)
+    def replace_ordinal(match: re.Match) -> str:
+        ordinal = match.group(0).lower()
+        return _ORDINAL_MAP.get(ordinal, ordinal)
+
+    result = re.sub(r"\b\d{1,2}(?:st|nd|rd|th)\b", replace_ordinal, result, flags=re.IGNORECASE)
+
+    # 15. Expand standalone large numbers (with commas) — but NOT years or small numbers
+    def replace_number(match: re.Match) -> str:
+        num_str = match.group(0).replace(",", "")
+        try:
+            num = int(num_str)
+            # Don't expand 4-digit numbers that look like years (1000-2099)
+            if 1000 <= num <= 2099 and "," not in match.group(0):
+                return _year_to_words(num)
+            # Only expand numbers with commas or larger than 9999
+            if "," in match.group(0) or num > 9999:
+                return _int_to_words(num)
+            return match.group(0)  # Leave small numbers for Kokoro to handle natively
+        except ValueError:
+            return match.group(0)
+
+    result = re.sub(r"\b\d{1,3}(?:,\d{3})+\b|\b\d{4,}\b", replace_number, result)
+
+    # 16. Replace Roman numerals in context
+    result = _replace_roman_numerals(result)
+
+    # 17. Apply user pronunciation dictionary (precompiled patterns)
+    _ = get_pronunciations()  # Ensure cache is fresh
+    for pattern, replacement in _COMPILED_PATTERNS:
+        result = pattern.sub(replacement, result)
+
+    # 18. Replace underscores with spaces (for identifiers read aloud)
+    result = result.replace("_", " ")
+
+    # 19. Normalize whitespace
+    result = re.sub(r"(?<!\n)\n(?!\n)", " ", result)  # Single newlines → spaces
+    result = re.sub(r" {2,}", " ", result)  # Collapse multiple spaces
+    result = result.strip()
+
+    return result
+
+
+def clean_for_tts(text: str) -> str:
+    """Convenience wrapper that runs the full sanitization pipeline.
+
+    This replaces the old standalone clean_for_tts() in streaming.py.
+    Both streaming and direct speak() calls should use this single entry point.
+    """
+    return sanitize_text(text)
