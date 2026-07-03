@@ -165,4 +165,14 @@ class LocalSTT:
             pass
 
 
-stt = LocalSTT()
+# Lazy singleton: the STT subprocess is only spawned on first get_stt() call
+# (i.e., when the user first presses the PTT button), not on module import.
+_stt_instance: "LocalSTT | None" = None
+
+
+def get_stt() -> "LocalSTT":
+    """Return the shared LocalSTT instance, creating it on first call."""
+    global _stt_instance
+    if _stt_instance is None:
+        _stt_instance = LocalSTT()
+    return _stt_instance

@@ -261,9 +261,9 @@ class CitrineOS(UIBridgeMixin, App):
     async def on_unmount(self) -> None:
         # 1. Kill the STT and TTS engines first
         try:
-            from src.core.stt_engine import stt
+            from src.core.stt_engine import get_stt
 
-            stt.shutdown()
+            get_stt().shutdown()
         except Exception as e:
             logger.error(f"Failed to cleanly shutdown STT: {e}")
 
@@ -601,10 +601,11 @@ class CitrineOS(UIBridgeMixin, App):
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "stt-toggle":
-            from src.core.stt_engine import stt
+            from src.core.stt_engine import get_stt
             import logging
 
             log = logging.getLogger("citrine.stt_debug")
+            stt = get_stt()
             log.info(f"Button pressed. Current is_listening: {stt._is_listening}")
 
             if stt._is_listening:
@@ -846,7 +847,7 @@ class CitrineOS(UIBridgeMixin, App):
                 self._panel.display = True
 
             # Simple mounting of basic messages
-            from src.ui.widgets.messages import UserMessage, AgentMessage, TurnHeader
+            from src.ui.widgets.messages import UserMessage, AgentMessage, TurnHeader, SystemMessage
 
             for msg in self.chat_history:
                 role = msg.get("role")
@@ -876,16 +877,13 @@ class CitrineOS(UIBridgeMixin, App):
                             await self._timeline.mount(agent_msg)
                         agent_msg.finalize_stream()
                 elif role == "tool":
-                    from src.ui.widgets.messages import ToolCallMessage
                     tool_name = msg.get("name", "unknown")
                     is_error = content.startswith("<tool_response>\n[TOOL ERROR]") or content.startswith("[TOOL ERROR]")
-                    status = "error" if is_error else "success"
-                    tool_msg = ToolCallMessage(
-                        tool_name=tool_name,
-                        target="Restored",
-                        length=len(content),
-                        status=status,
-                        content=content
+                    icon = "✗" if is_error else "✓"
+                    level = "error" if is_error else "info"
+                    tool_msg = SystemMessage(
+                        content=f"{icon} {tool_name} → {len(content):,} chars",
+                        level=level,
                     )
                     if self._timeline:
                         await self._timeline.mount(tool_msg)

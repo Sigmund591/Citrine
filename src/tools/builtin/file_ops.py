@@ -10,6 +10,7 @@ from typing import Annotated, Any
 import os
 from src.tools.subprocess_utils import run_async_subprocess
 from pathlib import Path
+from src.core import config as citrine_config
 
 INJECTED_PROMPT_FILES = {
     "identity.md",
@@ -29,7 +30,15 @@ def _is_system_prompt(path: str | Path) -> bool:
 async def _maybe_commit_memory(
     executor_instance: Any, resolved_path: Path, action: str
 ):
-    """If the operation modified the semantic memory repository, create an atomic commit."""
+    """If the operation modified the semantic memory repository, create an atomic commit.
+
+    Disabled by default. Opt in via `memory.git_versioning: true` in config.yaml.
+    """
+    # Short-circuit if git versioning is disabled (default: off).
+    # Prevents silent subprocess failures when .citrine/memory isn't a git repo.
+    if not citrine_config.get("memory.git_versioning", False):
+        return
+
     try:
         memory_dir = get_executor().workspace_root / ".citrine" / "memory"
         if not resolved_path.is_relative_to(memory_dir):

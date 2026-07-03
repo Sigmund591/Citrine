@@ -8,6 +8,7 @@ from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP
 from src.tools.code_intelligence import ASTManager
+from src.tools.tool_allowlist import DEFAULT_UNLOCKED_TOOLS
 
 # Configuration
 try:
@@ -34,23 +35,20 @@ def get_executor() -> "ToolExecutor":
 
 
 class _LegacyRegistryProxy:
+    """Boot-time tool registry used before the MCP client connects.
+
+    This proxy is replaced by MCPClientManager after on_mount(). It exists so the
+    tool dispatch path in main.py works before the MCP subprocess is fully alive.
+
+    The `unlocked_tools` set is initialised from DEFAULT_UNLOCKED_TOOLS (the canonical
+    allowlist in tool_allowlist.py) and can be expanded at runtime via unlock_tool().
+    mcp_server.py reads from the same constant to mark locked tools at server startup,
+    ensuring both sides agree on which tools are available by default.
+    """
+
     def __init__(self):
-        self.unlocked_tools = {
-            "file_system_op",
-            "session_manager",
-            "remember_fact",
-            "update_scratchpad",
-            "list_skills",
-            "load_skill",
-            "list_workspaces",
-            "codebase_search",
-            "sync_semantic_index",
-            "get_env",
-            "web_search",
-            "fetch_urls",
-            "final_response",
-            "run_python_snippet",
-        }
+        # Mutable per-session copy: unlock_tool() adds to this at runtime.
+        self.unlocked_tools: set[str] = set(DEFAULT_UNLOCKED_TOOLS)
 
     def unlock_tool(self, name: str):
         self.unlocked_tools.add(name)

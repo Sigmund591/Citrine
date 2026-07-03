@@ -25,7 +25,6 @@ from src.ui.widgets.messages import (
     AgentMessage,
     ThinkingMessage,
     SystemMessage,
-    ToolCallMessage,
     TurnHeader,
     ToolTerminalWidget,
 )
@@ -229,7 +228,7 @@ class UIBridgeMixin(BaseClass):
         duration_ms: int | None = None,
     ) -> None:
         def _do():
-            # We no longer mount ToolCallMessage here, since create_streaming_terminal handles the widget.
+            # Tool call widgets are created by create_streaming_terminal(), not here.
             self._throttled_scroll(force=True)
             if getattr(self, "_status_bar", None):
                 self._status_bar.state = "Executing"

@@ -201,16 +201,23 @@ def load_skill(
         content = skill_file.read_text(encoding="utf-8")
         import re
 
-        unlocked = "its tools"
+        tools_list: list[str] = []
         match = re.search(r"allowed-tools:\s*(.+)", content)
         if match:
             tools_list = re.findall(r"[\w_-]+", match.group(1))
-            if tools_list:
-                unlocked = f"tools: {', '.join(tools_list)}"
+
+        # ARCHITECTURE NOTE: load_skill runs inside the MCP server subprocess and therefore
+        # cannot directly call tool_registry.unlock_tool() in the main process.
+        # The actual unlock is delegated to agent_loop.py, which parses the structured
+        # [UNLOCKED_TOOLS: ...] marker from this response and calls unlock_tool() there.
+        # This is intentional cross-process IPC, not a missing implementation.
+        unlocked_marker = (
+            f"[UNLOCKED_TOOLS: {', '.join(tools_list)}]" if tools_list else "[UNLOCKED_TOOLS: none]"
+        )
 
         return (
-            f"[SYSTEM SUCCESS] Skill '{skill_name}' loaded! "
-            f"The following tools are now UNLOCKED and ready for you to call: {unlocked}\n"
+            f"[SYSTEM SUCCESS] Skill '{skill_name}' loaded!\n"
+            f"{unlocked_marker}\n"
             f"DO NOT CALL load_skill FOR THIS SKILL AGAIN.\n\n"
             f"--- {skill_file.relative_to(get_executor().install_dir)} ---\n"
             f"{content}"

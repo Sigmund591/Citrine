@@ -726,10 +726,18 @@ class ReActAgent:
                                         )
                                         self.ui.set_turn(turn_id, formatted_skill)
 
-                                        # Parse tool_result for allowed-tools
+                                        # Parse tool_result for [UNLOCKED_TOOLS: ...] structured marker (emitted by load_skill).
+                                        # Falls back to the legacy allowed-tools: frontmatter regex for backward compatibility.
+                                        # NOTE: The actual unlock call here is by design — load_skill() runs in the MCP
+                                        # subprocess and cannot reach the main-process registry directly. See load_skill() docblock.
                                         match = re.search(
-                                            r"allowed-tools:\s*(.+)", tool_result
+                                            r"\[UNLOCKED_TOOLS:\s*([^\]]+)\]", tool_result
                                         )
+                                        if not match:
+                                            # Legacy fallback: parse from SKILL.md frontmatter text
+                                            match = re.search(
+                                                r"allowed-tools:\s*(.+)", tool_result
+                                            )
                                         if match:
                                             allowed_tools = re.findall(
                                                 r"[\w_-]+", match.group(1)

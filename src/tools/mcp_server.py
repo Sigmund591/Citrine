@@ -11,7 +11,8 @@ from pathlib import Path
 # Ensure workspace root is in path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from src.tools.tool_executor import ToolExecutor, mcp, discover_builtin_tools, registry
+from src.tools.tool_executor import ToolExecutor, mcp, discover_builtin_tools
+from src.tools.tool_allowlist import DEFAULT_UNLOCKED_TOOLS
 
 # Load workspace root
 workspace_root_env = os.environ.get("CITRINE_WORKSPACE_ROOT")
@@ -52,7 +53,7 @@ if session_id_env:
 discover_builtin_tools()
 
 for name, tool in mcp._tool_manager._tools.items():
-    if name not in registry.unlocked_tools:
+    if name not in DEFAULT_UNLOCKED_TOOLS:
         if tool.description and not tool.description.startswith("[LOCKED] "):
             tool.description = "[LOCKED] " + tool.description
 

@@ -1,10 +1,9 @@
 # Citrine v0.1.0
 # src/kernel/kernel_adapter.py
-# Version: 1
+# Version: 2
 # Purpose: Sends validated generation requests to the configured local model backend.
 # Primary: KernelAdapter - Loads kernel config and normalizes responses into KernelResponse using LiteLLM.
 
-import yaml
 from pathlib import Path
 
 import os
@@ -20,23 +19,20 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(WORKSPACE_ROOT))
 
 from src.core.schemas import KernelRequest, KernelResponse  # type: ignore # noqa: E402
+from src.core import config as citrine_config
 
 
 class KernelAdapter:
-    def __init__(self, config_path: str = ".citrine/config.yaml"):
-        config_file = Path(config_path)
-        if not config_file.is_absolute():
-            config_file = WORKSPACE_ROOT / config_file
-
-        # Resolve configuration
-        with open(config_file, "r", encoding="utf-8") as f:
-            _raw = yaml.safe_load(f)
+    def __init__(self):
+        # Use the shared config singleton so that config.reload() propagates everywhere.
+        # Previously KernelAdapter parsed config.yaml independently, producing a stale copy.
+        _raw = citrine_config.raw()
         self.full_config = _raw
         self.config = _raw.get("kernel", {})
         self.verbose = _raw.get("verbose", False)
 
         self.backend = self.config.get("backend", "ollama")
-        
+
         if self.verbose:
             litellm.suppress_debug_info = False
             litellm.set_verbose = True
