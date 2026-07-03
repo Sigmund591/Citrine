@@ -11,6 +11,7 @@ The system has five distinct levels, each serving a different temporal and seman
 | Level | Name | Scope | Mechanism | Persistence |
 | --- | --- | --- | --- | --- |
 | **0** | System Prompt Injection | Per-turn | `PromptBuilder` injects `identity.md`, `FILE_TREE.md`, `MEMORY.md`, `USER.md`, `AGENTS.md`, scratchpad | Rebuilt every turn |
+| **0.5** | Workspace Wiki | Per-dream-cycle | `WorkspaceWikiLoop` scans codebase and generates `domain/workspace_overview.md` | Updated when idle daemon fires |
 | **1** | Session Timeline | Per-session | `MemoryScribe` writes turns to disk + SQLite FTS5 | Session directory |
 | **2** | Instant Memory | Cross-session | `remember_fact` tool edits `USER.md`; `update_scratchpad` writes to live pad | `USER.md` + scratchpad.md |
 | **3** | Semantic Auto-Injection | Per-turn | `SemanticSearchManager` embeds the query and injects top-K memory chunks | sqlite-vec virtual table |
@@ -50,7 +51,8 @@ The system has five distinct levels, each serving a different temporal and seman
 ├── prompts/
 │   ├── identity.md                 ← Core system prompt
 │   ├── dream.md                    ← DreamLoop system prompt
-│   └── librarian.md                ← Librarian system prompt
+│   ├── librarian.md                ← Librarian system prompt
+│   └── wiki.md                     ← Workspace wiki generator prompt
 ├── .sys_backup/                    ← Auto-backup of all critical system files
 └── logs/
     └── mcp_server.log, tui.log, etc.
@@ -121,16 +123,20 @@ Format:
 
 ```markdown
 # Citrine Memory Index
-This file acts as the semantic routing table...
+Semantic routing table for long-term memory...
 
 ## Domain (./domain/)
-- `local_llm_landscape.md` - Local LLM Landscape and Model Comparison
+- **`workspace_overview.md`** — Citrine Workspace Overview
+  _Citrine is an agentic AI coding assistant and TUI built in Python..._
+- **`local_llm_landscape.md`** — Local LLM Landscape and Model Comparison
+  _Covers model loading, VRAM management, and provider differences._
 
 ## Tools (./tools/)
-- `python_debugging.md` - Python Debugging Techniques
+- **`python_debugging.md`** — Python Debugging Techniques
+  _Breakpoint strategies, logging patterns, and common pitfalls._
 ```
 
-Each entry shows the filename and the first line of the file (stripped of `#` markers) as a description. The agent reads this to decide *which* memory files to load, rather than having all knowledge injected upfront.
+Each entry shows the filename in bold, the title (first heading), and an italicized summary extracted from the first non-heading content line (capped at 120 chars). The agent reads this to decide *which* memory files to load, rather than having all knowledge injected upfront.
 
 ### `AGENTS.md` — Project-Specific Rules
 
@@ -391,6 +397,9 @@ Every check_interval seconds (default 10):
     │   ├── Check for promotion candidates (staging files > threshold lines)
     │   ├── If any: Run DreamLoop.run_librarian(candidates)
     │   │
+    │   ├── If wiki_enabled: Run WorkspaceWikiLoop.run()
+    │   │   (Scans codebase → generates/updates domain/workspace_overview.md)
+    │   │
     │   └── Release lock, set status back to "Idle"
     │
     └── Otherwise: continue sleeping
@@ -427,6 +436,7 @@ Sends everything to the LLM with:
 | `update_user_profile` | Overwrite `USER.md` entirely (rejected if < 50 chars to prevent accidental wipes) |
 | `append_user_profile` | Append new observations to `USER.md` without overwriting (preferred) |
 | `append_staging_memory` | Append topic-specific knowledge to a staging file (e.g., `domain/react_patterns.md`) |
+| `update_staging_memory` | Rewrite an existing staging file in-place for dedup/pruning (creates `.bak` backup automatically) |
 
 **Key design decisions:**
 
@@ -462,15 +472,18 @@ After every dream, `get_promotion_candidates()` scans staging directories for `.
 ```text
 Librarian reads:
     ├── All flagged staging files (batched into one prompt)
+    ├── All existing permanent artifacts (for merge decisions)
     ├── librarian.md system prompt
     │
-    └── Calls: promote_memory_artifact(destination, filename, content)
+    └── Calls one of:
+            ├── promote_memory_artifact(destination, filename, content)
+            │       Creates a new permanent artifact with frontmatter metadata
+            │
+            └── merge_into_artifact(path, content)
+                    Updates an existing permanent artifact with new knowledge
+                    (backup created before merge)
                 │
-                ├── Validates destination is in configured_dirs
-                ├── Avoids overwriting (appends _v2 suffix)
-                ├── Writes the permanent artifact
-                │
-                └── After all promotions:
+                └── After all promotions/merges:
                     ├── Replace staging files with pointer stubs
                     ├── Rebuild MEMORY.md
                     └── Git commit the new artifacts
@@ -482,7 +495,11 @@ Librarian reads:
 
 - **Non-destructive promotion**: The staging file isn't deleted — it's replaced with a pointer stub noting the promotion. This prevents data loss if the promotion is poor quality.
 
-- **Version safety**: If a target filename already exists, the librarian writes to `{stem}_v2{suffix}` rather than overwriting.
+- **Incremental merges**: When staging content covers the same topic as an existing permanent artifact, the Librarian can merge the new knowledge into the existing file via `merge_into_artifact`, rather than creating `_v2` files. Existing artifact content is provided in the Librarian's prompt for merge decisions.
+
+- **Provenance metadata**: Promoted artifacts include YAML frontmatter with `promoted:` timestamp and `source_staging:` paths. Merged artifacts track `last_merged:` timestamps.
+
+- **Version safety**: If a target filename already exists and the Librarian chooses to promote (not merge), it writes to `{stem}_v2{suffix}` rather than overwriting.
 
 - **Git versioning**: After promotion, the entire memory directory is committed:
 
@@ -556,6 +573,8 @@ All memory tunables in `.citrine/config.yaml`:
 | --- | --- | --- |
 | `dream_idle_timeout` | 600 | Seconds of silence before the DreamLoop triggers. |
 | `promotion_threshold` | 100 | Line count at which a staging file is flagged for Librarian promotion. |
+| `wiki_enabled` | `true` | Enable workspace wiki generation during dream cycles. |
+| `wiki_max_source_chars` | 15000 | Max chars of source material fed to the wiki generator. |
 | `staging_dirs` | `[tools, domain, workflows]` | Subdirectories under `.citrine/memory/` scanned for knowledge files. |
 | `repeat_intercept_threshold` | 2 | (Used by ReAct loop, not memory directly.) |
 | `daemon_check_interval` | 10 | Seconds between daemon polling cycles. |

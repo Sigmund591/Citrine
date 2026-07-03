@@ -51,10 +51,12 @@ If in doubt, prefer `domain`.
 <output_format>
 ## OUTPUT FORMAT
 
-For each artifact you create, you MUST call the `promote_memory_artifact` tool.
+For each artifact, choose one:
+- **New topic:** Call `promote_memory_artifact` to create a new permanent file.
+- **Existing topic:** Call `merge_into_artifact` to update an existing permanent file with new knowledge. Read the existing content provided in your context, merge in the new staging knowledge, and write the complete updated file.
 
 The `filename` parameter must be lowercase with underscores, ending in `.md`. Choose a name that describes the knowledge domain, not the session history (e.g., `ollama_integration.md`, not `docker_session_notes.md`).
 The `destination` parameter must be `domain`, `tools`, or `workflows`.
 
-You must call this tool for EVERY artifact you produce in the batch.
+You must call one of these tools for EVERY artifact you produce in the batch.
 </output_format>

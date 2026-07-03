@@ -168,6 +168,27 @@ class DreamLoop:
                     },
                 },
             },
+            {
+                "type": "function",
+                "function": {
+                    "name": "update_staging_memory",
+                    "description": "Rewrite an existing staging file in-place. Use when a file has grown messy, contains duplicates, or has outdated information that should be pruned. Backs up the old version automatically.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "path": {
+                                "type": "string",
+                                "description": f"Relative path under memory directory (e.g. {self.configured_dirs[0]}/something.md)",
+                            },
+                            "content": {
+                                "type": "string",
+                                "description": "The full rewritten markdown content for the file",
+                            },
+                        },
+                        "required": ["path", "content"],
+                    },
+                },
+            },
         ]
 
         request = KernelRequest(
@@ -247,6 +268,32 @@ class DreamLoop:
                                 existing + content.strip(), encoding="utf-8"
                             )
                             produced_output = True
+
+                        elif name == "update_staging_memory":
+                            rel_path = args.get("path", "")
+                            content = args.get("content", "")
+                            if not content or not rel_path:
+                                continue
+                            is_valid_dir = any(rel_path.startswith(f"{d}/") for d in self.configured_dirs)
+                            if not is_valid_dir:
+                                continue
+                            target = (self.memory_dir / rel_path).resolve()
+                            if not target.is_relative_to(self.memory_dir.resolve()):
+                                continue
+                            # Safety: must be rewriting an EXISTING file, not creating new ones
+                            if not target.exists():
+                                self.logger.warning(f"update_staging_memory rejected: {rel_path} does not exist")
+                                continue
+                            # Reject suspiciously short rewrites (likely hallucinated)
+                            if len(content.strip()) < 50:
+                                self.logger.warning(f"Rejected short update_staging_memory for {rel_path}")
+                                continue
+                            # Backup before overwrite
+                            import shutil
+                            shutil.copy2(target, target.with_suffix(".md.bak"))
+                            target.write_text(content.strip(), encoding="utf-8")
+                            produced_output = True
+
                     except Exception as ex:
                         self.logger.error(f"DREAM_TOOL_ERROR: {ex}")
 
@@ -313,14 +360,36 @@ class DreamLoop:
         if not batch_content:
             return
 
+        # Read existing permanent artifacts so the Librarian can merge rather than duplicate
+        existing_artifacts = ""
+        for staging_dir in self.staging_dirs:
+            if not staging_dir.exists():
+                continue
+            for artifact_file in staging_dir.glob("*.md"):
+                # Skip staging files being promoted (they're in `flagged`)
+                if artifact_file in flagged:
+                    continue
+                try:
+                    content = artifact_file.read_text(encoding="utf-8")
+                    if "promoted:" in content[:200]:  # Has frontmatter = is a permanent artifact
+                        existing_artifacts += f"\n\n=== EXISTING ARTIFACT: {artifact_file.relative_to(self.memory_dir)} ===\n{content}"
+                except OSError:
+                    pass
+
+        existing_section = (
+            f"\n\n=== EXISTING PERMANENT ARTIFACTS (merge into these when topics overlap) ===\n{existing_artifacts}"
+            if existing_artifacts else ""
+        )
+
         prompt = (
             f"[SYSTEM: LIBRARIAN PROMPT]\n"
-            f"You are the Citrine Librarian. Your job is to promote multiple staging memories into permanent artifacts.\n\n"
-            f"{batch_content}\n\n"
+            f"You are the Citrine Librarian. Your job is to promote staging memories into permanent artifacts.\n\n"
+            f"{batch_content}"
+            f"{existing_section}\n\n"
             f"=== PROTOCOL & OUTPUT FORMAT ===\n"
             f"{librarian_system}\n\n"
             f"Synthesize the staging files above into clean, permanent knowledge documents.\n"
-            f"Use the `promote_memory_artifact` tool for each artifact you want to create."
+            f"Use `promote_memory_artifact` for new topics, or `merge_into_artifact` to update existing artifacts."
         )
 
         tools = [
@@ -349,7 +418,28 @@ class DreamLoop:
                         "required": ["destination", "filename", "content"],
                     },
                 },
-            }
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "merge_into_artifact",
+                    "description": "Merge new knowledge into an EXISTING permanent artifact rather than creating a new file. Use when the staging content covers the same topic as an existing artifact.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "path": {
+                                "type": "string",
+                                "description": "Relative path to the existing artifact (e.g. domain/ollama_integration.md)",
+                            },
+                            "content": {
+                                "type": "string",
+                                "description": "The full merged/rewritten content for the artifact",
+                            },
+                        },
+                        "required": ["path", "content"],
+                    },
+                },
+            },
         ]
 
         request = KernelRequest(
@@ -371,34 +461,63 @@ class DreamLoop:
                 for tc in response.tool_calls:
                     try:
                         name = tc.get("function", {}).get("name")
-                        if name != "promote_memory_artifact":
-                            continue
-
                         args_raw = tc.get("function", {}).get("arguments", "{}")
                         args = json.loads(args_raw) if isinstance(args_raw, str) else args_raw
-                        destination = args.get("destination", "").lower()
-                        filename = args.get("filename", "")
-                        artifact_content = args.get("content", "")
 
-                        if not destination or not filename or not artifact_content:
-                            continue
+                        if name == "promote_memory_artifact":
+                            destination = args.get("destination", "").lower()
+                            filename = args.get("filename", "")
+                            artifact_content = args.get("content", "")
 
-                        if destination in self.configured_dirs:
-                            target_dir = self.memory_dir / destination
-                        else:
-                            target_dir = self.memory_dir / "domain"
+                            if not destination or not filename or not artifact_content:
+                                continue
 
-                        target_dir.mkdir(parents=True, exist_ok=True)
-                        target_path = target_dir / filename
+                            if destination in self.configured_dirs:
+                                target_dir = self.memory_dir / destination
+                            else:
+                                target_dir = self.memory_dir / "domain"
 
-                        # Avoid overwriting existing artifacts
-                        if target_path.exists():
-                            stem = target_path.stem
-                            suffix = target_path.suffix
-                            target_path = target_dir / f"{stem}_v2{suffix}"
+                            target_dir.mkdir(parents=True, exist_ok=True)
+                            target_path = target_dir / filename
 
-                        target_path.write_text(artifact_content, encoding="utf-8")
-                        extracted_any = True
+                            # Avoid overwriting existing artifacts
+                            if target_path.exists():
+                                stem = target_path.stem
+                                suffix = target_path.suffix
+                                target_path = target_dir / f"{stem}_v2{suffix}"
+
+                            # Add frontmatter with provenance metadata
+                            from datetime import datetime
+                            frontmatter = (
+                                f"---\n"
+                                f"promoted: {datetime.now().isoformat()}\n"
+                                f"source_staging: {[str(sf.relative_to(self.memory_dir)) for sf in flagged]}\n"
+                                f"---\n\n"
+                            )
+                            target_path.write_text(frontmatter + artifact_content, encoding="utf-8")
+                            extracted_any = True
+
+                        elif name == "merge_into_artifact":
+                            rel_path = args.get("path", "")
+                            merge_content = args.get("content", "")
+                            if not rel_path or not merge_content:
+                                continue
+                            target = (self.memory_dir / rel_path).resolve()
+                            if not target.is_relative_to(self.memory_dir.resolve()):
+                                continue
+                            if not target.exists():
+                                self.logger.warning(f"merge_into_artifact: {rel_path} does not exist")
+                                continue
+                            # Backup before merge
+                            import shutil
+                            shutil.copy2(target, target.with_suffix(".md.bak"))
+                            # Add merge timestamp in frontmatter
+                            from datetime import datetime
+                            merged = merge_content.strip()
+                            if not merged.startswith("---"):
+                                merged = f"---\nlast_merged: {datetime.now().isoformat()}\n---\n\n{merged}"
+                            target.write_text(merged, encoding="utf-8")
+                            extracted_any = True
                     except Exception as ex:
                         self.logger.error(f"LIBRARIAN_TOOL_ERROR: {ex}")
 

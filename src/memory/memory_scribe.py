@@ -55,8 +55,8 @@ class MemoryScribe:
         """
         lines = [
             "# Citrine Memory Index",
-            "This file acts as the semantic routing table and master map for the agent's long-term memory and project domain knowledge.",
-            "Before executing tasks, read this index to determine where to find context for specific topics.",
+            "Semantic routing table for long-term memory. Read a file with `file_system_op` when its topic matches your current task.",
+            "Each entry shows: **filename** — title, then a brief summary of contents.",
             "",
         ]
 
@@ -70,13 +70,17 @@ class MemoryScribe:
                     for f in md_files:
                         try:
                             content = f.read_text(encoding="utf-8").strip()
-                            first_line = (
-                                content.split("\n")[0].strip("# ").strip()
-                                if content
-                                else ""
-                            )
-                            desc = f" - {first_line}" if first_line else ""
-                            lines.append(f"- `{f.name}`{desc}")
+                            content_lines = [l.strip() for l in content.split("\n") if l.strip()]
+                            title = content_lines[0].strip("# ").strip() if content_lines else ""
+                            # Extract a summary: first non-heading, non-frontmatter line
+                            summary = ""
+                            for cl in content_lines[1:]:
+                                if not cl.startswith("#") and not cl.startswith("---"):
+                                    summary = cl[:120]  # Cap at 120 chars
+                                    break
+                            lines.append(f"- **`{f.name}`** — {title}")
+                            if summary:
+                                lines.append(f"  _{summary}_")
                         except OSError:
                             lines.append(f"- `{f.name}`")
                     lines.append("")

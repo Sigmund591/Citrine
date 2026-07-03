@@ -153,6 +153,8 @@ Controls the DreamLoop, daemon, session management, and user profile.
 | --- | --- | --- | --- | --- |
 | `dream_idle_timeout` | int | `600` | [IdleDaemon](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/daemon.py#L113) | Seconds of absolute silence before the DreamLoop triggers. |
 | `promotion_threshold` | int | `100` | [DreamLoop](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/dream_loop.py#L27) | Line count at which a staging file is flagged for Librarian promotion. |
+| `wiki_enabled` | bool | `true` | [IdleDaemon](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/daemon.py#L135) | Enable workspace wiki generation during dream cycles. |
+| `wiki_max_source_chars` | int | `15000` | [WorkspaceWikiLoop](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/wiki_loop.py#L31) | Max chars of source material fed to the wiki generator. |
 | `staging_dirs` | list | `[tools, domain, workflows]` | [MemoryScribe](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/memory/memory_scribe.py#L30), DreamLoop | Subdirectories under `.citrine/memory/` scanned for knowledge files. |
 | `repeat_intercept_threshold` | int | `2` | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L82) | Consecutive identical tool-call sequences before stagnant loop detection fires. |
 | `daemon_check_interval` | int | `10` | [main.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/main.py#L251) | Seconds between daemon polling cycles. |
@@ -259,6 +261,8 @@ murmurs:
 memory:
   dream_idle_timeout: 600
   promotion_threshold: 100
+  wiki_enabled: true
+  wiki_max_source_chars: 15000
   staging_dirs: [tools, domain, workflows]
   repeat_intercept_threshold: 2
   daemon_check_interval: 10

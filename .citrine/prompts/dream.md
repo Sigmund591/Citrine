@@ -39,7 +39,7 @@ Before making any tool calls, classify each new learning into one of four bucket
 
 USER.md has a strict 200-line hard cap. You must aggressively prune outdated, contradictory, or trivial facts.
 
-**Staging files** (tools/, domain/, workflows/) have a 100-line soft cap per file. Append new learnings — do not overwrite existing content. If the existing content for a staging file is provided in your context, merge new learnings into it cleanly.
+**Staging files** (tools/, domain/, workflows/) have a 100-line soft cap per file. Append new learnings with `append_staging_memory`. If a staging file has grown messy, contains duplicates, or has outdated info, use `update_staging_memory` to rewrite it in-place (a backup is created automatically). If the existing content for a staging file is provided in your context, merge new learnings into it cleanly.
 </prune_and_rebuild>
 
 <output_constraints>

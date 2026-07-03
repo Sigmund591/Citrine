@@ -132,6 +132,15 @@ class IdleDaemon:
                             candidates = loop.get_promotion_candidates()
                             if candidates:
                                 await loop.run_librarian(candidates)
+
+                            # Workspace Wiki pass (runs after dream, before unlock)
+                            wiki_enabled = citrine_config.get("memory.wiki_enabled", True)
+                            if wiki_enabled:
+                                if self._status_callback:
+                                    self._status_callback("Surveying")
+                                from src.agents.wiki_loop import WorkspaceWikiLoop
+                                wiki = WorkspaceWikiLoop(self.workspace_root, self.install_dir)
+                                await wiki.run()
                         except Exception as e:
                             self.logger.error(f"DAEMON_ERROR: {e}")
                         finally:
