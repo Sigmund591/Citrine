@@ -85,6 +85,7 @@ class UIBridgeMixin(BaseClass):
         def _do():
             wg = getattr(self, "_active_work_group", None)
             if wg is not None:
+                wg.strip_agent_messages()
                 wg.finalize()
             self._active_work_group = None
         self._invoke(_do)

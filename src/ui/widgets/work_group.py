@@ -73,6 +73,20 @@ class WorkGroup(Vertical):
             f"⚙ Working... ({self._tool_count} {tool_label} · {elapsed:.1f}s)"
         )
 
+    def strip_agent_messages(self) -> None:
+        """Remove any AgentMessage children from the content container.
+        
+        Called before finalize() so the only visible copy of the final
+        response is the one mounted on the timeline via mount_agent_response().
+        """
+        from src.ui.widgets.messages import AgentMessage
+        try:
+            for child in list(self._content.children):
+                if isinstance(child, AgentMessage):
+                    child.remove()
+        except Exception:
+            pass
+
     def finalize(self) -> None:
         """Mark the work group as complete and collapse it."""
         if self._is_finalized:
