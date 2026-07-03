@@ -45,6 +45,7 @@ murmurs:
 
 # Memory pipeline settings: DreamLoop staging, Librarian promotion, and semantic search.
 memory:
+  git_versioning: false                     # When true, auto-commits to .citrine/memory/ after file writes. Requires `git init` in that directory.
   dream_idle_timeout: 600                   # Seconds of absolute typing silence before the background DreamLoop triggers.
   promotion_threshold: 100                  # Line count at which a staging file (tools/ or domain/) is flagged for Librarian promotion.
   wiki_enabled: true                        # Enable workspace wiki generation during dream cycles.
