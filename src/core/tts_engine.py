@@ -120,6 +120,14 @@ class KokoroTTS:
             r"\bUnus Mundus\b", "oo-noos moon-doos", safe_text, flags=re.IGNORECASE
         )
 
+        # Character names and specific words
+        safe_text = re.sub(r"\bSusano-oh\b", "soo-sah-no-oh", safe_text, flags=re.IGNORECASE)
+        safe_text = re.sub(r"\bEleanor\b", "Elehnor", safe_text, flags=re.IGNORECASE)
+        safe_text = re.sub(r"\bCyrus\b", "Sai Rus", safe_text, flags=re.IGNORECASE)
+        safe_text = re.sub(r"\bBerneal\b", "Bur nail", safe_text, flags=re.IGNORECASE)
+        safe_text = re.sub(r"\bLORIAN\b", "Lorian", safe_text)
+        safe_text = re.sub(r"\bMai\b", "my", safe_text, flags=re.IGNORECASE)
+
         # Roman numerals followed by a period (e.g., "VII.")
         def replace_roman(match):
             roman_map = {

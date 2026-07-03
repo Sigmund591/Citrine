@@ -64,10 +64,13 @@ class WorkspaceManager:
 
         default_ignores = [".git", "node_modules", ".citrine", "__pycache__", "venv", ".venv"]
         ignore_dirs = set(citrine_config.get("workspace.ignore_dirs", default_ignores))
+        max_depth = int(citrine_config.get("workspace.tree_max_depth", 4))
 
         lines = ["# LOCAL PROJECT FILE TREE\n", "```text", f"{self.root.name}/"]
 
         def _scan(directory: Path, depth: int = 1):
+            if depth > max_depth:
+                return
             try:
                 items = sorted(
                     list(directory.iterdir()), key=lambda x: (not x.is_dir(), x.name)
@@ -84,6 +87,7 @@ class WorkspaceManager:
             for item in filtered:
                 if item.is_dir():
                     lines.append(f"{prefix}- {item.name}/")
+                    _scan(item, depth + 1)
                 else:
                     lines.append(f"{prefix}- {item.name}")
 

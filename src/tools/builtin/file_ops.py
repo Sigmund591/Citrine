@@ -208,9 +208,8 @@ async def _rename_file(
     if _is_system_prompt(old_path) or _is_system_prompt(new_path):
         return "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed by the framework. Manual edits aborted.</error>"
     try:
-        old_res = old_path if isinstance(old_path, Path) else Path(old_path)
-
-        new_res = new_path if isinstance(new_path, Path) else Path(new_path)
+        old_res = get_executor()._resolve_path(old_path)
+        new_res = get_executor()._resolve_path(new_path)
         if not old_res.exists():
             return f"[ERROR] Source {old_path} not found."
         new_res.parent.mkdir(parents=True, exist_ok=True)
