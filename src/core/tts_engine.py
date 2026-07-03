@@ -1,7 +1,7 @@
 # Citrine v0.1.0
 # src/core/tts_engine.py
-# Version: 1
-# Purpose: Handles speech-to-text using Whisper, running in a separate daemon process to prevent GIL blocking.
+# Version: 2
+# Purpose: Handles text-to-speech using Kokoro, with lazy initialization to prevent blocking the main asyncio loop.
 
 import queue
 import threading
@@ -103,14 +103,22 @@ class KokoroTTS:
         )
 
         # Pronunciation for amor fati
-        safe_text = re.sub(r"\bamor fati\b", "amor fah-tee", safe_text, flags=re.IGNORECASE)
+        safe_text = re.sub(
+            r"\bamor fati\b", "amor fah-tee", safe_text, flags=re.IGNORECASE
+        )
 
         # Pronunciation for Puer Aeternus/Eternus
-        safe_text = re.sub(r"\bPuer Aeternus\b", "poo-air ee-tur-nus", safe_text, flags=re.IGNORECASE)
-        safe_text = re.sub(r"\bPuer Eternus\b", "poo-air ee-tur-nus", safe_text, flags=re.IGNORECASE)
+        safe_text = re.sub(
+            r"\bPuer Aeternus\b", "poo-air ee-tur-nus", safe_text, flags=re.IGNORECASE
+        )
+        safe_text = re.sub(
+            r"\bPuer Eternus\b", "poo-air ee-tur-nus", safe_text, flags=re.IGNORECASE
+        )
 
         # Pronunciation for Unus Mundus
-        safe_text = re.sub(r"\bUnus Mundus\b", "oo-noos moon-doos", safe_text, flags=re.IGNORECASE)
+        safe_text = re.sub(
+            r"\bUnus Mundus\b", "oo-noos moon-doos", safe_text, flags=re.IGNORECASE
+        )
 
         # Roman numerals followed by a period (e.g., "VII.")
         def replace_roman(match):

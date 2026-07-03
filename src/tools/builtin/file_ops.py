@@ -1,11 +1,11 @@
 # Citrine v0.1.0
 # src/tools/builtin/file_ops.py
-# Version: 1
+# Version: 2
 # Purpose: Built-in tools for file system operations.
 # Primary: read_file, write_file, list_dir, stat_file, patch_file.
 
 from src.tools.tool_executor import mcp, get_executor
-from pydantic import BaseModel, Field, AliasChoices
+from pydantic import Field
 from typing import Annotated, Any
 import os
 from src.tools.subprocess_utils import run_async_subprocess
@@ -18,6 +18,7 @@ INJECTED_PROMPT_FILES = {
     "USER.md",
     "AGENTS.md",
 }
+
 
 def _is_system_prompt(path: str | Path) -> bool:
     """Check if the given path targets a file already injected into the context."""
@@ -225,11 +226,11 @@ async def _delete_file(
 ) -> str:
     if _is_system_prompt(path):
         return "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed by the framework. Manual edits aborted.</error>"
-    
+
     forbidden_indicators = [".git", ".citrine"]
     if any(ind in str(path) for ind in forbidden_indicators):
         return "[TOOL ERROR] Command blocked by security policy."
-        
+
     try:
         resolved = get_executor()._resolve_path(path)
         if not resolved.exists():
@@ -366,15 +367,30 @@ You can include multiple blocks for multiple files.
 
 @mcp.tool(
     name="file_system_op",
-    description="Perform a standard file system operation (read, write, list, stat, rename, delete, mkdir)."
+    description="Perform a standard file system operation (read, write, list, stat, rename, delete, mkdir).",
 )
 async def file_system_op(
-    action: Annotated[str, Field(description="The action to perform: 'read', 'write', 'list', 'stat', 'rename', 'delete', or 'mkdir'.")],
-    path: Annotated[str, Field(description="Workspace-relative path to the file or directory.")],
-    content: Annotated[str | None, Field(description="Content to write (required for 'write').")] = None,
-    new_path: Annotated[str | None, Field(description="New path (required for 'rename').")] = None,
-    start_line: Annotated[int | None, Field(description="Optional 1-indexed start line (for 'read').")] = None,
-    end_line: Annotated[int | None, Field(description="Optional 1-indexed end line (for 'read').")] = None,
+    action: Annotated[
+        str,
+        Field(
+            description="The action to perform: 'read', 'write', 'list', 'stat', 'rename', 'delete', or 'mkdir'."
+        ),
+    ],
+    path: Annotated[
+        str, Field(description="Workspace-relative path to the file or directory.")
+    ],
+    content: Annotated[
+        str | None, Field(description="Content to write (required for 'write').")
+    ] = None,
+    new_path: Annotated[
+        str | None, Field(description="New path (required for 'rename').")
+    ] = None,
+    start_line: Annotated[
+        int | None, Field(description="Optional 1-indexed start line (for 'read').")
+    ] = None,
+    end_line: Annotated[
+        int | None, Field(description="Optional 1-indexed end line (for 'read').")
+    ] = None,
 ) -> str:
     if action == "read":
         return _read_file(path, start_line, end_line)

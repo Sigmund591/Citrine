@@ -1,6 +1,6 @@
 # Citrine v0.1.0
 # src/memory/memory_scribe.py
-# Version: 2
+# Version: 3
 # Purpose: Writes structured session data (turns and artifacts) to the session directory.
 # Primary: MemoryScribe class managing session paths and file operations.
 
@@ -28,14 +28,13 @@ class MemoryScribe:
         self.global_memory_dir.mkdir(parents=True, exist_ok=True)
 
         from src.core import config as citrine_config
-        self.staging_dirs = citrine_config.get("memory.staging_dirs", ["domain", "tools"])
+
+        self.staging_dirs = citrine_config.get(
+            "memory.staging_dirs", ["domain", "tools"]
+        )
 
         for d in self.staging_dirs:
             (self.global_memory_dir / d).mkdir(parents=True, exist_ok=True)
-
-        # Build the index dynamically on init
-        # Deferred to initialize() since db needs await
-        pass
 
     async def initialize(self) -> None:
         """Initializes the async database connection and rebuilds index."""
@@ -71,13 +70,21 @@ class MemoryScribe:
                     for f in md_files:
                         try:
                             content = f.read_text(encoding="utf-8").strip()
-                            content_lines = [l.strip() for l in content.split("\n") if l.strip()]
-                            title = content_lines[0].strip("# ").strip() if content_lines else ""
+                            content_lines = [
+                                l.strip() for l in content.split("\n") if l.strip()
+                            ]
+                            title = (
+                                content_lines[0].strip("# ").strip()
+                                if content_lines
+                                else ""
+                            )
                             # Extract a summary: first non-heading, non-frontmatter line
                             summary = ""
                             for cl in content_lines[1:]:
                                 if not cl.startswith("#") and not cl.startswith("---"):
-                                    summary = llm_utils.truncate_head(cl, 120, suffix="")  # Cap at 120 chars
+                                    summary = llm_utils.truncate_head(
+                                        cl, 120, suffix=""
+                                    )  # Cap at 120 chars
                                     break
                             lines.append(f"- **`{f.name}`** — {title}")
                             if summary:
@@ -155,7 +162,9 @@ class MemoryScribe:
         current_turn_msgs = None
         if chat_history_copy:
             max_turn = max((m.get("turn", 0) for m in chat_history_copy), default=0)
-            current_turn_msgs = [m for m in chat_history_copy if m.get("turn") == max_turn]
+            current_turn_msgs = [
+                m for m in chat_history_copy if m.get("turn") == max_turn
+            ]
 
         lines = []
         lines.append(f"# Turn {turn_id}")
@@ -177,7 +186,9 @@ class MemoryScribe:
         except OSError as e:
             import logging
 
-            logging.getLogger(__name__).warning(f"Failed to write turn artifacts to {turn_dir}: {e}")
+            logging.getLogger(__name__).warning(
+                f"Failed to write turn artifacts to {turn_dir}: {e}"
+            )
 
         try:
             history_text = (
@@ -207,7 +218,9 @@ class MemoryScribe:
         except OSError as e:
             import logging
 
-            logging.getLogger(__name__).warning(f"Failed to write artifact {safe_name} to {output_folder}: {e}")
+            logging.getLogger(__name__).warning(
+                f"Failed to write artifact {safe_name} to {output_folder}: {e}"
+            )
 
         try:
             category = Path(output_folder).name

@@ -1,13 +1,12 @@
 # Citrine v0.1.0
 # src/core/stt_server.py
-# Version: 1
+# Version: 2
 # Purpose: Daemon process for RealtimeSTT to prevent GIL blocking the main asyncio loop.
 
 import sys
 import json
 import os
 import traceback
-import pyaudio
 import logging
 
 os.environ["REALTIME_STT_NO_LOGS"] = "1"

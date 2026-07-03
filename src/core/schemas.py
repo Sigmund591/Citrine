@@ -1,8 +1,8 @@
 # Citrine v0.1.0
 # src/core/schemas.py
-# Version: 1
-# Purpose: Defines the global state and strict schemas for agent and kernel payloads.
-# Primary: WorkbenchState - Enforces typed state for the agent loop.
+# Version: 2
+# Purpose: Defines strict schemas for kernel request/response payloads.
+# Primary: KernelRequest, KernelResponse - Typed contracts for the LLM adapter.
 
 from pydantic import BaseModel, Field
 from typing import Any, Dict, Literal, Optional, List

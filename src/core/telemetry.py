@@ -1,6 +1,6 @@
 # Citrine v0.1.0
 # src/core/telemetry.py
-# Version: 1
+# Version: 2
 # Purpose: Records structured session events to JSONL telemetry sidecar files.
 # Primary: TelemetryEmitter - Appends stage events without crashing the active session.
 
@@ -35,9 +35,6 @@ class TelemetryEmitter:
         # Path validation
         turns_path = Path(turns_folder).resolve()
         self._path = turns_path / f"turn_{turn_id}_telemetry.jsonl"
-
-        # Use direct sync writes instead of a background thread
-        pass
 
     def emit(self, event: str, **data) -> None:
         """Queues an event for asynchronous writing."""
