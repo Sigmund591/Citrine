@@ -10,9 +10,8 @@ import time
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Vertical, Horizontal
-from textual.widgets import Static, Label
+from textual.widgets import Label
 from textual.reactive import reactive
-from src.ui import theme
 
 
 class _WorkGroupHeader(Horizontal):
