@@ -36,6 +36,7 @@ Instead of relying on single-pass stochastic text generation, the agent relies o
 - 🎙️ **Real-Time Voice Input (STT)**: Model-agnostic Speech-to-Text powered by Faster-Whisper. A dedicated background daemon streams mic input natively into the UI with sub-second latency, letting you talk naturally to Citrine.
 - 🛡️ **Native Tooling Engine**: Utilizes LiteLLM's native JSON Schema validation and `role: tool` message structures. The `ToolExecutor` calculates dynamic execution budgets and handles contextual truncation to protect against context window poisoning.
 - 🗄️ **Asynchronous Loops & Micro-Dreams**: Features continuous timeline logging (`MemoryScribe`) and a background `DreamLoop` that acts as an automated "coffee break" janitor—consolidating your recent session into permanent memory the moment you step away for 10 minutes.
+- 🧭 **Workspace Wiki**: A background daemon pass that crawls your codebase (`FILE_TREE.md`, recent git logs, key entry points) during idle time to automatically generate a `workspace_overview.md`. This gives the agent instant architectural orientation without needing to parse ASTs or read every file on cold starts.
 - 🧬 **Git-Versioned Semantic Memory**: Citrine's cognitive growth is tracked in a fully decoupled, nested Git repository (`.citrine/memory`). Whenever the agent learns new domain knowledge or modifies tools, it automatically performs atomic local commits—allowing you to track or revert her structural knowledge over time.
 - 🕰️ **Instant & Multi-Session Memory**: The model uses a robust, Hermes-style `remember_fact` tool to instantly edit its global or local directives (with character budgets forcing manual consolidation). It also maintains a live `.citrine/sessions/[id]/scratchpad.md` mid-session as a dynamic to-do list, and leverages `session_manager` to pull context across instantiations.
 - 🚥 **Self-Correcting Execution**: An autonomous ReAct loop that inherently self-corrects on tool failures and manages stuck-state recovery gracefully without crashing the active UI turn.
@@ -93,10 +94,12 @@ Each subsystem has its own deep-dive document in `docs/`:
 | [ReAct Loop](docs/REACT_LOOP.md) | The orchestration engine — turn lifecycle, tool dispatch, budget enforcement, stuck-agent recovery, streaming, context hygiene |
 | [Tool System](docs/TOOL_SYSTEM.md) | FastMCP registry, MCP server/client, built-in tool catalog, skill playbooks, security model, authoring guide |
 | [Memory System](docs/MEMORY_SYSTEM.md) | Five-level memory architecture — prompt injection, session timeline, instant memory, semantic search, DreamLoop consolidation |
+| [Workspace Wiki](docs/WIKI_LOOP.md) | Background codebase scanning, file tree ingestion, automated architectural mapping |
 | [Kernel](docs/KERNEL.md) | LLM transport — request/response schemas, backend preparation, streaming, token telemetry, config system |
 | [Prompt Strategy](docs/PROMPT_STRATEGY.md) | Prompt philosophy — the Attention Tax, three prompt personas, runtime injection taxonomy, murmurs, XML conventions |
 | [Configuration](docs/CONFIG.md) | Unified config reference — every key, type, default, consumer, tuning guides |
 | [UI Conventions](docs/UI_CONVENTIONS.md) | Widget rules, key binding priorities, theme tokens |
+| [TTS Conventions](docs/TTS_CONVENTIONS.md) | Kokoro TTS — three-thread architecture, 19-stage normalization pipeline, pronunciation overrides, streaming integration, interrupt mechanism |
 
 ---
 *Citrine is an active prototype. Treat paths, commands, and requirements as rapidly evolving.*
