@@ -28,3 +28,12 @@ def truncate_output(
         text = f"{head}\n<system_notice>\n[... {len(text) - max_chars} CHARACTERS TRUNCATED ...]\n</system_notice>\n{tail}"
 
     return text
+
+
+def truncate_head(
+    text: str, max_chars: int, suffix: str = "... (truncated)"
+) -> str:
+    """Truncates text by keeping only the head, discarding the rest."""
+    if len(text) <= max_chars:
+        return text
+    return text[:max_chars] + suffix

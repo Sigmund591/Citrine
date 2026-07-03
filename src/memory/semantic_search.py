@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import List, Dict, Any
 from src.core.file_utils import iter_workspace_files, safe_parse_ast
 from src.memory.database import DatabaseManager
+from src.core import llm_utils
 
 import litellm
 from src.core import config as citrine_config
@@ -291,7 +292,7 @@ class SemanticSearchManager:
                 score = round(float(row["distance"]), 3)
 
                 out.append(f"\n[{i + 1}] {path} (Line {line}) [Distance: {score}]")
-                display_text = text if len(text) < self.result_display_max_chars else text[:self.result_display_max_chars] + "..."
+                display_text = llm_utils.truncate_head(text, self.result_display_max_chars, suffix="...")
                 out.append(f"  {display_text}")
 
             return "\n".join(out)

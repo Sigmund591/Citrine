@@ -8,6 +8,7 @@ from src.tools.tool_executor import mcp, get_executor
 from pydantic import Field
 from src.core import config as citrine_config
 import json
+from src.core import llm_utils
 
 
 @mcp.tool(
@@ -241,7 +242,7 @@ def remember_fact(
     new_content = "\n\n".join(entries) if entries else ""
 
     if len(new_content) > max_chars:
-        snippet = content[:500] + "\n...(truncated)" if len(content) > 500 else content
+        snippet = llm_utils.truncate_head(content, 500, suffix="\n...(truncated)")
         return (
             f"[ERROR] Character limit exceeded. Max is {max_chars}, but new size would be {len(new_content)}. "
             f"Current memory usage:\n\n{snippet}\n\nPlease consolidate existing memories using the 'replace' action."

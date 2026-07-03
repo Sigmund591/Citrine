@@ -9,6 +9,7 @@ from pathlib import Path
 from src.kernel.kernel_adapter import KernelAdapter
 from src.core.schemas import KernelRequest
 from src.core import config as citrine_config
+from src.core import llm_utils
 
 
 class WorkspaceWikiLoop:
@@ -50,7 +51,7 @@ class WorkspaceWikiLoop:
                 cwd=str(self.workspace_root),
                 timeout=10,
             )
-            return stdout[:3000] if returncode == 0 else ""
+            return llm_utils.truncate_head(stdout, 3000, suffix="") if returncode == 0 else ""
         except Exception:
             return ""
 
@@ -69,8 +70,7 @@ class WorkspaceWikiLoop:
             if fp.exists():
                 try:
                     text = fp.read_text(encoding="utf-8")
-                    if len(text) > 2000:
-                        text = text[:2000] + "\n... (truncated)"
+                    text = llm_utils.truncate_head(text, 2000, suffix="\n... (truncated)")
                     content += f"\n\n=== {name} ===\n{text}"
                     remaining_chars -= len(text)
                 except OSError:

@@ -10,6 +10,7 @@ from pathlib import Path
 from datetime import datetime
 from typing import Optional, Any
 from src.memory.database import DatabaseManager
+from src.core import llm_utils
 
 
 class MemoryScribe:
@@ -76,7 +77,7 @@ class MemoryScribe:
                             summary = ""
                             for cl in content_lines[1:]:
                                 if not cl.startswith("#") and not cl.startswith("---"):
-                                    summary = cl[:120]  # Cap at 120 chars
+                                    summary = llm_utils.truncate_head(cl, 120, suffix="")  # Cap at 120 chars
                                     break
                             lines.append(f"- **`{f.name}`** — {title}")
                             if summary:
@@ -111,8 +112,8 @@ class MemoryScribe:
 
             # Truncate extremely long tool outputs if they snuck into the timeline
             content_str = str(content)
-            if role == "Tool" and len(content_str) > 500:
-                content_str = content_str[:500] + "... (truncated)"
+            if role == "Tool":
+                content_str = llm_utils.truncate_head(content_str, 500)
 
             lines.append(f"{content_str}")
         return "\n".join(lines)
@@ -265,8 +266,7 @@ class MemoryScribe:
                     else "No response recorded."
                 )
 
-                if len(response) > 1500:
-                    response = response[:1500] + "... (truncated)"
+                response = llm_utils.truncate_head(response, 1500)
 
                 digest_parts.append(
                     f'<turn id="{idx + 1}">\n'

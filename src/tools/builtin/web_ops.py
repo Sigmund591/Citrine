@@ -7,6 +7,7 @@
 from src.tools.tool_executor import mcp, get_executor
 from pydantic import Field
 from typing import Annotated, Any
+from src.core import llm_utils
 
 
 @mcp.tool(
@@ -96,11 +97,11 @@ def _fetch_url(
             text = re.sub(r"<[^>]+>", " ", text)
             text = re.sub(r"\s+", " ", text).strip()
 
-        if len(text) > 20000:
-            text = (
-                text[:20000]
-                + "\n\n[WARNING] Content truncated at 20,000 characters to protect get_executor() window limit."
-            )
+        text = llm_utils.truncate_head(
+            text,
+            20000,
+            suffix="\n\n[WARNING] Content truncated at 20,000 characters to protect get_executor() window limit.",
+        )
 
         return text
     except Exception as e:
