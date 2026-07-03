@@ -266,7 +266,7 @@ class UIBridgeMixin(BaseClass):
                 continue
             if line.endswith("/"):
                 tree.add(
-                    Text.from_markup(f"[bold blue]📁 {escape(line[:-1])}[/bold blue]")
+                    Text.from_markup(f"[bold {theme.ACCENT}]📁 {escape(line[:-1])}[/bold {theme.ACCENT}]")
                 )
             else:
                 tree.add(

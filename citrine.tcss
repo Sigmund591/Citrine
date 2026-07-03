@@ -1,20 +1,29 @@
 /* ═══════════════════════════════════════════════════════════════════════════
  * Citrine v0.1.0 — Textual CSS Design System
+ * Tokyo Night–inspired with refined spacing, transitions, and hierarchy.
  * ═══════════════════════════════════════════════════════════════════════════
  */
 
-$c-bg: #16161E;
-$c-panel: #1F2335;
-$c-elevated: #292E42;
-$c-primary: #FF9E64;
-$c-thinking: #BB9AF7;
-$c-accent: #7AA2F7;
-$c-success: #9ECE6A;
-$c-danger: #F7768E;
-$c-warning: #E0AF68;
-$c-text-dim: #565F89;
-$c-border: #3B4261;
-$c-text: #C0CAF5;
+$c-bg: #13111c;
+$c-panel: #1a1b2e;
+$c-elevated: #252740;
+$c-elevated-bright: #2f3146;
+$c-primary: #ff9e64;
+$c-primary-dim: #c47a4a;
+$c-thinking: #bb9af7;
+$c-accent: #7aa2f7;
+$c-accent-dim: #5a7ec4;
+$c-success: #9ece6a;
+$c-success-dim: #7aab52;
+$c-danger: #f7768e;
+$c-danger-dim: #c45e72;
+$c-warning: #e0af68;
+$c-warning-dim: #b88f54;
+$c-text-dim: #565f89;
+$c-border: #3b4261;
+$c-border-subtle: #2d3351;
+$c-text: #c0caf5;
+$c-text-bright: #dce0f5;
 
 /* ── Screen ──────────────────────────────────────────────────────────── */
 
@@ -23,14 +32,25 @@ Screen {
     color: $c-text;
 }
 
+/* ── Scrollbar Styling (global) ──────────────────────────────────────── */
+
+* {
+    scrollbar-size: 1 1;
+    scrollbar-background: $c-bg;
+    scrollbar-color: $c-border-subtle;
+    scrollbar-color-hover: $c-text-dim;
+    scrollbar-color-active: $c-primary;
+}
+
 /* ── Status Bar ──────────────────────────────────────────────────────── */
 
 StatusBar {
     height: auto;
-    background: transparent;
+    background: $c-panel;
     color: $c-text;
     padding: 0 1;
     layout: horizontal;
+    border-bottom: solid $c-border-subtle;
 }
 
 StatusBar > Label {
@@ -51,12 +71,25 @@ StatusBar > Label {
 
 #status-state {
     width: auto;
-    min-width: 12;
+    min-width: 14;
     content-align: left middle;
 }
 
 #status-turn, #status-tools, #status-tps, #status-ctx {
     width: auto;
+}
+
+/* ── Main Body Layout ────────────────────────────────────────────────── */
+
+#body {
+    layout: horizontal;
+    height: 1fr;
+}
+
+#main-pane {
+    layout: vertical;
+    width: 1fr;
+    height: 1fr;
 }
 
 /* ── Prompt Bar ──────────────────────────────────────────────────────── */
@@ -65,10 +98,15 @@ StatusBar > Label {
     height: auto;
     min-height: 3;
     layout: horizontal;
-    background: transparent;
+    background: $c-panel;
     border: round $c-border;
     margin: 0 2 1 2;
     padding: 0 1;
+    transition: border 300ms;
+}
+
+.prompt-bar:focus-within {
+    border: round $c-primary-dim;
 }
 
 .prompt-bar StatusBar {
@@ -90,28 +128,29 @@ StatusBar > Label {
 
 .prompt-bar HistoryInput:disabled {
     border: none;
-    opacity: 0.4;
+    opacity: 0.35;
 }
 
-/* ── Main Body Layout ────────────────────────────────────────────────── */
-
-#body {
-    layout: horizontal;
-    height: 1fr;
+#stt-toggle {
+    min-width: 4;
+    height: 1;
+    border: none;
+    background: transparent;
+    margin: 1 1;
+    transition: background 200ms;
 }
 
-#main-pane {
-    layout: vertical;
-    width: 1fr;
-    height: 1fr;
+#stt-toggle:hover {
+    background: $c-elevated;
+    color: $c-primary;
 }
 
-/* ── Agent State Panel (Sidebar) ─────────────────────────────────────── */
+/* ── Agent State Panel (Right Sidebar) ───────────────────────────────── */
 
 AgentStatePanel {
-    width: 36;
+    width: 34;
     background: $c-panel;
-    border-left: solid $c-border;
+    border-left: solid $c-border-subtle;
     border-right: none;
     padding: 1 2;
     layout: vertical;
@@ -127,11 +166,23 @@ Screen.-narrow AgentStatePanel {
 }
 
 .section-header {
+    color: $c-text-dim;
+    text-style: bold;
+    margin-bottom: 1;
+    width: 100%;
+}
+
+.section-header-accent {
     color: $c-primary;
     text-style: bold;
     margin-bottom: 1;
-    border-bottom: solid $c-border;
     width: 100%;
+}
+
+.sidebar-divider {
+    height: 1;
+    color: $c-border-subtle;
+    margin: 0 0 1 0;
 }
 
 .sidebar-grid {
@@ -178,6 +229,7 @@ Screen.-narrow AgentStatePanel {
     height: 1fr;
 }
 
+/* Tool budget bar */
 .tool-budget-row {
     layout: horizontal;
     height: 1;
@@ -195,7 +247,7 @@ ProgressBar {
 }
 
 ProgressBar > .bar--bar {
-    color: $c-border;
+    color: $c-border-subtle;
     background: $c-panel;
 }
 
@@ -230,7 +282,7 @@ ProgressBar.budget-critical > .bar--complete {
 
 TurnHeader {
     height: auto;
-    margin: 1 0 1 0;
+    margin: 1 0 0 0;
 }
 
 .turn-marker {
@@ -238,11 +290,6 @@ TurnHeader {
     color: $c-text-dim;
 }
 
-TurnHeader Rule {
-    color: $c-border;
-    height: 1;
-    margin: 0;
-}
 
 /* ── Messages ────────────────────────────────────────────────────────── */
 
@@ -281,22 +328,19 @@ UserMessage, AgentMessage, ThinkingMessage {
 }
 
 .user-body {
-    border-left: thick $c-success;
+    border-left: thick $c-success-dim;
     padding: 0 0 0 2;
     margin-left: 0;
 }
 
 .agent-body {
-    border-left: thick $c-accent;
+    border-left: thick $c-accent-dim;
     padding: 0 0 0 2;
     margin-left: 0;
-    background: $c-bg;
 }
 
-
-
 .thinking-body {
-    border-left: thick $c-border;
+    border-left: thick $c-border-subtle;
     padding: 0 0 0 2;
     color: $c-text-dim;
     text-style: italic;
@@ -309,12 +353,13 @@ UserMessage, AgentMessage, ThinkingMessage {
 .text-green { color: $c-success; }
 .text-yellow { color: $c-warning; }
 .text-dim { color: $c-text-dim; }
+.text-violet { color: $c-thinking; }
 
-.border-cyan { border: round $c-accent; }
-.border-amber { border: round $c-primary; }
-.border-red { border: round $c-danger; }
-.border-green { border: round $c-success; }
-.border-rule { border: round $c-border; }
+.border-cyan { border: round $c-accent-dim; }
+.border-amber { border: round $c-primary-dim; }
+.border-red { border: round $c-danger-dim; }
+.border-green { border: round $c-success-dim; }
+.border-rule { border: round $c-border-subtle; }
 
 /* ── Tool Calls (expandable) ─────────────────────────────────────────── */
 
@@ -364,7 +409,7 @@ ToolCallMessage:focus .tool-chevron {
 }
 
 .tool-target {
-    color: $c-warning;
+    color: $c-warning-dim;
     margin-right: 1;
 }
 
@@ -381,7 +426,7 @@ ToolCallMessage:focus .tool-chevron {
     height: auto;
     padding: 1 2;
     margin: 0 0 1 4;
-    border-left: solid $c-border;
+    border-left: solid $c-border-subtle;
     background: $c-panel;
     color: $c-text;
 }
@@ -397,19 +442,22 @@ SystemMessage {
 .sys-icon { width: 3; }
 .sys-text { width: 1fr; }
 
-.sys-info { color: $c-accent; }
+.sys-info { color: $c-accent-dim; }
 .sys-info-text { color: $c-text-dim; }
 
-.sys-error { 
-    border: round $c-danger;
+.sys-error {
+    border: round $c-danger-dim;
     padding: 0 1;
-    color: $c-danger; 
-    text-style: bold; 
+    color: $c-danger;
+    text-style: bold;
 }
 .sys-error-text { color: $c-danger; }
 
-.sys-warning { color: $c-warning; }
+.sys-warning { color: $c-warning-dim; }
 .sys-warning-text { color: $c-warning; }
+
+.sys-debug { color: $c-text-dim; }
+.sys-debug-text { color: $c-text-dim; text-style: italic; }
 
 /* ── Slash command hints ─────────────────────────────────────────────── */
 
@@ -418,35 +466,35 @@ SystemMessage {
     max-height: 8;
     padding: 1 2;
     background: $c-panel;
-    border-top: solid $c-border;
+    border-top: solid $c-border-subtle;
     color: $c-text;
 }
 
 /* ── Input ────────────────────────────────────────────────────────────── */
 
 HistoryInput {
-    border: tall $c-border;
+    border: tall $c-border-subtle;
     min-height: 3;
     height: auto;
     max-height: 15;
     padding: 0 1;
     background: $c-panel;
-    transition: border 300ms, opacity 300ms, border-title 300ms;
+    transition: border 300ms, opacity 300ms;
 }
 
 HistoryInput:focus {
-    border: tall $c-primary;
+    border: tall $c-primary-dim;
 }
 
 HistoryInput:disabled {
     border: tall $c-panel;
-    opacity: 0.4;
+    opacity: 0.35;
 }
 
 /* ── Dashboard Widget ────────────────────────────────────────────────── */
 
 #welcome-banner {
-    border: round $c-primary;
+    border: round $c-border;
     margin: 1 2;
     padding: 1 2;
     background: $c-panel;
@@ -462,7 +510,7 @@ HistoryInput:disabled {
     width: 1fr;
     height: auto;
     padding-right: 2;
-    border-right: solid $c-border;
+    border-right: solid $c-border-subtle;
 }
 
 #dashboard-right {
@@ -480,9 +528,11 @@ HistoryInput:disabled {
 }
 
 .dashboard-section-header {
-    border-bottom: solid $c-border;
+    border-bottom: solid $c-border-subtle;
     width: 100%;
     margin-bottom: 1;
+    color: $c-text-dim;
+    text-style: bold;
 }
 
 .dashboard-list {
@@ -495,6 +545,32 @@ HistoryInput:disabled {
     margin-top: 1;
 }
 
+/* Quick-reference keybinds in the banner */
+.dashboard-keybinds {
+    height: auto;
+    margin-top: 1;
+    padding: 1 0 0 0;
+    border-top: solid $c-border-subtle;
+}
+
+.dashboard-keybind-grid {
+    layout: grid;
+    grid-size: 2;
+    grid-columns: 12 1fr;
+    grid-rows: auto;
+    grid-gutter: 0;
+    height: auto;
+}
+
+.keybind-key {
+    color: $c-primary;
+    text-style: bold;
+}
+
+.keybind-desc {
+    color: $c-text-dim;
+}
+
 /* ── Footer ──────────────────────────────────────────────────────────── */
 
 Footer {
@@ -503,7 +579,7 @@ Footer {
 }
 
 Footer > .footer--key {
-    background: $c-border;
+    background: $c-elevated;
     color: $c-primary;
 }
 
@@ -511,31 +587,12 @@ Footer > .footer--description {
     color: $c-text;
 }
 
-/* ── Scrollbar Styling ───────────────────────────────────────────────── */
-
-* {
-    scrollbar-size: 1 1;
-}
-
-#stt-toggle {
-    min-width: 4;
-    height: 1;
-    border: none;
-    background: transparent;
-    margin: 1 1;
-}
-
-#stt-toggle:hover {
-    background: $c-accent;
-    color: $c-panel;
-}
-
-/* ── Session Panel ────────────────────────────────────────────────────── */
+/* ── Session Panel (Left Sidebar) ────────────────────────────────────── */
 
 SessionPanel {
     width: 30;
     background: $c-panel;
-    border-right: solid $c-border;
+    border-right: solid $c-border-subtle;
     layout: vertical;
 }
 
@@ -544,49 +601,55 @@ Screen.-narrow SessionPanel {
 }
 
 .session-panel-title {
-    color: $c-primary;
+    color: $c-text-dim;
     text-style: bold;
     padding: 1 2;
-    border-bottom: solid $c-border;
+    border-bottom: solid $c-border-subtle;
     width: 100%;
 }
 
 .session-item {
     padding: 1 2;
-    border-bottom: solid $c-border;
+    border-bottom: solid $c-border-subtle;
     height: auto;
+    transition: background 200ms;
 }
 
 .session-item:hover {
     background: $c-elevated;
 }
 
+.session-item-active {
+    background: $c-elevated;
+    border-left: thick $c-primary;
+}
+
 /* ── ToolTerminalWidget (Collapsible Embedded Terminal) ───────────── */
 
 ToolTerminalWidget {
-    margin: 1 2;
-    background: #121212;
-    border: round #262626;
+    margin: 0 0 0 2;
+    background: $c-bg;
+    border: round $c-border-subtle;
 }
 
 /* Style the Textual Collapsible title bar and arrow button */
 ToolTerminalWidget > CollapsibleTitle {
-    color: #00d7ff;
-    background: #1a1a1a;
+    color: $c-accent;
+    background: $c-panel;
     text-style: bold;
 }
 
 ToolTerminalWidget > CollapsibleTitle:hover {
-    background: #242424;
+    background: $c-elevated;
 }
 
 /* Style the terminal console area inside */
 .inline-terminal {
-    background: #080808;
-    color: #00ff66;
-    height: 12; /* Locks the expanded height, adding internal scrollbars */
+    background: $c-bg;
+    color: $c-success;
+    height: 12;
     padding: 0 1;
-    border-top: solid #262626;
+    border-top: solid $c-border-subtle;
 }
 
 /* ── WorkGroup (Collapsible Work Container) ──────────────────────────── */
@@ -625,7 +688,6 @@ WorkGroup {
 .work-group-content {
     height: auto;
     margin-left: 1;
-    border-left: solid $c-border;
+    border-left: solid $c-border-subtle;
     padding-left: 1;
 }
-

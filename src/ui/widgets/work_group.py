@@ -1,6 +1,6 @@
 # Citrine v0.1.0
 # src/ui/widgets/work_group.py
-# Version: 2
+# Version: 3
 # Purpose: Collapsible container that groups all intermediate "work" widgets
 #          (thinking, tool calls, system messages) between a user prompt and
 #          the final agent response. Allows the user to collapse the entire
@@ -12,6 +12,7 @@ from textual.binding import Binding
 from textual.containers import Vertical, Horizontal
 from textual.widgets import Label
 from textual.reactive import reactive
+from src.ui import theme
 
 
 class _WorkGroupHeader(Horizontal):
@@ -52,8 +53,8 @@ class WorkGroup(Vertical):
     def compose(self) -> ComposeResult:
         self._chevron = Label("▼", classes="work-group-chevron text-dim")
         self._summary = Label(
-            "⚙ Working...",
-            classes="work-group-summary text-dim",
+            f"[{theme.TEXT_DIM}]{theme.ICON_WORK} Working...[/{theme.TEXT_DIM}]",
+            classes="work-group-summary",
         )
         yield _WorkGroupHeader(self._chevron, self._summary, classes="work-group-header")
         self._content = Vertical(classes="work-group-content")
@@ -69,7 +70,7 @@ class WorkGroup(Vertical):
         elapsed = time.monotonic() - self._start_time
         tool_label = "tool" if self._tool_count == 1 else "tools"
         self._summary.update(
-            f"⚙ Working... ({self._tool_count} {tool_label} · {elapsed:.1f}s)"
+            f"[{theme.TEXT_DIM}]{theme.ICON_WORK} Working... ({self._tool_count} {tool_label} · {elapsed:.1f}s)[/{theme.TEXT_DIM}]"
         )
 
     def strip_agent_messages(self) -> None:
@@ -93,8 +94,15 @@ class WorkGroup(Vertical):
         self._is_finalized = True
         elapsed = time.monotonic() - self._start_time
         tool_label = "tool" if self._tool_count == 1 else "tools"
+
+        # Format elapsed time nicely
+        if elapsed >= 60:
+            time_str = f"{elapsed / 60:.1f}m"
+        else:
+            time_str = f"{elapsed:.1f}s"
+
         self._summary.update(
-            f"⚙ Worked ({self._tool_count} {tool_label} · {elapsed:.1f}s)"
+            f"[{theme.TEXT_DIM}]{theme.ICON_SUCCESS} Completed ({self._tool_count} {tool_label} · {time_str})[/{theme.TEXT_DIM}]"
         )
         self.expanded = False
 

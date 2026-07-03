@@ -21,11 +21,14 @@ This document captures the current User Interface (UI) conventions and patterns 
 - **The Golden Rule**: The main loop is an async `textual` loop. Any UI modifications (e.g., updating labels, changing widget state) originating from a background thread (like the agent execution thread) **MUST** be routed through the UI thread.
 - **Implementation**: Use the `UIBridgeMixin` provided in `src/ui/bridge.py`. Call `self.ui_bridge._invoke(func, *args, **kwargs)` to safely queue updates. Do not mutate UI components directly from background threads.
 
-## 4. Theme & Styling Tokens
+## 4. Theme & Design System
 
 - **Centralized Colors**: Avoid hardcoding hex colors in widgets. Use the centralized design tokens in `src/ui/theme.py`.
 - **Rich Text**: When constructing `Rich` markup for labels or static text, import tokens directly from `theme.py` (e.g., `from src.ui import theme; f"[{theme.PRIMARY}]Hello[/{theme.PRIMARY}]"`).
 - **Status & Phase**: Use `theme.status_color()` and `theme.phase_style()` for consistent status indicators and spinner colors across different widgets (like the `StatusBar` and `AgentStatePanel`).
+- **Subdued Variants**: For borders, left-bar accents, and hover states, use the `*_DIM` color variants (e.g., `theme.ACCENT_DIM` for agent message borders, `theme.SUCCESS_DIM` for user message borders). Full-saturation colors are for text only.
+- **Semantic Icons**: Use `theme.ICON_*` constants for consistent iconography (e.g., `ICON_SUCCESS`, `ICON_ERROR`, `ICON_TOOL`, `ICON_THINKING`). Do not hardcode emoji or symbols.
+- **TCSS Variables**: The `citrine.tcss` file mirrors the theme tokens with `$c-*` CSS variables. When adding new CSS rules, always use these variables instead of hex values.
 
 ## 5. Streaming & Live Updates
 
@@ -49,6 +52,7 @@ This document captures the current User Interface (UI) conventions and patterns 
 - **Click Isolation (CRITICAL)**: The `WorkGroup` uses a dedicated `_WorkGroupHeader(Horizontal)` sub-widget with `event.stop()` in its `on_click` handler. This prevents click events on child widgets (e.g., `ThinkingMessage` chevrons, `ToolTerminalWidget` collapsibles) from bubbling up and accidentally toggling the work group. **Never add a bare `on_click` to `WorkGroup` itself** — always route clicks through `_WorkGroupHeader`.
 - **CSS Classes**: `work-group-header`, `work-group-chevron`, `work-group-summary`, `work-group-content`.
 - **Initialization**: `_active_work_group` is initialized to `None` in `CitrineOS.__init__()` and reset on `/clear`.
+- **Finalize Summary**: When finalized, the summary changes from "⧫ Working..." to "✓ Completed (N tools · Xs)" and the group collapses.
 
 ## 8. ToolTerminalWidget (Inline Terminal)
 
@@ -58,7 +62,20 @@ This document captures the current User Interface (UI) conventions and patterns 
 - **Streaming**: Output is piped via `ui.stream_to_terminal(tool_call_id, text)`.
 - **CSS Classes**: `ToolTerminalWidget`, `.inline-terminal`.
 
-## 9. Timeline Widget Hierarchy
+## 9. Agent State Panel
+
+- **Purpose**: Right sidebar showing live agent state (turn, skill, memory status, tool budget, recent tools).
+- **Tool Budget Bar**: A `ProgressBar` widget that color-codes based on usage ratio: green (< 60%), yellow (60–85%), red (> 85%).
+- **Memory Status**: Polled every 3 seconds from a background thread. Shows line counts for `MEMORY.md` and `USER.md`, with a "✓" icon when populated and "○" when empty.
+
+## 10. Session Panel
+
+- **Purpose**: Left sidebar showing session history with the ability to switch sessions.
+- **Active Session**: The currently active session is highlighted with a `▸` marker and amber-colored timestamp.
+- **Relative Timestamps**: Session dates are shown as relative times (e.g., "2h ago", "3d ago") for quick scanning.
+- **Click Handling**: Uses a walk-up-the-tree approach (`while target is not None`) to find the `SessionItem` ancestor, fixing fragile `event.widget` checks with nested markup labels.
+
+## 11. Timeline Widget Hierarchy
 
 The `#chat-timeline` (`VerticalScroll`) contains widgets in this order for each turn:
 

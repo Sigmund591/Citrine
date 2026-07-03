@@ -1,7 +1,8 @@
 # Citrine v0.1.0
 # src/ui/widgets/slash_hints.py
-# Version: 1
+# Version: 2
 # Purpose: Dropdown showing matching slash commands as the user types.
+#          Improved visual styling with consistent theme tokens.
 
 from textual.binding import Binding
 from textual.reactive import reactive
@@ -57,12 +58,12 @@ class SlashHints(Static):
         for i, (cmd, desc) in enumerate(self.matches):
             if i == self.selected:
                 lines.append(
-                    f"[on {theme.ELEVATED}][{theme.PRIMARY}]{cmd:<10}[/{theme.PRIMARY}] "
+                    f"[on {theme.ELEVATED}][{theme.PRIMARY}] {theme.ICON_TURN} {cmd:<10}[/{theme.PRIMARY}] "
                     f"[{theme.TEXT}]{desc}[/{theme.TEXT}][/on {theme.ELEVATED}]"
                 )
             else:
                 lines.append(
-                    f"[{theme.ACCENT}]{cmd:<10}[/{theme.ACCENT}] "
+                    f"[{theme.ACCENT}]   {cmd:<10}[/{theme.ACCENT}] "
                     f"[{theme.TEXT_DIM}]{desc}[/{theme.TEXT_DIM}]"
                 )
         self.update("\n".join(lines))

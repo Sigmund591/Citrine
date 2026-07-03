@@ -1,17 +1,18 @@
 # Citrine v0.1.0
-# src/widgets/status_bar.py
-# Version: 1
-# Purpose: Top status bar with animated spinner, live TPS, context gauge.
+# src/ui/widgets/status_bar.py
+# Version: 2
+# Purpose: Inline status bar with animated spinner, live TPS, context gauge, and turn counter.
+#          Sits above the prompt bar to show real-time agent state.
 
 from textual.app import ComposeResult
 from textual.reactive import reactive
 from textual.widgets import Label
 from textual.widget import Widget
-from src.ui.theme import BORDER, phase_style, status_color
+from src.ui.theme import BORDER, BORDER_SUBTLE, TEXT_DIM, phase_style, status_color
 
 
 class StatusBar(Widget):
-    """Top status bar with animated spinner during inference."""
+    """Inline status bar with animated spinner during inference."""
 
     SPINNER_FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 
@@ -33,14 +34,18 @@ class StatusBar(Widget):
         if hasattr(app, "kernel") and app.kernel:
             model_name = app.kernel.config.get("citrine_model", "Unknown")
 
-        yield Label(f"⚡ {model_name}", id="status-model", classes="status-model-name")
+        # Trim model name to keep the bar compact
+        display_name = model_name
+        if len(display_name) > 24:
+            display_name = display_name[:22] + "…"
+
+        yield Label(f"⚡ {display_name}", id="status-model", classes="status-model-name")
         yield Label("┊", classes="status-separator")
         yield Label("● Idle", id="status-state")
         yield Label("┊", classes="status-separator")
-        yield Label("Ctx: [0%]", id="status-ctx")
+        yield Label(self._format_ctx(0.0), id="status-ctx")
         yield Label("┊", classes="status-separator")
-        yield Label("TPS: 0.0", id="status-tps")
-        yield Label("┊", classes="status-separator")
+        yield Label(self._format_tps(0.0), id="status-tps")
 
     def watch_state(self, new_state: str) -> None:
         """Start/stop the spinner animation when agent state changes."""
@@ -69,22 +74,24 @@ class StatusBar(Widget):
             f"[{color}]{icon} {self.state}[/{color}]"
         )
 
-    def watch_tps(self, new_tps: float) -> None:
-        ratio = 1.0 - min(new_tps / 15.0, 1.0) if new_tps > 0 else 1.0
+    def _format_tps(self, tps_val: float) -> str:
+        if tps_val <= 0:
+            return f"[{TEXT_DIM}]tok/s —[/{TEXT_DIM}]"
+        ratio = 1.0 - min(tps_val / 15.0, 1.0)
         tps_color = status_color(ratio)
-        self.query_one("#status-tps", Label).update(
-            f"TPS: [{tps_color}][bold]{new_tps:.1f}[/bold][/{tps_color}]"
-        )
+        return f"tok/s [{tps_color}][bold]{tps_val:.1f}[/bold][/{tps_color}]"
+
+    def watch_tps(self, new_tps: float) -> None:
+        self.query_one("#status-tps", Label).update(self._format_tps(new_tps))
+
+    def _format_ctx(self, pct: float) -> str:
+        pct_int = int(pct * 100)
+        gauge_width = 8
+        filled = int(gauge_width * min(pct, 1.0))
+        empty = gauge_width - filled
+        bar_color = status_color(pct)
+        bar = f"[{bar_color}]{'█' * filled}[/{bar_color}][{BORDER_SUBTLE}]{'░' * empty}[/{BORDER_SUBTLE}]"
+        return f"ctx {bar} [{bar_color}]\\[{pct_int}%][/{bar_color}]"
 
     def watch_ctx_pct(self, new_pct: float) -> None:
-        pct = int(new_pct * 100)
-        gauge_width = 8
-        filled = int(gauge_width * min(new_pct, 1.0))
-        empty = gauge_width - filled
-
-        bar_color = status_color(new_pct)
-
-        bar = f"[{bar_color}]{'█' * filled}[/{bar_color}][{BORDER}]{'░' * empty}[/{BORDER}]"
-        self.query_one("#status-ctx", Label).update(
-            f"Ctx: {bar} [{bar_color}]\\[{pct}%][/{bar_color}]"
-        )
+        self.query_one("#status-ctx", Label).update(self._format_ctx(new_pct))

@@ -1,12 +1,13 @@
 # Citrine v0.1.0
-# src/widgets/messages.py
-# Version: 1
-# Purpose: Custom Textual widgets for the chat timeline.
+# src/ui/widgets/messages.py
+# Version: 2
+# Purpose: Custom Textual widgets for the chat timeline — user, agent,
+#          thinking, system messages, turn headers, and tool terminals.
 
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Vertical, Horizontal
-from textual.widgets import Static, Markdown, Label, Rule
+from textual.widgets import Static, Markdown, Label, Collapsible, RichLog
 from textual.reactive import reactive
 from rich.text import Text
 import time
@@ -23,12 +24,11 @@ class TurnHeader(Vertical):
 
     def compose(self) -> ComposeResult:
         marker = Text.from_markup(
-            f"[{theme.TEXT_DIM}]── [/{theme.TEXT_DIM}]"
-            f"[bold {theme.PRIMARY}]TURN {self.turn_number:02d}[/bold {theme.PRIMARY}]"
-            f" [{theme.TEXT_DIM}]· {self.timestamp}[/{theme.TEXT_DIM}]"
+            f"[{theme.TEXT_DIM}]─── [/{theme.TEXT_DIM}]"
+            f"[bold {theme.PRIMARY}]{theme.ICON_TURN} Turn {self.turn_number:02d}[/bold {theme.PRIMARY}]"
+            f" [{theme.TEXT_DIM}]· {self.timestamp} ───[/{theme.TEXT_DIM}]"
         )
         yield Static(marker, classes="turn-marker")
-        yield Rule(line_style="dashed")
 
 
 class UserMessage(Vertical):
@@ -151,9 +151,14 @@ class ThinkingMessage(Vertical):
     def compose(self) -> ComposeResult:
         with Horizontal(classes="msg-header"):
             yield Label("▼", id="thinking-chevron", classes="tool-chevron text-dim")
-            yield Label(self.title, classes="msg-author thinking-author text-dim")
             yield Label(
-                "(reasoning...)", id="thinking-suffix", classes="msg-suffix text-dim"
+                f"[{theme.THINKING}]{theme.ICON_THINKING}[/{theme.THINKING}] {self.title}",
+                classes="msg-author thinking-author text-dim",
+            )
+            yield Label(
+                f"[{theme.TEXT_DIM}](reasoning...)[/{theme.TEXT_DIM}]",
+                id="thinking-suffix",
+                classes="msg-suffix",
             )
         yield self._live_static
 
@@ -171,7 +176,7 @@ class ThinkingMessage(Vertical):
         self.expanded = False
         try:
             self.query_one("#thinking-suffix", Label).update(
-                f"({chars} chars · {elapsed:.1f}s)"
+                f"[{theme.TEXT_DIM}]({chars:,} chars · {elapsed:.1f}s)[/{theme.TEXT_DIM}]"
             )
         except Exception:
             pass
@@ -204,37 +209,38 @@ class SystemMessage(Horizontal):
         self.level = level
 
     def compose(self) -> ComposeResult:
-        icon = "ℹ"
         if self.level == "error":
-            icon = "✖"
+            icon = theme.ICON_ERROR
         elif self.level == "warning":
-            icon = "⚠"
+            icon = theme.ICON_WARNING
+        elif self.level == "debug":
+            icon = "·"
+        else:
+            icon = theme.ICON_INFO
         yield Label(f"{icon}  ", classes=f"sys-icon sys-{self.level}")
         yield Label(self.content, classes=f"sys-text sys-{self.level}-text")
-
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # ToolTerminalWidget
 # ─────────────────────────────────────────────────────────────────────────────
 
-from textual.widgets import Collapsible, RichLog
-from textual.binding import Binding
 
 class ToolTerminalWidget(Collapsible):
     """An inline, expandable terminal pane nested inside a specific tool call turn."""
-    
+
     def __init__(self, tool_name: str, target: str, **kwargs):
-        # The title shows the tool name and target (e.g., "$ run_bash_command -> pip install")
-        title = f" 🛠️  {tool_name} {f'({target})' if target else ''}"
-        
+        # The title shows the tool name and target (e.g., "⚙ run_bash_command → pip install")
+        target_display = f" → {target}" if target else ""
+        title = f" {theme.ICON_TOOL}  {tool_name}{target_display}"
+
         # Create the log instance attached to this specific tool execution
         self.terminal_log = RichLog(
             highlight=True,
             markup=True,
             auto_scroll=True,
             max_lines=500,
-            classes="inline-terminal"
+            classes="inline-terminal",
         )
         super().__init__(self.terminal_log, title=title, collapsed=True, **kwargs)
 
