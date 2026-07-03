@@ -79,7 +79,7 @@ _sanitize_loggers()
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, VerticalScroll, Vertical
-from textual.widgets import Footer, TextArea, Button
+from textual.widgets import Footer, TextArea, Button, Label
 from textual import work
 
 import time
@@ -186,7 +186,8 @@ class CitrineOS(UIBridgeMixin, App):
                 yield SlashHints(id="slash-hints", classes="slash-hints")
                 yield StatusBar()
                 with Horizontal(id="prompt-bar", classes="prompt-bar"):
-                    yield HistoryInput(history_file=HISTORY_FILE, placeholder="❯ ")
+                    yield Label("❯", id="prompt-label")
+                    yield HistoryInput(history_file=HISTORY_FILE, placeholder="")
                     yield Button("🎙️", id="stt-toggle")
             yield AgentStatePanel()
         yield Footer()
@@ -797,8 +798,8 @@ class CitrineOS(UIBridgeMixin, App):
 
     def _reenable_input(self) -> None:
         if self._history_input:
-            self._history_input.placeholder = "❯ "
             self._history_input.disabled = False
+            self._history_input.placeholder = ""
             self._history_input.focus()
 
     # ── Session Management ──────────────────────────────────────────────────

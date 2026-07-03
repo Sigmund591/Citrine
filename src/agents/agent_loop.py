@@ -667,7 +667,21 @@ class ReActAgent:
                             )  # type: ignore
                             if asyncio.iscoroutine(tool_result):
                                 tool_result = await tool_result
-                            self.ui.stream_to_terminal(tc.get("id"), str(tool_result))
+                            
+                            display_text = str(tool_result)
+                            if tool_name == "update_scratchpad" and "[SYSTEM SUCCESS]" in display_text:
+                                try:
+                                    args_for_target = (
+                                        json.loads(arguments_raw)
+                                        if isinstance(arguments_raw, str)
+                                        else arguments_raw
+                                    )
+                                    if isinstance(args_for_target, dict) and "content" in args_for_target:
+                                        display_text += f"\n\n--- Scratchpad Content ---\n{args_for_target['content']}"
+                                except Exception:
+                                    pass
+
+                            self.ui.stream_to_terminal(tc.get("id"), display_text)
                             duration_ms = int((time.monotonic() - start_ts) * 1000)
 
                             is_error = tool_result.startswith(

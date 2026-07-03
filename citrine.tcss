@@ -90,6 +90,7 @@ StatusBar > Label {
     layout: vertical;
     width: 1fr;
     height: 1fr;
+    border-right: solid $c-border-subtle;
 }
 
 /* ── Prompt Bar ──────────────────────────────────────────────────────── */
@@ -114,6 +115,14 @@ StatusBar > Label {
     padding: 1 0;
 }
 
+#prompt-label {
+    color: $c-primary;
+    text-style: bold;
+    margin: 1 0 1 1;
+    height: 1;
+    min-width: 2;
+}
+
 .prompt-bar HistoryInput {
     border: none;
     background: transparent;
@@ -133,10 +142,12 @@ StatusBar > Label {
 
 #stt-toggle {
     min-width: 4;
+    width: 4;
     height: 1;
     border: none;
     background: transparent;
-    margin: 1 1;
+    padding: 0 0;
+    margin: 1 0 1 1;
     transition: background 200ms;
 }
 
@@ -150,7 +161,7 @@ StatusBar > Label {
 AgentStatePanel {
     width: 34;
     background: $c-panel;
-    border-left: solid $c-border-subtle;
+    border-left: none;
     border-right: none;
     padding: 1 2;
     layout: vertical;
@@ -355,11 +366,11 @@ UserMessage, AgentMessage, ThinkingMessage {
 .text-dim { color: $c-text-dim; }
 .text-violet { color: $c-thinking; }
 
-.border-cyan { border: round $c-accent-dim; }
-.border-amber { border: round $c-primary-dim; }
-.border-red { border: round $c-danger-dim; }
-.border-green { border: round $c-success-dim; }
-.border-rule { border: round $c-border-subtle; }
+.border-cyan { border-left: solid $c-accent-dim; }
+.border-amber { border-left: solid $c-primary-dim; }
+.border-red { border-left: solid $c-danger-dim; }
+.border-green { border-left: solid $c-success-dim; }
+.border-rule { border-left: solid $c-border-subtle; }
 
 /* ── Tool Calls (expandable) ─────────────────────────────────────────── */
 
