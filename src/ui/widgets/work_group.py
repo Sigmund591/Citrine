@@ -1,0 +1,102 @@
+# Citrine v0.1.0
+# src/ui/widgets/work_group.py
+# Version: 2
+# Purpose: Collapsible container that groups all intermediate "work" widgets
+#          (thinking, tool calls, system messages) between a user prompt and
+#          the final agent response. Allows the user to collapse the entire
+#          block into a single summary line.
+
+import time
+from textual.app import ComposeResult
+from textual.binding import Binding
+from textual.containers import Vertical, Horizontal
+from textual.widgets import Static, Label
+from textual.reactive import reactive
+from src.ui import theme
+
+
+class _WorkGroupHeader(Horizontal):
+    """Clickable header row for the WorkGroup. Clicks here toggle the group;
+    clicks inside the content area are left alone for child widgets."""
+
+    def on_click(self, event) -> None:
+        event.stop()  # Prevent bubbling to parent/children
+        if isinstance(self.parent, WorkGroup):
+            self.parent.expanded = not self.parent.expanded
+
+
+class WorkGroup(Vertical):
+    """
+    A collapsible container that groups all intermediate work widgets
+    (thinking blocks, tool call terminals, system messages, directory trees)
+    between a user prompt and the final agent response.
+
+    When collapsed, shows a single summary line with tool count and elapsed time.
+    When expanded, shows all the individual widgets as normal.
+    """
+
+    expanded = reactive(True)
+    can_focus = True
+
+    BINDINGS = [
+        Binding("enter", "toggle_expand", "Expand/collapse", show=False),
+        Binding("space", "toggle_expand", "Expand/collapse", show=False),
+    ]
+
+    def __init__(self, turn_number: int = 0, **kwargs):
+        super().__init__(**kwargs)
+        self.turn_number = turn_number
+        self._start_time = time.monotonic()
+        self._tool_count = 0
+        self._is_finalized = False
+
+    def compose(self) -> ComposeResult:
+        self._chevron = Label("▼", classes="work-group-chevron text-dim")
+        self._summary = Label(
+            "⚙ Working...",
+            classes="work-group-summary text-dim",
+        )
+        yield _WorkGroupHeader(self._chevron, self._summary, classes="work-group-header")
+        self._content = Vertical(classes="work-group-content")
+        yield self._content
+
+    def mount_work_widget(self, widget) -> None:
+        """Mount a widget inside this work group's content container."""
+        self._content.mount(widget)
+        self._tool_count += 1
+        self._update_summary()
+
+    def _update_summary(self) -> None:
+        elapsed = time.monotonic() - self._start_time
+        tool_label = "tool" if self._tool_count == 1 else "tools"
+        self._summary.update(
+            f"⚙ Working... ({self._tool_count} {tool_label} · {elapsed:.1f}s)"
+        )
+
+    def finalize(self) -> None:
+        """Mark the work group as complete and collapse it."""
+        if self._is_finalized:
+            return
+        self._is_finalized = True
+        elapsed = time.monotonic() - self._start_time
+        tool_label = "tool" if self._tool_count == 1 else "tools"
+        self._summary.update(
+            f"⚙ Worked ({self._tool_count} {tool_label} · {elapsed:.1f}s)"
+        )
+        self.expanded = False
+
+    def action_toggle_expand(self) -> None:
+        self.expanded = not self.expanded
+
+    # No on_click here — _WorkGroupHeader handles header clicks,
+    # and child widgets in _content handle their own clicks without interference.
+
+    def watch_expanded(self, expanded: bool) -> None:
+        try:
+            self._chevron.update("▼" if expanded else "▶")
+        except Exception:
+            pass
+        try:
+            self._content.display = expanded
+        except Exception:
+            pass

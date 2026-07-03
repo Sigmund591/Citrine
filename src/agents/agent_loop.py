@@ -375,6 +375,7 @@ class ReActAgent:
         active_max_iterations = self.turn_max_iterations
 
         self.ui.update_tool_budget(tools_used, active_tool_budget)
+        self.ui.begin_work_group(turn_number=0)
 
         try:
             for iteration in range(active_max_iterations):
@@ -594,16 +595,11 @@ class ReActAgent:
                                 except Exception:
                                     final_text = str(arguments_raw)
 
-                                self.ui.stream_begin(self.synthesizer_model, kind="agent")
-                                await asyncio.sleep(0.1)
-                                
-                                # Fake-stream the block in configurable chunks for standard reading cadence
-                                chunk_size = self.final_response_chunk_size
-                                for i in range(0, len(final_text), chunk_size):
-                                    self.ui.stream_chunk(final_text[i:i+chunk_size])
-                                    await asyncio.sleep(0.01)
-                                
-                                self.ui.stream_finalize()
+                                # Finalize and collapse the work group before mounting the final response
+                                self.ui.end_work_group()
+
+                                # Mount the final response instantly (no re-streaming)
+                                self.ui.mount_agent_response(final_text, title=self.synthesizer_model)
                                 
                                 try:
                                     from src.core.tts_engine import tts
@@ -907,6 +903,13 @@ class ReActAgent:
                 # ----------------------------------------------------------
                 # Normal termination
                 # ----------------------------------------------------------
+                # Close work group, then mount the response directly on the
+                # timeline so there is no flash-then-restream.
+                self.ui.end_work_group()
+
+                if clean_text.strip():
+                    self.ui.mount_agent_response(clean_text, title=self.synthesizer_model)
+
                 append_history(
                     chat_history,
                     "assistant",
@@ -919,6 +922,7 @@ class ReActAgent:
                 break
 
         except Exception as e:
+            self.ui.end_work_group()
             self.ui.error(f"Chat Error: {e}")
             telemetry.emit("AGENT_LOOP_ERROR", error=str(e))
             # Crash recovery: persist whatever we have so far

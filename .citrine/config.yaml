@@ -51,7 +51,7 @@ memory:
     - tools
     - domain
     - workflows
-  repeat_intercept_threshold: 2
+  repeat_intercept_threshold: 2             # Consecutive identical tool-call sequences before stagnant loop detection fires.
   daemon_check_interval: 10                 # Seconds between daemon checks for unconsolidated sessions.
   stale_lock_timeout: 3600                  # Age (seconds) at which a dream lock file is considered stale and auto-cleared.
   user_profile_max_chars: 4096              # Hard cap on USER.md character count. Power users may want more.

@@ -589,3 +589,43 @@ ToolTerminalWidget > CollapsibleTitle:hover {
     border-top: solid #262626;
 }
 
+/* ── WorkGroup (Collapsible Work Container) ──────────────────────────── */
+
+WorkGroup {
+    height: auto;
+    margin: 0 0 1 0;
+    padding: 0;
+    layout: vertical;
+}
+
+.work-group-header {
+    height: 1;
+    width: 100%;
+    layout: horizontal;
+    transition: background 200ms;
+}
+
+.work-group-header:hover {
+    background: $c-panel;
+}
+
+.work-group-chevron {
+    width: 2;
+    color: $c-text-dim;
+    height: 1;
+}
+
+.work-group-summary {
+    color: $c-text-dim;
+    text-style: italic;
+    height: 1;
+    width: 1fr;
+}
+
+.work-group-content {
+    height: auto;
+    margin-left: 1;
+    border-left: solid $c-border;
+    padding-left: 1;
+}
+

@@ -176,6 +176,7 @@ class CitrineOS(UIBridgeMixin, App):
         self._slash_hints: Any | None = None
         self._user_scrolled_up = False
         self._banner_widget: Any = None
+        self._active_work_group: Any = None
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="body"):
@@ -431,6 +432,7 @@ class CitrineOS(UIBridgeMixin, App):
             for child in list(self._timeline.children):
                 child.remove()
         self._active_stream = None
+        self._active_work_group = None
 
         if self._panel:
             self._panel.turn_count = 1

@@ -29,6 +29,7 @@ from src.ui.widgets.messages import (
     TurnHeader,
     ToolTerminalWidget,
 )
+from src.ui.widgets.work_group import WorkGroup
 
 
 class UIBridgeMixin(BaseClass):
@@ -51,6 +52,7 @@ class UIBridgeMixin(BaseClass):
     turn_count: int
     _main_thread_id: Any
     _active_terminals: dict[str, Any]
+    _active_work_group: Any
 
     def _invoke(self, func, *args, **kwargs):
         if threading.get_ident() == getattr(self, "_main_thread_id", None):
@@ -68,10 +70,50 @@ class UIBridgeMixin(BaseClass):
                 self._timeline.scroll_end(animate=False)
             self._last_scroll_time = now
 
+    def begin_work_group(self, turn_number: int = 0) -> None:
+        """Open a new collapsible WorkGroup for the current turn's intermediate work."""
+        def _do():
+            wg = WorkGroup(turn_number=turn_number)
+            self._active_work_group = wg
+            if getattr(self, "_timeline", None):
+                self._timeline.mount(wg)
+            self._throttled_scroll(force=True)
+        self._invoke(_do)
+
+    def end_work_group(self) -> None:
+        """Finalize and collapse the current WorkGroup."""
+        def _do():
+            wg = getattr(self, "_active_work_group", None)
+            if wg is not None:
+                wg.finalize()
+            self._active_work_group = None
+        self._invoke(_do)
+
+    def mount_agent_response(self, content: str, title: str = "Agent") -> None:
+        """Mount a fully-rendered AgentMessage directly on the timeline (no streaming animation).
+        
+        Used after end_work_group() to place the final response outside the
+        collapsed group without the flash-then-restream visual artifact.
+        """
+        def _do():
+            msg = AgentMessage(content=content, title=title, style="cyan")
+            if getattr(self, "_timeline", None):
+                self._timeline.mount(msg)
+            self._throttled_scroll(force=True)
+        self._invoke(_do)
+
+    def _mount_to_work_group_or_timeline(self, widget) -> None:
+        """Mount a widget inside the active WorkGroup if one exists, otherwise into the timeline."""
+        wg = getattr(self, "_active_work_group", None)
+        if wg is not None:
+            wg.mount_work_widget(widget)
+        elif getattr(self, "_timeline", None):
+            self._timeline.mount(widget)
+
     def _mount_system_msg(self, msg: str, level: str) -> None:
         def _do():
-            if getattr(self, "_timeline", None):
-                self._timeline.mount(SystemMessage(content=msg, level=level))
+            widget = SystemMessage(content=msg, level=level)
+            self._mount_to_work_group_or_timeline(widget)
             self._throttled_scroll(force=True)
 
         self._invoke(_do)
@@ -121,8 +163,10 @@ class UIBridgeMixin(BaseClass):
                 self._active_stream = ThinkingMessage(title=title)
             else:
                 self._active_stream = AgentMessage(title=title, style=style)
-            if getattr(self, "_timeline", None):
-                self._timeline.mount(self._active_stream)
+            # All streaming panels route through the work group if one is active.
+            # When end_work_group() is called before the final response,
+            # _active_work_group becomes None and this falls through to the timeline.
+            self._mount_to_work_group_or_timeline(self._active_stream)
             self._throttled_scroll(force=True)
 
         self._invoke(_do)
@@ -157,11 +201,10 @@ class UIBridgeMixin(BaseClass):
         self._invoke(_do)
 
     def create_streaming_terminal(self, tool_call_id: str, tool_name: str, target: str) -> None:
-        """Mounts a new expandable terminal widget into the timeline timeline log."""
+        """Mounts a new expandable terminal widget into the active work group or timeline."""
         def _do():
             widget = ToolTerminalWidget(tool_name, target, id=f"term_{tool_call_id}")
-            if getattr(self, "_timeline", None):
-                self._timeline.mount(widget)
+            self._mount_to_work_group_or_timeline(widget)
             if hasattr(self, "_active_terminals"):
                 self._active_terminals[tool_call_id] = widget
             self._throttled_scroll(force=True)
@@ -233,8 +276,8 @@ class UIBridgeMixin(BaseClass):
                 )
 
         def _do():
-            if getattr(self, "_timeline", None):
-                self._timeline.mount(Static(tree, classes="msg-body"))
+            widget = Static(tree, classes="msg-body")
+            self._mount_to_work_group_or_timeline(widget)
             self._throttled_scroll(force=True)
 
         self._invoke(_do)
