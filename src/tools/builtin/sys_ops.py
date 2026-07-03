@@ -12,6 +12,56 @@ import sys
 import tempfile
 import asyncio
 from src.tools.subprocess_utils import run_async_subprocess
+import ast
+
+
+def _is_print_only_script(code: str) -> bool:
+    """Detect scripts that are just print() calls with static string literals.
+    
+    Returns True if ≥80% of the script's meaningful statements are print()
+    calls whose arguments are exclusively string constants (i.e. no variables,
+    no f-strings with expressions, no computation).  Bare string expressions
+    (docstrings used as comments) are ignored.
+    """
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return False  # Let the actual execution surface the error
+
+    total_stmts = 0
+    print_literal_stmts = 0
+
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.stmt):
+            continue
+        # Skip module-level docstrings / bare string expressions
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+            continue
+        # Skip import statements — they're boilerplate, not computation
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            continue
+
+        total_stmts += 1
+
+        # Check: is this `print(...)` where all args are string constants?
+        if (
+            isinstance(node, ast.Expr)
+            and isinstance(node.value, ast.Call)
+            and isinstance(node.value.func, ast.Name)
+            and node.value.func.id == "print"
+        ):
+            all_literal = all(
+                isinstance(arg, ast.Constant) and isinstance(arg.value, str)
+                for arg in node.value.args
+            ) and not node.value.keywords
+            if all_literal:
+                print_literal_stmts += 1
+
+    # Need at least 2 statements to avoid false positives on tiny scripts
+    if total_stmts < 2:
+        return False
+
+    return (print_literal_stmts / total_stmts) >= 0.8
 
 
 @mcp.tool(
@@ -23,6 +73,17 @@ async def run_python_snippet(
 ) -> str:
     if "identity.md" in code:
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
+
+    # ── Print-only script interceptor ──────────────────────────────
+    # Detects scripts whose only purpose is to print() pre-written text
+    # (essays, explanations, formatted responses) and redirects the model
+    # to use final_response instead of wasting a tool call + subprocess.
+    if _is_print_only_script(code):
+        return (
+            "[SYSTEM NOTICE] This script only contains print() statements with static text. "
+            "Do NOT use run_python_snippet as a text rendering engine. "
+            "Use the `final_response` tool to deliver your answer directly."
+        )
     temp_path = None
     try:
         with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f:

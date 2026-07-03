@@ -95,6 +95,7 @@ class PromptBuilder:
 - **Fail fast**: If a tool call or command fails twice in a row, stop attempting to fix it blindly and ask the user for clarification.
 - **Scope limitation**: Limit file exploration strictly to the `src/` directory unless instructed otherwise.
 - **Answer directly**: Make your best guess if a configuration file is ambiguous instead of asking an endless string of clarifying questions.
+- **No print-scripts**: NEVER use `run_python_snippet` or `run_bash_command` just to `print()` or `echo` text. If your script's only purpose is to output pre-written text (essays, explanations, formatted responses), use `final_response` directly instead. `run_python_snippet` is for computation, data processing, and file operations — not as a text rendering engine.
 </stop_rules>
 
 """
