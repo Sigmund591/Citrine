@@ -609,6 +609,12 @@ class CitrineOS(UIBridgeMixin, App):
         self._last_activity_time = time.time()
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.has_class("next-step-button"):
+            if self._history_input:
+                self._history_input.value = str(event.button.label)
+                self.post_message(HistoryInput.Submitted(self._history_input, str(event.button.label)))
+            return
+
         if event.button.id == "stt-toggle":
             from src.core.stt_engine import get_stt
             import logging

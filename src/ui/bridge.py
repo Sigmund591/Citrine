@@ -89,14 +89,14 @@ class UIBridgeMixin(BaseClass):
             self._active_work_group = None
         self._invoke(_do)
 
-    def mount_agent_response(self, content: str, title: str = "Agent") -> None:
+    def mount_agent_response(self, content: str, title: str = "Agent", next_steps: list[str] | None = None) -> None:
         """Mount a fully-rendered AgentMessage directly on the timeline (no streaming animation).
         
         Used after end_work_group() to place the final response outside the
         collapsed group without the flash-then-restream visual artifact.
         """
         def _do():
-            msg = AgentMessage(content=content, title=title, style="cyan")
+            msg = AgentMessage(content=content, title=title, style="cyan", next_steps=next_steps)
             if getattr(self, "_timeline", None):
                 self._timeline.mount(msg)
             self._throttled_scroll(force=True)

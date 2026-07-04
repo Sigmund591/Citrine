@@ -598,15 +598,21 @@ class ReActAgent:
                                         if isinstance(arguments_raw, str)
                                         else arguments_raw
                                     )
-                                    final_text = args_for_target.get("content", "") if isinstance(args_for_target, dict) else str(arguments_raw)
+                                    if isinstance(args_for_target, dict):
+                                        final_text = args_for_target.get("content", "")
+                                        next_steps = args_for_target.get("next_steps", [])
+                                    else:
+                                        final_text = str(arguments_raw)
+                                        next_steps = []
                                 except Exception:
                                     final_text = str(arguments_raw)
+                                    next_steps = []
 
                                 # Finalize and collapse the work group before mounting the final response
                                 self.ui.end_work_group()
 
                                 # Mount the final response instantly (no re-streaming)
-                                self.ui.mount_agent_response(final_text, title=self.synthesizer_model)
+                                self.ui.mount_agent_response(final_text, title=self.synthesizer_model, next_steps=next_steps)
                                 
                                 try:
                                     from src.core.tts_engine import tts

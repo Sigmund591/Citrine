@@ -212,6 +212,9 @@ def list_workspaces() -> str:
 def final_response(
     content: Annotated[
         str, Field(description="The complete, final markdown response to show the human.")
+    ],
+    next_steps: Annotated[
+        list[str], Field(default_factory=list, description="Optional suggested next steps or follow-up prompts for the user.")
     ]
 ) -> str:
     """This function is an intercept target; it will be caught by the ReAct loop."""

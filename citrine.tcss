@@ -712,3 +712,38 @@ WorkGroup {
     border-left: solid $c-border-subtle;
     padding-left: 1;
 }
+
+/* ── Next Steps Buttons ──────────────────────────────────────────────── */
+
+.next-steps-container {
+    height: auto;
+    width: 100%;
+    margin-top: 1;
+}
+
+.next-step-button {
+    height: auto;
+    min-height: 3;
+    width: auto;
+    max-width: 100%;
+    margin: 0 0 1 2;
+    padding: 1 2;
+    background: $c-bg;
+    color: $c-text-dim;
+    border: none;
+    border-left: thick $c-border-subtle;
+    content-align: left middle;
+    transition: background 200ms, border 200ms, color 200ms;
+}
+
+.next-step-button:hover {
+    background: $c-elevated;
+    border-left: thick $c-primary;
+    color: $c-text-bright;
+}
+
+.next-step-button:focus {
+    background: $c-elevated-bright;
+    border-left: thick $c-primary;
+    color: $c-text-bright;
+}

@@ -99,3 +99,12 @@ AgentMessage (final response, mounted via mount_agent_response)
 - **Inside the WorkGroup**: All streaming panels (`thinking` and intermediate `agent` text), tool terminals, system messages, and directory trees are mounted inside the active `WorkGroup` via `_mount_to_work_group_or_timeline()`.
 - **Outside the WorkGroup**: The final agent response is mounted directly on the timeline after `end_work_group()` is called. The `mount_agent_response()` bridge method creates a pre-rendered `AgentMessage` (no streaming animation) to avoid flash-then-restream artifacts.
 - **Error Recovery**: If the agent loop throws an exception, `end_work_group()` is called in the exception handler to prevent a dangling open work group.
+
+## 12. Interactive Next Steps
+
+- **Purpose**: The agent can optionally provide clickable "Next Steps" buttons at the end of its final response to guide the users workflow.
+- **Generation**: Extracted from the `next_steps` array inside the `final_response` tool payload.
+- **Rendering**: Rendered as a `Vertical` stack of `Button` widgets under the `AgentMessage` markdown content.
+- **Styling**: Styled in `citrine.tcss` (`.next-step-button`) to match the Tokyo Night aesthetic, appearing as subtle list items (`$c-border-subtle`) that elevate and illuminate (`$c-primary` border) on hover and focus.
+- **Interaction**: Clicks are intercepted in `CitrineOS.on_button_pressed()` where the button label is injected into the `HistoryInput` and immediately submitted on behalf of the user.
+

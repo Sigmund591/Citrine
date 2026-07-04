@@ -7,7 +7,7 @@
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Vertical, Horizontal
-from textual.widgets import Static, Markdown, Label, Collapsible, RichLog
+from textual.widgets import Static, Markdown, Label, Collapsible, RichLog, Button
 from textual.reactive import reactive
 from rich.text import Text
 import time
@@ -48,12 +48,13 @@ class AgentMessage(Vertical):
     _FLUSH_MS = 100
 
     def __init__(
-        self, content: str = "", title: str = "Agent", style: str = "cyan", **kwargs
+        self, content: str = "", title: str = "Agent", style: str = "cyan", next_steps: list[str] | None = None, **kwargs
     ):
         super().__init__(**kwargs)
         self._initial_content = content
         self.title = title
         self.border_style_class = style
+        self.next_steps = next_steps or []
         self._is_finalized = False
         self._chunks = [content] if content else []
         self._pending_writes = [content] if content else []
@@ -94,6 +95,10 @@ class AgentMessage(Vertical):
             "", classes=f"msg-body agent-body border-{self.border_style_class}"
         )
         yield self._markdown
+        if self.next_steps:
+            with Vertical(classes="next-steps-container"):
+                for step in self.next_steps:
+                    yield Button(f"→ {step}", classes="next-step-button")
 
     def finalize_stream(self) -> None:
         if self._is_finalized:
