@@ -1,4 +1,4 @@
-# Citrine v0.1.0
+# Citrine v0.1.5
 # src/core/schemas.py
 # Version: 2
 # Purpose: Defines strict schemas for kernel request/response payloads.

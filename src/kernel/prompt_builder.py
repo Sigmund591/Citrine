@@ -1,4 +1,4 @@
-# Citrine v0.1.0
+# Citrine v0.1.5
 # src/kernel/prompt_builder.py
 # Version: 1
 # Purpose: Builds the master system index by layering identity, context, and protocol prompts.

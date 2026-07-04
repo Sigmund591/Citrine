@@ -1,4 +1,4 @@
-# Citrine v0.1.0
+# Citrine v0.1.5
 # src/ui/widgets/messages.py
 # Version: 2
 # Purpose: Custom Textual widgets for the chat timeline — user, agent,

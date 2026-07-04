@@ -1,4 +1,4 @@
-# Citrine v0.1.0
+# Citrine v0.1.5
 # src/ui/widgets/status_bar.py
 # Version: 2
 # Purpose: Inline status bar with animated spinner, live TPS, context gauge, and turn counter.

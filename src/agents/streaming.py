@@ -1,4 +1,4 @@
-# Citrine v0.1.0
+# Citrine v0.1.5
 # src/agents/streaming.py
 # Version: 2
 # Purpose: Encapsulates streaming from the kernel, parsing reasoning tags, and updating the UI.

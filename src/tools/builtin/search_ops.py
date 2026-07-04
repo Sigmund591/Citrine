@@ -1,4 +1,4 @@
-# Citrine v0.1.0
+# Citrine v0.1.5
 # src/tools/builtin/search_ops.py
 # Version: 1
 # Purpose: Built-in tools for search operations.

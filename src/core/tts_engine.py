@@ -1,4 +1,4 @@
-# Citrine v0.1.0
+# Citrine v0.1.5
 # src/core/tts_engine.py
 # Version: 3
 # Purpose: Handles text-to-speech using Kokoro, with lazy initialization,

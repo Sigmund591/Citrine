@@ -1,4 +1,4 @@
-# Citrine v0.1.0
+# Citrine v0.1.5
 # src/kernel/kernel_adapter.py
 # Version: 2
 # Purpose: Sends validated generation requests to the configured local model backend.

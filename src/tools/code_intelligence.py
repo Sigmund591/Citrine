@@ -1,4 +1,4 @@
-# Citrine v0.1.0
+# Citrine v0.1.5
 # src/tools/code_intelligence.py
 # Version: 1
 # Purpose: Provides structural awareness of the project to the LLM agent.

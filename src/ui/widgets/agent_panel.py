@@ -1,4 +1,4 @@
-# Citrine v0.1.0
+# Citrine v0.1.5
 # src/ui/widgets/agent_panel.py
 # Version: 2
 # Purpose: Sidebar showing live agent state with improved visual hierarchy,
