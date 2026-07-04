@@ -101,8 +101,4 @@ class PromptBuilder:
 """
         )
 
-        import datetime
-        now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        system_content += f"<system_time>\nThe current local time is: {now}\n</system_time>\n\n"
-
         return system_content
