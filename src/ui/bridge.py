@@ -96,6 +96,23 @@ class UIBridgeMixin(BaseClass):
         collapsed group without the flash-then-restream visual artifact.
         """
         def _do():
+            nonlocal next_steps
+            # Remove any lingering next-steps containers from previous messages
+            if hasattr(self, "query"):
+                for container in self.query(".next-steps-container"):
+                    container.remove()
+
+            pending_steps = getattr(self, "_pending_next_steps", [])
+            
+            # If agent provided new steps, overwrite the pending list
+            if next_steps:
+                pending_steps = next_steps.copy()
+            # If agent didn't provide new steps, carry forward the pending ones
+            elif pending_steps:
+                next_steps = pending_steps.copy()
+                
+            self._pending_next_steps = pending_steps
+
             msg = AgentMessage(content=content, title=title, style="cyan", next_steps=next_steps)
             if getattr(self, "_timeline", None):
                 self._timeline.mount(msg)

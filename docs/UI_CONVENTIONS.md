@@ -102,9 +102,9 @@ AgentMessage (final response, mounted via mount_agent_response)
 
 ## 12. Interactive Next Steps
 
-- **Purpose**: The agent can optionally provide clickable "Next Steps" buttons at the end of its final response to guide the users workflow.
+- **Purpose**: The agent can optionally provide clickable "Next Steps" buttons at the end of its final response to guide the user's workflow.
 - **Generation**: Extracted from the `next_steps` array inside the `final_response` tool payload.
 - **Rendering**: Rendered as a `Vertical` stack of `Button` widgets under the `AgentMessage` markdown content.
 - **Styling**: Styled in `citrine.tcss` (`.next-step-button`) to match the Tokyo Night aesthetic, appearing as subtle list items (`$c-border-subtle`) that elevate and illuminate (`$c-primary` border) on hover and focus.
 - **Interaction**: Clicks are intercepted in `CitrineOS.on_button_pressed()` where the button label is injected into the `HistoryInput` and immediately submitted on behalf of the user.
-
+- **State Persistence (Sticky Menu)**: The UI maintains a `_pending_next_steps` list in the background. If the user clicks a button, it is removed from the pending list and all old containers are wiped from the timeline. If the agent does not provide new `next_steps` on a subsequent turn, the UI Bridge carries the remaining pending steps forward, rendering them at the bottom of the new turn while surgically removing old `.next-steps-container` widgets from previous messages. This creates a floating menu that follows the user down the timeline.

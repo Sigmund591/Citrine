@@ -610,9 +610,20 @@ class CitrineOS(UIBridgeMixin, App):
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.has_class("next-step-button"):
+            label = str(event.button.label)
+            if label.startswith("→ "):
+                label = label[2:]
+
             if self._history_input:
-                self._history_input.value = str(event.button.label)
-                self.post_message(HistoryInput.Submitted(self._history_input, str(event.button.label)))
+                self._history_input.value = label
+                self.post_message(HistoryInput.Submitted(self._history_input, label))
+
+            if hasattr(self, "_pending_next_steps") and label in self._pending_next_steps:
+                self._pending_next_steps.remove(label)
+
+            for container in self.query(".next-steps-container"):
+                container.remove()
+
             return
 
         if event.button.id == "stt-toggle":
