@@ -13,6 +13,7 @@ import tempfile
 import asyncio
 from src.tools.subprocess_utils import run_async_subprocess
 import ast
+from src.core import config as citrine_config
 
 
 def _is_print_only_script(code: str) -> bool:
@@ -64,6 +65,36 @@ def _is_print_only_script(code: str) -> bool:
     return (print_literal_stmts / total_stmts) >= 0.8
 
 
+_unshare_supported = None
+
+
+async def is_unshare_supported() -> bool:
+    """Check if 'unshare -rn' is supported on this system for network sandboxing."""
+    global _unshare_supported
+    if _unshare_supported is not None:
+        return _unshare_supported
+
+    import shutil
+    unshare_path = shutil.which("unshare")
+    if not unshare_path:
+        _unshare_supported = False
+        return False
+
+    try:
+        # Run a quick check command to see if 'unshare -rn' works
+        process = await asyncio.create_subprocess_exec(
+            "unshare", "-rn", "true",
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        await asyncio.wait_for(process.communicate(), timeout=2.0)
+        _unshare_supported = (process.returncode == 0)
+    except Exception:
+        _unshare_supported = False
+
+    return _unshare_supported
+
+
 @mcp.tool(
     name="run_python_snippet",
     description="Execute arbitrary Python code in a sandboxed environment.",
@@ -91,8 +122,13 @@ async def run_python_snippet(
             temp_path = f.name
 
         try:
+            cmd = [sys.executable, "-I", temp_path]
+            if citrine_config.get("agent.block_python_network", True):
+                if await is_unshare_supported():
+                    cmd = ["unshare", "-rn"] + cmd
+
             returncode, stdout, stderr = await run_async_subprocess(
-                [sys.executable, "-I", temp_path],
+                cmd,
                 cwd=str(get_executor().workspace_root),
                 timeout=10,
                 is_shell=False,

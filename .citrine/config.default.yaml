@@ -37,6 +37,7 @@ agent:
   stream_flush_ms: 150                      # Min interval (ms) between UI flushes during streaming. Lower = smoother but heavier.
   stream_telemetry_interval: 10             # How often (every Nth chunk) to recalculate tok/s during streaming.
   payload_token_threshold: 2000             # Max tokens in a user message before it gets Auto-Framed as a Document Payload.
+  block_python_network: true                # When true, blocks network/internet access for the run_python_snippet tool.
 
 # Citrine's murmurs: ambient idle thoughts.
 murmurs:
