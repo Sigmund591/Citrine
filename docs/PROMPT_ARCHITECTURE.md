@@ -1,0 +1,189 @@
+# The Layered Prompt Architecture Framework (2026)
+
+> Citrine's prompt philosophy — how system prompts are designed, why they're minimal, and the runtime injection taxonomy.
+
+## Overview: Architecture, Not Prose
+
+Citrine's prompt strategy is built on a single axiom: **architecture, not prose, should enforce behavior.**
+
+Most agent systems invest hundreds of lines in system prompts — elaborate personas, exhaustive rule lists, emotional instructions. Citrine inverts this. The system prompt is deliberately compressed, and the behaviors that matter are enforced structurally:
+
+| Behavior | Enforced By | Not By |
+| --- | --- | --- |
+| "Don't call tools after budget" | `tools=None` in `KernelRequest` | Prompt text saying "please stop" |
+| "Don't read your own system prompt" | `_is_system_prompt()` check in file tools | A rule in the system prompt |
+| "Always use `final_response` to answer" | Tool interception in the ReAct loop | A directive in the prompt |
+| "Don't repeat stale tool calls" | Signature-based loop detection | Instructions to "vary your approach" |
+| "Don't escape the workspace" | `_resolve_path()` security check | A "stay in workspace" instruction |
+
+The prompt tells the model *what* it can do. The architecture ensures it *can't* do what it shouldn't. This aligns with the "Less is More" principle from `AGENTS.md`.
+
+To systematize this, Citrine implements the **Layered Prompt Architecture Framework (L0–L6)**. This structure establishes clear vertical dependencies, where each layer consumes the guarantees of the layer beneath it.
+
+```text
+[L6 Assurance] -> Eval, Optimization (DSPy), Guardrails
+  [L5 Composition] -> Core Harness, Dynamic Skill Loading (SKILL.md)
+    [L4 Action Interface] -> Schema Prompting, MCP, Tool Selection Curation
+      [L3 Reasoning Orchestration] -> Latent Thinking Control, Field-Order CoT
+        [L2 Instruction Design] -> Structural Delimiters, Affirmative Redirection
+          [L1 Context Layout & Economics] -> Cache breakpoints, Position Bias, RAG
+            [L0 Decoding & Sampling Control] -> Constrained Grammars, Logit Processors
+```
+
+---
+
+## L0 — Decoding & Sampling Control
+
+The foundational layer. This layer manages the token probability distribution directly at the engine level before linguistic instructions are parsed.
+
+* **Grammar-Constrained Decoding:** Bypasses text-based formatting entirely. Utilizing engine-level constraints (e.g., Outlines, JSON Schema enforcement) to algorithmically guarantee 100% syntactic compliance. (Currently not implemented)
+* **Assistant Turn Prefilling:** Setting the initial tokens of the model's response sequence (e.g., forcing `{` or specific open tags). This directly alters the conditioning prefix of the autoregressive distribution, zeroing out introductory filler by construction. (Currently not implemented)
+* **Sampling Parameterization:** Tuning `min_p` and `temperature` dynamically based on task type.
+
+---
+
+## L1 — Context Layout & Economics
+
+This layer manages how tokens are positioned to balance financial cost, processing latency, and empirical attention constraints.
+
+### Cache-Aware System Prompt Assembly (Prefix Stability)
+
+Prompt caching is a critical latency and cost optimization. In Citrine, `PromptBuilder.build_master_index_prompt()` strictly separates **Stable Context** from **Volatile Context**:
+
+```text
+┌─────────────────────────────────────────────────┐
+│ STABLE CONTEXT (Maximized Cache Hits)           │
+│ 1. identity.md                    (primacy)     │
+│ 2. <system_file name="AGENTS.md">               │
+│ 3. required_context (additional prompt files)   │
+│ 4. <available_skills>             (metadata)    │
+│ 5. <success_criteria> / <failure_conditions>    │
+├─────────────────────────────────────────────────┤
+│ VOLATILE CONTEXT (Cache-Busting, Placed Last)   │
+│ 6. <system_file name="FILE_TREE.md">            │
+│ 7. <system_file name="MEMORY.md">               │
+│ 8. <system_file name="USER.md">                 │
+│ 9. <active_scratchpad>                          │
+└─────────────────────────────────────────────────┘
+```
+
+By placing the rapidly changing `scratchpad.md` at the absolute end, Citrine preserves the prefix cache for the heavy invariants.
+
+### Context Compaction & Dynamic Retrieval
+
+* **`<semantic_memory_injection>`:** Auto-retrieved context containing the top-K semantic search results for the user's query, injected *only* if the user query is >5 chars.
+* **Positional Mitigation:** Accounting for causal masking ("Lost in the Middle") by placing large payloads in the middle trough, while keeping execution tasks at the end.
+
+---
+
+## L2 — Instruction Design
+
+The layer where structural text choices are engineered.
+
+* **Affirmative Redirection (The "Pink Elephant"):** Citrine avoids negative constraints ("Do not", "Never"). LLMs use additive attention; telling a model "Do not do X" activates tokens for X.
+  * *Weak:* "Do not log transient actions."
+  * *Strong:* "Record exclusively long-term traits."
+* **Instruction-Density Budgeting:** Avoid hitting empirical saturation regions where instruction-following degrades nonlinearly (reasoning models exhibit threshold decay). We call this the **Attention Tax**.
+* **State-Based Framing:** Isolating logic into specific bounds (e.g., `<success_criteria>` and `<failure_conditions>`), separating task logic from boundary enforcement.
+* **Structural Markup:** Using distinct markup boundaries (XML for Anthropic, Markdown for open-weight) to separate instructions from untrusted text spans.
+
+---
+
+## L3 — Reasoning Orchestration
+
+The layer responsible for managing test-time compute. The architecture splits based on model class.
+
+| Model Class | Strategy | Operational Mechanism |
+| --- | --- | --- |
+| **Native Reasoning Models** *(o-series, DeepSeek-R1)* | Outcome-Spec / Budget Control | Allow the model to think using discrete token-based CoT in a separate, hidden reasoning channel. Enforce constraints purely via goal state. |
+| **Standard Text Models** *(SLMs, Legacy)* | Field-Order CoT & Trace Injection | Force pre-computation by ordering fields in JSON (e.g., `rationale` before `decision`), creating an in-context scratchpad. |
+
+* **ReAct Streaming vs. Field-Order CoT:** Citrine deliberately rejects forced JSON rationale for standard flows in favor of a standard **ReAct Loop** (allowing free-text thoughts *before* tool structured outputs). This avoids JSON-streaming UX nightmares and preserves optimal reasoning.
+
+---
+
+## L4 — Action Interface
+
+This layer governs how an agent's text generation securely binds to external tool execution environments.
+
+* **Schema Prompting:** Tool parameter names and descriptions are highly sensitive micro-prompts. Field names like `customer_full_name` anchor generation better than `cust_nm`.
+* **Enum Restraints:** Using strict Enums converts wide-open generation tasks into predictable classification choices.
+* **Tool-Set Curation:** Restricting the active directory of visible tool schemas prevents choice-paralysis.
+
+---
+
+## L5 — Agent & System Composition
+
+The layer that orchestrates multi-turn, multi-step execution flows using modular configuration units.
+
+### The Three Prompt Personas
+
+Citrine defines distinct personas to segment complex systems:
+
+1. **The Agent — `identity.md`**
+   * Core operating system for the interactive ReAct agent.
+   * **Structure**:
+
+     ```text
+     <core_directives>       ← The single most important rule: evidentiary integrity
+     <memory_architecture>   ← How to navigate the memory system
+     <system_workflow>       ← Skill discovery and tool constraints
+     <success_criteria>      ← Affirmative success conditions
+     <failure_conditions>    ← State-based boundary constraints
+     ```
+
+2. **The Dreamer — `dream.md`**
+   * Background consolidation daemon — synthesize session logs into durable knowledge.
+   * **Opinionated stances:**
+     * **USER.md is NOT an event log.** Only persistent psychological traits.
+     * **Append-first, don't rewrite.** Do not re-emit state if nothing is new.
+
+3. **The Librarian — `librarian.md`**
+   * Adversarial editor — forge staging files into permanent reference documents.
+   * **Opinionated stances:**
+     * Removes duplicates ruthlessly.
+     * Conflict resolution is chronological (newer overwrites older).
+
+### Execution Flow Components
+
+* **Progressive Disclosure (`SKILL.md`):** Complex guidelines are disclosed as metadata-only entries in `<available_skills>`. The agent explicitly invokes `load_skill` to inject heavy instructions only when needed.
+* **Mid-Loop Corrections (`<system_notice>`):** The ReAct loop injects `<system_notice>` tags as `role: "user"` messages at trigger points (e.g., budget exhausted, stranded agent). The `user` role ensures reliable processing.
+* **Compaction Economics (L1×L5 Conflict):** Context compaction is an L5 survival mechanism but invalidates the L1 prefix cache. In continuous loops, compaction frequency is a strict cost/quality tradeoff dependent on the serving stack (RadixAttention vs TTL).
+
+---
+
+## L6 — Assurance & Security
+
+The operational shield. This layer validates runtime stability and neutralizes adversarial payloads.
+
+### The Auto-Framing Pipeline & Spotlighting
+
+Using static tags like `<context_document>` is vulnerable to prompt injection. The `PromptMiddleware` and `agent_loop.py` neutralize this via **Spotlighting**. They generate unpredictable, random UUID strings per-turn to wrap untrusted payloads.
+
+| Intercepted Payload | Auto-Framed Output |
+| --- | --- |
+| Huge User Text | `<context_document_a4f9b2> ... </context_document_a4f9b2>` + `<system_notice>` |
+| Tool Result | `<tool_response_8d21c0> ... </tool_response_8d21c0>` |
+
+### Additional Security Perimeters
+
+* **Evaluation & Observability:** Building robust eval harnesses (e.g., LLM-as-a-judge), tracing, and prompt versioning.
+* **Defense-in-Depth Injection Mitigation:** Utilizing Spotlighting paired with **Model-Side Instruction Hierarchy** (system > developer > user precedence).
+* **Trust-Boundary Isolation:** Architectural separation (e.g., unprivileged parsers reading untrusted data).
+* **Optimization Pipelines:** Treating prompts as compiled software artifacts (DSPy, GEPA).
+
+---
+
+## Appendix A: Speculative Folklore
+
+The following techniques from older taxonomies are unsupported by published quantitative evidence or mechanistically incoherent. Preserved strictly as anti-patterns to avoid without rigorous localized testing:
+
+* **Parameter Size Anchoring:** Prompting the model with statements like "You are a 70B parameter model." (Mechanistically incoherent; any effects are generic high-quality register priming).
+* **Distillation Lensing:** Prompting a smaller local model to "emulate Claude Sonnet". (Efficacy requires exact training distribution matches and silently breaks on updates).
+
+## Appendix B: Citations & Analytics
+
+* **Instruction-Density Degradation**: *How Many Instructions Can LLMs Follow at Once?* (IFScale, arXiv:2507.11538). Frontier models demonstrate ~68% adherence at 500 simultaneous instructions.
+* **Prefix Caching & Context Layout**: Anthropic Long-Context Documentation (2025). Yields up to 90% cost reduction.
+* **Spotlighting / Injection Mitigation**: *Defending Against Indirect Prompt Injection with Spotlighting* (Hines et al., arXiv:2403.14720).
+* **Format Restriction Degrades Reasoning**: Tam et al. (arXiv:2408.02442). Forcing reasoning inside JSON schemas degrades performance compared to free-text CoT.
