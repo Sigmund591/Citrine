@@ -96,7 +96,7 @@ Citrine has three distinct LLM-facing prompts, each optimized for a different co
 1. **Evidentiary Integrity** — No fabrication. Claims must trace to tool evidence. Unobserved directories are unobserved, not empty.
 2. **Memory Navigation** — Consult `MEMORY.md` first, read only what you need, use `session_manager` for recall, use `remember_fact` for persistence.
 3. **Time/Turn Awareness** — Read the `[Metadata: Time=... | Turn=X]` prefix. Don't run tools to check the time.
-4. **Skill Unlocking** — Discover with `list_skills`, unlock with `load_skill`. Don't guess signatures.
+4. **Skill Unlocking** — Discover via the injected `<available_skills>` block, unlock with `load_skill`. Don't guess signatures.
 5. **Tool Budget** — Soft limit: 15. Old outputs drop. Proceed sequentially.
 
 **What it doesn't say** (by design):
@@ -186,10 +186,11 @@ Assembled by `PromptBuilder.build_master_index_prompt()` in this order:
 │ 5. <system_file name="AGENTS.md">               │
 │ 6. <active_scratchpad>                          │
 │ 7. required_context (additional prompt files)    │
-│ 8. <stop_rules>                                 │
-│ 9. <system_time>                                │
-│ 10. <semantic_memory_injection>    (recency)    │
-│ 11. <system_notice> scratchpad reminder         │
+│ 8. <available_skills>              (auto-injected)│
+│ 9. <success_criteria> / <failure_conditions>    │
+│ 10. <system_time>                               │
+│ 11. <semantic_memory_injection>    (recency)    │
+│ 12. <system_notice> scratchpad reminder         │
 └─────────────────────────────────────────────────┘
 ```
 
@@ -355,7 +356,7 @@ Citrine uses XML tags extensively for structural boundaries in prompts. The conv
 | `<system_metadata>` | identity.md | Metadata format instructions |
 | `<system_workflow>` | identity.md | Skill/tool workflow |
 | `<tool_response>` | ReAct loop | Tool result wrapper |
-| `<available_skills>` | list_skills tool | Skill index |
+| `<available_skills>` | Auto-Injected | Skill index |
 | `<background_state>` | dream.md | Dreamer task description |
 | `<orient_and_consolidate>` | dream.md | Phase 1 instructions |
 | `<categorize>` | dream.md | Phase 2 classification rules |

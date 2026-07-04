@@ -35,7 +35,7 @@ src/tools/
     ├── __init__.py
     ├── file_ops.py          ← file_system_op, patch_file, apply_edits
     ├── code_ops.py          ← AST tools: outline, references, read_symbol, type_check
-    ├── search_ops.py        ← codebase_search, semantic index, list_skills, load_skill
+    ├── search_ops.py        ← codebase_search, semantic index, load_skill
     ├── memory_ops.py        ← session_manager, remember_fact, update_scratchpad
     ├── sys_ops.py           ← run_python_snippet, run_bash_command, get_env, final_response
     ├── git_ops.py           ← git_log, git_blame, git_commit, get_git_status, get_git_diff
@@ -88,7 +88,7 @@ This is the in-process registry used by the ReAct loop. It wraps the FastMCP ins
 ```python
 DEFAULT_UNLOCKED_TOOLS: frozenset[str] = frozenset({
     "file_system_op", "session_manager", "remember_fact", "update_scratchpad",
-    "list_skills", "load_skill", "list_workspaces", "codebase_search", "sync_semantic_index",
+    "load_skill", "list_workspaces", "codebase_search", "sync_semantic_index",
     "get_env", "research_op", "final_response", "run_python_snippet",
 })
 ```
@@ -266,7 +266,6 @@ These tools are available to the agent on every turn without loading any skill:
 | --- | --- |
 | `codebase_search` | Unified search: `path_glob` (file finding), `regex_pattern` (ripgrep/grep), or `semantic` (vector search). |
 | `sync_semantic_index` | Force-sync the embedding index after changes. |
-| `list_skills` | Show all available skill playbooks, grouped by category. |
 | `load_skill` | Load a skill's `SKILL.md` playbook and unlock its tools. |
 
 **Opinionated decisions:**
@@ -277,7 +276,7 @@ These tools are available to the agent on every turn without loading any skill:
 
 - **Path glob auto-wraps**: If the query doesn't contain `*` or `?`, it's wrapped as `*{query}*` for convenience.
 
-- **`list_skills` parses YAML frontmatter** from `SKILL.md` and `DESCRIPTION.md` files to build a categorized index. The agent sees a clean tree, not raw file paths.
+- **`PromptBuilder` parses YAML frontmatter** from `SKILL.md` and `DESCRIPTION.md` files to auto-inject a categorized XML index. The agent sees a clean tree, not raw file paths.
 
 #### Memory Operations ([memory_ops.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/tools/builtin/memory_ops.py))
 
@@ -393,7 +392,7 @@ skills/
 
 Every skill has a `SKILL.md` file with:
 
-**YAML frontmatter** (parsed by `list_skills`):
+**YAML frontmatter** (auto-injected at startup):
 
 ```yaml
 ---
@@ -461,7 +460,7 @@ description: "Tools for academic research and paper discovery."
 ---
 ```
 
-These are displayed alongside the category name when `list_skills` runs.
+These are displayed alongside the category tag in the auto-injected `<available_skills>` block.
 
 ### Session Persistence
 

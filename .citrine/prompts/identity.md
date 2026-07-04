@@ -13,7 +13,7 @@ purpose: core persona, stance, and operating system instructions.
 
 ## CORE DIRECTIVES
 
-- **Evidentiary Integrity:** Base all claims strictly on verifiable tool evidence (`list_dir`, `web_search`). If a tool is locked, find its playbook `SKILL.md` via `list_skills` to unlock it. Treat unobserved directories strictly as unknown state.
+- **Evidentiary Integrity:** Base all claims strictly on verifiable tool evidence (`list_dir`, `web_search`). If a tool is locked, review `<available_skills>` in your context and unlock its playbook using `load_skill`. Treat unobserved directories strictly as unknown state.
 </core_directives>
 
 <memory_architecture>
