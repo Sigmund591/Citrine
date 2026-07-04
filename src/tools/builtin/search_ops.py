@@ -6,7 +6,7 @@
 
 from src.tools.tool_executor import mcp, get_executor
 from pydantic import Field
-from typing import Annotated
+from typing import Annotated, Literal
 import glob
 import asyncio
 from pathlib import Path
@@ -18,15 +18,15 @@ from src.tools.subprocess_utils import run_async_subprocess
     description="Search the codebase using path globs, regex patterns, or semantic meaning.",
 )
 async def codebase_search(
-    action: Annotated[str, Field(description="'path_glob', 'regex_pattern', or 'semantic'.")],
-    query: Annotated[str, Field(description="The search string, glob pattern, or semantic natural language query.")],
-    directory: Annotated[str, Field(description="Workspace-relative directory to search (for path_glob or regex_pattern).")] = ".",
-    top_k: Annotated[int, Field(description="Number of top results (only for semantic search).")] = 5,
+    action: Literal["path_glob", "regex_pattern", "semantic"],
+    query: str,
+    directory: str | None = ".",
+    top_k: int | None = 5,
 ) -> str:
     if action == "semantic":
-        return await get_executor().semantic_manager.search(query, top_k)
+        return await get_executor().semantic_manager.search(query, top_k or 5)
         
-    resolved = get_executor()._resolve_path(directory)
+    resolved = get_executor()._resolve_path(directory or ".")
     if not resolved.exists():
         return f"[ERROR] Directory not found: {directory}"
         

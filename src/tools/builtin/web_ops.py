@@ -10,15 +10,11 @@ from typing import Annotated, Any
 from src.core import llm_utils
 
 
-@mcp.tool(
-    name="web_search",
-    description="Search the internet for real-time information or external documentation.",
-)
-def web_search(
-    query: Annotated[str, Field(description="The search query to look up on the web.")],
-    max_results: Annotated[
-        int, Field(description="Maximum number of results to return.")
-    ] = 5,
+from typing import Literal
+
+def _web_search(
+    query: str,
+    max_results: int = 5,
 ) -> str:
     try:
         from ddgs import DDGS
@@ -42,10 +38,7 @@ def web_search(
 
 
 def _fetch_url(
-    url: Annotated[
-        str,
-        Field(description="The full URL to fetch (e.g. https://docs.python.org/...)."),
-    ],
+    url: str,
 ) -> str:
     import urllib.request
     import urllib.error
@@ -108,14 +101,8 @@ def _fetch_url(
         return f"[ERROR] fetch_url failed: {e}"
 
 
-@mcp.tool(
-    name="fetch_urls",
-    description="Fetch multiple URLs in parallel to reduce research latency.",
-)
-async def fetch_urls(
-    urls: Annotated[
-        list[str], Field(description="A list of up to 5 URLs to fetch concurrently.")
-    ],
+async def _fetch_urls(
+    urls: list[str],
 ) -> str:
     import asyncio
 
@@ -137,3 +124,24 @@ async def fetch_urls(
             final_output.append(str(res))
 
     return "\n".join(final_output)
+
+
+@mcp.tool(
+    name="research_op",
+    description="Perform a web research operation.",
+)
+async def research_op(
+    action: Literal["search", "fetch"],
+    query: str | None = None,
+    urls: list[str] | None = None,
+    max_results: int | None = 5,
+) -> str:
+    if action == "search":
+        if not query:
+            return "[ERROR] 'query' is required for search."
+        return _web_search(query, max_results or 5)
+    elif action == "fetch":
+        if not urls:
+            return "[ERROR] 'urls' list is required for fetch."
+        return await _fetch_urls(urls)
+    return "[ERROR] Invalid action."

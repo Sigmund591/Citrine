@@ -6,7 +6,7 @@
 
 from src.tools.tool_executor import mcp, get_executor
 from pydantic import Field
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 import os
 from src.tools.subprocess_utils import run_async_subprocess
 from pathlib import Path
@@ -182,11 +182,9 @@ def _stat_file(
     name="patch_file", description="Apply a simple string replacement patch to a file."
 )
 async def patch_file(
-    path: Annotated[str, Field(description="Workspace-relative file path to patch.")],
-    search_string: Annotated[
-        str, Field(description="The exact string block to find and replace.")
-    ],
-    replace_string: Annotated[str, Field(description="The string to replace it with.")],
+    path: str,
+    search_string: str,
+    replace_string: str,
 ) -> str:
     if _is_system_prompt(path):
         return "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed by the framework. Manual edits aborted.</error>"
@@ -375,30 +373,15 @@ You can include multiple blocks for multiple files.
 
 @mcp.tool(
     name="file_system_op",
-    description="Perform a standard file system operation (read, write, list, stat, rename, delete, mkdir).",
+    description="Perform a standard file system operation.",
 )
 async def file_system_op(
-    action: Annotated[
-        str,
-        Field(
-            description="The action to perform: 'read', 'write', 'list', 'stat', 'rename', 'delete', or 'mkdir'."
-        ),
-    ],
-    path: Annotated[
-        str, Field(description="Workspace-relative path to the file or directory.")
-    ],
-    content: Annotated[
-        str | None, Field(description="Content to write (required for 'write').")
-    ] = None,
-    new_path: Annotated[
-        str | None, Field(description="New path (required for 'rename').")
-    ] = None,
-    start_line: Annotated[
-        int | None, Field(description="Optional 1-indexed start line (for 'read').")
-    ] = None,
-    end_line: Annotated[
-        int | None, Field(description="Optional 1-indexed end line (for 'read').")
-    ] = None,
+    action: Literal["read", "write", "list", "stat", "rename", "delete", "mkdir"],
+    path: str,
+    content: str | None = None,
+    new_path: str | None = None,
+    start_line: int | None = None,
+    end_line: int | None = None,
 ) -> str:
     if action == "read":
         return _read_file(path, start_line, end_line)

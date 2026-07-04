@@ -54,13 +54,35 @@ class _LegacyRegistryProxy:
         self.unlocked_tools.add(name)
 
     def get_litellm_tools(self):
+        def _clean_schema(schema, is_root=False):
+            if not isinstance(schema, dict):
+                return schema
+            cleaned = {}
+            for k, v in schema.items():
+                if k in ("title", "default"):
+                    continue
+                if is_root and k == "type" and v == "object":
+                    continue
+                if k == "anyOf" and isinstance(v, list):
+                    non_null = [t for t in v if isinstance(t, dict) and t.get("type") != "null"]
+                    if len(non_null) == 1:
+                        cleaned.update(_clean_schema(non_null[0], is_root=False))
+                        continue
+                if isinstance(v, dict):
+                    cleaned[k] = _clean_schema(v, is_root=False)
+                elif isinstance(v, list):
+                    cleaned[k] = [_clean_schema(i, is_root=False) if isinstance(i, dict) else i for i in v]
+                else:
+                    cleaned[k] = v
+            return cleaned
+
         return [
             {
                 "type": "function",
                 "function": {
                     "name": t.name,
                     "description": t.description or "",
-                    "parameters": getattr(t, "parameters", {}),
+                    "parameters": _clean_schema(getattr(t, "parameters", {}), is_root=True),
                 },
             }
             for t in mcp._tool_manager.list_tools()

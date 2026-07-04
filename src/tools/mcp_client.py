@@ -17,6 +17,35 @@ from mcp.client.stdio import stdio_client
 logger = logging.getLogger("mcp_client")
 
 
+def _clean_schema(schema: Any, is_root: bool = False) -> Any:
+    """Recursively clean up auto-generated JSON schema bloat for LLM consumption."""
+    if not isinstance(schema, dict):
+        return schema
+    
+    cleaned = {}
+    for k, v in schema.items():
+        if k in ("title", "default"):
+            continue
+        if is_root and k == "type" and v == "object":
+            # The user explicitly requested stripping "type": "object" at the root
+            continue
+            
+        if k == "anyOf" and isinstance(v, list):
+            non_null = [t for t in v if isinstance(t, dict) and t.get("type") != "null"]
+            if len(non_null) == 1:
+                cleaned.update(_clean_schema(non_null[0], is_root=False))
+                continue
+                
+        if isinstance(v, dict):
+            cleaned[k] = _clean_schema(v, is_root=False)
+        elif isinstance(v, list):
+            cleaned[k] = [_clean_schema(i, is_root=False) if isinstance(i, dict) else i for i in v]
+        else:
+            cleaned[k] = v
+            
+    return cleaned
+
+
 class MCPClientManager:
     """Manages the lifecycle of the MCP server subprocess and client connection."""
 
@@ -87,6 +116,7 @@ class MCPClientManager:
                         if desc.startswith("[LOCKED] "):
                             self.locked_tools.add(name)
                             desc = desc.replace("[LOCKED] ", "", 1)
+                        schema = _clean_schema(schema, is_root=True)
                         self.server_tools[name] = {
                             "name": name,
                             "description": desc,

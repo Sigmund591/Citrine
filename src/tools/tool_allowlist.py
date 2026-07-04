@@ -23,8 +23,7 @@ DEFAULT_UNLOCKED_TOOLS: frozenset[str] = frozenset(
         "codebase_search",
         "sync_semantic_index",
         "get_env",
-        "web_search",
-        "fetch_urls",
+        "research_op",
         "final_response",
         "run_python_snippet",
     }
