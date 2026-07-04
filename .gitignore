@@ -17,6 +17,7 @@ env/
 .citrine/memory/
 .citrine/logs
 .citrine/sessions/
+.citrine/config.yaml
 snapshot/
 .citrine/prompts/identity.bak
 .citrine/MASTER_INDEX.md

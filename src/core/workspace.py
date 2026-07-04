@@ -21,7 +21,7 @@ class WorkspaceManager:
         install_citrine_dir = self.install_dir / ".citrine"
         backup_dir = install_citrine_dir / ".sys_backup"
 
-        critical_items = ["config.yaml", "murmurs.yaml", "prompts", "memory"]
+        critical_items = ["config.default.yaml", "murmurs.yaml", "prompts", "memory"]
 
         def _sync_path(src: Path, dst: Path):
             if src.is_dir():

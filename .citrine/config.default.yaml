@@ -1,7 +1,8 @@
 # Citrine v0.1.0
-# config.yaml
-# Purpose: Central runtime configuration for model routing, tool execution, and Memory.
-# Primary: kernel and memory sections - Control backend requests, context injection, and JIT indexing.
+# config.default.yaml  —  DEFAULT CONFIGURATION TEMPLATE
+# This file is committed to the repo. On first run, Citrine copies it to config.yaml.
+# Edit config.yaml for your local overrides (it's gitignored).
+# To add new defaults for everyone, edit this file instead.
 
 # Kernel Adapter settings: transport endpoint, model selection, reasoning mode, and backend generation knobs.
 kernel:
@@ -71,18 +72,18 @@ memory:
 
 # Text-to-Speech settings
 tts:
-  enabled: true                                # Master switch. Set to false to disable all TTS output.
-  voice: "af_heart"                            # Options: "af_bella", "af_sarah", "af_heart", or blended: "af_heart(1)+af_nicole(5)"
+  enabled: true                             # Master switch. Set to false to disable all TTS output.
+  voice: "af_heart"                         # Options: "af_bella", "af_sarah", "af_heart", or blended: "af_heart(1)+af_nicole(5)"
   speed: 1.2
-  device: "cpu"                                # Try "cuda" if you have a capable Nvidia GPU!
-  lang_code: "a"                               # "a" for American English, "b" for British, "e" Spanish, "f" French, etc.
-  torch_threads: 4                             # CPU threads for TTS generation. Too high starves the UI, too low stutters.
-  samplerate: 24000                            # Audio playback sample rate. Should match model output (Kokoro outputs 24kHz).
-  split_pattern: "\\n+"                        # Regex pattern for KPipeline text chunking. Splits long text into chunks for incremental synthesis.
+  device: "cpu"                             # Try "cuda" if you have a capable Nvidia GPU!
+  lang_code: "a"                            # "a" for American English, "b" for British, "e" Spanish, "f" French, etc.
+  torch_threads: 4                          # CPU threads for TTS generation. Too high starves the UI, too low stutters.
+  samplerate: 24000                         # Audio playback sample rate. Should match model output (Kokoro outputs 24kHz).
+  split_pattern: "\\n+"                     # Regex pattern for KPipeline text chunking. Splits long text into chunks for incremental synthesis.
 
 # Workspace indexing settings.
 workspace:
-  ignore_dirs:                               # Directories excluded from FILE_TREE.md generation.
+  ignore_dirs:                              # Directories excluded from FILE_TREE.md generation.
     - ".git"
     - "node_modules"
     - ".citrine"
@@ -92,13 +93,13 @@ workspace:
 
 # MCP transport settings: controls the transport layer between the TUI and the tool server.
 mcp:
-  transport: "sse"                           # "stdio" (legacy subprocess pipes) or "sse" (HTTP/SSE over TCP).
-  managed: true                              # If true, Citrine spawns the MCP server subprocess automatically.
-  server_url: "http://127.0.0.1"             # Base URL for the SSE server (used when transport is "sse").
-  port: 8000                                 # TCP port for the SSE server.
-  connect_timeout: 10                        # Seconds to wait for the SSE server to become available.
-  max_retries: 5                             # Number of connection retry attempts with exponential backoff.
+  transport: "sse"                          # "stdio" (legacy subprocess pipes) or "sse" (HTTP/SSE over TCP).
+  managed: true                             # If true, Citrine spawns the MCP server subprocess automatically.
+  server_url: "http://127.0.0.1"            # Base URL for the SSE server (used when transport is "sse").
+  port: 8000                                # TCP port for the SSE server.
+  connect_timeout: 10                       # Seconds to wait for the SSE server to become available.
+  max_retries: 5                            # Number of connection retry attempts with exponential backoff.
 
 # UI behavior settings.
 ui:
-  max_recent_tools: 8                        # Max tool calls shown in the sidebar panel history.
+  max_recent_tools: 8                       # Max tool calls shown in the sidebar panel history.

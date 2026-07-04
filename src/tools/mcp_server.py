@@ -61,15 +61,8 @@ if __name__ == "__main__":
     # Determine transport mode: env var override → config.yaml → default "stdio"
     transport = os.environ.get("CITRINE_MCP_TRANSPORT", "").lower()
     if not transport:
-        try:
-            import yaml as _yaml
-
-            _cfg_path = workspace_root / ".citrine" / "config.yaml"
-            with open(_cfg_path, "r", encoding="utf-8") as _f:
-                _cfg = _yaml.safe_load(_f) or {}
-            transport = _cfg.get("mcp", {}).get("transport", "stdio")
-        except Exception:
-            transport = "stdio"
+        from src.core import config as _citrine_config
+        transport = _citrine_config.get("mcp.transport", "stdio")
 
     if transport == "sse":
         port = int(os.environ.get("CITRINE_MCP_PORT", 8000))

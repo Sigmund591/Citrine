@@ -6,11 +6,26 @@
 
 All of Citrine's runtime behavior is controlled by a single YAML file: `.citrine/config.yaml`. There is no secondary config, no environment variables (except for opt-in overrides), and no CLI flags that change core behavior.
 
-The config system makes two opinionated decisions:
+The config system uses a **two-file architecture**:
+
+| File | Role | Committed to Git? |
+| --- | --- | --- |
+| `.citrine/config.default.yaml` | Canonical defaults template. Shared by all contributors. | ✅ Yes |
+| `.citrine/config.yaml` | Your local runtime config. Auto-generated on first run. | ❌ No (gitignored) |
+
+On first run, if `config.yaml` doesn't exist, the config loader copies `config.default.yaml` into place automatically. This means:
+
+- **Fresh clones work immediately** — no manual config setup needed.
+- **Local tweaks stay local** — model names, ports, temperatures never pollute git history.
+- **New defaults for everyone** are added by editing `config.default.yaml` and committing.
+
+The config system makes three opinionated decisions:
 
 1. **Single source of truth.** One file, one schema. Every subsystem reads from the same YAML. No scattered `.env` files, no JSON configs, no database-backed settings.
 
 2. **Sensible defaults everywhere.** Every `config.get()` call has a fallback value. Citrine boots correctly with an empty config file — the defaults produce a working system targeting Ollama on localhost.
+
+3. **Template + override split.** The committed template (`config.default.yaml`) defines defaults; the gitignored runtime file (`config.yaml`) holds your personal overrides.
 
 ---
 
@@ -30,11 +45,22 @@ citrine_config.get("tts.samplerate", 24000)
 ### How It Works
 
 ```python
+_CITRINE_DIR = _WORKSPACE_ROOT / ".citrine"
+_CONFIG_PATH = _CITRINE_DIR / "config.yaml"
+_DEFAULT_CONFIG_PATH = _CITRINE_DIR / "config.default.yaml"
 _cache: dict | None = None
+
+def _ensure_config() -> None:
+    """Copy config.default.yaml → config.yaml if missing."""
+    if _CONFIG_PATH.exists():
+        return
+    if _DEFAULT_CONFIG_PATH.exists():
+        shutil.copy2(_DEFAULT_CONFIG_PATH, _CONFIG_PATH)
 
 def _load() -> dict:
     global _cache
     if _cache is None:
+        _ensure_config()  # Auto-generate on first run
         _cache = yaml.safe_load(open(_CONFIG_PATH)) or {}
     return _cache
 
@@ -70,17 +96,29 @@ Both read the same YAML file. `KernelAdapter.__init__()` extracts `_raw["kernel"
 
 ## File Location & Backup
 
-| Path | Purpose |
-| --- | --- |
-| `.citrine/config.yaml` | The live config file. Read at process start. |
-| `.citrine/.sys_backup/config.yaml` | Auto-backup. `WorkspaceManager.ensure_critical_system_files()` syncs this at boot. |
+| Path | Purpose | In Git? |
+| --- | --- | --- |
+| `.citrine/config.default.yaml` | Canonical defaults template. Committed and shared. | ✅ |
+| `.citrine/config.yaml` | Your local runtime config. Auto-generated from defaults on first run. | ❌ (gitignored) |
+| `.citrine/.sys_backup/config.default.yaml` | Auto-backup of the template. `WorkspaceManager.ensure_critical_system_files()` syncs at boot. | ❌ |
 
-The backup system is bidirectional:
+### First-Run Auto-Generation
 
-1. **Boot restore**: If `.citrine/config.yaml` is missing but `.sys_backup/config.yaml` exists, the backup is restored.
-2. **Boot backup**: If `.citrine/config.yaml` exists, it's copied to `.sys_backup/config.yaml`.
+When `config.yaml` doesn't exist (fresh clone, or deleted), the config loader automatically copies `config.default.yaml` → `config.yaml` before reading it. A log message confirms the generation:
 
-This means accidental config deletion is recoverable — the previous boot's config is always preserved.
+```
+INFO:src.core.config:First run detected — created config.yaml from defaults.
+```
+
+### Backup System
+
+The backup system protects `config.default.yaml` (the committed template):
+
+1. **Boot restore**: If `.citrine/config.default.yaml` is missing but `.sys_backup/config.default.yaml` exists, the backup is restored.
+2. **Boot backup**: If `.citrine/config.default.yaml` exists, it's copied to `.sys_backup/config.default.yaml`.
+
+> [!NOTE]
+> The user's local `config.yaml` is not backed up by the system — it can always be regenerated from `config.default.yaml` by deleting it and restarting Citrine.
 
 ---
 
@@ -240,7 +278,7 @@ Controls the transport layer between the TUI process and the MCP tool server.
 
 ## The Full Config File
 
-For reference, the annotated default [config.yaml](file:///mnt/860Evo/Projects/Citrine/Citrine-main/.citrine/config.yaml):
+For reference, the annotated default [config.default.yaml](file:///mnt/860Evo/Projects/Citrine/Citrine-main/.citrine/config.default.yaml):
 
 ```yaml
 kernel:

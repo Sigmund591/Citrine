@@ -10,15 +10,11 @@ from mcp.server.fastmcp import FastMCP
 from src.tools.code_intelligence import ASTManager
 from src.tools.tool_allowlist import DEFAULT_UNLOCKED_TOOLS
 
-# Configuration
-try:
-    import yaml
+# Configuration — delegate to the centralized config loader which handles
+# auto-generation of config.yaml from config.default.yaml on first run.
+from src.core import config as _citrine_config
 
-    CONFIG_PATH = Path(os.getenv("CITRINE_CONFIG_PATH", ".citrine/config.yaml"))
-    with open(CONFIG_PATH, "r") as f:
-        config = yaml.safe_load(f)
-except Exception:
-    config = {}
+config = _citrine_config.raw()
 
 # ---------------------------------------------------------------------------
 # Tool wrapper + Registry Proxy
