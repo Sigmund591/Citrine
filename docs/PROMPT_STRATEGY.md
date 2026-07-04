@@ -41,6 +41,33 @@ Citrine's response: move rules out of prose and into code.
 | "If you get stuck, try a different approach" | Stagnant loop detection injects a `<system_notice>` |
 | "Don't fabricate function signatures" | `load_skill` unlocks tools; locked tools return explicit errors |
 
+### The "Pink Elephant" (Affirmative Redirection)
+
+A core tenet of the "Less is More" philosophy is avoiding the "Pink Elephant Paradox" (Ironic Process Theory). LLMs use additive attention mechanisms; when you tell a model "Do not do X", you heavily activate the tokens for X, forcing the model to expend compute to suppress it. 
+
+Citrine avoids negative constraints ("Do not", "Never") in favor of **Affirmative Redirection**:
+- **Weak (Negative):** "Do not log transient actions."
+- **Strong (Affirmative):** "Record exclusively long-term traits and core skill levels."
+
+### State-Based Framing (The Agentic Approach)
+
+For complex behavioral bounds, Citrine leverages the fact that modern agentic models (like Gemma 4 and Qwen) are trained to optimize for success states rather than follow step-by-step micro-instructions.
+
+Instead of pleading with the model not to do something within the main instruction body, Citrine isolates negative constraints into explicit `<failure_conditions>` and `<success_criteria>` XML blocks. This separates task logic from boundary enforcement, allowing the model's test-time compute to evaluate its own output against rigid failure states.
+
+```xml
+<success_criteria>
+1. Only genuinely novel, high-impact insights are recorded.
+2. Technical learnings are routed strictly to appropriate staging files.
+</success_criteria>
+
+<failure_conditions>
+The turn is considered a FAILURE if the output exhibits any of the following:
+- Duplications of existing memories.
+- Empty updates via tool calls.
+</failure_conditions>
+```
+
 ---
 
 ## The Three Prompt Personas

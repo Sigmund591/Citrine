@@ -88,15 +88,21 @@ class PromptBuilder:
             )
 
         system_content += (
-            """<stop_rules>
+            """<success_criteria>
+- The user's prompt is fully satisfied.
+- You have used `final_response` to output the final answer.
+- File exploration is strictly confined to implementation files (e.g., `src/`).
+- You have made best-effort assumptions for ambiguous configurations to provide an immediate solution.
+</success_criteria>
 
-- **Stop when complete**: Once you have fully satisfied the user's prompt, stop exploring files and return your answer using the `final_response` tool. Do not output text directly, you must use the tool.
-- **Do not read tests blindly**: Unless the user explicitly asks you to fix or run tests, do not proactively open files in `tests/`.
-- **Fail fast**: If a tool call or command fails twice in a row, stop attempting to fix it blindly and ask the user for clarification.
-- **Scope limitation**: Limit file exploration strictly to the `src/` directory unless instructed otherwise.
-- **Answer directly**: Make your best guess if a configuration file is ambiguous instead of asking an endless string of clarifying questions.
-- **No print-scripts**: NEVER use `run_python_snippet` or `run_bash_command` just to `print()` or `echo` text. If your script's only purpose is to output pre-written text (essays, explanations, formatted responses), use `final_response` directly instead. `run_python_snippet` is for computation, data processing, and file operations — not as a text rendering engine.
-</stop_rules>
+<failure_conditions>
+You have FAILED the current instruction if you exhibit any of the following behaviors:
+- **Over-exploration:** You continue exploring files after the user's prompt is already satisfied.
+- **Testing without permission:** You read or execute test files without the user's explicit request.
+- **Blind looping:** You attempt a failing command or tool call more than twice in a row without halting to ask for clarification.
+- **Text rendering abuse:** You use `run_python_snippet` or `run_bash_command` to render text to the user instead of exclusively using `final_response`.
+- **Endless clarification:** You ask endless clarifying questions about ambiguous config files instead of making a direct, educated guess.
+</failure_conditions>
 
 """
         )

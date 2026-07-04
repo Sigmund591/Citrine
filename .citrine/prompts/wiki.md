@@ -17,12 +17,22 @@ You are generating a persistent workspace overview for an AI coding agent. This 
 5. **Key Patterns**: Architectural patterns the codebase relies on (e.g., "all UI updates go through bridge.py").
 6. **Recent Activity**: What areas of the code are actively changing.
 
-## WHAT TO EXCLUDE
+<success_criteria>
+## SUCCESS CRITERIA
 
-- Do not include line-by-line code analysis.
-- Do not include test file contents.
-- Do not list every file—focus on modules and patterns.
-- Keep under 150 lines.
+- The document provides a high-level focus restricted to modules and architectural patterns.
+- The document length is strictly under 150 lines.
+- It concisely covers Project Identity, Tech Stack, Module Map, Entry Points, Key Patterns, and Recent Activity.
+</success_criteria>
+
+<failure_conditions>
+## FAILURE CONDITIONS
+
+The wiki generation has FAILED if the output contains any of the following:
+- Line-by-line code analysis.
+- Test file contents.
+- Exhaustive, low-level listings of every file in the project.
+</failure_conditions>
 
 ## FORMAT
 

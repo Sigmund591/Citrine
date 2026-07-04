@@ -35,18 +35,26 @@ Ask yourself: *What kind of knowledge is this?*
 If in doubt, prefer `domain`.
 </decision_rules>
 
-<quality_rules>
-## ARTIFACT QUALITY RULES
+<success_criteria>
+## ARTIFACT SUCCESS CRITERIA
 
-- No filler. Every sentence must convey information that cannot be inferred from context.
-- Use short, declarative sentences. Avoid passive voice.
-- Use `##` headers to organize by subtopic. No nested headers beyond `###`.
-- Use bullet lists for gotchas, constraints, and options. Use numbered lists only for strict sequences.
-- Remove duplicates ruthlessly. If two notes say the same thing differently, keep the more precise one.
-- **EPISTEMOLOGICAL SELF-CORRECTION:** If two staging entries contradict each other (e.g., an old note says X, a newer note says Y), assume the chronologically later entry is the corrected truth. Discard the older, incorrect information.
-- Entries should be timeless where possible — strip session-specific context unless it explains *why* the rule exists.
-- Do not include a "last updated" date. The file system handles that.
-</quality_rules>
+1. The artifact is highly dense, containing exclusively novel information.
+2. Sentences are short, declarative, and in the active voice.
+3. Headers are strictly limited to `##` and `###`.
+4. Contradictions are resolved in favor of the chronologically later entry.
+5. Entries are timeless; session-specific context is stripped unless it explains *why* the rule exists.
+</success_criteria>
+
+<failure_conditions>
+## FAILURE CONDITIONS
+
+The artifact is considered a FAILURE if it contains any of the following:
+- Conversational filler or passive voice.
+- "Last updated" timestamps or metadata.
+- Session-specific chronological history (e.g., "User asked...", "I fixed...").
+- Deeply nested headers beyond `###`.
+- Duplicated notes or unmerged contradictions.
+</failure_conditions>
 
 <output_format>
 ## OUTPUT FORMAT

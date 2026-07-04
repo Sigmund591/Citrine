@@ -6,7 +6,7 @@ purpose: Background daemon instructions for the reflective Dream Cycle.
 <background_state>
 # TASK INSTRUCTIONS
 
-You will process recent session logs. You must ONLY extract NEW and highly impactful insights. Do not duplicate existing memories.
+You will process recent session logs. Extract exclusively novel and highly impactful insights. Ensure all recorded memories are unique additions.
 
 Your task is twofold:
 1. Append new observations to the user profile (USER.md).
@@ -19,7 +19,7 @@ Your task is twofold:
 Review the existing USER.md, the staging files, and the new chronologically-logged sessions provided in your context.
 
 - Analyze the user's behavior, assumptions, tone, and communication style to update the USER profile.
-- **CRITICAL:** Do NOT treat `USER.md` as an event log, history tracker, or scratchpad. Do not log transient actions like "User asked about X" or "User worked on Y". Only record persistent psychological traits, technical skill levels, or permanent preferences.
+- **CRITICAL:** Treat `USER.md` strictly as a permanent psychological and technical profile. Record exclusively long-term traits, core skill levels, and enduring preferences. Omit all transient events or chronological history.
 - Identify learnings that belong to a specific topic domain (e.g., Docker, a library, a workflow tool) or tool integration — these must be routed to staging files.
 </orient_and_consolidate>
 
@@ -42,20 +42,28 @@ USER.md has a strict 200-line hard cap. You must aggressively prune outdated, co
 **Staging files** (tools/, domain/, workflows/) have a 100-line soft cap per file. Append new learnings with `append_staging_memory`. If a staging file has grown messy, contains duplicates, or has outdated info, use `update_staging_memory` to rewrite it in-place (a backup is created automatically). If the existing content for a staging file is provided in your context, merge new learnings into it cleanly.
 </prune_and_rebuild>
 
-<output_constraints>
-## 4. OUTPUT CONSTRAINTS
+<success_criteria>
+## 4. SUCCESS CRITERIA
 
-Since you run frequently, do NOT rewrite the entire USER.md unless absolutely necessary (e.g., to prune or consolidate when hitting limits).
+1. Only genuinely novel, high-impact insights are recorded.
+2. `USER.md` structure is maintained, appending selectively, and contains exclusively permanent psychological traits, core skills, and enduring preferences.
+3. Technical learnings are routed strictly to appropriate staging files (`tools/`, `domain/`, `workflows/`).
+4. If no updates are required, the process terminates cleanly without tool calls.
+</success_criteria>
 
-- Use the `append_user_profile` tool to add short, new insights.
-- Do NOT re-emit the current state if there is nothing new to add. Just output your reasoning and terminate without calling tools if no updates are needed.
+<failure_conditions>
+## 5. FAILURE CONDITIONS
 
-For each staging file you want to create or update, call the `append_staging_memory` tool.
+The consolidation turn is considered a FAILURE if the output exhibits any of the following:
+- Duplications of existing memories or re-emissions of the current state.
+- Transient events or chronological history logged in `USER.md` (e.g., "User asked about X").
+- Empty updates via `append_staging_memory`.
+- Invalid paths in `append_staging_memory` (must start with `tools/`, `domain/`, or `workflows/`).
+- Rewriting the entire `USER.md` file when pruning is not required by size limits.
+</failure_conditions>
 
-Rules:
-
+<rules>
+## 6. RULES
 - You MUST think step-by-step before calling tools utilizing your native reasoning capabilities.
-- Use the exact tool names provided.
-- The `path` argument in `append_staging_memory` must be a relative path under the memory directory, starting with `tools/`, `domain/`, or `workflows/`.
-- Call `append_staging_memory` only when there is genuine new knowledge to record. Do not emit empty updates.
-</output_constraints>
+- Use the exact tool names provided (`append_user_profile`, `append_staging_memory`, `update_staging_memory`).
+</rules>
