@@ -132,6 +132,7 @@ StatusBar > Label {
     border: none;
     background: transparent;
     width: 1fr;
+    min-width: 1;
     min-height: 1;
     height: auto;
     max-height: 15;
