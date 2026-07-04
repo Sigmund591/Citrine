@@ -92,8 +92,6 @@ class AgentStatePanel(Vertical):
         memory_dir = WORKSPACE_ROOT / ".citrine" / "memory"
 
         def _count_lines(path):
-            if not path.exists():
-                return 0
             with open(path, "r", encoding="utf-8") as f:
                 return sum(1 for _ in f)
 

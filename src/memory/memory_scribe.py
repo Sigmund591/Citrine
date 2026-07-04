@@ -173,16 +173,15 @@ class MemoryScribe:
         if current_turn_msgs:
             lines.append(self._format_chat_history(current_turn_msgs))
         try:
-            file_path.write_text("\n".join(lines), encoding="utf-8")
-
-            # Also save raw JSON for seamless session restoration
-            if chat_history_copy:
-                import json
-
-                json_path = turn_dir / "chat_history.json"
-                json_path.write_text(
-                    json.dumps(chat_history_copy, indent=2), encoding="utf-8"
-                )
+            def _write_files():
+                file_path.write_text("\n".join(lines), encoding="utf-8")
+                if chat_history_copy:
+                    import json
+                    json_path = turn_dir / "chat_history.json"
+                    json_path.write_text(
+                        json.dumps(chat_history_copy, indent=2), encoding="utf-8"
+                    )
+            await asyncio.to_thread(_write_files)
         except OSError as e:
             import logging
 

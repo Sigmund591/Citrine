@@ -13,8 +13,8 @@ This document captures the current User Interface (UI) conventions and patterns 
 
 - **Global Bindings**: Application-level shortcuts are defined in the `BINDINGS` array of the `CitrineOS` class in `main.py`.
 - **The Footer**: Textual's `Footer()` widget automatically displays these bindings at the bottom of the screen.
-- **Binding Priorities (CRITICAL)**: If a global binding shares a hotkey with a default widget binding (e.g., `TextArea` uses `ctrl+y` for Redo), Textual will shadow the global binding when that widget is focused, removing it from the Footer. To prevent this and force the global binding to display and function at all times, you **must** set `priority=True` in the `Binding` definition.
-  - *Example*: `Binding("ctrl+y", "copy_last", "Copy Last", priority=True)`
+- **Binding Priorities & Visibility (CRITICAL)**: If a global binding shares a hotkey with a default widget binding (e.g., `ctrl+y`), Textual will shadow it. To prevent this, you **must** set `priority=True` in the `Binding` definition. Additionally, to ensure the shortcut physically renders in the Footer, you **must** set `show=True`.
+  - *Example*: `Binding("ctrl+y", "copy_last", "Copy Last", priority=True, show=True)`
 
 ## 3. UI Threading & Asynchronous Updates
 
@@ -29,11 +29,13 @@ This document captures the current User Interface (UI) conventions and patterns 
 - **Subdued Variants**: For borders, left-bar accents, and hover states, use the `*_DIM` color variants (e.g., `theme.ACCENT_DIM` for agent message borders, `theme.SUCCESS_DIM` for user message borders). Full-saturation colors are for text only.
 - **Semantic Icons**: Use `theme.ICON_*` constants for consistent iconography (e.g., `ICON_SUCCESS`, `ICON_ERROR`, `ICON_TOOL`, `ICON_THINKING`). Do not hardcode emoji or symbols.
 - **TCSS Variables**: The `citrine.tcss` file mirrors the theme tokens with `$c-*` CSS variables. When adding new CSS rules, always use these variables instead of hex values.
+- **CSS Animations (CRITICAL)**: Do **NOT** use CSS `@keyframes` or `animation:` properties in `citrine.tcss`. Textual's TCSS parser does not fully support them and will crash on startup. For animations, either use CSS `transition:` in combination with Python-driven class toggling (e.g., `set_interval`), or use Textual's Python API natively inside `on_mount` (e.g., `self.styles.animate("opacity", 1.0, duration=0.8)`).
 
 ## 5. Streaming & Live Updates
 
-- **Markdown Streams**: For agent messages that stream in, use the `append_chunk()` and `_flush()` pattern seen in `AgentMessage` and `ThinkingMessage` (in `messages.py`) combined with Textual's `set_interval` to debounce UI writes.
-- **Finalization**: Always call a `finalize_stream()` method when the stream finishes to ensure the timer is stopped and any pending chunks are flushed to the screen.
+- **Markdown Streams**: For agent messages that stream in, use the `append_chunk()` and `_flush()` pattern. Combine this with Textual's `set_interval` to debounce UI writes.
+- **Memory Efficiency**: Never repeatedly concatenate large strings directly onto a reactive `content` property for massive streams, as this causes $O(n^2)$ memory bloat. Instead, accumulate chunks in a background buffer and flush them efficiently to a hidden property (like `_final_content`), re-rendering only when necessary.
+- **Finalization**: Always call a `finalize_stream()` method when the stream finishes to ensure the timer is stopped and any pending chunks are flushed to the screen asynchronously using `run_worker()`.
 
 ## 6. History Input & The "Prompt Bar"
 

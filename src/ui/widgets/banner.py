@@ -28,14 +28,25 @@ WELCOME_HEADER = """\
 class DashboardWidget(Widget):
     """Compact boot dashboard with system info, tools, skills, and keybinds."""
 
+    def __init__(self, terminal_width: int = 120, **kwargs):
+        super().__init__(**kwargs)
+        self._terminal_width = terminal_width
+
     def compose(self) -> ComposeResult:
         with Horizontal(id="dashboard-container"):
             # Left Pane: Identity & State
             with Vertical(id="dashboard-left"):
-                yield Static(
-                    f"[{theme.PRIMARY}]{WELCOME_HEADER}[/{theme.PRIMARY}]",
-                    classes="dashboard-ascii",
-                )
+                if self._terminal_width >= 80:
+                    yield Static(
+                        f"[{theme.PRIMARY}]{WELCOME_HEADER}[/{theme.PRIMARY}]",
+                        classes="dashboard-ascii",
+                    )
+                else:
+                    yield Static(
+                        f"[bold {theme.PRIMARY}]◆ Citrine[/bold {theme.PRIMARY}] "
+                        f"[{theme.TEXT_DIM}]· Agentic AI Framework[/{theme.TEXT_DIM}]",
+                        classes="dashboard-ascii",
+                    )
 
                 app = cast(Any, self.app)
 
@@ -197,7 +208,11 @@ class DashboardWidget(Widget):
                     classes="dashboard-footer",
                 )
 
+    def on_mount(self) -> None:
+        self.styles.opacity = 0.0
+        self.styles.animate("opacity", 1.0, duration=0.8, easing="in_out_cubic")
+
 
 def create_banner_widget(width: int) -> Widget:
     """Create a responsive banner widget based on container width."""
-    return DashboardWidget(id="welcome-banner", classes="banner")
+    return DashboardWidget(terminal_width=width, id="welcome-banner", classes="banner")

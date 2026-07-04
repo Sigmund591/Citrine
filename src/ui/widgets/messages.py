@@ -24,9 +24,9 @@ class TurnHeader(Vertical):
 
     def compose(self) -> ComposeResult:
         marker = Text.from_markup(
-            f"[{theme.TEXT_DIM}]─── [/{theme.TEXT_DIM}]"
+            f"[{theme.TEXT_DIM}]───[/{theme.TEXT_DIM}] "
             f"[bold {theme.PRIMARY}]{theme.ICON_TURN} Turn {self.turn_number:02d}[/bold {theme.PRIMARY}]"
-            f" [{theme.TEXT_DIM}]· {self.timestamp} ───[/{theme.TEXT_DIM}]"
+            f" [{theme.TEXT_DIM}]· {self.timestamp} {'─' * 32}[/{theme.TEXT_DIM}]"
         )
         yield Static(marker, classes="turn-marker")
 
@@ -45,7 +45,6 @@ class UserMessage(Vertical):
 
 
 class AgentMessage(Vertical):
-    content = reactive("")
     _FLUSH_MS = 100
 
     def __init__(
@@ -58,7 +57,7 @@ class AgentMessage(Vertical):
         self._is_finalized = False
         self._chunks = [content] if content else []
         self._pending_writes = [content] if content else []
-        self.content = content
+        self._final_content = content  # Only populated on finalize
 
     def on_mount(self) -> None:
         self._stream = Markdown.get_stream(self._markdown)
@@ -68,11 +67,20 @@ class AgentMessage(Vertical):
         self._chunks.append(chunk)
         self._pending_writes.append(chunk)
 
+    @property
+    def content(self) -> str:
+        """Backward-compatible accessor. Returns finalized content or empty string."""
+        return self._final_content
+
+    @content.setter
+    def content(self, value: str) -> None:
+        """Allows external code (e.g. bridge.py) to set content directly."""
+        self._final_content = value
+
     async def _flush(self) -> None:
         if self._pending_writes and not self._is_finalized:
             new_text = "".join(self._pending_writes)
             self._pending_writes.clear()
-            self.content = "".join(self._chunks)
             if hasattr(self, "_stream"):
                 await self._stream.write(new_text)
 
@@ -104,7 +112,8 @@ class AgentMessage(Vertical):
                 await self._stream.stop()
 
         self.run_worker(_finish())
-        self.content = "".join(self._chunks)
+        self._final_content = "".join(self._chunks)
+        # Content is available via self._final_content (or self.content property) after finalization
 
 
 class ThinkingMessage(Vertical):
@@ -141,7 +150,7 @@ class ThinkingMessage(Vertical):
         self._chunks.append(chunk)
         self._dirty = True
 
-    def _flush(self) -> None:
+    async def _flush(self) -> None:
         if self._dirty and not self._is_finalized:
             self.content = "".join(self._chunks)
             if hasattr(self, "_live_static"):
@@ -218,7 +227,7 @@ class SystemMessage(Horizontal):
         else:
             icon = theme.ICON_INFO
         yield Label(f"{icon}  ", classes=f"sys-icon sys-{self.level}")
-        yield Label(self.content, classes=f"sys-text sys-{self.level}-text")
+        yield Static(self.content, classes=f"sys-text sys-{self.level}-text", markup=False)
 
 
 # ─────────────────────────────────────────────────────────────────────────────

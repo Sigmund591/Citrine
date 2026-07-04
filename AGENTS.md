@@ -51,6 +51,7 @@ Citrine is an agentic AI coding assistant and terminal UI (TUI) built in Python 
 4. **Tool Creation**: Do not run arbitrary shell commands to edit files unless necessary. Prioritize built-in tools (e.g. `file_system_op`).
 5. **Prompt Philosophy (Less is More)**: Keep system prompts purely functional. Avoid imposing heavy behavioral personas or subjective traits in context files. Rely on the system architecture (ReAct loops, validation pipelines) to enforce structural correctness, eliminating the Attention Tax on underlying models.
 6. **Configuration**: Runtime config lives in `.citrine/config.yaml` (gitignored, auto-generated on first run from `.citrine/config.default.yaml`). To change defaults for all users, edit `config.default.yaml`. Never commit `config.yaml`.
+7. **Synchronous Blocking**: Never use blocking synchronous I/O operations (like `Path.write_text` or large `json.dumps`) inside `async` UI event loops (e.g. `run_orchestrator_turn`). Always wrap them in `asyncio.to_thread` to prevent TUI freezing.
 </architectural_rules>
 
 <common_commands>

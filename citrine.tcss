@@ -50,6 +50,7 @@ StatusBar {
     color: $c-text;
     padding: 0 1;
     layout: horizontal;
+    border-top: solid $c-border-subtle;
     border-bottom: solid $c-border-subtle;
 }
 
@@ -90,7 +91,6 @@ StatusBar > Label {
     layout: vertical;
     width: 1fr;
     height: 1fr;
-    border-right: solid $c-border-subtle;
 }
 
 /* ── Prompt Bar ──────────────────────────────────────────────────────── */
@@ -103,11 +103,16 @@ StatusBar > Label {
     border: round $c-border;
     margin: 0 2 1 2;
     padding: 0 1;
-    transition: border 300ms;
+    transition: border 300ms, background 300ms;
 }
 
 .prompt-bar:focus-within {
     border: round $c-primary-dim;
+    background: $c-elevated;
+}
+
+.prompt-bar:focus-within #prompt-label {
+    color: $c-text-bright;
 }
 
 .prompt-bar StatusBar {
@@ -128,7 +133,10 @@ StatusBar > Label {
     background: transparent;
     width: 1fr;
     min-height: 1;
+    height: auto;
+    max-height: 15;
     padding: 1 1;
+    transition: opacity 300ms;
 }
 
 .prompt-bar HistoryInput:focus {
@@ -137,7 +145,7 @@ StatusBar > Label {
 
 .prompt-bar HistoryInput:disabled {
     border: none;
-    opacity: 0.35;
+    opacity: 0.4;
 }
 
 #stt-toggle {
@@ -148,7 +156,7 @@ StatusBar > Label {
     background: transparent;
     padding: 0 0;
     margin: 1 0 1 1;
-    transition: background 200ms;
+    transition: background 500ms, color 500ms;
 }
 
 #stt-toggle:hover {
@@ -156,13 +164,24 @@ StatusBar > Label {
     color: $c-primary;
 }
 
+.stt-recording {
+    background: transparent;
+    color: $c-danger;
+    border: none;
+}
+
+.stt-recording-pulse {
+    background: $c-danger-dim;
+    color: $c-text-bright;
+}
+
+
 /* ── Agent State Panel (Right Sidebar) ───────────────────────────────── */
 
 AgentStatePanel {
     width: 34;
     background: $c-panel;
-    border-left: none;
-    border-right: none;
+    border-left: solid $c-border-subtle;
     padding: 1 2;
     layout: vertical;
 }
@@ -181,6 +200,7 @@ Screen.-narrow AgentStatePanel {
     text-style: bold;
     margin-bottom: 1;
     width: 100%;
+    border-bottom: solid $c-border-subtle;
 }
 
 .section-header-accent {
@@ -293,7 +313,7 @@ ProgressBar.budget-critical > .bar--complete {
 
 TurnHeader {
     height: auto;
-    margin: 1 0 0 0;
+    margin: 2 0 1 0;
 }
 
 .turn-marker {
@@ -451,7 +471,10 @@ SystemMessage {
 }
 
 .sys-icon { width: 3; }
-.sys-text { width: 1fr; }
+.sys-text {
+    width: 1fr;
+    height: auto;
+}
 
 .sys-info { color: $c-accent-dim; }
 .sys-info-text { color: $c-text-dim; }
@@ -476,31 +499,12 @@ SystemMessage {
     height: auto;
     max-height: 8;
     padding: 1 2;
-    background: $c-panel;
-    border-top: solid $c-border-subtle;
+    background: $c-elevated;
+    border: round $c-border;
+    margin: 0 2;
     color: $c-text;
 }
 
-/* ── Input ────────────────────────────────────────────────────────────── */
-
-HistoryInput {
-    border: tall $c-border-subtle;
-    min-height: 3;
-    height: auto;
-    max-height: 15;
-    padding: 0 1;
-    background: $c-panel;
-    transition: border 300ms, opacity 300ms;
-}
-
-HistoryInput:focus {
-    border: tall $c-primary-dim;
-}
-
-HistoryInput:disabled {
-    border: tall $c-panel;
-    opacity: 0.35;
-}
 
 /* ── Dashboard Widget ────────────────────────────────────────────────── */
 
@@ -587,6 +591,7 @@ HistoryInput:disabled {
 Footer {
     background: $c-panel;
     color: $c-text-dim;
+    border-top: solid $c-border-subtle;
 }
 
 Footer > .footer--key {
@@ -633,6 +638,11 @@ Screen.-narrow SessionPanel {
 .session-item-active {
     background: $c-elevated;
     border-left: thick $c-primary;
+}
+
+SessionItem:focus {
+    background: $c-elevated-bright;
+    border-left: thick $c-accent;
 }
 
 /* ── ToolTerminalWidget (Collapsible Embedded Terminal) ───────────── */

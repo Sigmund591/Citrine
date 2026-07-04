@@ -123,8 +123,8 @@ class CitrineOS(UIBridgeMixin, App):
         Binding("ctrl+l", "clear_chat", "Clear"),
         Binding("escape", "abort", "Abort"),
         Binding("ctrl+b", "toggle_sidebar", "Sidebar"),
-        Binding("ctrl+y", "copy_last", "Copy Last", priority=True),
-        Binding("ctrl+r", "read_last", "Read Last", priority=True),
+        Binding("ctrl+y", "copy_last", "Copy Last", priority=True, show=True),
+        Binding("ctrl+r", "read_last", "Read Last", priority=True, show=True),
         Binding("pageup", "scroll_up", "PgUp", show=True),
         Binding("pagedown", "scroll_down", "PgDn", show=True),
         Binding("end", "jump_to_bottom", "End", show=True),
@@ -187,7 +187,7 @@ class CitrineOS(UIBridgeMixin, App):
                 yield StatusBar()
                 with Horizontal(id="prompt-bar", classes="prompt-bar"):
                     yield Label("❯", id="prompt-label")
-                    yield HistoryInput(history_file=HISTORY_FILE, placeholder="")
+                    yield HistoryInput(history_file=HISTORY_FILE, placeholder="Ask anything… (Shift+Enter for multiline)")
                     yield Button("🎙️", id="stt-toggle")
             yield AgentStatePanel()
         yield Footer()
@@ -244,7 +244,8 @@ class CitrineOS(UIBridgeMixin, App):
         )
 
         self._mount_welcome_banner()
-        self._history_input.focus()
+        # Delayed focus to ensure CSS :focus-within triggers after mount
+        self.set_timer(0.1, self._focus_prompt)
 
         # Start MCP connection in the background to prevent startup blocking
         self._start_mcp_client()
@@ -312,6 +313,11 @@ class CitrineOS(UIBridgeMixin, App):
                     pass
         except Exception as e:
             logger.debug(f"Failed to prewarm markdown: {e}")
+
+    def _focus_prompt(self) -> None:
+        """Explicitly focus the prompt bar with a visual indicator."""
+        if self._history_input:
+            self._history_input.focus()
 
     def _mount_welcome_banner(self) -> None:
         try:
@@ -614,14 +620,32 @@ class CitrineOS(UIBridgeMixin, App):
             if stt._is_listening:
                 log.info("Attempting to stop listening...")
                 stt.stop_listening()
+                if hasattr(self, "_stt_pulse_timer") and self._stt_pulse_timer:
+                    self._stt_pulse_timer.stop()
+                    self._stt_pulse_timer = None
                 event.button.variant = "default"
                 event.button.label = "🎙️"
+                event.button.remove_class("stt-recording")
+                event.button.remove_class("stt-recording-pulse")
                 self.update_status("Idle")
                 log.info("UI updated to Idle.")
             else:
                 log.info("Attempting to start listening...")
                 event.button.variant = "error"
                 event.button.label = "🛑"
+                event.button.add_class("stt-recording")
+                
+                def toggle_pulse():
+                    try:
+                        btn = self.query_one("#stt-toggle")
+                        if btn.has_class("stt-recording-pulse"):
+                            btn.remove_class("stt-recording-pulse")
+                        else:
+                            btn.add_class("stt-recording-pulse")
+                    except Exception:
+                        pass
+
+                self._stt_pulse_timer = self.set_interval(0.75, toggle_pulse)
                 self.update_status("Listening...")
 
                 def on_transcription(text: str):
@@ -658,22 +682,23 @@ class CitrineOS(UIBridgeMixin, App):
         idle_threshold = int(citrine_config.get("murmurs.idle_threshold", 180))
         if self._status_bar is not None and self._status_bar.state == "Idle":
             if time.time() - getattr(self, "_last_activity_time", time.time()) > idle_threshold:
-                murmurs = []
-                try:
-                    import yaml
+                if not hasattr(self, "_cached_murmurs"):
+                    self._cached_murmurs = []
+                    try:
+                        import yaml
 
-                    murmurs_file = CITRINE_INSTALL_DIR / ".citrine" / "murmurs.yaml"
-                    if murmurs_file.exists():
-                        with open(murmurs_file, "r", encoding="utf-8") as f:
-                            data = yaml.safe_load(f)
-                            if data and isinstance(data, dict) and "murmurs" in data:
-                                murmurs = data["murmurs"]
-                except Exception as e:
-                    logger.error(f"Failed to load murmurs.yaml: {e}")
+                        murmurs_file = CITRINE_INSTALL_DIR / ".citrine" / "murmurs.yaml"
+                        if murmurs_file.exists():
+                            with open(murmurs_file, "r", encoding="utf-8") as f:
+                                data = yaml.safe_load(f)
+                                if data and isinstance(data, dict) and "murmurs" in data:
+                                    self._cached_murmurs = data["murmurs"]
+                    except Exception as e:
+                        logger.error(f"Failed to load murmurs.yaml: {e}")
 
-                if not murmurs:
-                    murmurs = ["[dim]✦ Citrine is stagnant.[/dim]"]
-                selected = random.choice(murmurs)
+                    if not self._cached_murmurs:
+                        self._cached_murmurs = ["[dim]✦ Citrine is stagnant.[/dim]"]
+                selected = random.choice(self._cached_murmurs)
 
                 clean_text = re.sub(r"\[dim\]|\[/dim\]|✦|⚙|⚡|✿", "", selected).strip()
                 if "\n" in clean_text:
@@ -799,7 +824,7 @@ class CitrineOS(UIBridgeMixin, App):
     def _reenable_input(self) -> None:
         if self._history_input:
             self._history_input.disabled = False
-            self._history_input.placeholder = ""
+            self._history_input.placeholder = "Ask anything… (Shift+Enter for multiline)"
             self._history_input.focus()
 
     # ── Session Management ──────────────────────────────────────────────────

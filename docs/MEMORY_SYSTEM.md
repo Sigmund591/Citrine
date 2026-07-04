@@ -182,6 +182,9 @@ execute_turn() calls scribe.create_turn_context(turn_id)
               ├── turn.md           (formatted markdown, this turn only)
               ├── chat_history.json (full cumulative JSON)
               └── FTS5 entry in citrine_memory.db
+              
+> [!NOTE]
+> `MemoryScribe.write_turn()` offloads heavy JSON serialization and file I/O to background OS threads using `asyncio.to_thread`. This guarantees the main Textual event loop never blocks during the end-of-turn transition.
 ```
 
 ### `turn.md` vs `chat_history.json`

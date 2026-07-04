@@ -7,6 +7,8 @@
 from datetime import datetime
 from pathlib import Path
 import re
+from typing import cast, Any
+from textual.binding import Binding
 from textual.message import Message
 from textual.app import ComposeResult
 from textual.containers import Vertical, VerticalScroll
@@ -39,17 +41,59 @@ def _relative_time(session_name: str) -> str:
 
 
 class SessionItem(Static):
+    can_focus = True
+
+    BINDINGS = [
+        Binding("enter", "select_session", "Select", show=False),
+    ]
+
     def __init__(self, renderable: str, session_id: str, is_active: bool = False, **kwargs):
         super().__init__(renderable, **kwargs)
         self._session_id = session_id
         if is_active:
             self.add_class("session-item-active")
 
+    def action_select_session(self) -> None:
+        """Post the selection message when Enter is pressed on a focused session."""
+        try:
+            panel = self.app.query_one(SessionPanel)
+            panel.post_message(SessionPanel.SessionSelected(self._session_id))
+        except Exception:
+            pass
+
 
 class SessionPanel(Vertical):
+    BINDINGS = [
+        Binding("j", "focus_next_session", "Next Session", show=False),
+        Binding("k", "focus_prev_session", "Prev Session", show=False),
+    ]
+
     def __init__(self, workspace_root: Path, **kwargs):
         super().__init__(**kwargs)
         self.workspace_root = workspace_root
+        self._title_cache: dict[str, str] = {}
+
+    def action_focus_next_session(self) -> None:
+        items = list(self.query(SessionItem))
+        if not items:
+            return
+        focused = self.app.focused
+        if isinstance(focused, SessionItem) and focused in items:
+            idx = items.index(focused)
+            items[(idx + 1) % len(items)].focus()
+        else:
+            items[0].focus()
+
+    def action_focus_prev_session(self) -> None:
+        items = list(self.query(SessionItem))
+        if not items:
+            return
+        focused = self.app.focused
+        if isinstance(focused, SessionItem) and focused in items:
+            idx = items.index(focused)
+            items[(idx - 1) % len(items)].focus()
+        else:
+            items[-1].focus()
 
     def compose(self) -> ComposeResult:
         yield Static(
@@ -81,6 +125,16 @@ class SessionPanel(Vertical):
             reverse=True,
         )
 
+        # Update title with session count
+        try:
+            title_widget = self.query_one(".session-panel-title", Static)
+            title_widget.update(
+                f"[bold {theme.TEXT_DIM}]SESSIONS[/bold {theme.TEXT_DIM}] "
+                f"[{theme.TEXT_DIM}]({len(sessions)})[/{theme.TEXT_DIM}]"
+            )
+        except Exception:
+            pass
+
         if not sessions:
             session_list.mount(
                 Static(
@@ -93,38 +147,43 @@ class SessionPanel(Vertical):
         # Determine the active session ID from the app
         active_id = None
         try:
-            from typing import cast, Any
             app = cast(Any, self.app)
             active_id = getattr(app, "session_id", None)
         except Exception:
             pass
 
         for s in sessions:
-            title = s.name
             rel_time = _relative_time(s.name)
             is_active = s.name == active_id
 
-            # Try to extract the first prompt
-            turns_dir = s / "turns"
-            if turns_dir.exists():
-                turns = sorted(list(turns_dir.glob("turn_*")))
-                if turns:
-                    first_turn = turns[0] / "turn.md"
-                    if first_turn.exists():
-                        try:
-                            content = first_turn.read_text(encoding="utf-8")
-                            goal_match = re.search(
-                                r"\*\*User Goal:\*\*\s*(.*)", content
-                            )
-                            if goal_match:
-                                goal = goal_match.group(1).strip()
-                                if goal and goal != "Chat":
-                                    # Truncate for the sidebar
-                                    title = goal[:36] + (
-                                        "…" if len(goal) > 36 else ""
-                                    )
-                        except Exception:
-                            pass
+            if s.name in self._title_cache:
+                title = self._title_cache[s.name]
+            else:
+                title = s.name
+                turns_dir = s / "turns"
+                has_first_turn = False
+                if turns_dir.exists():
+                    turns = sorted(list(turns_dir.glob("turn_*")))
+                    if turns:
+                        first_turn = turns[0] / "turn.md"
+                        if first_turn.exists():
+                            has_first_turn = True
+                            try:
+                                content = first_turn.read_text(encoding="utf-8")
+                                goal_match = re.search(
+                                    r"\*\*User Goal:\*\*\s*(.*)", content
+                                )
+                                if goal_match:
+                                    goal = goal_match.group(1).strip()
+                                    if goal and goal != "Chat":
+                                        # Truncate for the sidebar
+                                        title = goal[:36] + (
+                                            "…" if len(goal) > 36 else ""
+                                        )
+                            except Exception:
+                                pass
+                if has_first_turn:
+                    self._title_cache[s.name] = title
 
             # Build the display text
             active_marker = f"[{theme.PRIMARY}]▸ [/{theme.PRIMARY}]" if is_active else "  "

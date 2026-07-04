@@ -159,6 +159,7 @@ class ReActAgent:
             session_id=self.scribe.session_id,
         )
         # Level 3: Semantic Auto-Injection
+        injected_memory = False
         if len(user_goal) > 5 and tool_executor.semantic_manager is not None:
             self.ui.update_status(state="Indexing Workspace...")
             await tool_executor.semantic_manager.sync_index()
@@ -170,6 +171,7 @@ class ReActAgent:
                 "Error"
             ) and not semantic_results.startswith("No semantic results"):
                 system_content += f"\n\n<semantic_memory_injection>\n{semantic_results}\n</semantic_memory_injection>\n"
+                injected_memory = True
 
         self.ui.set_turn(turn_id, "")
 
@@ -180,6 +182,7 @@ class ReActAgent:
             telemetry,
             chat_history,
             system_content,
+            injected_memory=injected_memory,
         )
 
         # Finalize turn (single write at turn end instead of per-tool-call)
@@ -349,6 +352,7 @@ class ReActAgent:
         telemetry: TelemetryEmitter,
         chat_history: list[dict[str, Any]],
         system_content: str,
+        injected_memory: bool = False,
     ) -> None:
         """ReAct-style tool-aware chat agent loop."""
         telemetry.emit("AGENT_LOOP_START")
@@ -376,6 +380,9 @@ class ReActAgent:
 
         self.ui.update_tool_budget(tools_used, active_tool_budget)
         self.ui.begin_work_group(turn_number=0)
+
+        if injected_memory:
+            self.ui.info("🧠 Citrine recalled relevant memories based on your prompt.")
 
         try:
             for iteration in range(active_max_iterations):
