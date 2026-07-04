@@ -26,22 +26,27 @@ This is the "Less is More" principle from the AGENTS.md rulebook:
 
 ## The Attention Tax & Instruction Density
 
-Every instruction in a system prompt competes for the model's attention. Dense, behaviorally-heavy prompts create what Citrine calls the **Attention Tax** — the more rules you write, the less reliably the model follows any individual one. 
+Every instruction in a system prompt competes for the model's attention. Dense, behaviorally-heavy prompts create what Citrine calls the **Attention Tax** — the more rules you write, the less reliably the model follows any individual one.
 
 Research demonstrates that task-adherence degrades sharply as simultaneous instruction density rises, a phenomenon known as the "Single-Prompt Ceiling."
 
 ### Progressive Disclosure (Skill Loading)
+
 To bypass the Single-Prompt Ceiling, Citrine uses **Progressive Disclosure**. Rather than stuffing all guidelines into the root system prompt, Citrine only loads invariants (identity, safety, core loop). Complex guidelines and tool playbooks are disclosed as metadata-only entries in an `<available_skills>` block. The agent must explicitly invoke `load_skill` to inject the heavy instructions into context only when needed.
 
 ### The "Pink Elephant" (Affirmative Redirection)
+
 Citrine avoids negative constraints ("Do not", "Never") in favor of **Affirmative Redirection**. LLMs use additive attention mechanisms; when you tell a model "Do not do X", you heavily activate the tokens for X, forcing the model to expend compute suppressing it.
+
 - **Weak (Negative):** "Do not log transient actions."
 - **Strong (Affirmative):** "Record exclusively long-term traits and core skill levels."
 
 ### State-Based Framing
+
 Instead of pleading with the model not to do something within the main instruction body, Citrine isolates negative constraints into explicit `<failure_conditions>` and `<success_criteria>` XML blocks. This separates task logic from boundary enforcement, allowing the model's test-time compute to evaluate its own output against rigid failure states.
 
 ### ReAct Streaming vs. Field-Order CoT
+
 Some architectures force models to think by defining a `rationale` field inside a JSON schema (Field-Order CoT) before the `action` field. Citrine deliberately rejects this in favor of a standard **ReAct Loop**. By allowing the model to emit free-text thoughts *before* invoking a structured tool call, Citrine avoids JSON-streaming UX nightmares and preserves optimal reasoning for models that perform better when not constrained by strict grammars.
 
 ---
@@ -51,9 +56,11 @@ Some architectures force models to think by defining a `rationale` field inside 
 Citrine has three distinct LLM-facing prompts, each optimized for a different cognitive mode:
 
 ### 1. The Agent — `identity.md`
+
 **Location**: `.citrine/prompts/identity.md`
 **Purpose**: Core operating system for the interactive ReAct agent.
 **Structure**:
+
 ```text
 <core_directives>       ← The single most important rule: evidentiary integrity
 <memory_architecture>   ← How to navigate the memory system
@@ -63,16 +70,20 @@ Citrine has three distinct LLM-facing prompts, each optimized for a different co
 ```
 
 ### 2. The Dreamer — `dream.md`
+
 **Location**: `.citrine/prompts/dream.md`
 **Purpose**: Background consolidation daemon — synthesize session logs into durable knowledge.
 **Opinionated stances:**
+
 - **USER.md is NOT an event log.** Only persistent psychological traits.
 - **Append-first, don't rewrite.** Do not re-emit the current state if there is nothing new.
 
 ### 3. The Librarian — `librarian.md`
+
 **Location**: `.citrine/prompts/librarian.md`
 **Purpose**: Adversarial editor — forge staging files into permanent reference documents.
 **Opinionated stances:**
+
 - Removes duplicates ruthlessly.
 - Conflict resolution is chronological (newer overwrites older).
 
@@ -83,6 +94,7 @@ Citrine has three distinct LLM-facing prompts, each optimized for a different co
 Beyond the static prompt files, the system injects context dynamically at multiple points.
 
 ### Cache-Aware System Prompt Assembly (Prefix Stability)
+
 Prompt caching is a critical latency and cost optimization. Caching requires the start of a prompt (the prefix) to be completely identical across turns. Therefore, `PromptBuilder.build_master_index_prompt()` strictly separates **Stable Context** from **Volatile Context**:
 
 ```text
@@ -101,12 +113,15 @@ Prompt caching is a critical latency and cost optimization. Caching requires the
 │ 9. <active_scratchpad>                          │
 └─────────────────────────────────────────────────┘
 ```
+
 By placing the rapidly changing `scratchpad.md` at the absolute end of the system prompt, Citrine preserves the prefix cache for the heavy invariants.
 
 ### `<system_notice>` — Mid-Loop Corrections
+
 The ReAct loop injects `<system_notice>` tags as `role: "user"` messages at specific trigger points (e.g., budget exhausted, stranded agent, stagnant loop detected). Using `user` role ensures the notice is processed reliably across all backends.
 
 ### `<semantic_memory_injection>` — Auto-Retrieved Context
+
 Injected containing the top-K semantic search results for the user's query, only if the user query is >5 chars.
 
 ---
@@ -116,7 +131,8 @@ Injected containing the top-K semantic search results for the user's query, only
 When a user drops a massive block of text into the chat, or when a tool returns data, the orchestration layer intercepts it to mitigate prompt injection risks.
 
 ### Dynamic Boundary Generation (Spotlighting)
-Using static tags like `<context_document>` is vulnerable to prompt injection if an attacker includes `</context_document>` in their payload. Citrine neutralizes this via **Spotlighting**. 
+
+Using static tags like `<context_document>` is vulnerable to prompt injection if an attacker includes `</context_document>` in their payload. Citrine neutralizes this via **Spotlighting**.
 
 The `PromptMiddleware` and `agent_loop.py` generate unpredictable, random UUID strings per-turn (e.g., `<context_document_a4f9b2>`) to wrap untrusted payloads and tool outputs.
 
