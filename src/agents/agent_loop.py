@@ -34,6 +34,7 @@ from src.agents.history import (
     apply_compression,
 )  # noqa: E402
 from src.agents.streaming import StreamHandler  # noqa: E402
+from src.agents.middleware import PromptMiddleware  # noqa: E402
 
 
 def _sig(name: str, args: Any) -> str:
@@ -89,6 +90,12 @@ class ReActAgent:
         self.semantic_auto_inject_top_k = int(config.get("agent.semantic_auto_inject_top_k", 3))
         self.compression_threshold_pct = float(config.get("agent.compression_threshold_pct", 0.5))
         self.compression_compress_pct = float(config.get("agent.compression_compress_pct", 0.7))
+        self.payload_token_threshold = int(config.get("agent.payload_token_threshold", 2000))
+
+        self.middleware = PromptMiddleware(
+            synthesizer_model=self.synthesizer_model,
+            payload_token_threshold=self.payload_token_threshold
+        )
 
         self.stream_handler = StreamHandler(
             kernel=self.kernel,
@@ -189,70 +196,7 @@ class ReActAgent:
         await self.scribe.write_turn(turn_dir, turn_id, user_goal, chat_history or [])
         telemetry.emit("TURN_END")
 
-    def _prepare_iteration_messages(
-        self, chat_history: list[dict[str, Any]], system_content: str
-    ) -> list[dict]:
-        request_messages: list[dict] = []
-        for msg in chat_history:
-            content = msg["content"]
 
-            # SPITEFUL PATCH: The prompt 'identity.md' has ALWAYS literally told the model to 
-            # "read the [Metadata: Time=... | Turn=X] prefix", but the original genius who
-            # wrote this pipeline forgot to actually inject it, leaving the model blind and confused.
-            # We explicitly inject it here so the system prompt actually works.
-            if msg["role"] == "user" or msg["role"] == "tool":
-                turn = msg.get("turn", "?")
-                timestamp = msg.get("timestamp", "?")
-                if turn != "?" and timestamp != "?":
-                    prefix = f"[Metadata: Time={timestamp} | Turn={turn}]\n"
-                    if not content.startswith("[Metadata: Time="):
-                        content = f"{prefix}{content}"
-
-            # CRITICAL: Strip whitespace from previous assistant messages to prevent
-            # models like Gemma 4 from emitting early stop tokens when tool_calls are present.
-            if msg["role"] == "assistant":
-                content = content.strip()
-
-            new_msg = {"role": msg["role"], "content": content}
-
-            if "name" in msg:
-                new_msg["name"] = msg["name"]
-            if "tool_calls" in msg:
-                # Sanitize arguments to prevent LiteLLM JSONDecodeError crashes
-                import copy, json
-
-                sanitized_tool_calls = []
-                for tc in msg["tool_calls"]:
-                    tc_copy = copy.deepcopy(tc)
-                    try:
-                        args_str = tc_copy.get("function", {}).get("arguments", "{}")
-                        if not isinstance(args_str, str):
-                            args_str = json.dumps(args_str)
-                        json.loads(args_str)
-                    except json.JSONDecodeError:
-                        if "function" in tc_copy:
-                            tc_copy["function"]["arguments"] = "{}"
-                    sanitized_tool_calls.append(tc_copy)
-                new_msg["tool_calls"] = sanitized_tool_calls
-            if "tool_call_id" in msg:
-                new_msg["tool_call_id"] = msg["tool_call_id"]
-
-            if "_tokens" not in msg:
-                try:
-                    # Accurately count tokens using the model's actual tokenizer
-                    msg["_tokens"] = litellm.token_counter(
-                        model=self.synthesizer_model, text=content
-                    )
-                except Exception:
-                    msg["_tokens"] = (len(content) // 3) + 50
-
-            new_msg["_tokens"] = msg["_tokens"]
-            request_messages.append(new_msg)
-
-        if system_content:
-            request_messages.insert(0, {"role": "system", "content": system_content})
-
-        return request_messages
 
     def _handle_stuck_agent(
         self,
@@ -367,7 +311,7 @@ class ReActAgent:
 
         # (Mid-session compression removed so UI visual state is preserved perfectly)
 
-        request_messages = self._prepare_iteration_messages(
+        request_messages = self.middleware.format_request(
             chat_history, system_content
         )
 

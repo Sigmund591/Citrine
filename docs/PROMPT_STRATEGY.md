@@ -230,7 +230,7 @@ The ReAct loop injects `<system_notice>` tags as `role: "user"` messages at spec
 
 ### `[Metadata: Time=... | Turn=X]` — The SPITEFUL PATCH
 
-Every user and tool message gets a metadata prefix injected by `_prepare_iteration_messages()`:
+Every user and tool message gets a metadata prefix injected by `PromptMiddleware.format_request()`:
 
 ```text
 [Metadata: Time=2026-07-02 18:15:32 | Turn=3]
@@ -256,6 +256,47 @@ Only injected if:
 - The user's query is longer than 5 characters.
 - The semantic manager is available.
 - The search returned valid results (not an error or "No results").
+
+---
+
+### The Auto-Framing Pipeline (Prompt Middleware)
+
+When a user drops a massive block of text or a document into the chat, the orchestration layer intercepts it before it ever reaches the LLM.
+
+#### 1. The Threshold Trigger
+
+The system monitors the input payload. If the user's input exceeds a certain limit (e.g., >2,000 tokens), the system flags it not as a conversational turn, but as a **Data Payload**.
+
+#### 2. Auto-Structuring (The XML Wrapper)
+
+The system parses the raw text and automatically injects structural boundaries. If it is a flat text file, it wraps it in `<document>` tags. If the system has a parser (like a PDF reader), it will automatically inject semantic markers, converting raw text into something the LLM's attention heads can easily track:
+
+```xml
+<document source="user_upload.pdf">
+  <page id="1">...</page>
+  <page id="2">...</page>
+</document>
+```
+
+#### 3. Dynamic Bookending (Solving the U-Curve)
+
+The system then programmatically constructs the final prompt sent to the LLM, enforcing the Primacy/Recency optimization without the user having to do it.
+
+| What the User Types | What the System Sends to the LLM |
+| --- | --- |
+| **"Summarize this 50-page report for me: [Massive Text Block]"** | **1. System Injection (Primacy):** `<system_role> You are an expert analyst... </system_role>` |
+|  | **2. Auto-Wrapped Payload:** `<context_document> [Massive Text Block] </context_document>` |
+|  | **3. The User's Command (Recency):** `<task> Summarize the <context_document> above... </task>` |
+
+#### Why This is the Gold Standard
+
+By treating oversized prompts as intercepted documents, you achieve three massive architectural wins:
+
+1. **Zero-Shot Vulnerability Mitigation:** By wrapping the user's raw text in `<document>` tags systemically, you neutralize unintentional prompt injections. The LLM is explicitly told by the system layer that anything inside the `<document>` tags is passive data, not executable instructions.
+2. **Enforced Hygiene:** It forces a clean separation of instructions and data. The model doesn't have to guess where the user's messy instructions end and the document begins.
+3. **User Abstraction:** The user gets to interact naturally ("Here's a huge file, do X"), while the LLM receives a perfectly formatted, XML-compliant, U-curve-optimized prompt.
+
+This middleware approach bakes the prompt engineering into the application's ingestion code, not the user's chat box. In Citrine, this is handled by the `PromptMiddleware` class in [`src/agents/middleware.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/middleware.py).
 
 ---
 

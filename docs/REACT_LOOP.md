@@ -32,7 +32,7 @@ execute_turn()          ◄── Turn setup, session scoping, semantic injectio
     ▼
 run_loop()              ◄── The bounded ReAct loop (max N iterations)
     │
-    ├──► _prepare_iteration_messages()   ◄── Message sanitization, metadata injection
+    ├──► PromptMiddleware.format_request() ◄── Message sanitization, metadata, and auto-framing (middleware.py)
     │
     ├──► clear_old_tool_uses()           ◄── Progressive context clearing (history.py)
     ├──► trim_request_messages()         ◄── Hard token-budget trim via LiteLLM (history.py)
@@ -74,7 +74,7 @@ Every user message initiates a **turn**. A turn is the full lifecycle from user 
 
 ### Phase 2: The Loop (`run_loop`)
 
-The scratchpad notice is appended to the system content, then `_prepare_iteration_messages()` builds the initial request payload.
+The scratchpad notice is appended to the system content, then `PromptMiddleware.format_request()` builds the initial request payload.
 
 The loop runs for up to `turn_max_iterations` iterations (default: 20).
 
@@ -269,11 +269,11 @@ The OpenAI-compatible API requires that every `tool_call` in an assistant messag
 4. Sends the text to the LLM as a compression prompt requesting a "dense, highly detailed technical summary."
 5. Replaces the compressed slice with a single `<compressed_history>` message.
 
-### Metadata Injection
+### Metadata Injection & Prompt Middleware
 
-`_prepare_iteration_messages()` injects `[Metadata: Time={timestamp} | Turn={turn}]` prefixes into every user and tool message. This was originally promised by `identity.md` but never actually implemented — the comment in the code calls this the "SPITEFUL PATCH."
+`PromptMiddleware.format_request()` (in `middleware.py`) injects `[Metadata: Time={timestamp} | Turn={turn}]` prefixes into every user and tool message. This was originally promised by `identity.md` but never actually implemented — the comment in the code calls this the "SPITEFUL PATCH."
 
-It also strips whitespace from assistant messages to prevent models like Gemma 4 from emitting early stop tokens when `tool_calls` are present in the message.
+It also strips whitespace from assistant messages to prevent models like Gemma 4 from emitting early stop tokens when `tool_calls` are present in the message. Furthermore, it implements the **Auto-Framing Pipeline** by wrapping extremely large user payloads in `<context_document>` tags.
 
 ---
 
