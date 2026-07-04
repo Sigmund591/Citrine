@@ -1,3 +1,3 @@
 ---
-description: Playbooks for software development, debugging, plans creation, TDD, and codebase operations.
+description: Playbooks for software development, debugging, plans creation, TDD, prompt engineering, and codebase operations.
 ---
