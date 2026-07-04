@@ -1,63 +1,58 @@
-<project_overview>
+<project_identity>
+# Citrine: Agentic Rulebook
+**Target:** AI Coding Agents (like yourself) modifying the Citrine repository.
+**Framework:** Textual (Async TUI), LiteLLM, FastMCP.
+</project_identity>
 
-# Citrine Project Rulebook
+<documentation_pointers>
+## ARCHITECTURE POINTERS
 
-(FOR CITRINE ONLY)
+Do not guess how the system works. If you need deep architectural context to complete a task, read these reference files:
+- **Prompt Strategy:** `docs/PROMPT_STRATEGY.md` (Read for "Less is More" and XML boundary constraints)
+- **ReAct Loop & Streaming:** `docs/REACT_LOOP.md` (Read for the execution pipeline, stuck-agent recovery, and UI bridge)
+- **UI Conventions:** `docs/UI_CONVENTIONS.md` (Read before touching any widgets in `src/ui/`)
+- **Memory Architecture:** `docs/MEMORY_SYSTEM.md` (Read for understanding the semantic router and Dream/Librarian lifecycle)
+- **Tool Registry (FastMCP):** `docs/TOOL_SYSTEM.md` (Read before modifying tool routing or adding MCP servers)
+- **Kernel & Telemetry:** `docs/KERNEL.md` (Read for LiteLLM adapters and metric emissions)
+- **Configuration Engine:** `docs/CONFIG.md` (Read for runtime config overrides and validation)
+- **TTS Engine:** `docs/TTS_CONVENTIONS.md` (Read for text-to-speech routing)
+- **Wiki Generator:** `docs/WIKI_LOOP.md` (Read for the startup workspace summarization workflow)
+</documentation_pointers>
 
-This is the central `AGENTS.md` configuration for the Citrine repository. It contains essential context, architectural rules, and commands specific to developing the Citrine AI agent framework.
+<feature_development>
+## ADDING NEW FEATURES
 
-Citrine is an agentic AI coding assistant and terminal UI (TUI) built in Python using the `textual` framework. It features a persistent memory system, background asynchronous task consolidation (Dream Loop), and a dynamic tool execution registry.
-</project_overview>
+1. **Incremental Delivery:** Do not attempt massive multi-file rewrites in a single turn. Write the core logic, test it, and iterate.
+2. **TUI Threading (CRITICAL):** If adding UI features, never block the `textual` async event loop. Background threads must route UI updates through `src/ui/bridge.py` using `self.ui._invoke()`. Wrap heavy I/O (like file writes) in `asyncio.to_thread`.
+3. **Tool Creation:** All new tools must use the `@mcp.tool()` decorator from `src.tools.tool_executor`. Use explicit Pydantic-compatible type annotations (e.g., `Annotated[str, Field(...)]`) so FastMCP can enforce strict schema validation.
+</feature_development>
 
-<core_technologies>
+<refactoring_rules>
+## HANDLING REFACTORS
 
-## Core Technologies
+1. **Preserve the API:** When refactoring core modules (`kernel_adapter.py`, `agent_loop.py`), ensure external method signatures remain identical unless explicitly requested by the user.
+2. **Prompt Refactoring:** If refactoring `.citrine/prompts/*.md`, you MUST adhere to the 2026 Meta: use Affirmative Redirection (no "Do not") and explicitly isolate boundaries into `<success_criteria>` and `<failure_conditions>` tags.
+3. **Verify Execution:** Run the TUI (`python main.py`) after a major refactor to verify the UI event loop isn't frozen or crashing on startup.
+</refactoring_rules>
 
-- **Python 3.11+** (Strict typing encouraged)
-- **Textual**: For the TUI (`src/ui/`). UI updates from background threads must be routed through `src/ui/bridge.py` using `self._invoke(_do)`.
-- **LiteLLM**: For model-agnostic completions (`src/kernel/`).
-- **Pydantic**: For strictly validated tool schemas (`src/tools/tool_executor.py`).
-- **FastMCP**: Used for the external MCP tool server (`src/tools/mcp_server.py`).
-</core_technologies>
+<testing_protocol>
+## CREATING UNIT TESTS
 
-<file_structure>
+1. **Framework:** Use `pytest`.
+2. **Location:** Place tests in the `tests/` directory mirroring the `src/` structure (e.g., `tests/ui/test_bridge.py`).
+3. **Mocking:** Heavily mock LLM network calls (e.g., `litellm.acompletion`) and filesystem writes. Do not make live API calls during unit tests.
+4. **Execution:** Verify your tests by running `pytest tests/<target_file>` before considering the testing task complete.
+</testing_protocol>
 
-## File Structure & Responsibilities
+<commit_protocol>
+## COMMIT MESSAGES
 
-- `main.py`: The Textual App entry point and root orchestrator.
-- `src/agents/`:
-  - `agent_loop.py`: The main ReAct execution loop handling tool calls and LLM generation.
-  - `dream_loop.py`: The asynchronous logic that consolidates raw session logs into semantic knowledge.
-- `src/daemon.py`: The background daemon runner that triggers `DreamLoop`.
-- `src/tools/`: Dynamic tool registry powered by FastMCP. All new tools must use the `@mcp.tool()` decorator from `src.tools.tool_executor` with explicitly annotated parameters (e.g. `Annotated[str, Field(...)]`).
-- `src/core/workspace.py`: Generates the `FILE_TREE.md` workspace map and master registry.
-- `src/memory/`:
-  - `memory_scribe.py`: Manages writes to `.citrine/sessions/` and dynamically rebuilds the `MEMORY.md` semantic router.
-- `src/ui/`: Textual widgets. `bridge.py` handles thread-safe UI updates.
-</file_structure>
+When writing commit messages for your changes, use the Conventional Commits format:
+- `feat(scope): ...` for new features
+- `fix(scope): ...` for bug fixes
+- `refactor(scope): ...` for structural changes without new features
+- `docs(scope): ...` for documentation updates
+- `test(scope): ...` for adding tests
 
-<architectural_rules>
-
-## Architectural Rules & Preferences
-
-1. **Terminology**:
-   - **Context / Prompts**: Markdown files injected into the LLM context. Do NOT call these "skills".
-   - **Skills**: Functional tools or MCP integrations (e.g., Python scripts in `skills/` with a `SKILL.md` playbook).
-   - **Sessions**: Working history logs stored in `.citrine/sessions/` (formerly `workspace/`).
-   - **Memory Router**: `MEMORY.md` acts as the Just-In-Time semantic index for all domain knowledge.
-
-2. **UI Threading**: The main loop is an async `textual` loop. Any modifications to UI widgets (e.g. `AgentStatePanel`) from the agent execution thread MUST use `self.ui._invoke()`.
-3. **UI Conventions**: See `UI_CONVENTIONS.md` for rules on widgets, key binding priorities (`priority=True`), and theme tokens.
-4. **Tool Creation**: Do not run arbitrary shell commands to edit files unless necessary. Prioritize built-in tools (e.g. `file_system_op`).
-5. **Prompt Philosophy (Less is More)**: Keep system prompts purely functional. Avoid imposing heavy behavioral personas or subjective traits in context files. Rely on the system architecture (ReAct loops, validation pipelines) to enforce structural correctness, eliminating the Attention Tax on underlying models.
-6. **Configuration**: Runtime config lives in `.citrine/config.yaml` (gitignored, auto-generated on first run from `.citrine/config.default.yaml`). To change defaults for all users, edit `config.default.yaml`. Never commit `config.yaml`.
-7. **Synchronous Blocking**: Never use blocking synchronous I/O operations (like `Path.write_text` or large `json.dumps`) inside `async` UI event loops (e.g. `run_orchestrator_turn`). Always wrap them in `asyncio.to_thread` to prevent TUI freezing.
-</architectural_rules>
-
-<common_commands>
-
-## Common Commands
-
-- **Run the TUI**: `python main.py` or `.venv/bin/python main.py`
-- **Background Daemon**: The daemon runs asynchronously alongside the TUI to summarize sessions. Do not break the threading model in `daemon.py`.
-</common_commands>
+**Body:** Always include a bulleted list explaining *why* the change was made and the *impact* on the system, rather than just restating *what* the code diff shows.
+</commit_protocol>
