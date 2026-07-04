@@ -10,12 +10,13 @@ Citrine's tool system is built on two opinionated bets:
 
 2. **Security by default.** Tools start locked. The agent must explicitly load a skill's playbook before the system unlocks its tools. The default set of always-available tools is deliberately minimal — enough to navigate files and reason, but not enough to do damage.
 
-The system has two runtime modes with identical tool definitions but different transport:
+The system has three runtime modes with identical tool definitions but different transport:
 
 | Mode | Transport | Used When |
 | --- | --- | --- |
-| **In-process** (`_LegacyRegistryProxy`) | Direct Python calls via `mcp.call_tool()` | Default. TUI boots tools in the same process. |
-| **Out-of-process** (`MCPClientManager`) | stdio MCP protocol over a subprocess | When running as a decoupled MCP server, or for external MCP clients. |
+| **In-process** (`_LegacyRegistryProxy`) | Direct Python calls via `mcp.call_tool()` | Boot-time fallback. TUI uses this before the MCP subprocess connects. |
+| **Out-of-process stdio** (`MCPClientManager`) | stdio MCP protocol over a subprocess | Default (`mcp.transport: "stdio"` in config.yaml). |
+| **Out-of-process SSE** (`MCPClientManager`) | HTTP/SSE over TCP | When `mcp.transport: "sse"` in config.yaml. Supports managed (Citrine-spawned) and unmanaged (external) servers. |
 
 Both modes share the same `@mcp.tool()` definitions. The registry proxy and MCP client are interchangeable — they implement the same `get_litellm_tools()` / `dispatch()` interface.
 
@@ -55,11 +56,13 @@ FastMCP instance (tool_executor.py)
     │
     ├──► _LegacyRegistryProxy.dispatch()  → mcp.call_tool() in-process
     │
-    └──► MCPClientManager (mcp_client.py)  → stdio subprocess transport
+     └──► MCPClientManager (mcp_client.py)
               │
-              └──► mcp_server.py spawned as subprocess
-                       │
-                       └──► Same FastMCP instance, same tools
+              ├──► [stdio] mcp_server.py spawned via StdioServerParameters
+              │        └──► Same FastMCP instance, same tools
+              │
+              └──► [sse]  mcp_server.py spawned via Popen (managed) or external
+                         └──► HTTP/SSE on http://host:port/sse
 ```
 
 ---
@@ -156,24 +159,57 @@ A standalone entry point that:
 2. Creates a `ToolExecutor` with the workspace context.
 3. Calls `discover_builtin_tools()` to register all tools.
 4. Marks locked tools by prepending `[LOCKED]` to their descriptions.
-5. Runs `mcp.run()` — listens on stdio for MCP protocol messages.
+5. Determines the transport mode using a priority chain:
+   - `CITRINE_MCP_TRANSPORT` environment variable (highest priority)
+   - `mcp.transport` from `.citrine/config.yaml`
+   - Default: `"stdio"`
+6. Starts the server:
+   - **stdio**: `mcp.run()` — listens on stdin/stdout for MCP protocol messages.
+   - **SSE**: `mcp.run(transport="sse")` — starts a uvicorn HTTP server on the configured host/port. Host and port are read from `CITRINE_MCP_HOST` / `CITRINE_MCP_PORT` environment variables (set by the client when spawning a managed server), falling back to `127.0.0.1:8000`.
 
 > [!NOTE]
-> Logging is redirected to `.citrine/logs/mcp_server.log` instead of stderr to prevent corrupting the TUI's terminal output when running as a subprocess.
+> Logging is redirected to `.citrine/logs/mcp_server.log` instead of stderr to prevent corrupting the TUI's terminal output when running as a subprocess. In SSE mode, uvicorn's internal logs are also controlled by FastMCP's log level settings.
 
 ### The MCP Client (`mcp_client.py`)
 
-`MCPClientManager` manages the full lifecycle of a server subprocess:
+`MCPClientManager` manages the full lifecycle of a server connection. It reads the transport mode from `config.yaml` at construction time and dispatches to the appropriate transport loop.
 
-**Startup (`start()`)**:
+**Construction**:
 
-1. Creates a background `asyncio.Task` running `_run_client_loop()`.
-2. Spawns `python -m src.tools.mcp_server` as a subprocess with `StdioServerParameters`.
-3. Opens `ClientSession` over the subprocess's stdio.
-4. Calls `session.initialize()` and `session.list_tools()` to populate the tools cache.
-5. Parses `[LOCKED]` prefixes from descriptions to populate `locked_tools: set`.
-6. Sets `_started_event` to unblock `start()`.
-7. Blocks on `_stop_event` to keep the subprocess alive.
+Reads the `mcp.*` config block to determine transport settings:
+
+```python
+self._transport = citrine_config.get("mcp.transport", "stdio")  # "stdio" or "sse"
+self._managed = citrine_config.get("mcp.managed", True)          # spawn server?
+self._server_url = citrine_config.get("mcp.server_url", "http://127.0.0.1")
+self._port = citrine_config.get("mcp.port", 8000)
+self._connect_timeout = citrine_config.get("mcp.connect_timeout", 10)
+self._max_retries = citrine_config.get("mcp.max_retries", 5)
+```
+
+**Startup (`start()`)** branches on transport:
+
+| Transport | Background Task | Server Spawn |
+| --- | --- | --- |
+| `stdio` | `_run_stdio_client_loop()` | Implicit via `StdioServerParameters` |
+| `sse` | `_run_sse_client_loop()` | Explicit `Popen` if `managed=true` |
+
+**stdio transport** (`_run_stdio_client_loop()`):
+
+Identical to the original implementation — spawns `python -m src.tools.mcp_server` as a subprocess, connects via `stdio_client(server_params)`, and holds the session open until `_stop_event`.
+
+**SSE transport** (`_run_sse_client_loop()`):
+
+1. If `managed=true`: Spawns the server as a subprocess via `Popen` with environment variables `CITRINE_MCP_TRANSPORT=sse`, `CITRINE_MCP_PORT`, and `CITRINE_MCP_HOST`.
+2. Waits for server readiness using `_wait_for_server()` — an exponential-backoff retry loop that polls the server URL via `httpx`. Starts at 0.5s delay, doubling up to `connect_timeout`. If the managed subprocess exits prematurely, it aborts immediately.
+3. If `managed=false`: Skips the spawn step and connects directly to the configured `server_url:port`.
+4. Connects via `sse_client(url)` from the MCP SDK.
+5. Opens `ClientSession`, initializes, and populates the tools cache.
+6. Blocks on `_stop_event`.
+
+**Shared tool cache population** (`_populate_tools_cache()`):
+
+Both transports call this after `session.initialize()`. It fetches `session.list_tools()`, parses `[LOCKED]` prefixes, runs `_clean_schema()` to minify JSON Schema, and populates `self.server_tools`.
 
 **Tool locking** mirrors the in-process registry:
 
@@ -189,10 +225,12 @@ A standalone entry point that:
 3. Parses JSON arguments.
 4. Calls `self.session.call_tool(name, arguments=args)`.
 5. Extracts text content from MCP `Content` objects.
+6. **SSE resilience**: Catches transport-level errors (closed connection, disconnect, EOF, broken pipe) and returns them as `[TOOL ERROR]` strings rather than raising exceptions. This allows the ReAct loop to handle the failure gracefully.
 
 **Shutdown (`stop()`)**:
 
-Sets `_stop_event`, which causes `_run_client_loop()` to exit the `async with` blocks, which tears down the `ClientSession` and the subprocess.
+1. Sets `_stop_event`, which causes the active client loop to exit the `async with` blocks, tearing down the `ClientSession`.
+2. Calls `_terminate_managed_server()`, which sends `SIGTERM` to the managed subprocess (if one exists). If the process doesn't exit within 5 seconds, it escalates to `SIGKILL`.
 
 ---
 
