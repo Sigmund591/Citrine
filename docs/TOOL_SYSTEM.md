@@ -38,7 +38,7 @@ src/tools/
     ├── memory_ops.py        ← session_manager, remember_fact, update_scratchpad
     ├── sys_ops.py           ← run_python_snippet, run_bash_command, get_env, final_response
     ├── git_ops.py           ← git_log, git_blame, git_commit, get_git_status, get_git_diff
-    └── web_ops.py           ← web_search, fetch_urls
+    └── web_ops.py           ← research_op
 ```
 
 ### Dependency Flow
@@ -83,12 +83,11 @@ This is the in-process registry used by the ReAct loop. It wraps the FastMCP ins
 **Tool locking** via `unlocked_tools: set[str]`:
 
 ```python
-unlocked_tools = {
-    "file_system_op", "session_manager", "remember_fact",
-    "update_scratchpad", "list_skills", "load_skill",
-    "list_workspaces", "codebase_search", "sync_semantic_index",
-    "get_env", "web_search", "fetch_urls", "final_response",
-}
+DEFAULT_UNLOCKED_TOOLS: frozenset[str] = frozenset({
+    "file_system_op", "session_manager", "remember_fact", "update_scratchpad",
+    "list_skills", "load_skill", "list_workspaces", "codebase_search", "sync_semantic_index",
+    "get_env", "research_op", "final_response", "run_python_snippet",
+})
 ```
 
 Only tools in this set are included in `get_litellm_tools()`. Everything else exists in FastMCP but is invisible to the LLM until explicitly unlocked.
@@ -103,10 +102,12 @@ Iterates `mcp._tool_manager.list_tools()`, filters by `unlocked_tools`, and tran
     "function": {
         "name": t.name,
         "description": t.description,
-        "parameters": t.parameters,  # JSON Schema from Pydantic
+        "parameters": _clean_schema(t.parameters),  # JSON Schema from Pydantic
     }
 }
 ```
+
+The `_clean_schema()` interceptor is a critical component that aggressively minifies the Pydantic JSON schema by stripping out framework bloat like `title`, `default`, top-level `type: object`, and verbose `anyOf` arrays for optionals. This saves hundreds of tokens per turn and sharpens the LLM's focus.
 
 **Dispatch** via `dispatch(name, raw_args)`:
 
@@ -211,7 +212,7 @@ These tools are available to the agent on every turn without loading any skill:
 
 **Opinionated decisions:**
 
-- **`file_system_op` is a single multiplexed tool** rather than seven separate tools. This reduces schema size in the LLM's context and forces the model to specify intent via the `action` parameter. Models handle a single tool with clear actions better than choosing from a large flat list.
+- **`file_system_op` is a single multiplexed tool** rather than seven separate tools. This relies on the "Swiss Army Knife" pattern. We use Python's `Literal` enum (`Literal["read", "write", ...]`) instead of natural language descriptions. This guarantees the LLM cannot hallucinate invalid actions, saves tokens, and centralizes file system ops into a single tool definition.
 
 - **`read_file` adds line numbers** (`{lineno:4d} | {line}`) so the model can orient itself for edits. The header includes total line count and the displayed range.
 
@@ -231,6 +232,8 @@ These tools are available to the agent on every turn without loading any skill:
 | `load_skill` | Load a skill's `SKILL.md` playbook and unlock its tools. |
 
 **Opinionated decisions:**
+
+- **`codebase_search` uses strict `Literal` typing** for its actions (`path_glob`, `regex_pattern`, `semantic`) to programmatically enforce valid choices, preventing LLM hallucinations.
 
 - **`codebase_search` prefers `rg` (ripgrep) over `grep`** when available, falling back silently. The tool auto-detects with `shutil.which("rg")`.
 
@@ -280,12 +283,13 @@ These tools are available to the agent on every turn without loading any skill:
 
 | Tool | Description |
 | --- | --- |
-| `web_search` | DuckDuckGo search via the `ddgs` library. |
-| `fetch_urls` | Parallel URL fetching with content extraction. |
+| `research_op` | Swiss-army research tool. Actions: `search` (DuckDuckGo search) or `fetch` (parallel URL fetching). |
 
 **Opinionated decisions:**
 
-- **`fetch_urls` is parallel by design.** It uses `asyncio.gather()` to fetch up to 5 URLs concurrently, with each fetch running in a background thread via `asyncio.to_thread()`.
+- **`research_op` consolidates web tools** using the Swiss Army Knife pattern with `Literal["search", "fetch"]`. This reduces schema token bloat and groups all external knowledge retrieval under one logical domain.
+
+- **Fetching is parallel by design.** It uses `asyncio.gather()` to fetch up to 5 URLs concurrently, with each fetch running in a background thread via `asyncio.to_thread()`.
 
 - **Content extraction uses trafilatura** with fallback to regex-based HTML stripping. Binary content types (images, video, PDF, etc.) are rejected before download.
 
@@ -518,7 +522,7 @@ All methods use `iter_ast_trees()` from `file_utils.py`, which yields `(path, tr
 
 - **Never throw exceptions.** Wrap everything in try/except and return error strings. Exceptions from tool dispatch get caught at the loop level, but they create messy recovery paths.
 
-- **Use `Annotated[type, Field(description=...)]`** for every parameter. This is how FastMCP generates the JSON Schema that the LLM sees. Bare type hints produce parameters with no description, which causes models to hallucinate argument names.
+- **Use `Annotated[type, Field(description=...)]`** for complex parameters to generate JSON Schema descriptions. **However**, for enum parameters like `action`, rely exclusively on Python's `Literal["a", "b"]` instead of natural language descriptions to programmatically enforce choices and minimize schema size. Bare type hints produce parameters with no description, which can cause models to hallucinate argument names if not strictly enforced.
 
 - **Use `get_executor()._resolve_path(path)`** for any file path. Never resolve paths yourself.
 
