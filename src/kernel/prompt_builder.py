@@ -133,27 +133,11 @@ class PromptBuilder:
         if session_id:
             system_content = system_content.replace("[session_id]", session_id)
 
-        # 2. Context (Body) — inject dynamic memories early.
-        system_content += self._read_optional(
-            local_citrine / "FILE_TREE.md", tag_name="FILE_TREE.md"
-        )
-        system_content += self._read_optional(
-            local_citrine / "memory" / "MEMORY.md", tag_name="MEMORY.md"
-        )
-        system_content += self._read_optional(
-            global_memory / "USER.md", tag_name="USER.md"
-        )
+        # 2. Stable Context (Cache-Aware) - Invariants and protocols
         system_content += self._read_optional(
             workspace_root / "AGENTS.md", tag_name="AGENTS.md"
         )
-        if session_id:
-            scratchpad_content = self._read_optional(
-                local_citrine / "sessions" / session_id / "scratchpad.md"
-            ).strip()
-            if scratchpad_content:
-                system_content += f"<active_scratchpad>\n{scratchpad_content}\n</active_scratchpad>\n\n"
-
-        # 3. Protocol & Format (Recency)
+        
         if required_context is None:
             required_context = []
 
@@ -183,5 +167,23 @@ You have FAILED the current instruction if you exhibit any of the following beha
 
 """
         )
+
+        # 3. Volatile Context (Cache-Aware) - frequently changing state goes LAST
+        system_content += self._read_optional(
+            local_citrine / "FILE_TREE.md", tag_name="FILE_TREE.md"
+        )
+        system_content += self._read_optional(
+            local_citrine / "memory" / "MEMORY.md", tag_name="MEMORY.md"
+        )
+        system_content += self._read_optional(
+            global_memory / "USER.md", tag_name="USER.md"
+        )
+        
+        if session_id:
+            scratchpad_content = self._read_optional(
+                local_citrine / "sessions" / session_id / "scratchpad.md"
+            ).strip()
+            if scratchpad_content:
+                system_content += f"<active_scratchpad>\n{scratchpad_content}\n</active_scratchpad>\n\n"
 
         return system_content

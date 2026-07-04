@@ -480,8 +480,9 @@ class ReActAgent:
                                 else "unknown"
                             )
                             err_msg = "[TOOL ERROR] Absolute tool budget exceeded. Call aborted."
+                            err_boundary_id = uuid.uuid4().hex[:6]
                             err_msg_wrapped = (
-                                f"<tool_response>\n{err_msg}\n</tool_response>"
+                                f"<tool_response_{err_boundary_id}>\n{err_msg}\n</tool_response_{err_boundary_id}>"
                             )
 
                             request_messages.append(
@@ -765,8 +766,9 @@ class ReActAgent:
                         else:
                             tool_result_compact = tool_result
 
+                        boundary_id = uuid.uuid4().hex[:6]
                         tool_result_compact = (
-                            f"<tool_response>\n{tool_result_compact}\n</tool_response>"
+                            f"<tool_response_{boundary_id}>\n{tool_result_compact}\n</tool_response_{boundary_id}>"
                         )
 
                         request_messages.append(

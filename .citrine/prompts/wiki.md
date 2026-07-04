@@ -38,5 +38,5 @@ The wiki generation has FAILED if the output contains any of the following:
 
 Output a single clean markdown document using the `write_workspace_wiki` tool. Use `##` headers for sections. Use tables for the module map. Be terse and factual.
 
-If an existing wiki is provided, update it incrementally. Add new information, correct outdated sections, and remove stale content. Do not rebuild from scratch unless the project has fundamentally changed.
+If an existing wiki is provided, update it incrementally. Add new information, correct outdated sections, and remove stale content. Preserve the existing structure and only rebuild from scratch if the project has fundamentally changed.
 </wiki_instructions>
