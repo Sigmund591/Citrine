@@ -97,7 +97,7 @@ Each subsystem has its own deep-dive document in `docs/`:
 | [Memory System](docs/MEMORY_SYSTEM.md) | Five-level memory architecture — prompt injection, session timeline, instant memory, semantic search, DreamLoop consolidation |
 | [Workspace Wiki](docs/WIKI_LOOP.md) | Background codebase scanning, file tree ingestion, automated architectural mapping |
 | [Kernel](docs/KERNEL.md) | LLM transport — request/response schemas, backend preparation, streaming, token telemetry, config system |
-| [Prompt Strategy](docs/PROMPT_STRATEGY.md) | Prompt philosophy — the Attention Tax, three prompt personas, runtime injection taxonomy, murmurs, XML conventions |
+| [Prompt Architecture](docs/PROMPT_ARCHITECTURE.md) | Prompt philosophy — the Attention Tax, three prompt personas, runtime injection taxonomy, murmurs, XML conventions |
 | [Configuration](docs/CONFIG.md) | Unified config reference — every key, type, default, consumer, tuning guides |
 | [UI Conventions](docs/UI_CONVENTIONS.md) | Widget rules, key binding priorities, theme tokens |
 | [TTS Conventions](docs/TTS_CONVENTIONS.md) | Kokoro TTS — three-thread architecture, 19-stage normalization pipeline, pronunciation overrides, streaming integration, interrupt mechanism |

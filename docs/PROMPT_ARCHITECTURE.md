@@ -4,7 +4,7 @@
 
 ## Overview: Architecture, Not Prose
 
-Citrine's prompt strategy is built on a single axiom: **architecture, not prose, should enforce behavior.**
+Citrine's Prompt Architecture is built on a single axiom: **architecture, not prose, should enforce behavior.**
 
 Most agent systems invest hundreds of lines in system prompts — elaborate personas, exhaustive rule lists, emotional instructions. Citrine inverts this. The system prompt is deliberately compressed, and the behaviors that matter are enforced structurally:
 

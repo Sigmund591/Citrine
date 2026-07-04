@@ -1,14 +1,18 @@
 <project_identity>
+
 # Citrine: Agentic Rulebook
+
 **Target:** AI Coding Agents (like yourself) modifying the Citrine repository.
 **Framework:** Textual (Async TUI), LiteLLM, FastMCP.
 </project_identity>
 
 <documentation_pointers>
+
 ## ARCHITECTURE POINTERS
 
 Do not guess how the system works. If you need deep architectural context to complete a task, read these reference files:
-- **Prompt Strategy:** `docs/PROMPT_STRATEGY.md` (Read for "Less is More" and XML boundary constraints)
+
+- **Prompt Architecture:** `docs/PROMPT_ARCHITECTURE.md` (Read for "Less is More" and XML boundary constraints)
 - **ReAct Loop & Streaming:** `docs/REACT_LOOP.md` (Read for the execution pipeline, stuck-agent recovery, and UI bridge)
 - **UI Conventions:** `docs/UI_CONVENTIONS.md` (Read before touching any widgets in `src/ui/`)
 - **Memory Architecture:** `docs/MEMORY_SYSTEM.md` (Read for understanding the semantic router and Dream/Librarian lifecycle)
@@ -20,6 +24,7 @@ Do not guess how the system works. If you need deep architectural context to com
 </documentation_pointers>
 
 <feature_development>
+
 ## ADDING NEW FEATURES
 
 1. **Incremental Delivery:** Do not attempt massive multi-file rewrites in a single turn. Write the core logic, test it, and iterate.
@@ -28,6 +33,7 @@ Do not guess how the system works. If you need deep architectural context to com
 </feature_development>
 
 <refactoring_rules>
+
 ## HANDLING REFACTORS
 
 1. **Preserve the API:** When refactoring core modules (`kernel_adapter.py`, `agent_loop.py`), ensure external method signatures remain identical unless explicitly requested by the user.
@@ -36,6 +42,7 @@ Do not guess how the system works. If you need deep architectural context to com
 </refactoring_rules>
 
 <testing_protocol>
+
 ## CREATING UNIT TESTS
 
 1. **Framework:** Use `pytest`.
@@ -45,9 +52,11 @@ Do not guess how the system works. If you need deep architectural context to com
 </testing_protocol>
 
 <commit_protocol>
+
 ## COMMIT MESSAGES
 
 When writing commit messages for your changes, use the Conventional Commits format:
+
 - `feat(scope): ...` for new features
 - `fix(scope): ...` for bug fixes
 - `refactor(scope): ...` for structural changes without new features
