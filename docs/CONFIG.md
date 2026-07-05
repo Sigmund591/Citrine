@@ -180,6 +180,7 @@ Tuning knobs for the agent execution loop, streaming UI, and context management.
 | `compression_compress_pct` | float | `0.7` | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L91) | Fraction of oldest history to compress when triggered (0.0–1.0). |
 | `stream_flush_ms` | int | `150` | [StreamHandler](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/streaming.py#L37) | Min interval (ms) between UI flushes during streaming. Lower = smoother but heavier. |
 | `stream_telemetry_interval` | int | `10` | [StreamHandler](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/streaming.py#L38) | Every Nth chunk, recalculate tok/s during streaming. |
+| `block_python_network` | bool | `true` | [sys_ops.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/tools/builtin/sys_ops.py#L126) | Enable network sandboxing via `unshare -rn` for `run_python_snippet`. |
 
 ---
 
@@ -310,6 +311,7 @@ agent:
   compression_compress_pct: 0.7
   stream_flush_ms: 150
   stream_telemetry_interval: 10
+  block_python_network: true
 
 murmurs:
   enabled: true

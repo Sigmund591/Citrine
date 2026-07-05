@@ -300,7 +300,7 @@ These tools are available to the agent on every turn without loading any skill:
 
 | Tool | Description |
 | --- | --- |
-| `run_python_snippet` | Execute Python in an isolated subprocess (`-I` flag). 10s timeout. |
+| `run_python_snippet` | Execute Python in an isolated subprocess (`-I` flag) with network sandboxing (`unshare -rn`). 10s timeout. |
 | `run_bash_command` | Execute a shell command in the workspace. 30s timeout. |
 | `get_env` | List environment variables (sensitive keys masked). |
 | `list_workspaces` | Show all registered workspace roots from `MASTER_INDEX.md`. |
@@ -308,7 +308,7 @@ These tools are available to the agent on every turn without loading any skill:
 
 **Opinionated decisions:**
 
-- **`run_python_snippet` uses `-I` (isolated mode)** — no user site-packages, no `PYTHON*` environment variables. The snippet runs in a clean interpreter.
+- **`run_python_snippet` uses `-I` (isolated mode) and network sandboxing** — no user site-packages, no `PYTHON*` environment variables, and optionally blocked network access via `unshare -rn` (controlled by `agent.block_python_network`). The snippet runs in a clean, isolated interpreter.
 
 - **`run_bash_command` blocklists destructive commands** (`rm -rf`, `sudo`, `mkfs`, `chown`). These are string-contains checks, not parsing — deliberately simple and hard to bypass accidentally.
 
@@ -510,7 +510,7 @@ All methods use `iter_ast_trees()` from `file_utils.py`, which yields `(path, tr
 | **Directory blocklist** | `_delete_file` rejects paths containing `.git`, `.citrine` | Deleting critical system directories |
 | **Env masking** | `get_env` redacts keys matching sensitive patterns | Credential exfiltration |
 | **Tool locking** | `unlocked_tools` set in registry | Uncontrolled tool access without playbook context |
-| **Python isolation** | `run_python_snippet` uses `-I` flag | Site-package pollution, env variable injection |
+| **Python isolation** | `run_python_snippet` uses `-I` flag and `unshare -rn` | Site-package pollution, env variable injection, network exfiltration |
 | **Download limits** | 5MB fetch limit, binary type rejection | Memory exhaustion, processing unsafe content |
 | **Subprocess timeouts** | 10s (Python), 30s (bash), 10-20s (git) | Hanging processes |
 
