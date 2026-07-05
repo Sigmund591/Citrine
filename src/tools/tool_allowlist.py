@@ -17,7 +17,6 @@ DEFAULT_UNLOCKED_TOOLS: frozenset[str] = frozenset(
         "session_manager",
         "remember_fact",
         "update_scratchpad",
-        "list_skills",
         "load_skill",
         "list_workspaces",
         "codebase_search",

@@ -112,7 +112,7 @@ def load_skill(
                 break
 
     if not matches:
-        return f"[ERROR] Skill '{skill_name}' not found. Use list_skills to see available skills."
+        return f"[ERROR] Skill '{skill_name}' not found."
 
     skill_file = matches[0]
     try:
