@@ -507,7 +507,7 @@ _EMOJI_PATTERN = re.compile(
 
 _XML_TAG_PATTERN = re.compile(r"<[^>]+>")
 _MARKDOWN_LINK_PATTERN = re.compile(r"\[([^\]]+)\]\([^\)]+\)")
-_MARKDOWN_FORMATTING = re.compile(r"[*~`#]+")
+_MARKDOWN_FORMATTING = re.compile(r"[*~`]+")
 _CODE_BLOCK_PATTERN = re.compile(r"```.*?```", re.DOTALL)
 _INLINE_CODE_PATTERN = re.compile(r"`[^`]+`")
 
