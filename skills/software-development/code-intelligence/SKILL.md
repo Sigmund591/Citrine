@@ -1,7 +1,7 @@
 ---
 name: code-intelligence
 description: Use when investigating codebase structure, mapping out files, reading code symbols, or modifying source code.
-allowed-tools: get_file_outline get_imports get_imported_by read_symbol patch_file apply_edits type_check_file file_system_op run_bash_command
+allowed-tools: get_project_outline find_function_references find_class_references get_file_outline get_imports get_imported_by read_symbol patch_file apply_edits type_check_file file_system_op run_bash_command
 compatibility: ">=gpt-4o, >=claude-3-5-sonnet"
 version: 1.0.0
 author: Citrine Core
