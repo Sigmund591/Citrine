@@ -224,7 +224,7 @@ class StreamHandler:
             if current_kind is not None and current_kind != "hidden":
                 self.ui.stream_finalize()
 
-        except Exception:
+        except Exception as e:
             # If streaming fails partway through, finalize whatever's in the
             # panel so the UI doesn't get stuck.
             try:
@@ -233,7 +233,22 @@ class StreamHandler:
                     self.ui.stream_finalize()
             except Exception:
                 pass
-            raise
+                
+            err_str = str(e)
+            if "XML syntax error" in err_str or "unexpected response from Ollama" in err_str:
+                telemetry_data = {
+                    "tool_calls": [{
+                        "id": f"call_{uuid.uuid4().hex[:8]}",
+                        "type": "function",
+                        "function": {
+                            "name": "system_parser",
+                            "arguments": "{}"
+                        },
+                        "_citrine_error": f"[TOOL ERROR] LLM Backend aborted your generation due to malformed XML tool calling formatting: {err_str}"
+                    }]
+                }
+            else:
+                raise
 
         tool_calls = telemetry_data.pop("tool_calls", None) if telemetry_data else None
         if current_kind == "thinking":
