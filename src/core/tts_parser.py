@@ -474,12 +474,70 @@ def _expand_symbols(text: str) -> str:
 # ── URL and Email Handling ──────────────────────────────────────────────────────
 
 _URL_PATTERN = re.compile(
-    r"https?://[^\s<>\"\')]+|www\.[^\s<>\"\')]+",
+    r"https?://[^\s<>\"\'\)]+|www\.[^\s<>\"\'\)]+",
     re.IGNORECASE,
 )
 _EMAIL_PATTERN = re.compile(
     r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b"
 )
+
+def _expand_urls(text: str) -> str:
+    """Verbalize URL structure instead of omitting it."""
+    def replace_url(match: re.Match) -> str:
+        url = match.group(0)
+        url = url.replace("https://", "h t t p s colon slash slash ")
+        url = url.replace("http://", "h t t p colon slash slash ")
+        url = url.replace("www.", "w w w dot ")
+        url = url.replace(".", " dot ")
+        url = url.replace("/", " slash ")
+        url = url.replace("-", " dash ")
+        return url
+    return _URL_PATTERN.sub(replace_url, text)
+
+def _expand_emails(text: str) -> str:
+    """Segment email pronunciation."""
+    def replace_email(match: re.Match) -> str:
+        email = match.group(0)
+        email = email.replace("@", " at ")
+        email = email.replace(".", " dot ")
+        email = email.replace("-", " dash ")
+        email = email.replace("_", " underscore ")
+        return email
+    return _EMAIL_PATTERN.sub(replace_email, text)
+
+# ── Date Expansion ──────────────────────────────────────────────────────────────
+
+_DATE_PATTERN_ISO = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
+_DATE_PATTERN_US = re.compile(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b")
+_MONTHS = [
+    "", "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December"
+]
+
+def _day_to_ordinal(day: int) -> str:
+    if day in {1, 21, 31}: return _ORDINAL_MAP.get(f"{day}st", str(day))
+    if day in {2, 22}: return _ORDINAL_MAP.get(f"{day}nd", str(day))
+    if day in {3, 23}: return _ORDINAL_MAP.get(f"{day}rd", str(day))
+    if 24 <= day <= 29: return "twenty " + _ORDINAL_MAP.get(f"{day - 20}th", "")
+    return _ORDINAL_MAP.get(f"{day}th", str(day))
+
+def _expand_dates(text: str) -> str:
+    """Expand ISO and US dates to spoken form."""
+    def replace_iso(match: re.Match) -> str:
+        year, month, day = int(match.group(1)), int(match.group(2)), int(match.group(3))
+        if 1 <= month <= 12 and 1 <= day <= 31:
+            return f"{_MONTHS[month]} {_day_to_ordinal(day)} {_year_to_words(year)}"
+        return match.group(0)
+
+    def replace_us(match: re.Match) -> str:
+        month, day, year = int(match.group(1)), int(match.group(2)), int(match.group(3))
+        if 1 <= month <= 12 and 1 <= day <= 31:
+            return f"{_MONTHS[month]} {_day_to_ordinal(day)} {_year_to_words(year)}"
+        return match.group(0)
+
+    text = _DATE_PATTERN_ISO.sub(replace_iso, text)
+    text = _DATE_PATTERN_US.sub(replace_us, text)
+    return text
 
 
 # ── Emoji Stripping ────────────────────────────────────────────────────────────
@@ -551,9 +609,12 @@ def sanitize_text(text: str) -> str:
     # 1. Strip XML/HTML tags
     result = _XML_TAG_PATTERN.sub("", result)
 
+    # Expand dates before symbols to ensure hyphens/slashes in dates aren't stripped
+    result = _expand_dates(result)
+
     # 2. Extract semantic content from # and @ BEFORE markdown stripping removes them
-    result = _URL_PATTERN.sub(" link provided ", result)
-    result = _EMAIL_PATTERN.sub(" email address ", result)
+    result = _expand_urls(result)
+    result = _expand_emails(result)
     result = _expand_hashtags(result)
     result = _expand_usernames(result)
 
@@ -598,7 +659,7 @@ def sanitize_text(text: str) -> str:
 
     result = re.sub(r"\b\d{1,2}(?:st|nd|rd|th)\b", replace_ordinal, result, flags=re.IGNORECASE)
 
-    # 15. Expand standalone large numbers (with commas) — but NOT years or small numbers
+    # 15. Expand standalone numbers (with or without commas) — except years
     def replace_number(match: re.Match) -> str:
         num_str = match.group(0).replace(",", "")
         try:
@@ -606,14 +667,11 @@ def sanitize_text(text: str) -> str:
             # Don't expand 4-digit numbers that look like years (1000-2099)
             if 1000 <= num <= 2099 and "," not in match.group(0):
                 return _year_to_words(num)
-            # Only expand numbers with commas or larger than 9999
-            if "," in match.group(0) or num > 9999:
-                return _int_to_words(num)
-            return match.group(0)  # Leave small numbers for Kokoro to handle natively
+            return _int_to_words(num)
         except ValueError:
             return match.group(0)
 
-    result = re.sub(r"\b\d{1,3}(?:,\d{3})+\b|\b\d{4,}\b", replace_number, result)
+    result = re.sub(r"(?<!\.)\b\d{1,3}(?:,\d{3})+\b|(?<!\.)\b\d+\b(?!\.)", replace_number, result)
 
     # 16. Replace Roman numerals in context
     result = _replace_roman_numerals(result)

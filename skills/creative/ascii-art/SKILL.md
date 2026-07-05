@@ -4,7 +4,8 @@ description: "ASCII art: pyfiglet, cowsay, boxes, image-to-ascii."
 version: 4.0.0
 author: 0xbyt4, Citrine Agent
 license: MIT
-dependencies: []
+dependencies: [pyfiglet, cowsay]
+allowed-tools: run_bash_command run_python_snippet
 platforms: [linux, macos, windows]
 metadata:
   citrine:
@@ -30,9 +31,9 @@ pip install pyfiglet --break-system-packages -q
 ### Usage
 
 ```bash
-python3 -m pyfiglet "YOUR TEXT" -f slant
-python3 -m pyfiglet "TEXT" -f doom -w 80    # Set width
-python3 -m pyfiglet --list_fonts             # List all 571 fonts
+.venv/bin/pyfiglet "YOUR TEXT" -f slant
+.venv/bin/pyfiglet "TEXT" -f doom -w 80    # Set width
+.venv/bin/pyfiglet --list_fonts             # List all 571 fonts
 ```
 
 ### Recommended fonts
@@ -89,42 +90,24 @@ Classic tool that wraps text in a speech bubble with an ASCII character.
 ### Setup
 
 ```bash
-sudo apt install cowsay -y    # Debian/Ubuntu
-# brew install cowsay         # macOS
+pip install cowsay --break-system-packages -q
 ```
 
 ### Usage
 
 ```bash
-cowsay "Hello World"
-cowsay -f tux "Linux rules"       # Tux the penguin
-cowsay -f dragon "Rawr!"          # Dragon
-cowsay -f stegosaurus "Roar!"     # Stegosaurus
-cowthink "Hmm..."                  # Thought bubble
-cowsay -l                          # List all characters
+.venv/bin/cowsay -t "Hello World"
+.venv/bin/cowsay -t "Linux rules" -c tux      # Tux the penguin
+.venv/bin/cowsay -t "Rawr!" -c dragon         # Dragon
+.venv/bin/cowsay -t "Roar!" -c stegosaurus    # Stegosaurus
+.venv/bin/python -c "import cowsay; cowsay.cow('Hello')" # Via python
 ```
 
-### Available characters (50+)
+### Available characters
 
-`beavis.zen`, `bong`, `bunny`, `cheese`, `daemon`, `default`, `dragon`,
-`dragon-and-cow`, `elephant`, `eyes`, `flaming-skull`, `ghostbusters`,
-`hellokitty`, `kiss`, `kitty`, `koala`, `luke-koala`, `mech-and-cow`,
-`meow`, `moofasa`, `moose`, `ren`, `sheep`, `skeleton`, `small`,
-`stegosaurus`, `stimpy`, `supermilker`, `surgery`, `three-eyes`,
-`turkey`, `turtle`, `tux`, `udder`, `vader`, `vader-koala`, `www`
-
-### Eye/tongue modifiers
-
-```bash
-cowsay -b "Borg"       # =_= eyes
-cowsay -d "Dead"       # x_x eyes
-cowsay -g "Greedy"     # $_$ eyes
-cowsay -p "Paranoid"   # @_@ eyes
-cowsay -s "Stoned"     # *_* eyes
-cowsay -w "Wired"      # O_O eyes
-cowsay -e "OO" "Msg"   # Custom eyes
-cowsay -T "U " "Msg"   # Custom tongue
-```
+`beavis`, `cheese`, `cow`, `daemon`, `dragon`, `fox`, `ghostbusters`, `kitty`,
+`meow`, `miki`, `milk`, `octopus`, `pig`, `stegosaurus`, `stimpy`, `trex`,
+`turkey`, `turtle`, `tux`
 
 ## Tool 4: Boxes (Decorative Borders)
 
@@ -156,7 +139,7 @@ boxes -l                                       # List all 70+ designs
 ### Combine with pyfiglet or asciified
 
 ```bash
-python3 -m pyfiglet "HERMES" -f slant | boxes -d stone
+.venv/bin/pyfiglet "HERMES" -f slant | boxes -d stone
 # Or without pyfiglet installed:
 curl -s "https://asciified.thelicato.io/api/v2/ascii?text=HERMES&font=Slant" | boxes -d stone
 ```
@@ -176,7 +159,7 @@ sudo apt install toilet toilet-fonts -y    # Debian/Ubuntu
 
 ```bash
 toilet "Hello World"                    # Basic text art
-toilet -f bigmono12 "Hello"            # Specific font
+toilet -f bigmono12 "Hello"             # Specific font
 toilet --gay "Rainbow!"                 # Rainbow coloring
 toilet --metal "Metal!"                 # Metallic effect
 toilet -F border "Bordered"             # Add border
@@ -253,6 +236,7 @@ for art in arts:
 ```
 
 **Available subjects** (use as URL path):
+
 - Animals: `cat`, `dog`, `horse`, `bird`, `fish`, `dragon`, `snake`, `rabbit`, `elephant`, `dolphin`, `butterfly`, `owl`, `wolf`, `bear`, `penguin`, `turtle`
 - Objects: `car`, `ship`, `airplane`, `rocket`, `guitar`, `computer`, `coffee`, `beer`, `cake`, `house`, `castle`, `sword`, `crown`, `key`
 - Nature: `tree`, `flower`, `sun`, `moon`, `star`, `mountain`, `ocean`, `rainbow`
@@ -260,6 +244,7 @@ for art in arts:
 - Holidays: `christmas`, `halloween`, `valentine`
 
 **Tips:**
+
 - Preserve artist signatures/initials — important etiquette
 - Multiple art pieces per page — pick the best one for the user
 - Works reliably via curl, no JavaScript needed

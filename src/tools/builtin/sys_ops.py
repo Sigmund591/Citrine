@@ -204,9 +204,16 @@ async def run_bash_command(
         return "[TOOL ERROR] Command blocked by security policy."
     try:
         try:
+            # Auto-activate local virtual environment if present
+            workspace = get_executor().workspace_root
+            if (workspace / ".venv" / "bin" / "activate").exists():
+                command = f"source .venv/bin/activate && {command}"
+            elif (workspace / "venv" / "bin" / "activate").exists():
+                command = f"source venv/bin/activate && {command}"
+                
             returncode, stdout, stderr = await run_async_subprocess(
                 command,
-                cwd=str(get_executor().workspace_root),
+                cwd=str(workspace),
                 timeout=30,
                 is_shell=True,
             )
@@ -250,7 +257,7 @@ def final_response(
         str, Field(description="The complete, final markdown response to show the human.")
     ],
     next_steps: Annotated[
-        list[str], Field(default_factory=list, description="Optional suggested next steps or follow-up prompts for the user.")
+        list[str], Field(default_factory=list, description="Must be actionable next steps or objectives in your scratchpad for the user to prompt you with, omit questions for the user")
     ]
 ) -> str:
     """This function is an intercept target; it will be caught by the ReAct loop."""
