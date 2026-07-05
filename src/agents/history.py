@@ -83,9 +83,22 @@ def trim_request_messages(
     # Free up 1500 tokens of headroom
     target_budget = max(max_tokens - 1500, int(max_tokens * 0.8))
 
+    # Pin the first user message
+    pinned_user_msg = None
+    for m in request_messages:
+        if m.get("role") == "user":
+            pinned_user_msg = m
+            break
+
     trimmed = trim_messages(
         messages=request_messages, model=model, max_tokens=target_budget
     )
+    
+    if pinned_user_msg and pinned_user_msg not in trimmed:
+        if trimmed and trimmed[0].get("role") == "system":
+            trimmed.insert(1, pinned_user_msg)
+        else:
+            trimmed.insert(0, pinned_user_msg)
 
     request_messages.clear()
     request_messages.extend(trimmed)

@@ -333,27 +333,7 @@ class StreamHandler:
                                     pass
                                 
                         elif tag_name not in html_tags:
-                            # 4. Direct tool tag format: <tool_name arg="val"> ... </tool_name>
-                            name = match.group(2)
-                        
-                            try:
-                                xml_elem = ET.fromstring(match.group(0))
-                                arguments = dict(xml_elem.attrib)
-                            except ET.ParseError:
-                                # Fallback attribute extraction if ET fails
-                                attr_matches = re.finditer(r'([a-zA-Z0-9_]+)="([^"]*)"', match.group(3))
-                                for a_match in attr_matches:
-                                    arguments[a_match.group(1)] = a_match.group(2)
-                                
-                            # If no attributes, maybe inner content is JSON or pure text
-                            if inner_content and not arguments:
-                                if inner_content.startswith("{") and inner_content.endswith("}"):
-                                    try:
-                                        arguments = json.loads(inner_content)
-                                    except json.JSONDecodeError:
-                                        arguments = {"content": inner_content}
-                                else:
-                                    arguments = {"content": inner_content}
+                            pass
                     
                         if name and isinstance(name, str):
                             tc = {

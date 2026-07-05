@@ -167,6 +167,7 @@ class ReActAgent:
         )
         # Level 3: Semantic Auto-Injection
         injected_memory = False
+        semantic_injection_msg = None
         if len(user_goal) > 5 and tool_executor.semantic_manager is not None:
             self.ui.update_status(state="Indexing Workspace...")
             await tool_executor.semantic_manager.sync_index()
@@ -177,7 +178,7 @@ class ReActAgent:
             if not semantic_results.startswith(
                 "Error"
             ) and not semantic_results.startswith("No semantic results"):
-                system_content += f"\n\n<semantic_memory_injection>\n{semantic_results}\n</semantic_memory_injection>\n"
+                semantic_injection_msg = {"role": "user", "content": f"<semantic_memory_injection>\n{semantic_results}\n</semantic_memory_injection>"}
                 injected_memory = True
 
         self.ui.set_turn(turn_id, "")
@@ -190,6 +191,7 @@ class ReActAgent:
             chat_history,
             system_content,
             injected_memory=injected_memory,
+            semantic_injection_msg=semantic_injection_msg,
         )
 
         # Finalize turn (single write at turn end instead of per-tool-call)
@@ -297,6 +299,7 @@ class ReActAgent:
         chat_history: list[dict[str, Any]],
         system_content: str,
         injected_memory: bool = False,
+        semantic_injection_msg: Optional[dict[str, Any]] = None,
     ) -> None:
         """ReAct-style tool-aware chat agent loop."""
         telemetry.emit("AGENT_LOOP_START")
@@ -314,10 +317,12 @@ class ReActAgent:
         request_messages = self.middleware.format_request(
             chat_history, system_content
         )
+        if semantic_injection_msg:
+            request_messages.append(semantic_injection_msg)
 
         tools_used = 0
         stranded_count = 0
-        last_turn_sigs: list[str] = []
+        recent_sigs: list[list[str]] = []
         repeat_count = 0
         active_tool_budget = self.turn_tool_budget
         active_max_iterations = self.turn_max_iterations
@@ -358,6 +363,15 @@ class ReActAgent:
                             ),
                         }
                     )
+                elif tools_used >= active_tool_budget:
+                    already_warned = any("begin converging" in m.get("content", "") for m in loop_messages)
+                    if not already_warned:
+                        loop_messages.append(
+                            {
+                                "role": "user",
+                                "content": f"<system_notice>\nYou have used {tools_used} of ~{active_tool_budget} expected tools; begin converging.\n</system_notice>"
+                            }
+                        )
 
                 request_kwargs = dict(
                     messages=loop_messages,
@@ -426,6 +440,7 @@ class ReActAgent:
                     sanitized_tool_calls = []
                     for tc in tool_calls:
                         tc_copy = copy.deepcopy(tc)
+                        args_str = "{}"
                         try:
                             args_str = tc_copy.get("function", {}).get(
                                 "arguments", "{}"
@@ -435,6 +450,7 @@ class ReActAgent:
                             json.loads(args_str)
                         except json.JSONDecodeError:
                             if "function" in tc_copy:
+                                tc_copy["_citrine_error"] = f"[TOOL ERROR] arguments were not valid JSON: {args_str[:200]}"
                                 tc_copy["function"]["arguments"] = "{}"
                         sanitized_tool_calls.append(tc_copy)
                     tool_calls = sanitized_tool_calls
@@ -507,6 +523,54 @@ class ReActAgent:
                             budget_blown = True
                             continue
 
+                        if tc.get("_citrine_error"):
+                            tool_name = tc.get("function", {}).get("name", "unknown")
+                            target = "JSON Parse"
+                            tool_result = tc["_citrine_error"]
+                            status = "error"
+                            any_errors = True
+                            tools_used += 1
+                            budget_remaining = active_tool_budget - tools_used
+                            self.ui.create_streaming_terminal(
+                                tc.get("id"), tool_name, target
+                            )
+                            self.ui.stream_to_terminal(tc.get("id"), tool_result)
+                            self.ui.print_tool_call(
+                                tool_name,
+                                target,
+                                len(tool_result),
+                                status,
+                                budget=budget_remaining,
+                                content=tool_result,
+                            )
+                            self.ui.update_tool_budget(tools_used, active_tool_budget)
+                            last_sig = None
+                            repeat_count = 0
+                            
+                            err_boundary_id = uuid.uuid4().hex[:6]
+                            err_msg_wrapped = (
+                                f"<tool_response_{err_boundary_id}>\n{tool_result}\n</tool_response_{err_boundary_id}>"
+                            )
+                            request_messages.append(
+                                {
+                                    "role": "tool",
+                                    "tool_call_id": tc.get("id"),
+                                    "name": tool_name,
+                                    "content": err_msg_wrapped,
+                                }
+                            )
+                            append_history(
+                                chat_history,
+                                "tool",
+                                err_msg_wrapped,
+                                err_msg_wrapped,
+                                timestamp,
+                                current_turn,
+                                name=tool_name,
+                                tool_call_id=tc.get("id"),
+                            )
+                            continue
+                            
                         if tc.get("type") == "error":
                             tool_name = "system_parser"
                             target = "Syntax"
@@ -648,8 +712,9 @@ class ReActAgent:
                             status = "error" if is_error else "success"
 
                             # Smart Polling Loop Detector
+                            normalized_result = re.sub(r'\d+', '', tool_result)
                             result_hash = hashlib.sha1(
-                                tool_result.encode("utf-8", errors="ignore")
+                                normalized_result.encode("utf-8", errors="ignore")
                             ).hexdigest()
                             full_sig = f"{sig}|{result_hash}"
                             current_turn_sigs.append(full_sig)
@@ -796,8 +861,14 @@ class ReActAgent:
                     if is_final_response or budget_blown:
                         break
 
-                    if current_turn_sigs == last_turn_sigs and current_turn_sigs:
+                    if current_turn_sigs in recent_sigs and current_turn_sigs:
                         repeat_count += 1
+                    else:
+                        repeat_count = 0
+                        
+                    recent_sigs.append(current_turn_sigs)
+                    if len(recent_sigs) > 4:
+                        recent_sigs.pop(0)
                         if repeat_count >= self.repeat_intercept_threshold:
                             self.ui.warn("Stagnant multi-tool loop detected.")
                             err_msg = (
