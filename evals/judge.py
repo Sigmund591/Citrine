@@ -1,3 +1,8 @@
+# Citrine v0.1.5
+# evals/judge.py
+# Version: 1
+# Purpose: Evaluates agent execution traces against rubrics using LLM-as-a-judge.
+
 import json
 import asyncio
 import litellm

@@ -1,3 +1,8 @@
+# Citrine v0.1.5
+# evals/run_evals.py
+# Version: 1
+# Purpose: Test harness for running agent evaluations and tracing execution.
+
 import asyncio
 import json
 import os
@@ -65,6 +70,13 @@ class MockScribe:
         
     async def write_turn(self, *args, **kwargs):
         pass
+
+    async def write_artifact(self, safe_name, content, dest_path):
+        out_path = Path(dest_path) / safe_name
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(out_path, "w") as f:
+            f.write(content)
+        return str(out_path)
 
 async def run_task(task_obj, model_name=None):
     task_id = task_obj["id"]

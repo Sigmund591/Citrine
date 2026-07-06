@@ -25,24 +25,24 @@ async def main():
     # 1. Baseline
     await run_ablation("Baseline (No Ablation)", lambda: None, lambda: None)
     
-    # 2. Ablate 'run_bash' tool
+    # 2. Ablate 'run_python_snippet' tool
     original_tools = copy.copy(registry.unlocked_tools)
     
-    def remove_bash():
-        if "run_bash" in registry.unlocked_tools:
-            registry.unlocked_tools.remove("run_bash")
+    def remove_python():
+        if "run_python_snippet" in registry.unlocked_tools:
+            registry.unlocked_tools.remove("run_python_snippet")
             
     def restore_tools():
         registry.unlocked_tools = copy.copy(original_tools)
         
-    await run_ablation("Without 'run_bash' Tool", remove_bash, restore_tools)
+    await run_ablation("Without 'run_python_snippet' Tool", remove_python, restore_tools)
     
-    # 3. Ablate 'write_file' tool
-    def remove_write():
-        if "write_file" in registry.unlocked_tools:
-            registry.unlocked_tools.remove("write_file")
+    # 3. Ablate 'file_system_op' tool
+    def remove_fs():
+        if "file_system_op" in registry.unlocked_tools:
+            registry.unlocked_tools.remove("file_system_op")
             
-    await run_ablation("Without 'write_file' Tool", remove_write, restore_tools)
+    await run_ablation("Without 'file_system_op' Tool", remove_fs, restore_tools)
 
 if __name__ == "__main__":
     asyncio.run(main())
