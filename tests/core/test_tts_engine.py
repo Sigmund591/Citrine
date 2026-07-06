@@ -1,0 +1,111 @@
+import pytest
+import sys
+import queue
+import threading
+from unittest.mock import MagicMock, patch
+
+# Mock heavy modules before any imports happen in the test
+mock_torch = MagicMock()
+mock_np = MagicMock()
+mock_sd = MagicMock()
+mock_kokoro = MagicMock()
+
+sys.modules["torch"] = mock_torch
+sys.modules["numpy"] = mock_np
+sys.modules["sounddevice"] = mock_sd
+sys.modules["kokoro"] = mock_kokoro
+
+from src.core.tts_engine import KokoroTTS
+
+
+@pytest.fixture
+def clean_tts():
+    """Returns a newly instantiated KokoroTTS engine in disabled-by-default or mocked state."""
+    # We patch config to avoid reading from disk
+    with patch("src.core.config.get") as mock_get:
+        mock_get.side_effect = lambda key, default: default
+        engine = KokoroTTS()
+        # Prevent it from actually starting real background threads during initialization in most tests
+        engine.enabled = True
+        return engine
+
+
+def test_tts_initialization(clean_tts):
+    """Verify default configurations are populated correctly."""
+    assert clean_tts.voice == "af_heart"
+    assert clean_tts.speed == 1.2
+    assert clean_tts.device == "cpu"
+    assert clean_tts.lang_code == "a"
+    assert clean_tts.torch_threads == 4
+    assert clean_tts.samplerate == 24000
+    assert clean_tts.enabled is True
+    assert clean_tts._initialized is False
+
+
+def test_speak_disabled(clean_tts):
+    """Verify speak does nothing when TTS is disabled."""
+    clean_tts.enabled = False
+    clean_tts.speak("Hello world")
+    assert clean_tts.text_queue.empty()
+    assert clean_tts._initialized is False
+
+
+@patch("src.core.tts_parser.sanitize_text")
+def test_speak_enqueues_correctly(mock_sanitize, clean_tts):
+    """Verify clean text is split on double newlines and enqueued."""
+    mock_sanitize.return_value = "Hello world\n\nThis is paragraph two."
+    
+    # We mock _ensure_initialized to not launch threads during this test
+    clean_tts._ensure_initialized = MagicMock()
+    
+    clean_tts.speak("Raw input text")
+    
+    assert clean_tts._ensure_initialized.call_count == 1
+    assert not clean_tts._interrupt_event.is_set()
+    
+    # Check that chunks were split and queued
+    assert clean_tts.text_queue.get_nowait() == "Hello world"
+    assert clean_tts.text_queue.get_nowait() == "This is paragraph two."
+    assert clean_tts.text_queue.empty()
+
+
+def test_flush_semantics(clean_tts):
+    """Verify flush drains both text and audio queues."""
+    clean_tts.text_queue.put("Chunk 1")
+    clean_tts.audio_queue.put(MagicMock())
+    
+    assert not clean_tts.text_queue.empty()
+    assert not clean_tts.audio_queue.empty()
+    
+    clean_tts.flush()
+    
+    assert clean_tts.text_queue.empty()
+    assert clean_tts.audio_queue.empty()
+
+
+def test_interrupt_semantics(clean_tts):
+    """Verify interrupt sets flag, flushes queues, and calls sounddevice stop."""
+    clean_tts.text_queue.put("Stale text")
+    clean_tts.audio_queue.put(MagicMock())
+    
+    clean_tts.interrupt()
+    
+    assert clean_tts._interrupt_event.is_set()
+    assert clean_tts.text_queue.empty()
+    assert clean_tts.audio_queue.empty()
+    assert mock_sd.stop.call_count >= 1
+
+
+def test_shutdown_semantics(clean_tts):
+    """Verify shutdown signals termination, flushes, and stops playback."""
+    clean_tts.text_queue.put("Stale text")
+    clean_tts.worker = MagicMock()
+    clean_tts.player_thread = MagicMock()
+    
+    clean_tts.shutdown()
+    
+    assert clean_tts._stop_event.is_set()
+    assert clean_tts.text_queue.empty()
+    assert clean_tts.worker.join.call_count == 1
+    assert clean_tts.player_thread.join.call_count == 1
+    assert mock_sd.stop.call_count >= 1

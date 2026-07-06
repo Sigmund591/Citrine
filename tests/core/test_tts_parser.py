@@ -1,0 +1,222 @@
+import pytest
+import os
+import builtins
+from pathlib import Path
+from unittest.mock import patch, mock_open
+
+from src.core.tts_parser import (
+    sanitize_text,
+    clean_for_tts,
+    get_pronunciations,
+    _int_to_words,
+    _year_to_words,
+    _roman_to_int,
+    _split_camel_case,
+)
+
+
+def test_xml_stripping():
+    """Verify HTML/XML tags are stripped correctly."""
+    assert sanitize_text("<system>Hello</system> World") == "Hello World"
+    assert sanitize_text("<tool_result>data</tool_result>") == "data"
+
+
+def test_url_and_email_handling():
+    """Verify URLs and email addresses are normalized/replaced correctly."""
+    assert sanitize_text("Check https://google.com for info") == "Check h t t p s colon slash slash google dot com for info"
+    assert sanitize_text("Send mail to user@example.com") == "Send mail to user at example dot com"
+
+
+def test_markdown_stripping():
+    """Verify markdown formats (bold, code, links) are handled."""
+    # Bold / Italic / Header chars
+    assert sanitize_text("This is **bold** and *italic* text") == "This is bold and italic text"
+    
+    # Inline code: content is kept
+    assert sanitize_text("Run `npm run dev` to start") == "Run npm run dev to start"
+    
+    # Code block: replaced with snippet notice
+    code_block = "Here is the code:\n```python\nprint('hello')\n```"
+    assert "Code snippet provided." in sanitize_text(code_block)
+    
+    # Links: keeps link text, drops target URL
+    # "Citrine" is replaced with its pronunciation override
+    assert sanitize_text("Visit [Citrine](https://citrine.ai)") == "Visit Sihtreen"
+
+
+def test_emoji_stripping():
+    """Verify common decorative/emoji characters are stripped."""
+    assert sanitize_text("Hello 🎯 world 💡!") == "Hello world !"
+    assert sanitize_text("Done ✦⚙⚡✿🔹🔸📌🔧") == "Done"
+
+
+def test_symbol_expansion():
+    """Verify symbol conversion to word form."""
+    assert sanitize_text("It is 32°C outside") == "It is thirty two degrees Celsius outside"
+    assert sanitize_text("Water boils at 212°F") == "Water boils at two hundred twelve degrees Fahrenheit"
+    assert sanitize_text("Salt & Pepper") == "Salt and Pepper"
+    assert sanitize_text("Coding in C++ and C# and F#") == "Coding in C plus plus and C sharp and F sharp"
+
+
+def test_unsafe_char_stripping():
+    """Verify characters that crash Kokoro/Misaki are stripped."""
+    # | and = should be stripped
+    assert sanitize_text("A = B | C") == "A B C"
+    # Math symbols like ≥ and ≠
+    assert sanitize_text("X ≥ 10 and Y ≠ 5") == "X ten and Y five"
+
+
+def test_abbreviation_expansion():
+    """Verify standard abbreviations expand correctly."""
+    assert sanitize_text("e.g. this is a test") == "for example this is a test"
+    assert sanitize_text("i.e. that means") == "that is that means"
+    assert sanitize_text("Dr. Smith met Mr. Jones") == "Doctor Smith met Mister Jones"
+    assert sanitize_text("packaged w/ batteries, w/o charger") == "packaged with batteries, without charger"
+
+
+def test_currency_expansion():
+    """Verify monetary symbols and values expand to words."""
+    assert sanitize_text("$10") == "ten dollars"
+    assert sanitize_text("$10.50") == "ten dollars and fifty cents"
+    assert sanitize_text("€5.99") == "five euros and ninety nine cents"
+    assert sanitize_text("£100") == "one hundred pounds"
+    assert sanitize_text("¥500") == "five hundred yen"
+
+
+def test_percentages_and_fractions():
+    """Verify percentages and fraction expansions."""
+    assert sanitize_text("15% discount") == "fifteen percent discount"
+    assert sanitize_text("Use 1/2 cup of sugar") == "Use one half cup of sugar"
+    assert sanitize_text("It takes 3/4 of an hour") == "It takes three quarters of an hour"
+
+
+def test_time_expansion():
+    """Verify time format expansions."""
+    assert sanitize_text("At 3:30 PM") == "At three thirty P M"
+    assert sanitize_text("At 12:00 AM") == "At twelve A M"
+    assert sanitize_text("At 12:00") == "At twelve o'clock"
+    assert sanitize_text("At 8:05 pm") == "At eight oh five P M"
+
+
+def test_hashtags_and_usernames():
+    """Verify hashtags and usernames are extracted and split."""
+    # Hashtag split camelCase. "Kokoro" gets replaced by its override
+    assert sanitize_text("Enjoying #KokoroTTS today") == "Enjoying ko-ko-roh TTS today"
+    # Username: at name
+    assert sanitize_text("Ping @usiel_dev") == "Ping at usiel dev"
+
+
+def test_units_expansion():
+    """Verify weights, measures and technical units."""
+    assert sanitize_text("5kg of apples") == "five kilograms of apples"
+    assert sanitize_text("File size: 2.5GB") == "File size: 2.5 gigabytes"
+    assert sanitize_text("Pace was 100mph") == "Pace was one hundred miles per hour"
+    assert sanitize_text("Processor speed: 3.2GHz") == "Processor speed: 3.2 gigahertz"
+
+
+def test_ordinals_and_numbers():
+    """Verify ordinals and large numbers."""
+    assert sanitize_text("the 1st runner") == "the first runner"
+    assert sanitize_text("the 22nd floor") == "the twenty second floor"
+    
+    # Standalone large numbers (with commas or >9999)
+    assert sanitize_text("1,234,567 views") == "one million two hundred thirty four thousand five hundred sixty seven views"
+    assert sanitize_text("Population is 500,000") == "Population is five hundred thousand"
+    
+    # Small numbers and years
+    assert sanitize_text("In 2026") == "In twenty twenty six"
+    assert sanitize_text("1234 units") == "twelve thirty four units"  # 1234 is treated as a year (between 1000-2099)
+
+
+def test_roman_numerals():
+    """Verify roman numeral replacement when contextualized."""
+    assert sanitize_text("Chapter VII is short") == "Chapter seven is short"
+    assert sanitize_text("Volume IV contains details") == "Volume four contains details"
+    # False positive prevention: "I" pronoun should not be replaced
+    assert sanitize_text("I think I should go to Chapter I") == "I think I should go to Chapter one"
+
+
+def test_whitespace_normalization():
+    """Verify whitespaces, newlines, and carriage returns are minimized."""
+    assert sanitize_text("Hello\nWorld") == "Hello World"
+    assert sanitize_text("Hello   World  !") == "Hello World !"
+
+
+def test_pronunciation_loading_and_application():
+    """Test loading and reloading pronunciations from YAML."""
+    yaml_content_1 = """
+Cyrus: Sai Res
+Kokoro: "[Kokoro/kˈOkəɹO/]"
+daemon: "[daemon/dˈeɪmən/]"
+"""
+    yaml_content_2 = """
+Cyrus: Sai Res
+Kokoro: "[Kokoro/kˈOkəɹO/]"
+daemon: "[daemon/dˈeɪmən/]"
+newword: newerword
+"""
+    from src.core import tts_parser
+    
+    # Save original globals
+    orig_cache = tts_parser._PRONUNCIATION_CACHE
+    orig_patterns = tts_parser._COMPILED_PATTERNS
+    orig_mtime = tts_parser._LAST_MODIFIED_TIME
+
+    # Set up mocks for os.path.getmtime and builtins.open
+    mtimes = [100.0, 200.0]
+    mtime_idx = 0
+
+    def mock_getmtime(path):
+        nonlocal mtime_idx
+        val = mtimes[min(mtime_idx, len(mtimes)-1)]
+        return val
+
+    # Setup conditional mock_open for pronunciations.yaml
+    real_open = builtins.open
+    current_content = yaml_content_1
+
+    def mock_open_fn(file, *args, **kwargs):
+        if str(file).endswith("pronunciations.yaml"):
+            return mock_open(read_data=current_content)()
+        return real_open(file, *args, **kwargs)
+
+    try:
+        # Reset globals to force initial load
+        tts_parser._PRONUNCIATION_CACHE = {}
+        tts_parser._COMPILED_PATTERNS = []
+        tts_parser._LAST_MODIFIED_TIME = 0.0
+
+        with patch("os.path.getmtime", side_effect=mock_getmtime), \
+             patch("builtins.open", side_effect=mock_open_fn), \
+             patch("pathlib.Path.exists", return_value=True):
+            
+            # First load
+            prons = get_pronunciations()
+            assert prons["Cyrus"] == "Sai Res"
+            assert prons["Kokoro"] == "[Kokoro/kˈOkəɹO/]"
+            assert prons["daemon"] == "[daemon/dˈeɪmən/]"
+
+            # Check matching works
+            assert sanitize_text("We are testing Kokoro") == "We are testing [Kokoro/kˈOkəɹO/]"
+            assert sanitize_text("Cyrus is here") == "Sai Res is here"
+            assert sanitize_text("The daemon runs") == "The [daemon/dˈeɪmən/] runs"
+
+            # Test reload on modification
+            mtime_idx += 1  # progress to mtime 200.0
+            current_content = yaml_content_2  # change the yaml contents
+
+            prons = get_pronunciations()
+            assert "newword" in prons
+            assert prons["newword"] == "newerword"
+            assert sanitize_text("Check newword") == "Check newerword"
+
+    finally:
+        # Restore original globals
+        tts_parser._PRONUNCIATION_CACHE = orig_cache
+        tts_parser._COMPILED_PATTERNS = orig_patterns
+        tts_parser._LAST_MODIFIED_TIME = orig_mtime
+
+
+def test_clean_for_tts():
+    """Verify clean_for_tts maps to sanitize_text correctly."""
+    assert clean_for_tts("Some text") == sanitize_text("Some text")
