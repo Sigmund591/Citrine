@@ -1,3 +1,6 @@
+# Citrine v0.1.5
+# tests/tools/builtin/test_skill_parsing.py
+# Version: 1
 import pytest
 import re
 from pathlib import Path

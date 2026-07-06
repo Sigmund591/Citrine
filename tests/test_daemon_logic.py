@@ -1,3 +1,6 @@
+# Citrine v0.1.5
+# tests/test_daemon_logic.py
+# Version: 1
 import time
 from pathlib import Path
 from src.daemon import IdleDaemon

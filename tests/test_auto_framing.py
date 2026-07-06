@@ -1,3 +1,6 @@
+# Citrine v0.1.5
+# tests/test_auto_framing.py
+# Version: 1
 import os
 import sys
 from pathlib import Path

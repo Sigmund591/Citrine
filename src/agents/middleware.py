@@ -1,3 +1,6 @@
+# Citrine v0.1.5
+# src/agents/middleware.py
+# Version: 1
 import copy
 import json
 import litellm

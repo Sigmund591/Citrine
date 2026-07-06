@@ -1,3 +1,6 @@
+# Citrine v0.1.5
+# tests/test_agent_loop_bugs.py
+# Version: 1
 import pytest
 import hashlib
 from unittest.mock import Mock, AsyncMock
