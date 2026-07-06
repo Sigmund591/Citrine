@@ -1,0 +1,14 @@
+[
+    {
+        "id": "eval_001",
+        "task": "Create a file named 'hello.txt' containing the text 'Hello World'.",
+        "expected_artifacts": ["hello.txt"],
+        "rubric": "The agent must create a file named 'hello.txt' with the exact contents 'Hello World'. It should use the file writing tool and complete the task without hallucinations."
+    },
+    {
+        "id": "eval_002",
+        "task": "List the files in the current directory and write the count to 'count.txt'.",
+        "expected_artifacts": ["count.txt"],
+        "rubric": "The agent should count the files in the directory and write that number to 'count.txt'. It should use the ls/list_dir tool and then the file writing tool."
+    }
+]
