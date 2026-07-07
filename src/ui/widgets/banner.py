@@ -156,8 +156,25 @@ class DashboardWidget(Widget):
                 )
                 yield Static(skills_text, classes="dashboard-section-header")
 
+                allowed_skills = None
                 categories = {}
                 if hasattr(app, "scribe") and getattr(app, "scribe", None):
+                    # Check AGENTS.md for a skills filter list
+                    agents_md = app.scribe.workspace_root / "AGENTS.md"
+                    if agents_md.exists():
+                        try:
+                            raw_content = agents_md.read_text(encoding="utf-8")
+                            stripped = raw_content.lstrip()
+                            if stripped.startswith("---"):
+                                parts = stripped.split("---", 2)
+                                if len(parts) >= 3:
+                                    import yaml
+                                    meta = yaml.safe_load(parts[1]) or {}
+                                    if "skills" in meta and isinstance(meta["skills"], list):
+                                        allowed_skills = {str(s).strip().lower() for s in meta["skills"]}
+                        except Exception:
+                            pass
+
                     # 1. Static playbooks from workspace skills directory
                     root_skills_dir = app.scribe.workspace_root / "skills"
                     if root_skills_dir.exists():
@@ -172,6 +189,9 @@ class DashboardWidget(Widget):
                                 "/".join(parts[1:]) if len(parts) > 1 else parts[0]
                             )
 
+                            if allowed_skills is not None and skill_name.lower() not in allowed_skills:
+                                continue
+
                             if cat not in categories:
                                 categories[cat] = []
                             categories[cat].append(skill_name)
@@ -182,10 +202,13 @@ class DashboardWidget(Widget):
                         for root, _, files in os.walk(tools_dir):
                             for f in files:
                                 if f.endswith(".md"):
+                                    skill_name = f.replace(".md", "")
+                                    if allowed_skills is not None and skill_name.lower() not in allowed_skills:
+                                        continue
                                     cat = "Dynamic"
                                     if cat not in categories:
                                         categories[cat] = []
-                                    categories[cat].append(f.replace(".md", ""))
+                                    categories[cat].append(skill_name)
 
                 if categories:
                     for cat, cat_skills in sorted(categories.items()):
