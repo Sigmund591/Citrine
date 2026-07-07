@@ -190,7 +190,7 @@ async def session_manager(
 
 @mcp.tool(
     name="remember_fact",
-    description="Update the user's permanent profile. Do NOT use as an event log or scratchpad. Edits instantly save to disk but don't appear in the current session prompt.",
+    description="Update the user's permanent profile. Do NOT use as an event log or scratchpad. STYLE CONSTRAINT: Write objective facts and preferences only. Do NOT include appraisals, flattering adjectives, or judgments about the user's abilities. Edits instantly save to disk but don't appear in the current session prompt.",
 )
 def remember_fact(
     action: Annotated[

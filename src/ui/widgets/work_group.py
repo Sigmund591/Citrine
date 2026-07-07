@@ -63,7 +63,8 @@ class WorkGroup(Vertical):
     def mount_work_widget(self, widget) -> None:
         """Mount a widget inside this work group's content container."""
         self._content.mount(widget)
-        self._tool_count += 1
+        if type(widget).__name__ == "ToolTerminalWidget":
+            self._tool_count += 1
         self._update_summary()
 
     def _update_summary(self) -> None:

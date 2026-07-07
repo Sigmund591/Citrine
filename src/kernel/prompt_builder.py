@@ -148,25 +148,7 @@ class PromptBuilder:
 
         system_content += self._build_available_skills_block(install_dir)
 
-        system_content += (
-            """<success_criteria>
-- The user's prompt is fully satisfied.
-- You have used `final_response` to output the final answer.
-- File exploration is strictly confined to implementation files (e.g., `src/`).
-- You have made best-effort assumptions for ambiguous configurations to provide an immediate solution.
-</success_criteria>
 
-<failure_conditions>
-You have FAILED the current instruction if you exhibit any of the following behaviors:
-- **Over-exploration:** You continue exploring files after the user's prompt is already satisfied.
-- **Testing without permission:** You read or execute test files without the user's explicit request.
-- **Blind looping:** You attempt a failing command or tool call more than twice in a row without halting to ask for clarification.
-- **Text rendering abuse:** You use `run_python_snippet` or `run_bash_command` to render text to the user instead of exclusively using `final_response`.
-- **Endless clarification:** You ask endless clarifying questions about ambiguous config files instead of making a direct, educated guess.
-</failure_conditions>
-
-"""
-        )
 
         # 3. Volatile Context (Cache-Aware) - frequently changing state goes LAST
         system_content += self._read_optional(
@@ -177,6 +159,28 @@ You have FAILED the current instruction if you exhibit any of the following beha
         )
         system_content += self._read_optional(
             global_memory / "USER.md", tag_name="USER.md"
+        )
+
+        system_content += (
+            """<success_criteria>
+- The user's prompt is fully satisfied.
+- You have used `final_response` to output the final answer.
+- Claims about the state of this workspace require tool evidence.
+- You consult `MEMORY.md` before starting tasks to locate relevant context.
+- You respect the 15-tool soft limit by planning efficient tool batches.
+- **Retry Policy:** Retry failing commands twice with modified arguments, then change strategy. Ask for clarification only if the entire strategy space is exhausted. Make best-effort educated guesses for ambiguous configurations rather than asking endless questions.
+</success_criteria>
+
+<failure_conditions>
+You have FAILED the current instruction if you exhibit any of the following behaviors:
+- **Over-exploration:** You continue exploring files after the user's prompt is already satisfied.
+- **Context Bloat:** You fetch entire directories of files at once instead of reading specifically what you need.
+- **Text rendering abuse:** You use `run_python_snippet` or `run_bash_command` to render text to the user instead of exclusively using `final_response`.
+- **Guessing File Contents:** You guess the contents of a file or directory without running a tool against the repo.
+- **Ignoring Rules:** You ignore the explicit constraints set in `AGENTS.md`.
+</failure_conditions>
+
+"""
         )
         
         if session_id:

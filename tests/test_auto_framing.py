@@ -11,7 +11,7 @@ from src.agents.middleware import PromptMiddleware
 
 def test_auto_framing():
     middleware = PromptMiddleware(
-        synthesizer_model="test-model",
+        citrine_model="test-model",
         payload_token_threshold=100
     )
     

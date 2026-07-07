@@ -257,7 +257,10 @@ def final_response(
         str, Field(description="The complete, final markdown response to show the human.")
     ],
     next_steps: Annotated[
-        list[str], Field(default_factory=list, description="Must be actionable next steps or objectives in your scratchpad for the user to prompt you with, omit questions for the user")
+        list[str], Field(
+            default_factory=list, 
+            description="Optional actionable next steps. These are rendered automatically as clickable UI buttons. Leave the list completely empty if there are no concrete next steps (do NOT write filler like 'None' or 'No next steps needed'). Do NOT mention 'next steps' or include the raw list or XML in the `content` field; the system handles the UI rendering entirely on its own."
+        )
     ]
 ) -> str:
     """This function is an intercept target; it will be caught by the ReAct loop."""

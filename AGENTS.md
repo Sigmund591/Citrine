@@ -37,7 +37,7 @@ Do not guess how the system works. If you need deep architectural context to com
 ## HANDLING REFACTORS
 
 1. **Preserve the API:** When refactoring core modules (`kernel_adapter.py`, `agent_loop.py`), ensure external method signatures remain identical unless explicitly requested by the user.
-2. **Prompt Refactoring:** If refactoring `.citrine/prompts/*.md`, you MUST adhere to the 2026 Meta: use Affirmative Redirection (no "Do not") and explicitly isolate boundaries into `<success_criteria>` and `<failure_conditions>` tags.
+2. **Prompt Refactoring:** If refactoring `.citrine/prompts/*.md`, you MUST explicitly isolate boundaries into `<success_criteria>` and `<failure_conditions>` tags. Try to use Affirmative Redirection when writing success criteria, though negative framing is perfectly acceptable in failure conditions.
 3. **Verify Execution:** Run the TUI (`python main.py`) after a major refactor to verify the UI event loop isn't frozen or crashing on startup.
 </refactoring_rules>
 

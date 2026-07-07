@@ -68,7 +68,7 @@ class ReActAgent:
             tool_registry = registry
         self.tool_registry = tool_registry
 
-        self.synthesizer_model = self.kernel.config["citrine_model"]
+        self.citrine_model = self.kernel.config["citrine_model"]
         self.context_window = self.kernel.config.get("context_window", 8192)
         self.max_output_tokens = self.kernel.config.get("max_output_tokens", 8192)
         self.enable_model_thinking = self.kernel.config.get(
@@ -93,14 +93,14 @@ class ReActAgent:
         self.payload_token_threshold = int(config.get("agent.payload_token_threshold", 2000))
 
         self.middleware = PromptMiddleware(
-            synthesizer_model=self.synthesizer_model,
+            citrine_model=self.citrine_model,
             payload_token_threshold=self.payload_token_threshold
         )
 
         self.stream_handler = StreamHandler(
             kernel=self.kernel,
             ui=self.ui,
-            synthesizer_model=self.synthesizer_model,
+            citrine_model=self.citrine_model,
             context_window=self.context_window,
             stream_flush_ms=int(config.get("agent.stream_flush_ms", 150)),
             stream_telemetry_interval=int(config.get("agent.stream_telemetry_interval", 10)),
@@ -266,14 +266,13 @@ class ReActAgent:
             f"{text_to_compress}\n"
         )
 
-        request_kwargs = dict(
+        request = KernelRequest(
             messages=[{"role": "user", "content": prompt}],
-            model=self.synthesizer_model,
+            model=self.citrine_model,
             max_output_tokens=4096,
             context_window=self.context_window,
             temperature=0.3,
         )
-        request = KernelRequest(**request_kwargs)
 
         try:
             response = await self.kernel.generate(request)
@@ -343,7 +342,7 @@ class ReActAgent:
                 trim_request_messages(
                     request_messages,
                     max_tokens=max(4000, self.context_window - 1000),
-                    model=self.synthesizer_model,
+                    model=self.citrine_model,
                 )
 
                 loop_messages = list(request_messages)
@@ -373,18 +372,15 @@ class ReActAgent:
                             }
                         )
 
-                request_kwargs = dict(
+                request = KernelRequest(
                     messages=loop_messages,
-                    model=self.synthesizer_model,
+                    model=self.citrine_model,
                     max_output_tokens=self.max_output_tokens,
                     context_window=self.context_window,
                     temperature=self.chat_temperature,
                     enable_thinking=self.enable_model_thinking,
-                    tools=self.tool_registry.get_litellm_tools()
-                    if not budget_exhausted
-                    else None,  # type: ignore
+                    tools=self.tool_registry.get_litellm_tools() if not budget_exhausted else None
                 )
-                request = KernelRequest(**request_kwargs)
 
                 # ------------------------------------------------------
                 # Generate Response (Streaming)
@@ -549,6 +545,7 @@ class ReActAgent:
                             
                             err_boundary_id = uuid.uuid4().hex[:6]
                             err_msg_wrapped = (
+                                f"[Metadata: Time={datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | Turn={current_turn} | Tools={tools_used}/{active_tool_budget}]\n"
                                 f"<tool_response_{err_boundary_id}>\n{tool_result}\n</tool_response_{err_boundary_id}>"
                             )
                             request_messages.append(
@@ -621,7 +618,7 @@ class ReActAgent:
                                 self.ui.end_work_group()
 
                                 # Mount the final response instantly (no re-streaming)
-                                self.ui.mount_agent_response(final_text, title=self.synthesizer_model, next_steps=next_steps)
+                                self.ui.mount_agent_response(final_text, title=self.citrine_model, next_steps=next_steps)
                                 
                                 try:
                                     from src.core.tts_engine import tts
@@ -833,6 +830,7 @@ class ReActAgent:
 
                         boundary_id = uuid.uuid4().hex[:6]
                         tool_result_compact = (
+                            f"[Metadata: Time={datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | Turn={current_turn} | Tools={tools_used}/{active_tool_budget}]\n"
                             f"<tool_response_{boundary_id}>\n{tool_result_compact}\n</tool_response_{boundary_id}>"
                         )
 
@@ -958,7 +956,7 @@ class ReActAgent:
                 self.ui.end_work_group()
 
                 if clean_text.strip():
-                    self.ui.mount_agent_response(clean_text, title=self.synthesizer_model)
+                    self.ui.mount_agent_response(clean_text, title=self.citrine_model)
 
                 append_history(
                     chat_history,

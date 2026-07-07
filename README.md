@@ -24,25 +24,50 @@ The name "Citrine" bridges geology, linguistics, and ancient mysticism, with mea
 
 ## Overview
 
-![Citrine Five Layer Memory Architecture](docs/images/Citrine_Five_Layer_Memory_Architecture.png)
-
 Citrine is a highly unique, local-first prototype designed to act as a rigorous structural partner. To maximize the reasoning capabilities of smaller models, Citrine embraces a minimalist prompt philosophy. By offloading behavioral constraints to the system architecture rather than relying on complex role-playing instructions, the model is freed from the "Attention Tax" and can focus purely on task execution and file-system awareness.
 
 Instead of relying on single-pass stochastic text generation, the agent relies on a robust **Model-Agnostic ReAct loop** for planning and structural validation. By leveraging LiteLLM's native function calling architecture alongside dedicated reasoning pipelines, the system structurally forces models like Gemma 4 and Qwen into a rigorous tool-aware reasoning process. The environment is completely stateless at runtime, using direct signal dispatch and asynchronous loops to persist and analyze context without freezing your UI.
 
 ## Key Features
 
-- 🧠 **Local-First Inference**: Fully model-agnostic integration powered by Ollama and LiteLLM, optimized for highly capable native reasoners (e.g. `gemma4-citrine:latest` and `qwen3.5_9b_citrine`).
+### Core Capabilities
+
 - ⚡ **Textual TUI**: A production-grade, asynchronous terminal user interface. Features a reactive component-driven architecture, a unified Tokyo Night semantic CSS and Python design system, and a robust zero-latency streaming pipeline that seamlessly parses thought processes.
+
+![Citrine Terminal UI](docs/images/Citrine_ui_hero_page.png)
+
+---
+
 - 🗣️ **Seamless Zero-Latency TTS**: A fully localized, non-blocking audio engine powered by Kokoro. Enjoy real-time, gapless voice synthesis featuring smart markdown-stripping, background PyTorch throttling, and intelligent punctuation boundaries to deliver a perfectly natural voice.
+
+---
+
 - 🎙️ **Real-Time Voice Input (STT)**: Model-agnostic Speech-to-Text powered by Faster-Whisper. A dedicated background daemon streams mic input natively into the UI with sub-second latency, letting you talk naturally to Citrine.
+
+---
+
 - 🛡️ **Native Tooling Engine**: Utilizes LiteLLM's native JSON Schema validation and `role: tool` message structures. The `ToolExecutor` calculates dynamic execution budgets and handles contextual truncation to protect against context window poisoning.
-- 🗄️ **Asynchronous Loops & Micro-Dreams**: Features continuous timeline logging (`MemoryScribe`) and a background `DreamLoop` that acts as an automated "coffee break" janitor—consolidating your recent session into permanent memory the moment you step away for 10 minutes.
-- 🧭 **Workspace Wiki**: A background daemon pass that crawls your codebase (`FILE_TREE.md`, recent git logs, key entry points) during idle time to automatically generate a `workspace_overview.md`. This gives the agent instant architectural orientation without needing to parse ASTs or read every file on cold starts.
-- 🧬 **Git-Versioned Semantic Memory**: Citrine's cognitive growth is tracked in a fully decoupled, nested Git repository (`.citrine/memory`). Whenever the agent learns new domain knowledge or modifies tools, it automatically performs atomic local commits—allowing you to track or revert her structural knowledge over time.
-- 🕰️ **Instant & Multi-Session Memory**: The model uses a robust, Hermes-style `remember_fact` tool to instantly edit its global or local directives (with character budgets forcing manual consolidation). It also maintains a live `.citrine/sessions/[id]/scratchpad.md` mid-session as a dynamic to-do list, and leverages `session_manager` to pull context across instantiations.
+
+---
+
 - 🔘 **Interactive Next Steps**: Citrine can optionally generate context-aware, clickable buttons at the end of its responses. These UI-rendered "Next Steps" allow for fluid, zero-typing conversational continuity by automatically populating and submitting follow-up prompts on behalf of the user.
+![Citrine Next Steps](docs/images/Citrine_ui_next_steps.png)
+
+---
+
 - 🚥 **Self-Correcting Execution**: An autonomous ReAct loop that inherently self-corrects on tool failures and manages stuck-state recovery gracefully without crashing the active UI turn.
+
+---
+
+### Memory Architecture
+
+![Citrine Five Layer Memory Architecture](docs/images/Citrine_Five_Layer_Memory_Architecture.png)
+
+- 💉 **Level 0 (System Prompt Injection)**: Dynamically constructs "working memory" every turn by injecting the semantic routing table, active scratchpad, and a background-generated **Workspace Wiki** that gives the agent instant architectural orientation without parsing ASTs on cold starts.
+- 📜 **Level 1 (Session Timeline)**: Features continuous timeline logging (`MemoryScribe`) that writes raw turns to disk and indexes them in a SQLite FTS5 database for instantaneous cross-session keyword search.
+- 🕰️ **Level 2 (Instant Memory)**: The model uses a robust `remember_fact` tool to instantly edit its permanent user profile (`USER.md`) with character budgets forcing manual curation. It also maintains a live `.citrine/sessions/[id]/scratchpad.md` as a dynamic mid-session to-do list.
+- 🧠 **Level 3 (Semantic Auto-Injection)**: Before the ReAct loop even begins, the system silently embeds your query and uses `sqlite-vec` to automatically inject the top-K most relevant codebase and documentation chunks directly into the prompt.
+- 🗄️ **Level 4 (Dream Loop Consolidation)**: An asynchronous daemon acts as an automated "coffee break" janitor—synthesizing raw session logs into permanent, **Git-versioned** domain knowledge the moment you step away for 10 minutes, allowing you to track or revert her structural knowledge over time.
 
 ## Quickstart / Installation
 >
@@ -87,6 +112,111 @@ Inside the unified cognitive shell, use standard natural language or try the sla
 ## Configuration
 
 Customize Citrine's behavior by editing `.citrine/config.yaml`. See the [Configuration Reference](docs/CONFIG.md) for every tunable with defaults, consumers, and tuning guides for different model sizes.
+
+### Kernel Adapter settings: transport endpoint, model selection, reasoning mode, and backend generation knobs
+
+```yaml
+kernel:
+  backend: ollama
+  base_url: http://127.0.0.1:11434
+  citrine_model: qwen3.5_9b_citrine:latest
+  model_embedding: nomic-embed-text:latest
+  context_window: 262144                    # Default context window passed to model requests as Ollama's num_ctx value.
+  max_output_tokens: 32768                  # Reference output-token budget for model calls. The current runtime passes per-agent limits explicitly in orchestrator.py.
+  timeout_seconds: 300                      # Per-request network timeout in seconds when calling the backend API.
+  chat_temperature: 0.5                     # Creativity limit for the main chat agent's tool-loop and responses.
+  dreamer_temperature: 0.7                  # Creativity limit for the background consolidation daemon (Dream Loop).
+  enable_model_thinking: true               # Passes 'think=True' to the Ollama backend to enable reasoning/thinking tokens for compatible models.
+  turn_tool_budget: 15                      # Maximum number of tool calls the agent can make per conversational turn.
+  turn_max_iterations: 20                   # Maximum number of ReAct loop iterations (model round-trips) allowed per conversational turn.
+  advanced_options:                         # Ollama specific options (hardware flags belong in the Modelfile to prevent VRAM thrashing).
+    num_keep: 256                           # Keeps this many initial prompt tokens fixed in the context cache across generation. 
+    keep_alive: -1                          # "-1" prevents Ollama from unloading during the polling wait between agents.
+    seed: 42                                # Fixed random seed for more reproducible generations across runs.
+
+# Terminal output. 
+verbose: false                              # When true, prints each agent's prompt and raw response to the terminal. 
+
+# Agent loop internals: tuning knobs for the ReAct loop, streaming, and context compression.
+agent:
+  max_thinking_chars: 8000                  # Max chars of thinking blocks preserved when the agent gets stuck. Larger models may benefit from more headroom.
+  final_response_chunk_size: 30             # Char chunk size for fake-streaming final_response tool output. Affects perceived responsiveness.
+  max_tool_result_chars: 12000              # Hard cap on tool output chars before truncation. Scales with context window dynamically.
+  semantic_auto_inject_top_k: 3             # Number of semantic memory results auto-injected per turn.
+  compression_threshold_pct: 0.5            # Context fullness % that triggers mid-session compression (0.0–1.0).
+  compression_compress_pct: 0.7             # Fraction of oldest history to compress when triggered (0.0–1.0).
+  stream_flush_ms: 150                      # Min interval (ms) between UI flushes during streaming. Lower = smoother but heavier.
+  stream_telemetry_interval: 10             # How often (every Nth chunk) to recalculate tok/s during streaming.
+  payload_token_threshold: 2000             # Max tokens in a user message before it gets Auto-Framed as a Document Payload.
+  block_python_network: true                # When true, blocks network/internet access for the run_python_snippet tool.
+
+# Citrine's murmurs: ambient idle thoughts.
+murmurs:
+  enabled: true                             # When true, the agent will occasionally print idle thoughts to the terminal when bored.
+  tts: false                                # When true, the agent will speak its murmurs out loud using TTS.
+  check_interval: 60                        # Seconds between ambient murmur timer checks.
+  idle_threshold: 180                       # Seconds of UI inactivity before a murmur plays.
+
+# Memory pipeline settings: DreamLoop staging, Librarian promotion, and semantic search.
+memory:
+  git_versioning: false                     # When true, auto-commits to .citrine/memory/ after file writes. Requires `git init` in that directory.
+  dream_idle_timeout: 600                   # Seconds of absolute typing silence before the background DreamLoop triggers.
+  promotion_threshold: 100                  # Line count at which a staging file (tools/ or domain/) is flagged for Librarian promotion.
+  wiki_enabled: true                        # Enable workspace wiki generation during dream cycles.
+  wiki_max_source_chars: 15000              # Max chars of source material fed to the wiki generator.
+  staging_dirs:                             # Subdirectories under .citrine/memory/ scanned for promotion candidates. 
+    - tools
+    - domain
+    - workflows
+  repeat_intercept_threshold: 2             # Consecutive identical tool-call sequences before stagnant loop detection fires.
+  daemon_check_interval: 10                 # Seconds between daemon checks for unconsolidated sessions.
+  stale_lock_timeout: 3600                  # Age (seconds) at which a dream lock file is considered stale and auto-cleared.
+  user_profile_max_chars: 4096              # Hard cap on USER.md character count. Power users may want more.
+  session_search_limit: 5                   # Number of FTS results returned by session_manager search.
+  exit_summary_max_chars: 60000             # Max chars of session history fed to the exit summarizer.
+  semantic:                                 # Semantic search / indexing settings.
+    max_indexed_files: 500                  # Cap on files indexed. Monorepos need higher, small projects need lower.
+    embedding_batch_size: 50                # Batching for embedding API calls. Affects memory/speed tradeoff.
+    default_top_k: 5                        # Default number of results returned from semantic search.
+    indexed_extensions:                     # File extensions indexed for semantic search. Add ".js", ".ts", ".rs" etc. for non-Python projects.
+      - ".py"
+      - ".md"
+    result_display_max_chars: 1500          # Max chars shown per search result.
+
+# Text-to-Speech settings
+tts:
+  enabled: true                             # Master switch. Set to false to disable all TTS output.
+  voice: "af_heart"                         # Options: "af_bella", "af_sarah", "af_heart", or blended: "af_heart(1)+af_nicole(5)"
+  speed: 1.2
+  device: "cpu"                             # Try "cuda" if you have a capable Nvidia GPU!
+  lang_code: "a"                            # "a" for American English, "b" for British, "e" Spanish, "f" French, etc.
+  torch_threads: 4                          # CPU threads for TTS generation. Too high starves the UI, too low stutters.
+  samplerate: 24000                         # Audio playback sample rate. Should match model output (Kokoro outputs 24kHz).
+  split_pattern: "\\n+"                     # Regex pattern for KPipeline text chunking. Splits long text into chunks for incremental synthesis.
+
+# Workspace indexing settings.
+workspace:
+  ignore_dirs:                              # Directories excluded from FILE_TREE.md generation.
+    - ".git"
+    - "node_modules"
+    - ".citrine"
+    - "__pycache__"
+    - "venv"
+    - ".venv"
+
+# MCP transport settings: controls the transport layer between the TUI and the tool server.
+mcp:
+  transport: "sse"                          # "stdio" (legacy subprocess pipes) or "sse" (HTTP/SSE over TCP).
+  managed: true                             # If true, Citrine spawns the MCP server subprocess automatically.
+  server_url: "http://127.0.0.1"            # Base URL for the SSE server (used when transport is "sse").
+  port: 8000                                # TCP port for the SSE server.
+  connect_timeout: 10                       # Seconds to wait for the SSE server to become available.
+  max_retries: 5                            # Number of connection retry attempts with exponential backoff.
+
+# UI behavior settings.
+ui:
+  max_recent_tools: 8                       # Max tool calls shown in the sidebar panel history.
+```
 
 ## Architecture & Documentation
 

@@ -7,8 +7,8 @@ import litellm
 from typing import Any
 
 class PromptMiddleware:
-    def __init__(self, synthesizer_model: str, payload_token_threshold: int):
-        self.synthesizer_model = synthesizer_model
+    def __init__(self, citrine_model: str, payload_token_threshold: int):
+        self.citrine_model = citrine_model
         self.payload_token_threshold = payload_token_threshold
 
     def format_request(self, chat_history: list[dict[str, Any]], system_content: str) -> list[dict]:
@@ -38,7 +38,7 @@ class PromptMiddleware:
                 if "_tokens" not in msg:
                     try:
                         msg["_tokens"] = litellm.token_counter(
-                            model=self.synthesizer_model, text=content
+                            model=self.citrine_model, text=content
                         )
                     except Exception:
                         msg["_tokens"] = (len(content) // 3) + 50
@@ -76,7 +76,7 @@ class PromptMiddleware:
                 try:
                     # Accurately count tokens using the model's actual tokenizer
                     msg["_tokens"] = litellm.token_counter(
-                        model=self.synthesizer_model, text=content
+                        model=self.citrine_model, text=content
                     )
                 except Exception:
                     msg["_tokens"] = (len(content) // 3) + 50

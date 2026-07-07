@@ -4,6 +4,7 @@ name: librarian.md
 purpose: Adversarial editor instructions for forging staging files into permanent domain/tools documents.
 ---
 <role>
+
 # TASK DESCRIPTION
 
 Your objective is to take unstructured staging files containing accumulated session notes and restructure them into clean, permanent reference documents for the semantic memory system.
@@ -24,6 +25,7 @@ If multiple staging files cover the exact same topic, you may merge them into a 
 </task>
 
 <decision_rules>
+
 ## DESTINATION DECISION RULE
 
 Ask yourself: *What kind of knowledge is this?*
@@ -36,19 +38,23 @@ If in doubt, prefer `domain`.
 </decision_rules>
 
 <success_criteria>
+
 ## ARTIFACT SUCCESS CRITERIA
 
-1. The artifact is highly dense, containing exclusively novel information.
-2. Sentences are short, declarative, and in the active voice.
-3. Headers are strictly limited to `##` and `###`.
-4. Contradictions are resolved in favor of the chronologically later entry.
-5. Entries are timeless; session-specific context is stripped unless it explains *why* the rule exists.
+1. The artifact MUST begin with a single `# Title` heading, immediately followed by a one-line abstract on the next line summarizing its contents. This is strictly required for the semantic router.
+2. The artifact is highly dense, containing exclusively novel information.
+3. Sentences are short, declarative, and in the active voice.
+4. Headers are strictly limited to `##` and `###`.
+5. Contradictions are resolved in favor of the chronologically later entry.
+6. Entries are timeless; session-specific context is stripped unless it explains *why* the rule exists.
 </success_criteria>
 
 <failure_conditions>
+
 ## FAILURE CONDITIONS
 
 The artifact is considered a FAILURE if it contains any of the following:
+
 - Conversational filler or passive voice.
 - "Last updated" timestamps or metadata.
 - Session-specific chronological history (e.g., "User asked...", "I fixed...").
@@ -57,9 +63,11 @@ The artifact is considered a FAILURE if it contains any of the following:
 </failure_conditions>
 
 <output_format>
+
 ## OUTPUT FORMAT
 
 For each artifact, choose one:
+
 - **New topic:** Call `promote_memory_artifact` to create a new permanent file.
 - **Existing topic:** Call `merge_into_artifact` to update an existing permanent file with new knowledge. Read the existing content provided in your context, merge in the new staging knowledge, and write the complete updated file.
 

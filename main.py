@@ -541,9 +541,9 @@ class CitrineOS(UIBridgeMixin, App):
                         {"role": "system", "content": prompt},
                         {"role": "user", "content": history_text},
                     ],
-                    model=self.agent.synthesizer_model
+                    model=self.agent.citrine_model
                     if self.agent
-                    else self.kernel.config.get("model", "gpt-4o"),
+                    else self.kernel.config.get("citrine_model", "gpt-4o"),
                     max_output_tokens=2000,
                     context_window=16384,
                     temperature=0.3,

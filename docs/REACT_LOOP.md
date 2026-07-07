@@ -4,6 +4,8 @@
 
 ## Overview
 
+![Citrine ReAct Execution Loop](images/Citrine_ui_work_group.png)
+
 The ReAct loop (`src/agents/agent_loop.py`) is a bounded, self-correcting execution engine that interleaves LLM reasoning with tool dispatch. It is *not* a simple "generate → call tool → repeat" loop. It is an opinionated system that actively manages its own context window, detects and breaks stagnant loops, recovers from stuck states, dynamically calculates token budgets, and enforces hard termination guarantees — all while streaming output to a live TUI.
 
 The loop is deliberately **model-agnostic**. It assumes nothing about the underlying model's intelligence. Every behavioral constraint that could be enforced architecturally *is* enforced architecturally, rather than being stuffed into the system prompt where it would tax the model's attention budget. This is the **"Less is More"** prompt philosophy in practice.

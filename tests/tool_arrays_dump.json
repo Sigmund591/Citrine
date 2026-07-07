@@ -49,7 +49,7 @@
             "type": "string"
           },
           "next_steps": {
-            "description": "Must be actionable next steps or objectives in your scratchpad for the user to prompt you with, omit questions for the user",
+            "description": "Optional actionable next steps. These are rendered automatically as clickable UI buttons. Leave the list completely empty if there are no concrete next steps (do NOT write filler like 'None' or 'No next steps needed'). Do NOT mention 'next steps' or include the raw list or XML in the `content` field; the system handles the UI rendering entirely on its own.",
             "items": {
               "type": "string"
             },
@@ -139,7 +139,7 @@
     "type": "function",
     "function": {
       "name": "remember_fact",
-      "description": "Update the user's permanent profile. Do NOT use as an event log or scratchpad. Edits instantly save to disk but don't appear in the current session prompt.",
+      "description": "Update the user's permanent profile. Do NOT use as an event log or scratchpad. STYLE CONSTRAINT: Write objective facts and preferences only. Do NOT include appraisals, flattering adjectives, or judgments about the user's abilities. Edits instantly save to disk but don't appear in the current session prompt.",
       "parameters": {
         "properties": {
           "action": {

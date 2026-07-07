@@ -335,7 +335,7 @@ The ReAct loop constructs `KernelRequest` with carefully chosen parameters at th
 ```python
 request_kwargs = dict(
     messages=loop_messages,
-    model=self.synthesizer_model,
+    model=self.citrine_model,
     max_output_tokens=self.max_output_tokens,
     context_window=self.context_window,
     temperature=self.chat_temperature,
@@ -353,7 +353,7 @@ request_kwargs = dict(
 ```python
 request_kwargs = dict(
     messages=[{"role": "user", "content": prompt}],
-    model=self.synthesizer_model,
+    model=self.citrine_model,
     max_output_tokens=4096,
     context_window=self.context_window,
     temperature=0.3,

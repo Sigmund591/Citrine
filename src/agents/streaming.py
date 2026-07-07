@@ -26,14 +26,14 @@ class StreamHandler:
         self,
         kernel: KernelAdapter,
         ui: Any,
-        synthesizer_model: str,
+        citrine_model: str,
         context_window: int,
         stream_flush_ms: int = 150,
         stream_telemetry_interval: int = 10,
     ):
         self.kernel = kernel
         self.ui = ui
-        self.synthesizer_model = synthesizer_model
+        self.citrine_model = citrine_model
         self.context_window = context_window
         self.stream_flush_ms = stream_flush_ms
         self.stream_telemetry_interval = stream_telemetry_interval
@@ -72,7 +72,7 @@ class StreamHandler:
                 title, style = "Preparing Tool", "yellow"
                 self.ui.update_status(state="Preparing Tool")
             else:
-                title, style = self.synthesizer_model, "cyan"
+                title, style = self.citrine_model, "cyan"
                 self.ui.update_status(state="Generating")
             self.ui.stream_begin(title, kind=kind, style=style)
 
