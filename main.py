@@ -121,6 +121,7 @@ class CitrineOS(UIBridgeMixin, App):
     BINDINGS = [
         Binding("ctrl+c", "quit", "Quit"),
         Binding("ctrl+l", "clear_chat", "Clear"),
+        Binding("ctrl+h", "home", "Home", show=True),
         Binding("escape", "abort", "Abort"),
         Binding("ctrl+b", "toggle_sidebar", "Sidebar"),
         Binding("ctrl+y", "copy_last", "Copy Last", priority=True, show=True),
@@ -177,6 +178,7 @@ class CitrineOS(UIBridgeMixin, App):
         self._user_scrolled_up = False
         self._banner_widget: Any = None
         self._active_work_group: Any = None
+        self._pending_next_steps: set[str] = set()
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="body"):
@@ -455,6 +457,34 @@ class CitrineOS(UIBridgeMixin, App):
             self.notify("Cognitive timeline cleared", severity="information", timeout=2)
             self.info("Cognitive timeline cleared.")
 
+    @work(exclusive=True)
+    async def action_home(self) -> None:
+        self.update_status("Returning to Home...", None, None)
+        
+        # 1. Clear chat
+        self.action_clear_chat(notify=False)
+        
+        # 2. Reset session
+        self.session_id = datetime.now().strftime("%Y%m%d_%H%M%S")
+        self.scribe = MemoryScribe(WORKSPACE_ROOT, self.session_id)
+        await self.scribe.initialize()
+        self.turns_folder = str(self.scribe.turns_dir)
+        
+        self.tool_executor.session_id = self.session_id
+        self.tool_executor.session_dir = self.scribe.session_dir
+        if self.agent:
+            self.agent.scribe = self.scribe
+            
+        # 3. Mount welcome banner
+        self._mount_welcome_banner()
+        
+        # 4. Refresh sidebar
+        if hasattr(self, "_session_panel") and self._session_panel:
+            self._session_panel.load_sessions()
+            
+        self.update_status("Idle", None, None)
+        self.info("Returned to Home.")
+
     # ── Slash commands ──────────────────────────────────────────────────────
 
     def _handle_slash_command(self, raw: str) -> bool:
@@ -487,6 +517,9 @@ class CitrineOS(UIBridgeMixin, App):
 
     def _cmd_clear(self, _arg: str) -> None:
         self.action_clear_chat()
+
+    def _cmd_home(self, _arg: str) -> None:
+        self.action_home()
 
     def _cmd_copy(self, _arg: str) -> None:
         self.action_copy_last()
@@ -763,8 +796,10 @@ class CitrineOS(UIBridgeMixin, App):
         if self._panel and not self._panel.display:
             self._panel.display = True
 
-        # Refresh session panel to update the title with the first prompt
-        if hasattr(self, "_session_panel") and self._session_panel:
+        # Eagerly set title cache and refresh sidebar
+        if hasattr(self, "_session_panel") and self._session_panel and self.session_id:
+            title = user_input[:36] + ("…" if len(user_input) > 36 else "")
+            self._session_panel._title_cache[self.session_id] = title
             self._session_panel.load_sessions()
 
         # Dismiss welcome banner on first input

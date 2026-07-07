@@ -26,6 +26,7 @@ class MemoryScribe:
         self.turns_dir = self.session_dir / "turns"
 
         self.global_memory_dir.mkdir(parents=True, exist_ok=True)
+        self.session_dir.mkdir(parents=True, exist_ok=True)
 
         from src.core import config as citrine_config
 

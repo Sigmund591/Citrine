@@ -63,9 +63,8 @@ class DashboardWidget(Widget):
                     session_id = "Pending"
 
                 info_text = Text.from_markup(
-                    f"[{theme.PRIMARY}]{model_name}[/{theme.PRIMARY}]\n"
-                    f"[{theme.TEXT_DIM}]{workspace}[/{theme.TEXT_DIM}]\n"
-                    f"[{theme.TEXT_DIM}]session {session_id}[/{theme.TEXT_DIM}]"
+                    f"[{theme.PRIMARY}]{model_name}[/{theme.PRIMARY}]\n\n"
+                    f"[{theme.TEXT_DIM}]workspace: {workspace}[/{theme.TEXT_DIM}]"
                 )
                 yield Static(info_text, classes="dashboard-info")
 

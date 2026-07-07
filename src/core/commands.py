@@ -21,4 +21,5 @@ COMMAND_REGISTRY = [
         "skill", "Switch active skill (e.g. /skill agent)", ("s",), "_cmd_skill"
     ),
     CommandDef("exit", "Quit the application", ("q", "quit"), "_cmd_exit"),
+    CommandDef("home", "Return to the main menu (Dashboard)", ("h", "home"), "_cmd_home"),
 ]

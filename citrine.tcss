@@ -626,7 +626,7 @@ Screen.-narrow SessionPanel {
 }
 
 .session-item {
-    padding: 1 2;
+    padding: 0 2;
     border-bottom: solid $c-border-subtle;
     height: auto;
     transition: background 200ms;
