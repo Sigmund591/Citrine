@@ -111,7 +111,7 @@ class UIBridgeMixin(BaseClass):
             elif pending_steps:
                 next_steps = pending_steps.copy()
                 
-            self._pending_next_steps = pending_steps
+            setattr(self, "_pending_next_steps", pending_steps)
 
             msg = AgentMessage(content=content, title=title, style="cyan", next_steps=next_steps)
             if getattr(self, "_timeline", None):

@@ -35,13 +35,13 @@ class KernelAdapter:
 
         if self.verbose:
             litellm.suppress_debug_info = False
-            litellm.set_verbose = True
+            litellm.set_verbose = True  # type: ignore
         else:
             litellm.suppress_debug_info = True
-            litellm.set_verbose = False
+            litellm.set_verbose = False  # type: ignore
 
-        self.base_url = self.config.get("base_url", "http://127.0.0.2:11434")
-        self.timeout = self.config.get("timeout_seconds", 120)
+        self.base_url = self.config.get("base_url", "http://127.0.0.1:11434")
+        self.timeout = self.config.get("timeout_seconds", 300)
 
     def _prepare_litellm_kwargs(
         self, request: KernelRequest, stream: bool = False
@@ -198,7 +198,7 @@ class KernelAdapter:
             response = await litellm.acompletion(**kwargs)  # type: ignore
             tool_calls_buffer = {}
 
-            async for chunk in response:
+            async for chunk in response:  # type: ignore
                 if start_time is None:
                     start_time = time.perf_counter()
 

@@ -94,6 +94,8 @@ class _LegacyRegistryProxy:
             except json.JSONDecodeError as e:
                 return f"[TOOL ERROR] Invalid JSON arguments: {e}"
         try:
+            if not isinstance(raw_args, dict):
+                raw_args = {}
             res = await mcp.call_tool(name, raw_args)
 
             # FastMCP returns a list of contents or a tuple
@@ -121,7 +123,7 @@ def discover_builtin_tools():
     import pkgutil
     import src.tools.builtin
 
-    for _, module_name, _ in pkgutil.iter_modules(src.tools.builtin.__path__):
+    for _, module_name, _ in pkgutil.iter_modules(getattr(src.tools.builtin, "__path__", [])):
         importlib.import_module(f"src.tools.builtin.{module_name}")
 
 

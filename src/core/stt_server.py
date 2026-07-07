@@ -32,13 +32,14 @@ try:
     from RealtimeSTT import AudioToTextRecorder
 
     # Pre-warm the STT model
-    recorder = AudioToTextRecorder(
-        model="tiny.en",
-        language="en",
-        device="cpu",
-        silero_sensitivity=0.05,
-        no_log_file=True,
-    )
+    kwargs = {
+        "model": "tiny.en",
+        "language": "en",
+        "device": "cpu",
+        "silero_sensitivity": 0.05,
+        "no_log_file": True,
+    }
+    recorder = AudioToTextRecorder(**kwargs)  # type: ignore
     print(json.dumps({"type": "status", "status": "ready"}), flush=True)
 except Exception as e:
     print(json.dumps({"type": "error", "message": f"Init failed: {e}"}), flush=True)
@@ -51,12 +52,12 @@ while True:
             break
         cmd = line.strip()
         if cmd == "START":
-            recorder.start()
+            recorder.start()  # type: ignore
             print(json.dumps({"type": "status", "status": "listening"}), flush=True)
         elif cmd == "STOP":
             try:
-                recorder.stop()
-                text = recorder.text()
+                recorder.stop()  # type: ignore
+                text = recorder.text()  # type: ignore
                 print(json.dumps({"type": "transcription", "text": text}), flush=True)
             except Exception as e:
                 print(
@@ -69,7 +70,7 @@ while True:
         print(json.dumps({"type": "error", "message": str(e)}), flush=True)
 
 try:
-    recorder.shutdown()
+    recorder.shutdown()  # type: ignore
 except:
     pass
 sys.exit(0)

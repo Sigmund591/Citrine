@@ -128,8 +128,9 @@ class LocalSTT:
             with self._lock:
                 if self._process and self._process.stdin:
                     try:
-                        self._process.stdin.write("STOP\n")
-                        self._process.stdin.flush()
+                        if self._process.stdin:
+                            self._process.stdin.write("STOP\n")
+                            self._process.stdin.flush()
                     except Exception as e:
                         logger.error(f"Failed to send STOP: {e}")
 
@@ -142,8 +143,9 @@ class LocalSTT:
                 return
             try:
                 logger.info("Sending QUIT signal to STT Server...")
-                self._process.stdin.write("QUIT\n")
-                self._process.stdin.flush()
+                if self._process.stdin:
+                    self._process.stdin.write("QUIT\n")
+                    self._process.stdin.flush()
                 # Give it a moment to die gracefully
                 self._process.wait(timeout=5.0)
             except subprocess.TimeoutExpired:

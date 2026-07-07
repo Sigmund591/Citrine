@@ -46,7 +46,7 @@ def _load() -> dict:
                 _cache = yaml.safe_load(f) or {}
         except FileNotFoundError:
             _cache = {}
-    return _cache
+    return _cache or {}
 
 
 def get(dotpath: str, default: Any = None) -> Any:

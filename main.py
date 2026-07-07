@@ -725,8 +725,7 @@ class CitrineOS(UIBridgeMixin, App):
     def _check_ambient_murmur(self) -> None:
         """Play a subtle murmur if the UI is idle for the configured threshold."""
         config_enabled = citrine_config.get("murmurs.enabled", False)
-        env_enabled = os.environ.get("CITRINE_MURMUR_ENABLED", "false").lower() == "true"
-        if not (config_enabled or env_enabled):
+        if not config_enabled:
             return
 
         idle_threshold = int(citrine_config.get("murmurs.idle_threshold", 180))
@@ -769,8 +768,7 @@ class CitrineOS(UIBridgeMixin, App):
                 self.ui_bridge._throttled_scroll(force=True)
 
                 config_tts = citrine_config.get("murmurs.tts", False)
-                env_tts = os.environ.get("CITRINE_MURMUR_TTS", "false").lower() == "true"
-                if config_tts or env_tts:
+                if config_tts:
                     tts.speak(clean_text)
 
                 self._last_activity_time = time.time()

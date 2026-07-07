@@ -106,6 +106,7 @@ python main.py
 
 Inside the unified cognitive shell, use standard natural language or try the slash commands:
 
+- `/home` - Returns to the initial dashboard and generates a fresh session.
 - `/clear` - Wipes the active timeline memory.
 - `/exit` - Shuts down the agent and daemon.
 

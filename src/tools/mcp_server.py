@@ -58,15 +58,15 @@ for name, tool in mcp._tool_manager._tools.items():
             tool.description = "[LOCKED] " + tool.description
 
 if __name__ == "__main__":
-    # Determine transport mode: env var override → config.yaml → default "stdio"
-    transport = os.environ.get("CITRINE_MCP_TRANSPORT", "").lower()
-    if not transport:
-        from src.core import config as _citrine_config
-        transport = _citrine_config.get("mcp.transport", "stdio")
+    # Determine transport mode: config.yaml → default "stdio"
+    from src.core import config as _citrine_config
+    transport = _citrine_config.get("mcp.transport", "stdio").lower()
 
     if transport == "sse":
-        port = int(os.environ.get("CITRINE_MCP_PORT", 8000))
-        host = os.environ.get("CITRINE_MCP_HOST", "127.0.0.1")
+        port = int(_citrine_config.get("mcp.port", 8000))
+        host_url = _citrine_config.get("mcp.server_url", "http://127.0.0.1")
+        # Extract host IP from URL (e.g., http://127.0.0.1 -> 127.0.0.1)
+        host = host_url.split("://")[-1].split(":")[0].split("/")[0]
         logger.info(f"MCP Server starting in SSE mode on {host}:{port}")
         mcp.settings.host = host
         mcp.settings.port = port
