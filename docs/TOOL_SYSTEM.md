@@ -470,6 +470,23 @@ At the start of each turn, `execute_turn()` clears all discovered tools and re-s
 - Skills from previous sessions are NOT available (you must reload them).
 - The set of available tools is always deterministic from the session history.
 
+### Workspace-Level Filtering via `AGENTS.md`
+
+By default, Citrine displays all globally available skills to the agent under the `<available_skills>` prompt block. To scope the agent's context and prevent the listing of irrelevant skills, you can configure a filter using a YAML frontmatter list in `AGENTS.md` at the workspace root:
+
+```yaml
+---
+skills:
+  - version-control
+  - code-intelligence
+---
+```
+
+When this frontmatter is present:
+- Only the listed skills are displayed inside the `<available_skills>` block in the prompt.
+- The agent can only discover and run `load_skill` for the playbooks defined in the allowed list.
+- An empty list (`skills: []`) completely hides the `<available_skills>` prompt section, which is ideal for purely non-technical or text-focused workspaces.
+
 ---
 
 ## Code Intelligence (`code_intelligence.py`)
