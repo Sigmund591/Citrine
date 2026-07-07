@@ -1,6 +1,6 @@
 # Experiment Design Patterns
 
-Patterns and best practices distilled from running research experiments at scale with the Hermes agent. These cover experiment infrastructure, evaluation protocols, monitoring, and failure recovery.
+Patterns and best practices distilled from running research experiments at scale with the Citrine. These cover experiment infrastructure, evaluation protocols, monitoring, and failure recovery.
 
 ---
 
@@ -10,7 +10,7 @@ Patterns and best practices distilled from running research experiments at scale
 
 Organize experiments with a consistent structure:
 
-```
+```text
 workspace/
   experiments/
     run_main.py                # Core experiment runner
@@ -107,7 +107,7 @@ with open("config.yaml") as f:
 Keep generation, evaluation, and visualization in separate scripts:
 
 | Script | Purpose |
-|--------|---------|
+| --- | --- |
 | `run_experiment.py` | Core method execution |
 | `run_baselines.py` | Baseline comparisons at same compute |
 | `run_eval.py` | Blind evaluation / judge panels |
@@ -169,6 +169,7 @@ def compute_borda(rankings, n_methods=3):
 ```
 
 Key design decisions:
+
 - **Randomize both labels AND order** per judge to prevent position bias
 - **Use odd number of judges** (3, 5, 7) to break ties
 - **Conservative tiebreak**: Incumbent/baseline wins ties (prevents false positives)
@@ -214,7 +215,7 @@ def evaluate_code(solution: str, test_cases: list, timeout: int = 30):
 Always compare methods at equal compute budget. If your method uses N API calls, baselines get N calls too:
 
 | Method | Call Budget | Allocation |
-|--------|-----------|------------|
+| --- | --- | --- |
 | Single pass | 6 calls | 6 independent generations |
 | Critique & revise | 6 calls | 1 generate + 5 revise rounds |
 | Autoreason | 6 calls | 1 generate + 1 analysis + 4 revisions |
@@ -227,7 +228,7 @@ Many ML/NLP papers require human evaluation, especially for subjective tasks (te
 #### When Human Evaluation Is Required
 
 | Task Type | Required? | Notes |
-|-----------|-----------|-------|
+| --- | --- | --- |
 | Text generation (open-ended) | Yes | LLM-as-judge alone is insufficient for acceptance at ACL/EMNLP |
 | Summarization | Usually | At minimum for a subset of outputs |
 | Dialogue systems | Yes | User studies or annotation |
@@ -237,7 +238,7 @@ Many ML/NLP papers require human evaluation, especially for subjective tasks (te
 
 #### Annotation Protocol Design
 
-```
+```text
 Human Evaluation Protocol:
 1. Define the evaluation dimensions (fluency, relevance, factual accuracy, etc.)
 2. Create annotation guidelines with examples of each score level
@@ -250,7 +251,7 @@ Human Evaluation Protocol:
 **Evaluation dimensions** (pick relevant subset):
 
 | Dimension | Definition | Scale |
-|-----------|-----------|-------|
+| --- | --- | --- |
 | Fluency | Grammaticality and naturalness | 1-5 Likert |
 | Relevance | Does it address the task? | 1-5 Likert |
 | Factual accuracy | Are stated facts correct? | Binary or 1-5 |
@@ -259,6 +260,7 @@ Human Evaluation Protocol:
 | Overall preference | Which output is better? | A/B/Tie (pairwise) |
 
 **Pairwise comparison** (preferred over absolute scoring — more reliable):
+
 - Present two outputs side-by-side (randomize left/right position)
 - Ask: "Which is better? A / B / Tie"
 - More discriminative and less susceptible to annotator calibration drift
@@ -295,7 +297,7 @@ print(f"Cohen's kappa: {kappa:.3f}")
 ```
 
 | Metric | When to Use | Annotators | Scale |
-|--------|------------|-----------|-------|
+| --- | --- | --- | --- |
 | Krippendorff's alpha | Default choice | Any number | Any (ordinal, nominal, ratio) |
 | Cohen's kappa | 2 annotators, categorical | Exactly 2 | Nominal/ordinal |
 | Fleiss' kappa | 3+ annotators, categorical | 3+ | Nominal |
@@ -304,13 +306,14 @@ print(f"Cohen's kappa: {kappa:.3f}")
 #### Crowdsourcing Platforms
 
 | Platform | Best For | Cost | Quality |
-|----------|----------|------|---------|
+| --- | --- | --- | --- |
 | **Prolific** | Academic research, higher quality | $8-15/hr | High — academic participant pool |
 | **MTurk** | Large-scale, fast turnaround | $2-10/hr | Variable — use qualifications |
 | **Surge AI** | NLP-specific annotations | Premium | High — trained annotators |
 | **Expert annotators** | Domain-specific (medical, legal) | Highest | Highest — but slow |
 
 **Ethics requirements**:
+
 - Report compensation rate (must be at minimum local minimum wage)
 - Describe annotator demographics if relevant
 - Obtain IRB/ethics approval if required by your institution
@@ -318,7 +321,7 @@ print(f"Cohen's kappa: {kappa:.3f}")
 
 #### What to Report in the Paper
 
-```
+```text
 Human Evaluation Section Checklist:
 - [ ] Number of annotators
 - [ ] Annotator qualifications / recruitment method
@@ -339,7 +342,7 @@ Human Evaluation Section Checklist:
 ### Required Tests
 
 | Test | When to Use | Python |
-|------|------------|--------|
+| --- | --- | --- |
 | McNemar's test | Comparing two methods on same problems | `scipy.stats.binomtest` for small n |
 | Two-proportion z-test | Comparing success rates | Custom or `statsmodels` |
 | Fisher's exact test | Small sample pairwise comparison | `scipy.stats.fisher_exact` |
@@ -406,6 +409,7 @@ def cohens_h(p1, p2):
 ### Reporting Standards
 
 Always include in the paper:
+
 - **Sample sizes**: n=X problems/tasks
 - **Number of runs**: K independent runs if applicable
 - **Error bars**: Specify standard deviation or standard error
@@ -421,7 +425,7 @@ Always include in the paper:
 
 For each experiment batch, create a monitoring prompt:
 
-```
+```text
 Check the status of the [EXPERIMENT_NAME] experiment:
 
 1. Process check: ps aux | grep [PROCESS_PATTERN]
@@ -451,7 +455,7 @@ If nothing has changed since the last check, respond with [SILENT].
 
 ### Example Monitoring Report
 
-```
+```text
 ## Code Experiments (Haiku 3.5) - COMPLETE
 
 | Strategy | Pass Rate (150 problems) | vs Single |
@@ -475,7 +479,7 @@ Next: Run significance tests on these results.
 ### Common Failures and Recovery
 
 | Failure | Detection | Recovery |
-|---------|-----------|----------|
+| --- | --- | --- |
 | **API credit exhaustion** | 402 errors in logs, incomplete results | Top up credits, re-run (skips completed work automatically) |
 | **Rate limiting** | 429 errors, slow progress | Add retry logic with exponential backoff |
 | **Process crash** | PID gone, log stops mid-problem | Re-run script (resumes from last checkpoint) |
@@ -490,7 +494,7 @@ Next: Run significance tests on these results.
 
 When re-running failed experiments, use a suffix to track rounds:
 
-```
+```text
 logs/experiment_haiku_0_50.log       # Round 1
 logs/experiment_haiku_0_50_r2.log    # Round 2 (after credit exhaustion)
 logs/experiment_haiku_0_50_r3.log    # Round 3 (after bug fix)
@@ -500,7 +504,7 @@ logs/experiment_haiku_0_50_r3.log    # Round 3 (after bug fix)
 
 Before launching any experiment batch:
 
-```
+```text
 Pre-Flight:
 - [ ] API credits sufficient for estimated calls
 - [ ] Model IDs correct (test with 1 problem first)
@@ -547,7 +551,7 @@ Constrained tasks test whether methods respect scope boundaries. Design with:
 ### Example: Good vs Bad Constraints
 
 | Bad Constraint | Why | Good Constraint |
-|---------------|-----|-----------------|
+| --- | --- | --- |
 | "Max 500 words" | Judges reject for length | "Exactly 4 sections, each with 3 numbered items" |
 | "Be concise" | Too vague | "Each prohibition must reference a specific base fact" |
 | "Improve this" | Unbounded scope | "Write a 600-word incident postmortem with this exact structure" |
@@ -613,7 +617,7 @@ plt.rcParams.update({
 ### Standard Figure Sizes (Two-Column Format)
 
 | Use Case | figsize | Notes |
-|----------|---------|-------|
+| --- | --- | --- |
 | Single column | `(3.5, 2.5)` | Fits in one column of two-column layout |
 | Double column | `(7.0, 3.0)` | Spans full page width |
 | Square (heatmap, confusion matrix) | `(3.5, 3.5)` | Single column |
@@ -640,6 +644,7 @@ COLOR_CYCLE = ['#0072B2', '#D55E00', '#009E73', '#E69F00', '#CC79A7', '#56B4E9']
 ```
 
 Also differentiate lines by **marker and linestyle**, not just color:
+
 ```python
 STYLES = [
     {'color': '#0072B2', 'marker': 'o', 'linestyle': '-'},
@@ -720,7 +725,7 @@ with plt.style.context(style):
 ### Chart Types for Common Comparisons
 
 | Comparison Type | Chart | Notes |
-|----------------|-------|-------|
+| --- | --- | --- |
 | Method vs method | Grouped bar chart | Include error bars |
 | Across model sizes | Line chart with CI bands | Log scale for model size axis |
 | Ablation study | Stacked/grouped bar | Highlight removed component |

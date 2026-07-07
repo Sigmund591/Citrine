@@ -23,7 +23,8 @@ End-to-end pipeline for producing publication-ready ML/AI research papers target
 This is **not a linear pipeline** — it is an iterative loop. Results trigger new experiments. Reviews trigger new analysis. The agent must handle these feedback loops.
 
 <!-- ascii-guard-ignore -->
-```
+
+```text
 ┌─────────────────────────────────────────────────────────────┐
 │                    RESEARCH PAPER PIPELINE                  │
 │                                                             │
@@ -42,6 +43,7 @@ This is **not a linear pipeline** — it is an iterative loop. Results trigger n
 │                                                             │
 └─────────────────────────────────────────────────────────────┘
 ```
+
 <!-- ascii-guard-ignore-end -->
 
 ---
@@ -49,6 +51,7 @@ This is **not a linear pipeline** — it is an iterative loop. Results trigger n
 ## When To Use This Skill
 
 Use this skill when:
+
 - **Starting a new research paper** from an existing codebase or idea
 - **Designing and running experiments** to support paper claims
 - **Writing or revising** any section of a research paper
@@ -72,13 +75,13 @@ Use this skill when:
 **Default: Be proactive. Draft first, ask with the draft.**
 
 | Confidence Level | Action |
-|-----------------|--------|
+| --- | --- |
 | **High** (clear repo, obvious contribution) | Write full draft, deliver, iterate on feedback |
 | **Medium** (some ambiguity) | Write draft with flagged uncertainties, continue |
 | **Low** (major unknowns) | Ask 1-2 targeted questions via `clarify`, then draft |
 
 | Section | Draft Autonomously? | Flag With Draft |
-|---------|-------------------|-----------------|
+| --- | --- | --- |
 | Abstract | Yes | "Framed contribution as X — adjust if needed" |
 | Introduction | Yes | "Emphasized problem Y — correct if wrong" |
 | Methods | Yes | "Included details A, B, C — add missing pieces" |
@@ -103,6 +106,7 @@ find . -name "*.md" -o -name "*.txt" | xargs grep -l -i "result\|conclusion\|fin
 ```
 
 Look for:
+
 - `README.md` — project overview and claims
 - `results/`, `outputs/`, `experiments/` — existing findings
 - `configs/` — experimental settings
@@ -113,7 +117,7 @@ Look for:
 
 Establish a consistent workspace structure:
 
-```
+```text
 workspace/
   paper/               # LaTeX source, figures, compiled PDFs
   experiments/         # Experiment runner scripts
@@ -132,7 +136,8 @@ git checkout -b paper-draft  # or main
 ```
 
 **Git discipline**: Every completed experiment batch gets committed with a descriptive message. Example:
-```
+
+```text
 Add Monte Carlo constrained results (5 runs, Sonnet 4.6, policy memo task)
 Add Haiku baseline comparison: autoreason vs refinement baselines at cheap model tier
 ```
@@ -140,6 +145,7 @@ Add Haiku baseline comparison: autoreason vs refinement baselines at cheap model
 ### Step 0.4: Identify the Contribution
 
 Before writing anything, articulate:
+
 - **The What**: What is the single thing this paper contributes?
 - **The Why**: What evidence supports it?
 - **The So What**: Why should readers care?
@@ -150,7 +156,7 @@ Before writing anything, articulate:
 
 Use the `todo` tool to create a structured project plan:
 
-```
+```text
 Research Paper TODO:
 - [ ] Define one-sentence contribution
 - [ ] Literature review (related work + baselines)
@@ -169,7 +175,7 @@ Update this throughout the project. It serves as the persistent state across ses
 
 Before running experiments, estimate total cost and time:
 
-```
+```text
 Compute Budget Checklist:
 - [ ] API costs: (model price per token) × (estimated tokens per run) × (number of runs)
 - [ ] GPU hours: (time per experiment) × (number of experiments) × (number of seeds)
@@ -178,6 +184,7 @@ Compute Budget Checklist:
 ```
 
 Track actual spend as experiments run:
+
 ```python
 # Simple cost tracker pattern
 import json, os
@@ -205,14 +212,14 @@ def log_cost(experiment: str, model: str, input_tokens: int, output_tokens: int,
 Most papers have 3-10 authors. Establish workflows early:
 
 | Workflow | Tool | When to Use |
-|----------|------|-------------|
+| --- | --- | --- |
 | **Overleaf** | Browser-based | Multiple authors editing simultaneously, no git experience |
 | **Git + LaTeX** | `git` with `.gitignore` for aux files | Technical teams, need branch-based review |
 | **Overleaf + Git sync** | Overleaf premium | Best of both — live collab with version history |
 
 **Section ownership**: Assign each section to one primary author. Others comment but don't edit directly. Prevents merge conflicts and style inconsistency.
 
-```
+```text
 Author Coordination Checklist:
 - [ ] Agree on section ownership (who writes what)
 - [ ] Set up shared workspace (Overleaf or git repo)
@@ -223,6 +230,7 @@ Author Coordination Checklist:
 ```
 
 **LaTeX conventions to agree on early**:
+
 - `\method{}` macro for consistent method naming
 - Citation style: `\citet{}` vs `\citep{}` usage
 - Math notation: lowercase bold for vectors, uppercase bold for matrices, etc.
@@ -250,7 +258,7 @@ find . -name "*.bib"
 
 Use `web_search` for broad discovery, `web_extract` for fetching specific papers:
 
-```
+```text
 # Via web_search:
 web_search("[main technique] + [application domain] site:arxiv.org")
 web_search("[baseline method] comparison ICML NeurIPS 2024")
@@ -261,7 +269,7 @@ web_extract("https://arxiv.org/abs/2303.17651")
 
 Additional search queries to try:
 
-```
+```text
 Search queries:
 - "[main technique] + [application domain]"
 - "[baseline method] comparison"
@@ -270,6 +278,7 @@ Search queries:
 ```
 
 **Recommended**: Install **Exa MCP** for real-time academic search:
+
 ```bash
 claude mcp add exa -- npx -y mcp-remote "https://mcp.exa.ai/mcp"
 ```
@@ -278,7 +287,7 @@ claude mcp add exa -- npx -y mcp-remote "https://mcp.exa.ai/mcp"
 
 A flat search (one round of queries) typically misses important related work. Use an iterative **breadth-then-depth** pattern inspired by deep research pipelines:
 
-```
+```text
 Iterative Literature Search:
 
 Round 1 (Breadth): 4-6 parallel queries covering different angles
@@ -311,7 +320,7 @@ Round 3 (Targeted): Fill specific gaps
 
 For each citation, follow the mandatory 5-step process:
 
-```
+```text
 Citation Verification (MANDATORY per citation):
 1. SEARCH → Query Semantic Scholar or Exa MCP with specific keywords
 2. VERIFY → Confirm paper exists in 2+ sources (Semantic Scholar + arXiv/CrossRef)
@@ -362,7 +371,7 @@ Group papers by methodology, not paper-by-paper:
 Create an explicit mapping:
 
 | Claim | Experiment | Expected Evidence |
-|-------|-----------|-------------------|
+| --- | --- | --- |
 | "Our method outperforms baselines" | Main comparison (Table 1) | Win rate, statistical significance |
 | "Effect is larger for weaker models" | Model scaling study | Monotonic improvement curve |
 | "Convergence requires scope constraints" | Constrained vs unconstrained | Convergence rate comparison |
@@ -374,6 +383,7 @@ Create an explicit mapping:
 Strong baselines are what separates accepted papers from rejected ones. Reviewers will ask: "Did they compare against X?"
 
 Standard baseline categories:
+
 - **Naive baseline**: Simplest possible approach
 - **Strong baseline**: Best known existing method
 - **Ablation baselines**: Your method minus one component
@@ -382,6 +392,7 @@ Standard baseline categories:
 ### Step 2.3: Define Evaluation Protocol
 
 Before running anything, specify:
+
 - **Metrics**: What you're measuring, direction symbols (higher/lower better)
 - **Aggregation**: How results are combined across runs/tasks
 - **Statistical tests**: What tests will establish significance
@@ -392,6 +403,7 @@ Before running anything, specify:
 Follow these patterns from successful research pipelines:
 
 **Incremental saving** — save results after each step for crash recovery:
+
 ```python
 # Save after each problem/task
 result_path = f"results/{task}/{strategy}/result.json"
@@ -403,7 +415,8 @@ with open(result_path, 'w') as f:
 ```
 
 **Artifact preservation** — save all intermediate outputs:
-```
+
+```text
 results/<experiment>/
   <task>/
     <strategy>/
@@ -416,7 +429,8 @@ results/<experiment>/
 ```
 
 **Separation of concerns** — keep generation, evaluation, and visualization separate:
-```
+
+```text
 run_experiment.py              # Core experiment runner
 run_baselines.py               # Baseline comparison
 run_comparison_judge.py        # Blind evaluation
@@ -431,6 +445,7 @@ See [references/experiment-patterns.md](references/experiment-patterns.md) for c
 Many NLP, HCI, and alignment papers require human evaluation as primary or complementary evidence. Design this before running automated experiments — human eval often has longer lead times (IRB approval, annotator recruitment).
 
 **When human evaluation is needed:**
+
 - Automated metrics don't capture what you care about (fluency, helpfulness, safety)
 - Your contribution is about human-facing qualities (readability, preference, trust)
 - Reviewers at NLP venues (ACL, EMNLP) expect it for generation tasks
@@ -438,7 +453,7 @@ Many NLP, HCI, and alignment papers require human evaluation as primary or compl
 **Key design decisions:**
 
 | Decision | Options | Guidance |
-|----------|---------|----------|
+| --- | --- | --- |
 | **Annotator type** | Expert, crowdworker, end-user | Match to what your claims require |
 | **Scale** | Likert (1-5), pairwise comparison, ranking | Pairwise is more reliable than Likert for LLM outputs |
 | **Sample size** | Per annotator and total items | Power analysis or minimum 100 items, 3+ annotators |
@@ -446,7 +461,8 @@ Many NLP, HCI, and alignment papers require human evaluation as primary or compl
 | **Platform** | Prolific, MTurk, internal team | Prolific for quality; MTurk for scale; internal for domain expertise |
 
 **Annotation guideline checklist:**
-```
+
+```text
 - [ ] Clear task description with examples (good AND bad)
 - [ ] Decision criteria for ambiguous cases
 - [ ] At least 2 worked examples per category
@@ -457,6 +473,7 @@ Many NLP, HCI, and alignment papers require human evaluation as primary or compl
 ```
 
 **Reporting requirements** (reviewers check all of these):
+
 - Number of annotators and their qualifications
 - Inter-annotator agreement with specific metric and value
 - Compensation details (amount, estimated hourly rate)
@@ -486,7 +503,7 @@ echo $!  # Record the PID
 
 For long-running experiments, set up periodic status checks. The cron prompt should follow this template:
 
-```
+```text
 Monitor Prompt Template:
 1. Check if process is still running: ps aux | grep <pattern>
 2. Read last 30 lines of log: tail -30 <logfile>
@@ -504,7 +521,7 @@ Monitor Prompt Template:
 Common failure modes and recovery:
 
 | Failure | Detection | Recovery |
-|---------|-----------|----------|
+| --- | --- | --- |
 | API rate limit / credit exhaustion | 402/429 errors in logs | Wait, then re-run (scripts skip completed work) |
 | Process crash | PID gone, incomplete results | Re-run from last checkpoint |
 | Timeout on hard problems | Process stuck, no log progress | Kill and skip, note in results |
@@ -549,9 +566,11 @@ Git commits track what happened, but not the **exploration tree** — the decisi
 **Selecting the best path**: When the journal shows a branching tree (exp_001 → exp_002a, exp_002b, exp_003), identify the path that best supports the paper's claims. Document dead-end branches in the appendix as ablations or negative results.
 
 **Snapshot code per experiment**: Copy the experiment script after each run:
+
 ```bash
 cp experiment.py results/exp_003/experiment_snapshot.py
 ```
+
 This enables exact reproduction even after subsequent code changes.
 
 ---
@@ -563,6 +582,7 @@ This enables exact reproduction even after subsequent code changes.
 ### Step 4.1: Aggregate Results
 
 Write analysis scripts that:
+
 1. Load all result files from a batch
 2. Compute per-task and aggregate metrics
 3. Generate summary tables
@@ -588,6 +608,7 @@ for strategy, tasks in results.items():
 ### Step 4.2: Statistical Significance
 
 Always compute:
+
 - **Error bars**: Standard deviation or standard error, specify which
 - **Confidence intervals**: 95% CI for key results
 - **Pairwise tests**: McNemar's test for comparing two methods
@@ -598,6 +619,7 @@ See [references/experiment-patterns.md](references/experiment-patterns.md) for c
 ### Step 4.3: Identify the Story
 
 After analysis, explicitly answer:
+
 1. **What is the main finding?** State it in one sentence.
 2. **What surprised you?** Unexpected results often make the best papers.
 3. **What failed?** Failed experiments can be the most informative. Honest reporting of failures strengthens the paper.
@@ -608,13 +630,14 @@ After analysis, explicitly answer:
 When your hypothesis was wrong or results are inconclusive, you have three options:
 
 | Situation | Action | Venue Fit |
-|-----------|--------|-----------|
+| --- | --- | --- |
 | Hypothesis wrong but **why** is informative | Frame paper around the analysis of why | NeurIPS, ICML (if analysis is rigorous) |
 | Method doesn't beat baselines but **reveals something new** | Reframe contribution as understanding/analysis | ICLR (values understanding), workshop papers |
 | Clean negative result on popular claim | Write it up — the field needs to know | NeurIPS Datasets & Benchmarks, TMLR, workshops |
 | Results inconclusive, no clear story | Pivot — run different experiments or reframe | Don't force a paper that isn't there |
 
 **How to write a negative results paper:**
+
 - Lead with what the community believes and why it matters to test it
 - Describe your rigorous methodology (must be airtight — reviewers will scrutinize harder)
 - Present the null result clearly with statistical evidence
@@ -626,12 +649,14 @@ When your hypothesis was wrong or results are inconclusive, you have three optio
 ### Step 4.4: Create Figures and Tables
 
 **Figures**:
+
 - Use vector graphics (PDF) for all plots: `plt.savefig('fig.pdf')`
 - Colorblind-safe palettes (Okabe-Ito or Paul Tol)
 - Self-contained captions — reader should understand without main text
 - No title inside figure — the caption serves this function
 
 **Tables**:
+
 - Use `booktabs` LaTeX package
 - Bold best value per metric
 - Include direction symbols (higher/lower better)
@@ -652,7 +677,7 @@ Baseline & 85.2 & 45ms \\
 ### Step 4.5: Decide: More Experiments or Write?
 
 | Situation | Action |
-|-----------|--------|
+| --- | --- |
 | Core claims supported, results significant | Move to Phase 5 (writing) |
 | Results inconclusive, need more data | Back to Phase 2 (design) |
 | Unexpected finding suggests new direction | Back to Phase 2 (design) |
@@ -711,7 +736,7 @@ Any output in this pipeline — paper drafts, experiment scripts, analysis — c
 ### Quick Decision Table
 
 | Your Situation | Strategy | Why |
-|---------------|----------|-----|
+| --- | --- | --- |
 | Mid-tier model + constrained task | **Autoreason** | Sweet spot. Generation-evaluation gap is widest. Baselines actively destroy weak model outputs. |
 | Mid-tier model + open task | **Autoreason** with scope constraints added | Add fixed facts, structure, or deliverable to bound the improvement space. |
 | Frontier model + constrained task | **Autoreason** | Wins 2/3 constrained tasks even at frontier. |
@@ -725,7 +750,7 @@ Any output in this pipeline — paper drafts, experiment scripts, analysis — c
 
 **Core insight**: Autoreason's value depends on the gap between a model's generation capability and its self-evaluation capability.
 
-```
+```text
 Model Tier        │ Generation │ Self-Eval │ Gap    │ Autoreason Value
 ──────────────────┼────────────┼───────────┼────────┼─────────────────
 Weak (Llama 8B)   │ Poor       │ Poor      │ Small  │ None — can't generate diverse candidates
@@ -748,6 +773,7 @@ Each pass produces three candidates from fresh, isolated agents:
 5. **Convergence** → A wins k=2 consecutive passes → done
 
 **Key parameters:**
+
 - k=2 convergence (k=1 premature, k=3 too expensive, no quality gain)
 - CoT judges always (3x faster convergence)
 - Temperature 0.8 authors, 0.3 judges
@@ -757,6 +783,7 @@ Each pass produces three candidates from fresh, isolated agents:
 ### Applying to Paper Drafts
 
 When refining the paper itself through autoreason:
+
 - **Provide ground truth to the critic**: actual experimental data, result JSONs, statistical outputs. Without this, models hallucinate fabricated ablation studies and fake confidence intervals.
 - **Use 3 working judges minimum**: A broken judge parser doesn't add noise — it prevents equilibrium entirely.
 - **Scope constrain the revision**: "Address these specific weaknesses" not "improve the paper."
@@ -764,7 +791,7 @@ When refining the paper itself through autoreason:
 ### Failure Modes
 
 | Failure | Detection | Fix |
-|---------|-----------|-----|
+| --- | --- | --- |
 | No convergence (A never wins) | A wins <15% over 20+ passes | Add scope constraints to the task |
 | Synthesis drift | Word counts grow unboundedly | Constrain structure and deliverable |
 | Degradation below single pass | Baselines score higher than iterated output | Switch to single pass; model may be too weak |
@@ -786,7 +813,7 @@ A paper project with 50+ experiment files, multiple result directories, and exte
 **What to load into context per drafting task:**
 
 | Drafting Task | Load Into Context | Do NOT Load |
-|---------------|------------------|-------------|
+| --- | --- | --- |
 | Writing Introduction | `experiment_log.md`, contribution statement, 5-10 most relevant paper abstracts | Raw result JSONs, full experiment scripts, all literature notes |
 | Writing Methods | Experiment configs, pseudocode, architecture description | Raw logs, results from other experiments |
 | Writing Results | `experiment_log.md`, result summary tables, figure list | Full analysis scripts, intermediate data |
@@ -794,11 +821,13 @@ A paper project with 50+ experiment files, multiple result directories, and exte
 | Revision pass | Full paper draft, specific reviewer concerns | Everything else |
 
 **Principles:**
+
 - **`experiment_log.md` is the primary context bridge** — it summarizes everything needed for writing without loading raw data files (see Step 4.6)
 - **Load one section's context at a time** when delegating. A sub-agent drafting Methods doesn't need the literature review notes.
 - **Summarize, don't include raw files.** For a 200-line result JSON, load a 10-line summary table. For a 50-page related paper, load the 5-sentence abstract + your 2-line note about its relevance.
 - **For very large projects**: Create a `context/` directory with pre-compressed summaries:
-  ```
+
+  ```text
   context/
     contribution.md          # 1 sentence
     experiment_summary.md    # Key results table (from experiment_log.md)
@@ -815,7 +844,7 @@ Every successful ML paper centers on what Neel Nanda calls "the narrative": a sh
 **Three Pillars (must be crystal clear by end of introduction):**
 
 | Pillar | Description | Test |
-|--------|-------------|------|
+| --- | --- | --- |
 | **The What** | 1-3 specific novel claims | Can you state them in one sentence? |
 | **The Why** | Rigorous empirical evidence | Do experiments distinguish your hypothesis from alternatives? |
 | **The So What** | Why readers should care | Does this connect to a recognized community problem? |
@@ -827,7 +856,7 @@ Every successful ML paper centers on what Neel Nanda calls "the narrative": a sh
 This skill synthesizes writing philosophy from researchers who have published extensively at top venues. The writing philosophy layer was originally compiled by [Orchestra Research](https://github.com/orchestra-research) as the `ml-paper-writing` skill.
 
 | Source | Key Contribution | Link |
-|--------|-----------------|------|
+| --- | --- | --- |
 | **Neel Nanda** (Google DeepMind) | The Narrative Principle, What/Why/So What framework | [How to Write ML Papers](https://www.alignmentforum.org/posts/eJGptPbbFPZGLpjsp/highly-opinionated-advice-on-how-to-write-ml-papers) |
 | **Sebastian Farquhar** (DeepMind) | 5-sentence abstract formula | [How to Write ML Papers](https://sebastianfarquhar.com/on-research/2024/11/04/how_to_write_ml_papers/) |
 | **Gopen & Swan** | 7 principles of reader expectations | [Science of Scientific Writing](https://cseweb.ucsd.edu/~swanson/papers/science-of-writing.pdf) |
@@ -837,12 +866,14 @@ This skill synthesizes writing philosophy from researchers who have published ex
 | **Andrej Karpathy** | Single contribution focus | Various lectures |
 
 **For deeper dives into any of these, see:**
+
 - [references/writing-guide.md](references/writing-guide.md) — Full explanations with examples
 - [references/sources.md](references/sources.md) — Complete bibliography
 
 ### Time Allocation
 
 Spend approximately **equal time** on each of:
+
 1. The abstract
 2. The introduction
 3. The figures
@@ -852,7 +883,7 @@ Spend approximately **equal time** on each of:
 
 ### Writing Workflow
 
-```
+```text
 Paper Writing Checklist:
 - [ ] Step 1: Define the one-sentence contribution
 - [ ] Step 2: Draft Figure 1 (core idea or most compelling result)
@@ -878,7 +909,7 @@ For each section, write a complete draft, then immediately refine it in the same
 **Pass 2 — Global refinement with full-paper context:**
 After all sections are drafted, revisit each section with awareness of the complete paper. This catches cross-section issues: redundancy, inconsistent terminology, narrative flow, and gaps where one section promises something another doesn't deliver.
 
-```
+```text
 Second-pass refinement prompt (per section):
 "Review the [SECTION] in the context of the complete paper.
 - Does it fit with the rest of the paper? Are there redundancies with other sections?
@@ -892,7 +923,7 @@ Make minimal, targeted edits. Do not rewrite from scratch."
 
 Append this checklist to every refinement prompt. These are the most common errors when LLMs write LaTeX:
 
-```
+```text
 LaTeX Quality Checklist (verify after every edit):
 - [ ] No unenclosed math symbols ($ signs balanced)
 - [ ] Only reference figures/tables that exist (\ref matches \label)
@@ -912,16 +943,19 @@ LaTeX Quality Checklist (verify after every edit):
 The title is the single most-read element of the paper. It determines whether anyone clicks through to the abstract.
 
 **Good titles**:
+
 - State the contribution or finding: "Autoreason: When Iterative LLM Refinement Works and Why It Fails"
 - Highlight a surprising result: "Scaling Data-Constrained Language Models" (implies you can)
 - Name the method + what it does: "DPO: Direct Preference Optimization of Language Models"
 
 **Bad titles**:
+
 - Too generic: "An Approach to Improving Language Model Outputs"
 - Too long: anything over ~15 words
 - Jargon-only: "Asymptotic Convergence of Iterative Stochastic Policy Refinement" (who is this for?)
 
 **Rules**:
+
 - Include your method name if you have one (for citability)
 - Include 1-2 keywords reviewers will search for
 - Avoid colons unless both halves carry meaning
@@ -931,7 +965,7 @@ The title is the single most-read element of the paper. It determines whether an
 
 From Sebastian Farquhar (DeepMind):
 
-```
+```text
 1. What you achieved: "We introduce...", "We prove...", "We demonstrate..."
 2. Why this is hard and important
 3. How you do it (with specialist keywords for discoverability)
@@ -946,7 +980,7 @@ From Sebastian Farquhar (DeepMind):
 Figure 1 is the second thing most readers look at (after abstract). Draft it before writing the introduction — it forces you to clarify the core idea.
 
 | Figure 1 Type | When to Use | Example |
-|---------------|-------------|---------|
+| --- | --- | --- |
 | **Method diagram** | New architecture or pipeline | TikZ flowchart showing your system |
 | **Results teaser** | One compelling result tells the whole story | Bar chart: "Ours vs baselines" with clear gap |
 | **Problem illustration** | The problem is unintuitive | Before/after showing failure mode you fix |
@@ -957,6 +991,7 @@ Figure 1 is the second thing most readers look at (after abstract). Draft it bef
 ### Step 5.3: Introduction (1-1.5 pages max)
 
 Must include:
+
 - Clear problem statement
 - Brief approach overview
 - 2-4 bullet contribution list (max 1-2 lines each in two-column format)
@@ -965,6 +1000,7 @@ Must include:
 ### Step 5.4: Methods
 
 Enable reimplementation:
+
 - Conceptual outline or pseudocode
 - All hyperparameters listed
 - Architectural details sufficient for reproduction
@@ -973,11 +1009,13 @@ Enable reimplementation:
 ### Step 5.5: Experiments & Results
 
 For each experiment, explicitly state:
+
 - **What claim it supports**
 - How it connects to main contribution
 - What to observe: "the blue line shows X, which demonstrates Y"
 
 Requirements:
+
 - Error bars with methodology (std dev vs std error)
 - Hyperparameter search ranges
 - Compute infrastructure (GPU type, total hours)
@@ -990,6 +1028,7 @@ Organize methodologically, not paper-by-paper. Cite generously — reviewers lik
 ### Step 5.7: Limitations (REQUIRED)
 
 All major conferences require this. Honesty helps:
+
 - Reviewers are instructed not to penalize honest limitation acknowledgment
 - Pre-empt criticisms by identifying weaknesses first
 - Explain why limitations don't undermine core claims
@@ -997,12 +1036,14 @@ All major conferences require this. Honesty helps:
 ### Step 5.8: Conclusion & Discussion
 
 **Conclusion** (required, 0.5-1 page):
+
 - Restate the contribution in one sentence (different wording from abstract)
 - Summarize key findings (2-3 sentences, not a list)
 - Implications: what does this mean for the field?
 - Future work: 2-3 concrete next steps (not vague "we leave X for future work")
 
 **Discussion** (optional, sometimes combined with conclusion):
+
 - Broader implications beyond immediate results
 - Connections to other subfields
 - Honest assessment of when the method does and doesn't work
@@ -1015,7 +1056,7 @@ All major conferences require this. Honesty helps:
 Appendices are unlimited at all major venues and are essential for reproducibility. Structure:
 
 | Appendix Section | What Goes Here |
-|-----------------|---------------|
+| --- | --- |
 | **Proofs & Derivations** | Full proofs too long for main text. Main text can state theorems with "proof in Appendix A." |
 | **Additional Experiments** | Ablations, scaling curves, per-dataset breakdowns, hyperparameter sensitivity |
 | **Implementation Details** | Full hyperparameter tables, training details, hardware specs, random seeds |
@@ -1025,6 +1066,7 @@ Appendices are unlimited at all major venues and are essential for reproducibili
 | **Additional Figures** | Per-task breakdowns, trajectory visualizations, failure case examples |
 
 **Rules**:
+
 - The main paper must be self-contained — reviewers are not required to read appendices
 - Never put critical evidence only in the appendix
 - Cross-reference: "Full results in Table 5 (Appendix B)" not just "see appendix"
@@ -1035,7 +1077,7 @@ Appendices are unlimited at all major venues and are essential for reproducibili
 When over the page limit:
 
 | Cut Strategy | Saves | Risk |
-|-------------|-------|------|
+| --- | --- | --- |
 | Move proofs to appendix | 0.5-2 pages | Low — standard practice |
 | Condense related work | 0.5-1 page | Medium — may miss key citations |
 | Combine tables with subfigures | 0.25-0.5 page | Low — often improves readability |
@@ -1052,7 +1094,7 @@ Most venues now require or strongly encourage an ethics/broader impact statement
 **What to include:**
 
 | Component | Content | Required By |
-|-----------|---------|-------------|
+| --- | --- | --- |
 | **Positive societal impact** | How your work benefits society | NeurIPS, ICML |
 | **Potential negative impact** | Misuse risks, dual-use concerns, failure modes | NeurIPS, ICML |
 | **Fairness & bias** | Does your method/data have known biases? | All venues (implicitly) |
@@ -1080,12 +1122,14 @@ require [specific additional work].
 ```
 
 **Common mistakes:**
+
 - Writing "we foresee no negative impacts" (almost never true — reviewers distrust this)
 - Being vague: "this could be misused" without specifying how
 - Ignoring compute costs for large-scale work
 - Forgetting to disclose LLM use at venues that require it
 
 **Compute carbon footprint** (for training-heavy papers):
+
 ```python
 # Estimate using ML CO2 Impact tool methodology
 gpu_hours = 1000  # total GPU hours
@@ -1104,7 +1148,7 @@ If your paper introduces a **new dataset** or **releases a model**, include stru
 
 **Datasheets for Datasets** (Gebru et al., 2021) — include in appendix:
 
-```
+```text
 Dataset Documentation (Appendix):
 - Motivation: Why was this dataset created? What task does it support?
 - Composition: What are the instances? How many? What data types?
@@ -1118,7 +1162,7 @@ Dataset Documentation (Appendix):
 
 **Model Cards** (Mitchell et al., 2019) — include in appendix for model releases:
 
-```
+```text
 Model Card (Appendix):
 - Model details: Architecture, training data, training procedure
 - Intended use: Primary use cases, out-of-scope uses
@@ -1132,7 +1176,7 @@ Model Card (Appendix):
 **Sentence-level clarity (Gopen & Swan's 7 Principles):**
 
 | Principle | Rule |
-|-----------|------|
+| --- | --- |
 | Subject-verb proximity | Keep subject and verb close |
 | Stress position | Place emphasis at sentence ends |
 | Topic position | Put context first, new info after |
@@ -1142,6 +1186,7 @@ Model Card (Appendix):
 | Context before new | Set stage before presenting |
 
 **Word choice (Lipton, Steinhardt):**
+
 - Be specific: "accuracy" not "performance"
 - Eliminate hedging: drop "may" unless genuinely uncertain
 - Consistent terminology throughout
@@ -1153,7 +1198,7 @@ Model Card (Appendix):
 
 **Always copy the entire template directory first, then write within it.**
 
-```
+```text
 Template Setup Checklist:
 - [ ] Step 1: Copy entire template directory to new project
 - [ ] Step 2: Verify template compiles as-is (before any changes)
@@ -1176,6 +1221,7 @@ Copy the ENTIRE directory, not just the .tex file. Templates include style files
 **Step 2: Verify Template Compiles First**
 
 Before making ANY changes:
+
 ```bash
 latexmk -pdf main.tex
 # Or manual: pdflatex main.tex && bibtex main && pdflatex main.tex && pdflatex main.tex
@@ -1186,6 +1232,7 @@ If the unmodified template doesn't compile, fix that first (usually missing TeX 
 **Step 3: Keep Template Content as Reference**
 
 Don't immediately delete example content. Comment it out and use as formatting reference:
+
 ```latex
 % Template example (keep for reference):
 % \begin{figure}[t]
@@ -1217,7 +1264,7 @@ Work through systematically: title/authors → abstract → introduction → met
 ### Template Pitfalls
 
 | Pitfall | Problem | Solution |
-|---------|---------|----------|
+| --- | --- | --- |
 | Copying only `.tex` file | Missing `.sty`, won't compile | Copy entire directory |
 | Modifying `.sty` files | Breaks conference formatting | Never edit style files |
 | Adding random packages | Conflicts, breaks template | Only add if necessary |
@@ -1228,7 +1275,7 @@ Work through systematically: title/authors → abstract → introduction → met
 ### Quick Template Reference
 
 | Conference | Main File | Style File | Page Limit |
-|------------|-----------|------------|------------|
+| --- | --- | --- | --- |
 | NeurIPS 2025 | `main.tex` | `neurips.sty` | 9 pages |
 | ICML 2026 | `example_paper.tex` | `icml2026.sty` | 8 pages |
 | ICLR 2026 | `iclr2026_conference.tex` | `iclr2026_conference.sty` | 9 pages |
@@ -1257,12 +1304,14 @@ Baseline & 85.2 & 45ms \\
 ```
 
 Rules:
+
 - Bold best value per metric
 - Include direction symbols ($\uparrow$ higher better, $\downarrow$ lower better)
 - Right-align numerical columns
 - Consistent decimal precision
 
 **Figures**:
+
 - **Vector graphics** (PDF, EPS) for all plots and diagrams — `plt.savefig('fig.pdf')`
 - **Raster** (PNG 600 DPI) only for photographs
 - **Colorblind-safe palettes** (Okabe-Ito or Paul Tol)
@@ -1324,6 +1373,7 @@ Add these packages to any paper for professional quality. They are compatible wi
 ```
 
 **Notes:**
+
 - `microtype` is the single highest-impact package for visual quality. It adjusts character spacing at a sub-pixel level. Always include it.
 - `siunitx` handles decimal alignment in tables via the `S` column type — eliminates manual spacing.
 - `cleveref` must be loaded **after** `hyperref`. Most conference .sty files load hyperref, so put cleveref last.
@@ -1526,6 +1576,7 @@ with plt.style.context(['science', 'no-latex']):
 ```
 
 **Standard figure sizes** (two-column format):
+
 - Single column: `figsize=(3.5, 2.5)` — fits in one column
 - Double column: `figsize=(7.0, 3.0)` — spans both columns
 - Square: `figsize=(3.5, 3.5)` — for heatmaps, confusion matrices
@@ -1544,7 +1595,7 @@ Generate reviews from multiple perspectives. The key insight from automated rese
 
 Use different models or temperature settings. Each reviewer sees only the paper, not other reviews. **Default to negative bias** — LLMs have well-documented positivity bias in evaluation.
 
-```
+```text
 You are an expert reviewer for [VENUE]. You are critical and thorough.
 If a paper has weaknesses or you are unsure about a claim, flag it clearly
 and reflect that in your scores. Do not give the benefit of the doubt.
@@ -1575,7 +1626,7 @@ Provide your review as structured JSON:
 
 Feed all N reviews to a meta-reviewer:
 
-```
+```text
 You are an Area Chair at [VENUE]. You have received [N] independent reviews
 of a paper. Your job is to:
 
@@ -1605,7 +1656,7 @@ Each reviewer can refine their review after seeing the meta-review. Use an early
 
 Text-only review misses an entire class of problems: figure quality, layout issues, visual consistency. If you have access to a vision-capable model, run a separate **visual review** on the compiled PDF:
 
-```
+```text
 You are reviewing the visual presentation of this research paper PDF.
 Check for:
 1. Figure quality: Are plots readable? Labels legible? Colors distinguishable?
@@ -1624,7 +1675,7 @@ This catches problems that text-based review cannot: a plot with illegible axis 
 
 After simulated reviews, run a separate verification pass. This catches factual errors that reviewers might miss:
 
-```
+```text
 Claim Verification Protocol:
 1. Extract every factual claim from the paper (numbers, comparisons, trends)
 2. For each claim, trace it to the specific experiment/result that supports it
@@ -1639,7 +1690,7 @@ For agent-based workflows: delegate verification to a **fresh sub-agent** that r
 After collecting reviews, categorize:
 
 | Priority | Action |
-|----------|--------|
+| --- | --- |
 | **Critical** (technical flaw, missing baseline) | Must fix. May require new experiments → back to Phase 2 |
 | **High** (clarity issue, missing ablation) | Should fix in this revision |
 | **Medium** (minor writing issues, extra experiments) | Fix if time allows |
@@ -1648,6 +1699,7 @@ After collecting reviews, categorize:
 ### Step 6.3: Revision Cycle
 
 For each critical/high issue:
+
 1. Identify the specific section(s) affected
 2. Draft the fix
 3. Verify the fix doesn't break other claims
@@ -1659,7 +1711,8 @@ For each critical/high issue:
 When responding to actual reviews (post-submission), rebuttals are a distinct skill from revision:
 
 **Format**: Point-by-point. For each reviewer concern:
-```
+
+```text
 > R1-W1: "The paper lacks comparison with Method X."
 
 We thank the reviewer for this suggestion. We have added a comparison with 
@@ -1668,6 +1721,7 @@ Method X in Table 3 (revised). Our method outperforms X by 3.2pp on [metric]
 ```
 
 **Rules**:
+
 - Address every concern — reviewers notice if you skip one
 - Lead with the strongest responses
 - Be concise and direct — reviewers read dozens of rebuttals
@@ -1681,7 +1735,8 @@ Method X in Table 3 (revised). Our method outperforms X by 3.2pp on [metric]
 ### Step 6.5: Paper Evolution Tracking
 
 Save snapshots at key milestones:
-```
+
+```text
 paper/
   paper.tex                    # Current working version
   paper_v1_first_draft.tex     # First complete draft
@@ -1701,6 +1756,7 @@ paper/
 Every venue has mandatory checklists. Complete them carefully — incomplete checklists can result in desk rejection.
 
 See [references/checklists.md](references/checklists.md) for:
+
 - NeurIPS 16-item paper checklist
 - ICML broader impact + reproducibility
 - ICLR LLM disclosure policy
@@ -1711,7 +1767,7 @@ See [references/checklists.md](references/checklists.md) for:
 
 Double-blind review means reviewers cannot know who wrote the paper. Check ALL of these:
 
-```
+```text
 Anonymization Checklist:
 - [ ] No author names or affiliations anywhere in the PDF
 - [ ] No acknowledgments section (add after acceptance)
@@ -1729,7 +1785,7 @@ Anonymization Checklist:
 
 ### Step 7.3: Formatting Verification
 
-```
+```text
 Pre-Submission Format Check:
 - [ ] Page limit respected (excluding references and appendix)
 - [ ] All figures are vector (PDF) or high-res raster (600 DPI PNG)
@@ -1806,6 +1862,7 @@ ls -la main.pdf
 ```
 
 **If compilation fails**: Parse the `.log` file for the first error. Common fixes:
+
 - "Undefined control sequence" → missing package or typo in command name
 - "Missing $ inserted" → math symbol outside math mode
 - "File not found" → wrong figure path or missing .sty file
@@ -1814,7 +1871,7 @@ ls -la main.pdf
 ### Step 7.6: Conference-Specific Requirements
 
 | Venue | Special Requirements |
-|-------|---------------------|
+| --- | --- |
 | **NeurIPS** | Paper checklist in appendix, lay summary if accepted |
 | **ICML** | Broader Impact Statement (after conclusion, doesn't count toward limit) |
 | **ICLR** | LLM disclosure required, reciprocal reviewing agreement |
@@ -1839,7 +1896,7 @@ cp -r templates/icml2026/ new_submission/
 ```
 
 | From → To | Page Change | Key Adjustments |
-|-----------|-------------|-----------------|
+| --- | --- | --- |
 | NeurIPS → ICML | 9 → 8 | Cut 1 page, add Broader Impact |
 | ICML → ICLR | 8 → 9 | Expand experiments, add LLM disclosure |
 | NeurIPS → ACL | 9 → 8 | Restructure for NLP conventions, add Limitations |
@@ -1855,7 +1912,7 @@ When expanding: add ablations, expand limitations, include additional baselines,
 
 After acceptance, prepare the camera-ready version:
 
-```
+```text
 Camera-Ready Checklist:
 - [ ] De-anonymize: add author names, affiliations, email addresses
 - [ ] Add Acknowledgments section (funding, compute grants, helpful reviewers)
@@ -1876,7 +1933,7 @@ Posting to arXiv is standard practice in ML but has important timing and anonymi
 **Timing decision tree:**
 
 | Situation | Recommendation |
-|-----------|---------------|
+| --- | --- |
 | Submitting to double-blind venue (NeurIPS, ICML, ACL) | Post to arXiv **after** submission deadline, not before. Posting before can technically violate anonymity policies, though enforcement varies. |
 | Submitting to ICLR | ICLR explicitly allows arXiv posting before submission. But don't put author names in the submission itself. |
 | Paper already on arXiv, submitting to new venue | Acceptable at most venues. Do NOT update arXiv version during review with changes that reference reviews. |
@@ -1886,7 +1943,7 @@ Posting to arXiv is standard practice in ML but has important timing and anonymi
 **arXiv category selection** (ML/AI papers):
 
 | Category | Code | Best For |
-|----------|------|----------|
+| --- | --- | --- |
 | Machine Learning | `cs.LG` | General ML methods |
 | Computation and Language | `cs.CL` | NLP, language models |
 | Artificial Intelligence | `cs.AI` | Reasoning, planning, agents |
@@ -1896,6 +1953,7 @@ Posting to arXiv is standard practice in ML but has important timing and anonymi
 **List primary + 1-2 cross-listed categories.** More categories = more visibility, but only cross-list where genuinely relevant.
 
 **Versioning strategy:**
+
 - **v1**: Initial submission (matches conference submission)
 - **v2**: Post-acceptance with camera-ready corrections (add "accepted at [Venue]" to abstract)
 - Don't post v2 during the review period with changes that clearly respond to reviewer feedback
@@ -1918,7 +1976,7 @@ Releasing clean, runnable code significantly increases citations and reviewer tr
 
 **Repository structure:**
 
-```
+```text
 your-method/
   README.md              # Setup, usage, reproduction instructions
   requirements.txt       # Or environment.yml for conda
@@ -1954,7 +2012,8 @@ To reproduce Figure 2: `python scripts/make_figure2.py`
 ```
 
 **Pre-release checklist:**
-```
+
+```text
 - [ ] Code runs from a clean clone (test on fresh machine or Docker)
 - [ ] All dependencies pinned to specific versions
 - [ ] No hardcoded absolute paths
@@ -1966,6 +2025,7 @@ To reproduce Figure 2: `python scripts/make_figure2.py`
 ```
 
 **Anonymous code for submission** (before acceptance):
+
 ```bash
 # Use Anonymous GitHub for double-blind review
 # https://anonymous.4open.science/
@@ -1983,7 +2043,7 @@ To reproduce Figure 2: `python scripts/make_figure2.py`
 Most conferences require a poster session. Poster design principles:
 
 | Element | Guideline |
-|---------|-----------|
+| --- | --- |
 | **Size** | Check venue requirements (typically 24"x36" or A0 portrait/landscape) |
 | **Content** | Title, authors, 1-sentence contribution, method figure, 2-3 key results, conclusion |
 | **Flow** | Top-left to bottom-right (Z-pattern) or columnar |
@@ -1999,12 +2059,13 @@ Most conferences require a poster session. Poster design principles:
 If awarded an oral or spotlight presentation:
 
 | Talk Type | Duration | Content |
-|-----------|----------|---------|
+| --- | --- | --- |
 | **Spotlight** | 5 min | Problem, approach, one key result. Rehearse to exactly 5 minutes. |
 | **Oral** | 15-20 min | Full story: problem, approach, key results, ablations, limitations. |
 | **Workshop talk** | 10-15 min | Adapt based on workshop audience — may need more background. |
 
 **Slide design rules:**
+
 - One idea per slide
 - Minimize text — speak the details, don't project them
 - Animate key figures to build understanding step-by-step
@@ -2030,7 +2091,7 @@ Workshop papers and short papers (e.g., ACL short papers, Findings papers) follo
 ### Workshop Papers
 
 | Property | Workshop | Main Conference |
-|----------|----------|-----------------|
+| --- | --- | --- |
 | **Page limit** | 4-6 pages (typically) | 7-9 pages |
 | **Review standard** | Lower bar for completeness | Must be complete, thorough |
 | **Review process** | Usually single-blind or light review | Double-blind, rigorous |
@@ -2039,6 +2100,7 @@ Workshop papers and short papers (e.g., ACL short papers, Findings papers) follo
 | **Contribution bar** | Novel direction, interesting negative result, work-in-progress | Significant advance with strong evidence |
 
 **When to target a workshop:**
+
 - Early-stage idea you want feedback on before a full paper
 - Negative result that doesn't justify 8+ pages
 - Position piece or opinion on a timely topic
@@ -2049,7 +2111,7 @@ Workshop papers and short papers (e.g., ACL short papers, Findings papers) follo
 ACL venues have distinct submission types:
 
 | Type | Pages | What's Expected |
-|------|-------|-----------------|
+| --- | --- | --- |
 | **Long paper** | 8 | Complete study, strong baselines, ablations |
 | **Short paper** | 4 | Focused contribution: one clear point with evidence |
 | **Findings** | 8 | Solid work that narrowly missed main conference |
@@ -2067,6 +2129,7 @@ The main pipeline above targets empirical ML papers. Other paper types require d
 **Structure**: Introduction → Preliminaries (definitions, notation) → Main Results (theorems) → Proof Sketches → Discussion → Full Proofs (appendix)
 
 **Key differences from empirical papers:**
+
 - Contribution is a theorem, bound, or impossibility result — not experimental numbers
 - Methods section replaced by "Preliminaries" and "Main Results"
 - Proofs are the evidence, not experiments (though empirical validation of theory is welcome)
@@ -2074,6 +2137,7 @@ The main pipeline above targets empirical ML papers. Other paper types require d
 - Experimental section is optional but strengthens the paper if it validates theoretical predictions
 
 **Proof writing principles:**
+
 - State theorems formally with all assumptions explicit
 - Provide intuition before formal proof ("The key insight is...")
 - Proof sketches should convey the main idea in 0.5-1 page
@@ -2085,6 +2149,7 @@ The main pipeline above targets empirical ML papers. Other paper types require d
 **Structure**: Introduction → Taxonomy / Organization → Detailed Coverage → Open Problems → Conclusion
 
 **Key differences:**
+
 - Contribution is the organization, synthesis, and identification of open problems — not new methods
 - Must be comprehensive within scope (reviewers will check for missing references)
 - Requires a clear taxonomy or organizational framework
@@ -2096,6 +2161,7 @@ The main pipeline above targets empirical ML papers. Other paper types require d
 **Structure**: Introduction → Task Definition → Dataset Construction → Baseline Evaluation → Analysis → Intended Use & Limitations
 
 **Key differences:**
+
 - Contribution is the benchmark itself — it must fill a genuine evaluation gap
 - Dataset documentation is mandatory, not optional (see Datasheets, Step 5.11)
 - Must demonstrate the benchmark is challenging (baselines don't saturate it)
@@ -2107,6 +2173,7 @@ The main pipeline above targets empirical ML papers. Other paper types require d
 **Structure**: Introduction → Background → Thesis / Argument → Supporting Evidence → Counterarguments → Implications
 
 **Key differences:**
+
 - Contribution is an argument, not a result
 - Must engage seriously with counterarguments
 - Evidence can be empirical, theoretical, or logical analysis
@@ -2114,29 +2181,29 @@ The main pipeline above targets empirical ML papers. Other paper types require d
 
 ---
 
-## Hermes Agent Integration
+## Citrine Agent Integration
 
-This skill is designed for the Hermes agent. It uses Hermes tools, delegation, scheduling, and memory for the full research lifecycle.
+This skill is designed for the Citrine agent. It uses Citrine tools, delegation, scheduling, and memory for the full research lifecycle.
 
 ### Related Skills
 
-Compose this skill with other Hermes skills for specific phases:
+Compose this skill with other Citrine skills for specific phases:
 
 | Skill | When to Use | How to Load |
-|-------|-------------|-------------|
+| --- | --- | --- |
 | **arxiv** | Phase 1 (Literature Review): searching arXiv, generating BibTeX, finding related papers via Semantic Scholar | `skill_view("arxiv")` |
 | **subagent-driven-development** | Phase 5 (Drafting): parallel section writing with 2-stage review (spec compliance then quality) | `skill_view("subagent-driven-development")` |
-| **plan** | Phase 0 (Setup): creating structured plans before execution. Writes to `.hermes/plans/` | `skill_view("plan")` |
+| **plan** | Phase 0 (Setup): creating structured plans before execution. Writes to `.citrine/plans/` | `skill_view("plan")` |
 | **qmd** | Phase 1 (Literature): searching local knowledge bases (notes, transcripts, docs) via hybrid BM25+vector search | Install: `skill_manage("install", "qmd")` |
 | **diagramming** | Phase 4-5: creating Excalidraw-based figures and architecture diagrams | `skill_view("diagramming")` |
 | **data-science** | Phase 4 (Analysis): Jupyter live kernel for interactive analysis and visualization | `skill_view("data-science")` |
 
 **This skill supersedes `ml-paper-writing`** — it contains all of ml-paper-writing's content plus the full experiment/analysis pipeline and autoreason methodology.
 
-### Hermes Tools Reference
+### Citrine Tools Reference
 
 | Tool | Usage in This Pipeline |
-|------|----------------------|
+| --- | --- |
 | **`terminal`** | LaTeX compilation (`latexmk -pdf`), git operations, launching experiments (`nohup python run.py &`), process checks |
 | **`process`** | Background experiment management: `process("start", ...)`, `process("poll", pid)`, `process("log", pid)`, `process("kill", pid)` |
 | **`execute_code`** | Run Python for citation verification, statistical analysis, data aggregation. Has tool access via RPC. |
@@ -2153,7 +2220,8 @@ Compose this skill with other Hermes skills for specific phases:
 ### Tool Usage Patterns
 
 **Experiment monitoring** (most common):
-```
+
+```text
 terminal("ps aux | grep <pattern>")
 → terminal("tail -30 <logfile>")
 → terminal("ls results/")
@@ -2163,7 +2231,8 @@ terminal("ps aux | grep <pattern>")
 ```
 
 **Parallel section drafting** (using delegation):
-```
+
+```text
 delegate_task("Draft the Methods section based on these experiment scripts and configs. 
   Include: pseudocode, all hyperparameters, architectural details sufficient for 
   reproduction. Write in LaTeX using the neurips2025 template conventions.")
@@ -2178,6 +2247,7 @@ delegate_task("Draft the Experiments section. Read all result files in results/.
 Each delegate runs as a **fresh subagent** with no shared context — provide all necessary information in the prompt. Collect outputs and integrate.
 
 **Citation verification** (using execute_code):
+
 ```python
 # In execute_code:
 from semanticscholar import SemanticScholar
@@ -2197,7 +2267,7 @@ for paper in results:
 
 **`memory` tool** — persist key decisions (bounded: ~2200 chars for MEMORY.md):
 
-```
+```text
 memory("add", "Paper: autoreason. Venue: NeurIPS 2025 (9 pages). 
   Contribution: structured refinement works when generation-evaluation gap is wide.
   Key results: Haiku 42/42, Sonnet 3/5, S4.6 constrained 2/3.
@@ -2208,7 +2278,7 @@ Update memory after major decisions or phase transitions. This persists across s
 
 **`todo` tool** — track granular progress:
 
-```
+```text
 todo("add", "Design constrained task experiments for Sonnet 4.6")
 todo("add", "Run Haiku baseline comparison")
 todo("add", "Draft Methods section")
@@ -2217,7 +2287,8 @@ todo("update", id=1, status="completed")
 ```
 
 **Session startup protocol:**
-```
+
+```text
 1. todo("list")                           # Check current task list
 2. memory("read")                         # Recall key decisions
 3. terminal("git log --oneline -10")      # Check recent commits
@@ -2230,7 +2301,7 @@ todo("update", id=1, status="completed")
 
 Use the `cronjob` tool to schedule periodic experiment checks:
 
-```
+```text
 cronjob("create", {
   "schedule": "*/30 * * * *",  # Every 30 minutes
   "prompt": "Check experiment status:
@@ -2247,7 +2318,8 @@ cronjob("create", {
 **[SILENT] protocol**: When nothing has changed since the last check, respond with exactly `[SILENT]`. This suppresses notification delivery to the user. Only report when there are genuine changes worth knowing about.
 
 **Deadline tracking**:
-```
+
+```text
 cronjob("create", {
   "schedule": "0 9 * * *",  # Daily at 9am
   "prompt": "NeurIPS 2025 deadline: May 22. Today is {date}. 
@@ -2260,18 +2332,21 @@ cronjob("create", {
 ### Communication Patterns
 
 **When to notify the user** (via `send_message` or direct response):
+
 - Experiment batch completed (with results table)
 - Unexpected finding or failure requiring decision
 - Draft section ready for review
 - Deadline approaching with incomplete tasks
 
 **When NOT to notify:**
+
 - Experiment still running, no new results → `[SILENT]`
 - Routine monitoring with no changes → `[SILENT]`
 - Intermediate steps that don't need attention
 
 **Report format** — always include structured data:
-```
+
+```text
 ## Experiment: <name>
 Status: Complete / Running / Failed
 
@@ -2288,13 +2363,14 @@ Next step: <what happens next>
 Use `clarify` for targeted questions when genuinely blocked:
 
 | Decision | When to Ask |
-|----------|-------------|
+| --- | --- |
 | Target venue | Before starting paper (affects page limits, framing) |
 | Contribution framing | When multiple valid framings exist |
 | Experiment priority | When TODO list has more experiments than time allows |
 | Submission readiness | Before final submission |
 
 **Do NOT ask about** (be proactive, make a choice, flag it):
+
 - Word choice, section ordering
 - Which specific results to highlight
 - Citation completeness (draft with what you find, note gaps)
@@ -2306,13 +2382,14 @@ Use `clarify` for targeted questions when genuinely blocked:
 Understanding what reviewers look for helps focus effort:
 
 | Criterion | What They Check |
-|-----------|----------------|
+| --- | --- |
 | **Quality** | Technical soundness, well-supported claims, fair baselines |
 | **Clarity** | Clear writing, reproducible by experts, consistent notation |
 | **Significance** | Community impact, advances understanding |
 | **Originality** | New insights (doesn't require new method) |
 
 **Scoring (NeurIPS 6-point scale):**
+
 - 6: Strong Accept — groundbreaking, flawless
 - 5: Accept — technically solid, high impact
 - 4: Borderline Accept — solid, limited evaluation
@@ -2327,7 +2404,7 @@ See [references/reviewer-guidelines.md](references/reviewer-guidelines.md) for d
 ## Common Issues and Solutions
 
 | Issue | Solution |
-|-------|----------|
+| --- | --- |
 | Abstract too generic | Delete first sentence if it could prepend any ML paper. Start with your specific contribution. |
 | Introduction exceeds 1.5 pages | Split background into Related Work. Front-load contribution bullets. |
 | Experiments lack explicit claims | Add: "This experiment tests whether [specific claim]..." before each one. |
@@ -2346,7 +2423,7 @@ See [references/reviewer-guidelines.md](references/reviewer-guidelines.md) for d
 ## Reference Documents
 
 | Document | Contents |
-|----------|----------|
+| --- | --- |
 | [references/writing-guide.md](references/writing-guide.md) | Gopen & Swan 7 principles, Perez micro-tips, Lipton word choice, Steinhardt precision, figure design |
 | [references/citation-workflow.md](references/citation-workflow.md) | Citation APIs, Python code, CitationManager class, BibTeX management |
 | [references/checklists.md](references/checklists.md) | NeurIPS 16-item, ICML, ICLR, ACL requirements, universal pre-submission checklist |
@@ -2366,6 +2443,7 @@ See [templates/README.md](templates/README.md) for compilation instructions.
 ### Key External Sources
 
 **Writing Philosophy:**
+
 - [Neel Nanda: How to Write ML Papers](https://www.alignmentforum.org/posts/eJGptPbbFPZGLpjsp/highly-opinionated-advice-on-how-to-write-ml-papers)
 - [Sebastian Farquhar: How to Write ML Papers](https://sebastianfarquhar.com/on-research/2024/11/04/how_to_write_ml_papers/)
 - [Gopen & Swan: Science of Scientific Writing](https://cseweb.ucsd.edu/~swanson/papers/science-of-writing.pdf)

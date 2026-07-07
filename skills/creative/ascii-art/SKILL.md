@@ -22,13 +22,13 @@ Multiple tools for different ASCII art needs. All tools are local CLI programs o
 
 Render text as large ASCII art banners. 571 built-in fonts.
 
-### Setup
+### pyfiglet Setup
 
 ```bash
 pip install pyfiglet --break-system-packages -q
 ```
 
-### Usage
+### pyfiglet Usage
 
 ```bash
 .venv/bin/pyfiglet "YOUR TEXT" -f slant
@@ -39,7 +39,7 @@ pip install pyfiglet --break-system-packages -q
 ### Recommended fonts
 
 | Style | Font | Best for |
-|-------|------|----------|
+| ------- | ------ | -------- |
 | Clean & modern | `slant` | Project names, headers |
 | Bold & blocky | `doom` | Titles, logos |
 | Big & readable | `big` | Banners |
@@ -49,7 +49,7 @@ pip install pyfiglet --break-system-packages -q
 | 3D effect | `3-d` | Splash screens |
 | Gothic | `gothic` | Dramatic text |
 
-### Tips
+### pyfiglet Tips
 
 - Preview 2-3 fonts and let the user pick their favorite
 - Short text (1-8 chars) works best with detailed fonts like `doom` or `block`
@@ -76,7 +76,7 @@ curl -s "https://asciified.thelicato.io/api/v2/ascii?text=Hello&font=Banner3"
 curl -s "https://asciified.thelicato.io/api/v2/fonts"
 ```
 
-### Tips
+### asciified Tips
 
 - URL-encode spaces as `+` in the text parameter
 - The response is plain text ASCII art — no JSON wrapping, ready to display
@@ -87,13 +87,13 @@ curl -s "https://asciified.thelicato.io/api/v2/fonts"
 
 Classic tool that wraps text in a speech bubble with an ASCII character.
 
-### Setup
+### Cowsay Setup
 
 ```bash
 pip install cowsay --break-system-packages -q
 ```
 
-### Usage
+### Cowsay Usage
 
 ```bash
 .venv/bin/cowsay -t "Hello World"
@@ -113,14 +113,14 @@ pip install cowsay --break-system-packages -q
 
 Draw decorative ASCII art borders/frames around any text. 70+ built-in designs.
 
-### Setup
+### Boxes Setup
 
 ```bash
 sudo apt install boxes -y    # Debian/Ubuntu
 # brew install boxes         # macOS
 ```
 
-### Usage
+### Boxes Usage
 
 ```bash
 echo "Hello World" | boxes                    # Default box
@@ -139,23 +139,23 @@ boxes -l                                       # List all 70+ designs
 ### Combine with pyfiglet or asciified
 
 ```bash
-.venv/bin/pyfiglet "HERMES" -f slant | boxes -d stone
+.venv/bin/pyfiglet "CITRINE" -f slant | boxes -d stone
 # Or without pyfiglet installed:
-curl -s "https://asciified.thelicato.io/api/v2/ascii?text=HERMES&font=Slant" | boxes -d stone
+curl -s "https://asciified.thelicato.io/api/v2/ascii?text=CITRINE&font=Slant" | boxes -d stone
 ```
 
 ## Tool 5: TOIlet (Colored Text Art)
 
 Like pyfiglet but with ANSI color effects and visual filters. Great for terminal eye candy.
 
-### Setup
+### TOIlet Setup
 
 ```bash
 sudo apt install toilet toilet-fonts -y    # Debian/Ubuntu
 # brew install toilet                      # macOS
 ```
 
-### Usage
+### TOIlet Usage
 
 ```bash
 toilet "Hello World"                    # Basic text art
