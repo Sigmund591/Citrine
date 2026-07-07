@@ -9,9 +9,9 @@
   ░░░░░░░░░  ░░░░░    ░░░░░  ░░░░░     ░░░░░ ░░░░ ░░░░░  ░░░░░░  
 ```
 
-# Citrine
-
 *A Local-First, Terminal-Based Autonomous Agent Environment (v0.1.5 / Unit 668)*
+
+![Citrine Petting a Peacock](docs/images/Citrine_hero.png)
 
 ## What's with the name?
 
@@ -23,6 +23,8 @@ The name "Citrine" bridges geology, linguistics, and ancient mysticism, with mea
 - **The Jungian Integration:** Psychologist Carl Jung mapped *Citrinitas* to the integration of purified insights into conscious life. This perfectly mirrors the system's asynchronous background daemon (`DreamLoop`), which takes raw, chaotic session logs (Nigredo), cleans them (Albedo), and synthesizes them into structured, permanent semantic memory (Citrinitas).
 
 ## Overview
+
+![Citrine Five Layer Memory Architecture](docs/images/Citrine_Five_Layer_Memory_Architecture.png)
 
 Citrine is a highly unique, local-first prototype designed to act as a rigorous structural partner. To maximize the reasoning capabilities of smaller models, Citrine embraces a minimalist prompt philosophy. By offloading behavioral constraints to the system architecture rather than relying on complex role-playing instructions, the model is freed from the "Attention Tax" and can focus purely on task execution and file-system awareness.
 

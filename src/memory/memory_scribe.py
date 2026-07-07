@@ -64,11 +64,12 @@ class MemoryScribe:
             folder_path = global_memory_dir / folder
 
             if folder_path.exists() and folder_path.is_dir():
-                md_files = sorted(list(folder_path.glob("*.md")))
+                md_files = sorted(list(folder_path.rglob("*.md")))
                 if md_files:
                     lines.append(f"## {folder.capitalize()} (./{folder}/)")
                     for f in md_files:
                         try:
+                            rel_path = f.relative_to(folder_path)
                             content = f.read_text(encoding="utf-8").strip()
                             content_lines = [
                                 l.strip() for l in content.split("\n") if l.strip()
@@ -86,11 +87,12 @@ class MemoryScribe:
                                         cl, 120, suffix=""
                                     )  # Cap at 120 chars
                                     break
-                            lines.append(f"- **`{f.name}`** — {title}")
+                            lines.append(f"- **`{rel_path}`** — {title}")
                             if summary:
                                 lines.append(f"  _{summary}_")
                         except OSError:
-                            lines.append(f"- `{f.name}`")
+                            rel_path = f.relative_to(folder_path)
+                            lines.append(f"- `{rel_path}`")
                     lines.append("")
 
         memory_file = global_memory_dir / "MEMORY.md"

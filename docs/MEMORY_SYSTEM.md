@@ -4,6 +4,8 @@
 
 ## Overview
 
+![Citrine Five Layer Memory Architecture](images/Citrine_Five_Layer_Memory_Architecture.png)
+
 Citrine's memory is a multi-layered system designed around one principle: **the agent should get smarter over time, not just within a single conversation.** Every interaction leaves a trace, and background processes asynchronously distill those traces into permanent, structured knowledge.
 
 The system has five distinct levels, each serving a different temporal and semantic scope:
@@ -128,15 +130,15 @@ Semantic routing table for long-term memory...
 ## Domain (./domain/)
 - **`workspace_overview.md`** — Citrine Workspace Overview
   _Citrine is an agentic AI coding assistant and TUI built in Python..._
-- **`local_llm_landscape.md`** — Local LLM Landscape and Model Comparison
-  _Covers model loading, VRAM management, and provider differences._
+- **`nested_topic/example_note.md`** — Example Topic Notes
+  _This is an example of a deeply nested topic..._
 
 ## Tools (./tools/)
 - **`python_debugging.md`** — Python Debugging Techniques
   _Breakpoint strategies, logging patterns, and common pitfalls._
 ```
 
-Each entry shows the filename in bold, the title (first heading), and an italicized summary extracted from the first non-heading content line (capped at 120 chars). The agent reads this to decide *which* memory files to load, rather than having all knowledge injected upfront.
+Each entry shows the relative path in bold, the title (first heading), and an italicized summary extracted from the first non-heading content line (capped at 120 chars). The agent reads this to decide *which* memory files to load, rather than having all knowledge injected upfront.
 
 ### `AGENTS.md` — Project-Specific Rules
 
