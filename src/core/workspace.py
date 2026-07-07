@@ -21,13 +21,14 @@ class WorkspaceManager:
         install_citrine_dir = self.install_dir / ".citrine"
         backup_dir = install_citrine_dir / ".sys_backup"
 
-        critical_items = ["config.default.yaml", "murmurs.yaml", "prompts", "memory"]
+        critical_items = ["config.default.yaml", "murmurs.yaml", "prompts", "memory", "pronunciations.yaml"]
 
-        def _sync_path(src: Path, dst: Path):
+        def _sync_path(src: Path, dst: Path, is_backup: bool = False):
             if src.is_dir():
+                ignore_func = shutil.ignore_patterns("*.lock", "*.log", "*.db", "*.db-*") if is_backup else None
                 if dst.exists():
                     shutil.rmtree(dst)
-                shutil.copytree(src, dst)
+                shutil.copytree(src, dst, ignore=ignore_func)
             else:
                 shutil.copy2(src, dst)
 
@@ -36,11 +37,24 @@ class WorkspaceManager:
             for item in critical_items:
                 target_path = install_citrine_dir / item
                 backup_path = backup_dir / item
-                if backup_path.exists() and not target_path.exists():
-                    try:
-                        _sync_path(backup_path, target_path)
-                    except Exception as e:
-                        logger.error(f"Failed to restore {item}: {e}")
+                if backup_path.exists():
+                    if not target_path.exists():
+                        try:
+                            _sync_path(backup_path, target_path, is_backup=False)
+                        except Exception as e:
+                            logger.error(f"Failed to restore {item}: {e}")
+                    elif backup_path.is_dir():
+                        # Merge missing files if the directory exists (e.g. if daemon recreated memory/ before us)
+                        for f in backup_path.rglob("*"):
+                            if f.is_file():
+                                rel = f.relative_to(backup_path)
+                                tgt_f = target_path / rel
+                                if not tgt_f.exists():
+                                    try:
+                                        tgt_f.parent.mkdir(parents=True, exist_ok=True)
+                                        shutil.copy2(f, tgt_f)
+                                    except Exception:
+                                        pass
 
         # 2. Update backups from current items
         try:
@@ -49,7 +63,7 @@ class WorkspaceManager:
                 target_path = install_citrine_dir / item
                 backup_path = backup_dir / item
                 if target_path.exists():
-                    _sync_path(target_path, backup_path)
+                    _sync_path(target_path, backup_path, is_backup=True)
         except Exception as e:
             logger.error(f"Failed to backup critical files: {e}")
 
