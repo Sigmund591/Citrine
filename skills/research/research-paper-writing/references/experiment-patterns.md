@@ -38,7 +38,7 @@ workspace/
 
 ### Script Design Principles
 
-**1. Incremental Saving (Crash Recovery)**
+#### 1. Incremental Saving (Crash Recovery)
 
 Every experiment script should save results after each unit of work, and skip already-completed work on restart:
 
@@ -65,7 +65,7 @@ def run_experiment(problems, strategies, output_dir):
 
 This pattern makes re-runs safe and efficient. If a process crashes at problem 47/150, restarting skips the first 46.
 
-**2. Artifact Preservation**
+#### 2. Artifact Preservation
 
 Save all intermediate outputs, not just final results. This enables post-hoc analysis without re-running:
 
@@ -80,7 +80,7 @@ def save_pass_artifacts(output_dir, pass_num, artifacts):
             f.write(content)
 ```
 
-**3. Configuration Management**
+#### 3. Configuration Management
 
 Use YAML configs for reproducibility:
 
@@ -102,7 +102,7 @@ with open("config.yaml") as f:
     config = yaml.safe_load(f)
 ```
 
-**4. Separation of Concerns**
+#### 4. Separation of Concerns
 
 Keep generation, evaluation, and visualization in separate scripts:
 
