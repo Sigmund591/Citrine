@@ -41,10 +41,27 @@ class PromptBuilder:
         except (OSError, UnicodeDecodeError):
             return ""
 
-    def _build_available_skills_block(self, install_dir: Path) -> str:
+    def _build_available_skills_block(self, workspace_root: Path, install_dir: Path) -> str:
         skills_dir = install_dir / "skills"
         if not skills_dir.exists():
             return ""
+
+        # Check AGENTS.md for a skills filter list
+        allowed_skills = None
+        agents_md = workspace_root / "AGENTS.md"
+        if agents_md.exists():
+            try:
+                raw_content = agents_md.read_text(encoding="utf-8")
+                stripped = raw_content.lstrip()
+                if stripped.startswith("---"):
+                    parts = stripped.split("---", 2)
+                    if len(parts) >= 3:
+                        import yaml
+                        meta = yaml.safe_load(parts[1]) or {}
+                        if "skills" in meta and isinstance(meta["skills"], list):
+                            allowed_skills = {str(s).strip().lower() for s in meta["skills"]}
+            except Exception:
+                pass
 
         category_descriptions = {}
         for desc_md in skills_dir.glob("**/DESCRIPTION.md"):
@@ -79,6 +96,12 @@ class PromptBuilder:
                 
                 skill_folder_name = rel_path.parent.name
                 name = str(meta.get("name") or skill_folder_name)
+                
+                # Filter out skills not present in the allowed list
+                if allowed_skills is not None:
+                    if name.lower() not in allowed_skills and skill_folder_name.lower() not in allowed_skills:
+                        continue
+
                 description = str(meta.get("description") or "")
 
                 category_path = str(rel_path.parent.parent) if len(rel_path.parent.parts) > 1 else "general"
@@ -146,7 +169,7 @@ class PromptBuilder:
                 global_prompts / file_name, tag_name=file_name
             )
 
-        system_content += self._build_available_skills_block(install_dir)
+        system_content += self._build_available_skills_block(workspace_root, install_dir)
 
 
 

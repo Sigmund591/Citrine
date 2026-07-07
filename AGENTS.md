@@ -1,3 +1,8 @@
+---
+skills:
+  - version-control
+  - code-intelligence
+---
 <project_identity>
 
 # Citrine: Agentic Rulebook
@@ -53,6 +58,7 @@ Do not guess how the system works. If you need deep architectural context to com
 ## AGENT EVALUATIONS (LLM-as-a-Judge)
 
 When modifying the core `ReActAgent` loop, `PromptMiddleware`, or the system prompts, you must verify that the underlying LLM can still successfully follow tool schemas without context collapse.
+
 1. **Harness:** Use the test harness at `evals/run_evals.py` to test models against real tasks.
 2. **Execution:** Run the harness with a supported model: `PYTHONPATH=. .venv/bin/python evals/run_evals.py qwen35_9b_citrine:latest` (or `gemma4_12b_citrine:latest`, `ornith_9b_citrine:latest`).
 3. **Mock Constraints:** The test harness utilizes a `MockUI` and `MockScribe`. Avoid converting their synchronous stub methods to `async def`, as `agent_loop.py` often calls them synchronously, which will silently swallow coroutines and result in an empty test trace.
