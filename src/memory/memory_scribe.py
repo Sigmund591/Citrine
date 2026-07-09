@@ -295,3 +295,40 @@ class MemoryScribe:
                 )
 
         return "\n".join(digest_parts)
+
+    async def log_raw_request(self, user_goal: str, turn_count: int) -> None:
+        """Appends the user request to session_raw.log in a background thread."""
+        def _write():
+            raw_log_file = self.session_dir / "session_raw.log"
+            timestamp_now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            with open(raw_log_file, "a", encoding="utf-8") as f:
+                f.write(
+                    f"\n\n=== TURN {turn_count} | USER REQUEST | {timestamp_now} ===\n"
+                )
+                f.write(user_goal)
+
+        try:
+            await asyncio.to_thread(_write)
+        except OSError as e:
+            import logging
+            logging.getLogger(__name__).warning(f"Failed to write raw request to session_raw.log: {e}")
+
+    async def log_raw_response(self, raw_text: str, current_turn: int, tool_calls: Optional[list] = None) -> None:
+        """Appends the model response to session_raw.log in a background thread."""
+        def _write():
+            import json
+            raw_log_file = self.session_dir / "session_raw.log"
+            timestamp_now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            with open(raw_log_file, "a", encoding="utf-8") as f:
+                f.write(
+                    f"\n\n=== TURN {current_turn} | MODEL RESPONSE | {timestamp_now} ===\n"
+                )
+                f.write(raw_text)
+                if tool_calls:
+                    f.write(f"\n[Tool Calls: {json.dumps(tool_calls)}]\n")
+
+        try:
+            await asyncio.to_thread(_write)
+        except OSError as e:
+            import logging
+            logging.getLogger(__name__).warning(f"Failed to write raw response to session_raw.log: {e}")

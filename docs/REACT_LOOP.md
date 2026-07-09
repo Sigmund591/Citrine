@@ -14,13 +14,15 @@ The loop is deliberately **model-agnostic**. It assumes nothing about the underl
 
 ## Architecture
 
-The ReAct system spans four files:
+The ReAct system spans several files:
 
 | File | Responsibility |
 | --- | --- |
 | [`agent_loop.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py) | The `ReActAgent` class: turn setup, the main loop, tool dispatch, budget enforcement, stuck-agent recovery |
+| [`interfaces.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/interfaces.py) | Defines `AgentUIBridge` protocol establishing the formal typing boundary between the agent and the TUI |
 | [`history.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/history.py) | Context hygiene: token-aware trimming, tool-result clearing, mid-session compression, history append |
-| [`streaming.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/streaming.py) | `StreamHandler`: real-time streaming, thinking/agent panel management, XML tool-call self-healing, TTS routing |
+| [`streaming.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/streaming.py) | `StreamHandler`: real-time streaming, thinking/agent panel management, TTS routing |
+| [`tool_parser.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/kernel/tool_parser.py) | Regex-based XML tool-call extraction from raw text output |
 | [`schemas.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/core/schemas.py) | `KernelRequest` / `KernelResponse`: Pydantic-validated payloads for all LLM communication |
 
 ### Dependency Flow
@@ -144,7 +146,7 @@ The `KernelRequest` is constructed and passed to `StreamHandler.stream_response(
 
 #### The Self-Healing XML Interceptor
 
-After streaming completes, `StreamHandler` runs a regex-based interceptor that catches tool calls emitted as XML tags (Hermes-style) rather than native function calling. This handles models like Qwen that sometimes emit:
+After streaming completes, the agent loop calls `extract_xml_tools` from `tool_parser.py`, which runs a regex-based interceptor that catches tool calls emitted as XML tags (Hermes-style) rather than native function calling. This handles models like Qwen that sometimes emit:
 
 ```xml
 <tool_call>

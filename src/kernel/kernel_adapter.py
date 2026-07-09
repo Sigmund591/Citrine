@@ -6,9 +6,6 @@
 
 from pathlib import Path
 
-import os
-
-os.environ["LITELLM_LOCAL_MODEL_COST_MAP"] = "True"
 import litellm
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[2]

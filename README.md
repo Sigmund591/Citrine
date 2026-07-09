@@ -114,109 +114,198 @@ Inside the unified cognitive shell, use standard natural language or try the sla
 
 Customize Citrine's behavior by editing `.citrine/config.yaml`. See the [Configuration Reference](docs/CONFIG.md) for every tunable with defaults, consumers, and tuning guides for different model sizes.
 
-### Kernel Adapter settings: transport endpoint, model selection, reasoning mode, and backend generation knobs
+### `kernel:` (LLM Backend & Generation)
 
-```yaml
-kernel:
-  backend: ollama
-  base_url: http://127.0.0.1:11434
-  citrine_model: qwen3.5_9b_citrine:latest
-  model_embedding: nomic-embed-text:latest
-  context_window: 262144                    # Default context window passed to model requests as Ollama's num_ctx value.
-  max_output_tokens: 32768                  # Reference output-token budget for model calls. The current runtime passes per-agent limits explicitly in orchestrator.py.
-  timeout_seconds: 300                      # Per-request network timeout in seconds when calling the backend API.
-  chat_temperature: 0.5                     # Creativity limit for the main chat agent's tool-loop and responses.
-  dreamer_temperature: 0.7                  # Creativity limit for the background consolidation daemon (Dream Loop).
-  enable_model_thinking: true               # Passes 'think=True' to the Ollama backend to enable reasoning/thinking tokens for compatible models.
-  turn_tool_budget: 15                      # Maximum number of tool calls the agent can make per conversational turn.
-  turn_max_iterations: 20                   # Maximum number of ReAct loop iterations (model round-trips) allowed per conversational turn.
-  advanced_options:                         # Ollama specific options (hardware flags belong in the Modelfile to prevent VRAM thrashing).
-    num_keep: 256                           # Keeps this many initial prompt tokens fixed in the context cache across generation. 
-    keep_alive: -1                          # "-1" prevents Ollama from unloading during the polling wait between agents.
-    seed: 42                                # Fixed random seed for more reproducible generations across runs.
+Controls the LLM transport layer, model selection, and generation parameters.
 
-# Terminal output. 
-verbose: false                              # When true, prints each agent's prompt and raw response to the terminal. 
+| Key | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `backend` | `str` | `ollama` | LLM provider (ollama, gemini, openai) |
+| `base_url` | `str` | `http://127.0.0.1:11434` | Backend API URL |
+| `citrine_model` | `str` | `qwen3.5_9b_citrine:latest` | Target model for main chat agent |
+| `model_embedding` | `str` | `nomic-embed-text:latest` | Target model for semantic embeddings |
+| `context_window` | `int` | `262144` | Default context window passed to model |
+| `max_output_tokens` | `int` | `32768` | Reference output-token budget |
+| `timeout_seconds` | `int` | `300` | Per-request network timeout in seconds |
+| `chat_temperature` | `float`| `0.5` | Creativity limit for main chat agent |
+| `dreamer_temperature` | `float`| `0.7` | Creativity limit for Dream Loop daemon |
+| `enable_model_thinking` | `bool` | `true` | Passes 'think=True' for compatible models |
+| `turn_tool_budget` | `int` | `15` | Maximum tool calls per conversational turn |
+| `turn_max_iterations` | `int` | `20` | Maximum ReAct loop iterations per turn |
 
-# Agent loop internals: tuning knobs for the ReAct loop, streaming, and context compression.
-agent:
-  max_thinking_chars: 8000                  # Max chars of thinking blocks preserved when the agent gets stuck. Larger models may benefit from more headroom.
-  final_response_chunk_size: 30             # Char chunk size for fake-streaming final_response tool output. Affects perceived responsiveness.
-  max_tool_result_chars: 12000              # Hard cap on tool output chars before truncation. Scales with context window dynamically.
-  semantic_auto_inject_top_k: 3             # Number of semantic memory results auto-injected per turn.
-  compression_threshold_pct: 0.5            # Context fullness % that triggers mid-session compression (0.0–1.0).
-  compression_compress_pct: 0.7             # Fraction of oldest history to compress when triggered (0.0–1.0).
-  stream_flush_ms: 150                      # Min interval (ms) between UI flushes during streaming. Lower = smoother but heavier.
-  stream_telemetry_interval: 10             # How often (every Nth chunk) to recalculate tok/s during streaming.
-  payload_token_threshold: 2000             # Max tokens in a user message before it gets Auto-Framed as a Document Payload.
-  block_python_network: true                # When true, blocks network/internet access for the run_python_snippet tool.
+**`kernel.advanced_options:`**
 
-# Citrine's murmurs: ambient idle thoughts.
-murmurs:
-  enabled: true                             # When true, the agent will occasionally print idle thoughts to the terminal when bored.
-  tts: false                                # When true, the agent will speak its murmurs out loud using TTS.
-  check_interval: 60                        # Seconds between ambient murmur timer checks.
-  idle_threshold: 180                       # Seconds of UI inactivity before a murmur plays.
+| Key | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `num_keep` | `int` | `256` | Initial prompt tokens fixed in context cache |
+| `keep_alive` | `int` | `-1` | Prevents unloading during polling wait |
+| `seed` | `int` | `42` | Fixed random seed for reproducibility |
 
-# Memory pipeline settings: DreamLoop staging, Librarian promotion, and semantic search.
-memory:
-  git_versioning: false                     # When true, auto-commits to .citrine/memory/ after file writes. Requires `git init` in that directory.
-  dream_idle_timeout: 600                   # Seconds of absolute typing silence before the background DreamLoop triggers.
-  promotion_threshold: 100                  # Line count at which a staging file (tools/ or domain/) is flagged for Librarian promotion.
-  wiki_enabled: true                        # Enable workspace wiki generation during dream cycles.
-  wiki_max_source_chars: 15000              # Max chars of source material fed to the wiki generator.
-  staging_dirs:                             # Subdirectories under .citrine/memory/ scanned for promotion candidates. 
-    - tools
-    - domain
-    - workflows
-  repeat_intercept_threshold: 2             # Consecutive identical tool-call sequences before stagnant loop detection fires.
-  daemon_check_interval: 10                 # Seconds between daemon checks for unconsolidated sessions.
-  stale_lock_timeout: 3600                  # Age (seconds) at which a dream lock file is considered stale and auto-cleared.
-  user_profile_max_chars: 4096              # Hard cap on USER.md character count. Power users may want more.
-  session_search_limit: 5                   # Number of FTS results returned by session_manager search.
-  exit_summary_max_chars: 60000             # Max chars of session history fed to the exit summarizer.
-  semantic:                                 # Semantic search / indexing settings.
-    max_indexed_files: 500                  # Cap on files indexed. Monorepos need higher, small projects need lower.
-    embedding_batch_size: 50                # Batching for embedding API calls. Affects memory/speed tradeoff.
-    default_top_k: 5                        # Default number of results returned from semantic search.
-    indexed_extensions:                     # File extensions indexed for semantic search. Add ".js", ".ts", ".rs" etc. for non-Python projects.
-      - ".py"
-      - ".md"
-    result_display_max_chars: 1500          # Max chars shown per search result.
+### `agent:` (ReAct Loop Internals)
 
-# Text-to-Speech settings
-tts:
-  enabled: true                             # Master switch. Set to false to disable all TTS output.
-  voice: "af_heart"                         # Options: "af_bella", "af_sarah", "af_heart", or blended: "af_heart(1)+af_nicole(5)"
-  speed: 1.2
-  device: "cpu"                             # Try "cuda" if you have a capable Nvidia GPU!
-  lang_code: "a"                            # "a" for American English, "b" for British, "e" Spanish, "f" French, etc.
-  torch_threads: 4                          # CPU threads for TTS generation. Too high starves the UI, too low stutters.
-  samplerate: 24000                         # Audio playback sample rate. Should match model output (Kokoro outputs 24kHz).
-  split_pattern: "\\n+"                     # Regex pattern for KPipeline text chunking. Splits long text into chunks for incremental synthesis.
+Tuning knobs for the agent execution loop, streaming UI, and context management.
 
-# Workspace indexing settings.
-workspace:
-  ignore_dirs:                              # Directories excluded from FILE_TREE.md generation.
-    - ".git"
-    - "node_modules"
-    - ".citrine"
-    - "__pycache__"
-    - "venv"
-    - ".venv"
+| Key | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `max_thinking_chars` | `int` | `8000` | Max chars of thinking blocks preserved |
+| `final_response_chunk_size` | `int` | `30` | Char chunk size for fake-streaming final_response |
+| `max_tool_result_chars` | `int` | `12000` | Hard cap on tool output chars before truncation |
+| `semantic_auto_inject_top_k` | `int` | `3` | Number of semantic memory results auto-injected |
+| `compression_threshold_pct` | `float`| `0.5` | Context fullness % that triggers compression |
+| `compression_compress_pct` | `float`| `0.7` | Fraction of oldest history to compress |
+| `stream_flush_ms` | `int` | `150` | Min interval (ms) between UI flushes |
+| `stream_telemetry_interval` | `int` | `10` | Frequency of tok/s recalculation during stream |
+| `payload_token_threshold` | `int` | `2000` | Max tokens in user msg before Auto-Framing |
+| `block_python_network` | `bool` | `true` | Blocks network access for run_python_snippet |
 
-# MCP transport settings: controls the transport layer between the TUI and the tool server.
-mcp:
-  transport: "sse"                          # "stdio" (legacy subprocess pipes) or "sse" (HTTP/SSE over TCP).
-  managed: true                             # If true, Citrine spawns the MCP server subprocess automatically.
-  server_url: "http://127.0.0.1"            # Base URL for the SSE server (used when transport is "sse").
-  port: 8000                                # TCP port for the SSE server.
-  connect_timeout: 10                       # Seconds to wait for the SSE server to become available.
-  max_retries: 5                            # Number of connection retry attempts with exponential backoff.
+### `memory:` (Memory Pipeline)
 
-# UI behavior settings.
-ui:
-  max_recent_tools: 8                       # Max tool calls shown in the sidebar panel history.
+Controls the DreamLoop, daemon, session management, and user profile.
+
+| Key | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `git_versioning` | `bool` | `false` | Auto-commits to .citrine/memory/ |
+| `dream_idle_timeout` | `int` | `600` | Seconds of silence before DreamLoop triggers |
+| `promotion_threshold` | `int` | `100` | Line count for Librarian promotion |
+| `wiki_enabled` | `bool` | `true` | Enable workspace wiki generation |
+| `wiki_max_source_chars` | `int` | `15000` | Max chars of source fed to wiki generator |
+| `staging_dirs` | `list` | `[tools, domain, workflows]` | Dirs scanned for promotion candidates |
+| `repeat_intercept_threshold` | `int` | `2` | Identical tool-calls before loop detection |
+| `daemon_check_interval` | `int` | `10` | Seconds between daemon checks |
+| `stale_lock_timeout` | `int` | `3600` | Age before a dream lock file is cleared |
+| `user_profile_max_chars` | `int` | `4096` | Hard cap on USER.md character count |
+| `session_search_limit` | `int` | `5` | FTS results returned by session search |
+| `exit_summary_max_chars` | `int` | `60000` | Max chars of session fed to exit summarizer |
+
+**`memory.semantic:`**
+
+| Key | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `max_indexed_files` | `int` | `500` | Cap on files indexed |
+| `embedding_batch_size` | `int` | `50` | Batching for embedding API calls |
+| `default_top_k` | `int` | `5` | Default number of semantic search results |
+| `indexed_extensions` | `list` | `[.py, .md]` | File extensions indexed for semantic search |
+| `result_display_max_chars` | `int` | `1500` | Max chars shown per search result |
+
+### `murmurs:` (Ambient Idle Thoughts)
+
+| Key | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `enabled` | `bool` | `true` | Agent occasionally prints idle thoughts |
+| `tts` | `bool` | `false` | Agent speaks murmurs out loud |
+| `check_interval` | `int` | `60` | Seconds between ambient murmur checks |
+| `idle_threshold` | `int` | `180` | Seconds of UI inactivity before a murmur |
+
+### `tts:` (Text-to-Speech)
+
+| Key | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `enabled` | `bool` | `true` | Master switch for TTS output |
+| `voice` | `str` | `af_heart` | Voice model selection |
+| `speed` | `float`| `1.2` | Playback speed multiplier |
+| `device` | `str` | `cpu` | Hardware device for TTS generation |
+| `lang_code` | `str` | `a` | Language code (American English) |
+| `torch_threads` | `int` | `4` | CPU threads for TTS generation |
+| `samplerate` | `int` | `24000` | Audio playback sample rate |
+| `split_pattern` | `str` | `\\n+` | Regex pattern for text chunking |
+
+### Other Sections
+
+| Category | Key | Type | Default | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `workspace` | `ignore_dirs` | `list` | `[.git, node_modules]` | Dirs excluded from FILE_TREE.md |
+| `mcp` | `transport` | `str` | `sse` | Transport layer protocol (stdio/sse) |
+| `mcp` | `managed` | `bool` | `true` | Spawn MCP server automatically |
+| `mcp` | `server_url` | `str` | `http://127.0.0.1` | Base URL for the SSE server |
+| `mcp` | `port` | `int` | `8000` | TCP port for the SSE server |
+| `mcp` | `connect_timeout` | `int` | `10` | Seconds to wait for server |
+| `mcp` | `max_retries` | `int` | `5` | Connection retry attempts |
+| `ui` | `max_recent_tools`| `int` | `8` | Max tool calls shown in history |
+| `(root)` | `verbose` | `bool` | `false` | Prints prompt and raw response to terminal |
+
+## Folder Structure
+
+```text
+Citrine/
+├── .citrine/                 # Local configuration, memory databases, and logs (generated at runtime)
+├── docs/                     # Architectural documentation and research
+│   ├── images/               # Diagrams and visual aids for docs
+│   ├── research/             # Theoretical research and background material
+│   ├── CONFIG.md             # Detailed reference for Citrine's configuration schema
+│   ├── KERNEL.md             # Documentation for the LLM kernel adapter and generation pipeline
+│   ├── MEMORY_SYSTEM.md      # Explains the vector database and semantic memory loop
+│   ├── PROMPT_ARCHITECTURE.md# Guidelines on system prompt construction and constraints
+│   ├── REACT_LOOP.md         # Explains the core ReAct agent execution model
+│   ├── TOOL_SYSTEM.md        # Reference for MCP-based tool implementations
+│   ├── TTS_CONVENTIONS.md    # Text-to-speech routing and configuration
+│   ├── UI_CONVENTIONS.md     # Guidelines for Textual-based UI development
+│   └── WIKI_LOOP.md          # Details the background workspace wiki generation
+├── evals/                    # Evaluation frameworks and test scaffolding
+│   ├── check_prompt_consistency.py
+│   ├── dataset.json
+│   ├── judge.py
+│   ├── run_ablations.py
+│   └── run_evals.py          # The main test harness for evaluating model performance
+├── modelfiles/               # Modelfile templates for different backend setups
+│   ├── Modelfile_gemma4_12b_citrine
+│   ├── Modelfile_ornith_9b_citrine
+│   └── Modelfile_qwen35_9b_citrine
+├── scripts/                  # Utility scripts
+│   ├── run_tui_web.py
+│   └── test_prompt_visibility.py
+├── skills/                   # Skill playbooks and specialized instructions
+│   ├── creative/
+│   ├── research/
+│   └── software-development/
+├── src/                      # Source code for Citrine
+│   ├── agents/               # Core agent execution loops
+│   │   ├── agent_loop.py     # Main ReAct loop for processing user requests
+│   │   ├── dream_loop.py     # Background consolidation daemon for memory
+│   │   ├── history.py        # Dialogue history management
+│   │   ├── interfaces.py     # Abstract classes and typings
+│   │   ├── middleware.py     # Prompt routing and injection handlers
+│   │   ├── streaming.py      # Token streaming handlers for UI updates
+│   │   └── wiki_loop.py      # Background worker for summarizing workspace state
+│   ├── core/                 # Foundation systems and bootstrapping
+│   │   ├── boot.py           # Application startup sequence
+│   │   ├── commands.py       # TUI command parsing (/exit, /clear, etc.)
+│   │   ├── config.py         # YAML configuration loader
+│   │   ├── file_utils.py     # Filesystem helpers
+│   │   ├── llm_utils.py      # Token estimation and encoding tools
+│   │   ├── schemas.py        # Pydantic schemas for data validation
+│   │   ├── stt_engine.py     # Speech-to-text recognition system
+│   │   ├── stt_server.py     # Fastapi server for STT
+│   │   ├── telemetry.py      # Metrics and performance tracking
+│   │   ├── tts_engine.py     # Text-to-speech synthesis
+│   │   ├── tts_parser.py     # Chunks text intelligently for TTS streaming
+│   │   └── workspace.py      # Handles reading .citrine/ and workspace boundary
+│   ├── kernel/               # Abstracting the LLM Backend
+│   │   ├── kernel_adapter.py # Normalizes requests to Ollama/OpenAI/Gemini
+│   │   ├── prompt_builder.py # Assembles dynamic system prompts
+│   │   └── tool_parser.py    # Extracts tool schemas from LLM responses
+│   ├── memory/               # Persistent context management
+│   │   ├── database.py       # SQLite wrapper for persistent history
+│   │   ├── memory_scribe.py  # Handles Librarian promotions and domain updates
+│   │   └── semantic_search.py# Vector indexing and retrieval logic
+│   ├── tools/                # Subsystem for executing discrete actions
+│   │   ├── builtin/          # Standard filesystem and reasoning tools
+│   │   ├── code_intelligence.py # Code navigation and inspection tools
+│   │   ├── mcp_client.py     # Client for Model Context Protocol
+│   │   ├── mcp_server.py     # Host server for executing tools safely
+│   │   ├── subprocess_utils.py # Helpers for running bash commands
+│   │   ├── tool_allowlist.py # Security filters for execution
+│   │   └── tool_executor.py  # Dispatches and tracks tool execution
+│   └── ui/                   # Textual UI components
+│       ├── bridge.py         # Thread-safe event bus between UI and Agent
+│       ├── theme.py          # Color schemes and styling definition
+│       └── widgets/          # Individual TUI components (chat, sidebar, etc.)
+└── tests/                    # Pytest suite mimicking src structure
+    ├── agents/
+    ├── core/
+    ├── kernel/
+    ├── memory/
+    ├── tools/
+    └── ui/
 ```
 
 ## Architecture & Documentation

@@ -22,9 +22,11 @@ Everything else — prompt assembly, tool dispatch, budget enforcement, loop con
 ```text
 src/kernel/
 ├── kernel_adapter.py    ← KernelAdapter: config loading, request preparation, LiteLLM transport
-└── prompt_builder.py    ← PromptBuilder: system prompt assembly (documented in MEMORY_SYSTEM.md)
+├── prompt_builder.py    ← PromptBuilder: system prompt assembly (documented in MEMORY_SYSTEM.md)
+└── tool_parser.py       ← XML tool extraction from raw LLM strings
 
 src/core/
+├── boot.py              ← Environment bootstrapping, logger sanitization, ALSA muting
 ├── schemas.py           ← KernelRequest / KernelResponse Pydantic models
 └── config.py            ← Singleton config loader (dot-path access to config.yaml)
 ```

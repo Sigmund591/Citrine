@@ -37,6 +37,9 @@ from src.agents.streaming import StreamHandler  # noqa: E402
 from src.agents.middleware import PromptMiddleware  # noqa: E402
 
 
+from src.agents.interfaces import AgentUIBridge  # noqa: E402
+
+
 def _sig(name: str, args: Any) -> str:
     """Stable hash of (tool_name, args) for repeat-call detection."""
     if isinstance(args, str):
@@ -54,7 +57,7 @@ class ReActAgent:
     def __init__(
         self,
         kernel: KernelAdapter,
-        ui: Any,
+        ui: AgentUIBridge,
         scribe: MemoryScribe,
         tool_registry: Any = None,
         output_folder: str = "output",
@@ -97,11 +100,37 @@ class ReActAgent:
             payload_token_threshold=self.payload_token_threshold
         )
 
+        def on_stream_begin(title, kind, style):
+            self.ui.stream_begin(title, kind=kind, style=style)
+
+        def on_stream_chunk(text):
+            self.ui.stream_chunk(text)
+
+        def on_stream_finalize():
+            self.ui.stream_finalize()
+
+        def on_status_change(state=None, tps=None):
+            if state is not None:
+                self.ui.update_status(state=state)
+            if tps is not None:
+                self.ui.update_status(tps=tps)
+
+        def on_tts_speak(text):
+            from src.core.tts_engine import tts
+            from src.core.tts_parser import clean_for_tts
+            clean_text = clean_for_tts(text)
+            if clean_text:
+                tts.speak(clean_text)
+
         self.stream_handler = StreamHandler(
             kernel=self.kernel,
-            ui=self.ui,
             citrine_model=self.citrine_model,
             context_window=self.context_window,
+            on_stream_begin=on_stream_begin,
+            on_stream_chunk=on_stream_chunk,
+            on_stream_finalize=on_stream_finalize,
+            on_status_change=on_status_change,
+            on_tts_speak=on_tts_speak,
             stream_flush_ms=int(config.get("agent.stream_flush_ms", 150)),
             stream_telemetry_interval=int(config.get("agent.stream_telemetry_interval", 10)),
         )
@@ -141,23 +170,7 @@ class ReActAgent:
         user_goal = str(last.get("raw_content", last.get("content", "Chat")))
         telemetry.emit("TURN_START", user_goal=user_goal, mode="execution")
 
-        try:
-            session_dir = (
-                self.scribe.workspace_root
-                / ".citrine"
-                / "sessions"
-                / self.scribe.session_id
-            )
-            session_dir.mkdir(parents=True, exist_ok=True)
-            raw_log_file = session_dir / "session_raw.log"
-            timestamp_now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            with open(raw_log_file, "a", encoding="utf-8") as f:
-                f.write(
-                    f"\n\n=== TURN {turn_count} | USER REQUEST | {timestamp_now} ===\n"
-                )
-                f.write(user_goal)
-        except Exception:
-            pass
+        await self.scribe.log_raw_request(user_goal, turn_count)
 
         system_content = prompt_builder.build_master_index_prompt(
             workspace_root,
@@ -398,6 +411,11 @@ class ReActAgent:
                     clean_text,
                 ) = await self.stream_handler.stream_response(request)
 
+                from src.kernel.tool_parser import extract_xml_tools
+                tool_calls, clean_text, thinking = extract_xml_tools(
+                    clean_text, thinking, tool_calls
+                )
+
                 if not tool_calls:
                     self.ui.update_status(state="Idle")
 
@@ -407,24 +425,7 @@ class ReActAgent:
                 current_turn = chat_history[-1].get("turn", 0) if chat_history else 0
 
                 # Log raw output for debugging and thinking analysis
-                try:
-                    session_dir = (
-                        self.scribe.workspace_root
-                        / ".citrine"
-                        / "sessions"
-                        / self.scribe.session_id
-                    )
-                    session_dir.mkdir(parents=True, exist_ok=True)
-                    raw_log_file = session_dir / "session_raw.log"
-                    with open(raw_log_file, "a", encoding="utf-8") as f:
-                        f.write(
-                            f"\n\n=== TURN {current_turn} | MODEL RESPONSE | {timestamp} ===\n"
-                        )
-                        f.write(raw_text)
-                        if tool_calls:
-                            f.write(f"\n[Tool Calls: {json.dumps(tool_calls)}]\n")
-                except Exception:
-                    pass
+                await self.scribe.log_raw_response(raw_text, current_turn, tool_calls)
 
                 # ----------------------------------------------------------
                 # Tool-call branch

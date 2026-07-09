@@ -31,6 +31,9 @@ from src.ui.widgets.messages import (
 from src.ui.widgets.work_group import WorkGroup
 
 
+from src.agents.interfaces import AgentUIBridge
+
+
 class UIBridgeMixin(BaseClass):
     """
     Mixin for the main App that provides thread-safe UI updates for the orchestrator.
