@@ -225,11 +225,7 @@ class DreamLoop:
                                 )
                                 continue
 
-                            if target_file.exists():
-                                import shutil
 
-                                backup_path = target_file.with_suffix(".md.bak")
-                                shutil.copy2(target_file, backup_path)
 
                             target_file.parent.mkdir(parents=True, exist_ok=True)
 

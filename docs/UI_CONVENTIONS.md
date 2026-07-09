@@ -29,6 +29,8 @@ This document captures the current User Interface (UI) conventions and patterns 
 - **Subdued Variants**: For borders, left-bar accents, and hover states, use the `*_DIM` color variants (e.g., `theme.ACCENT_DIM` for agent message borders, `theme.SUCCESS_DIM` for user message borders). Full-saturation colors are for text only.
 - **Semantic Icons**: Use `theme.ICON_*` constants for consistent iconography (e.g., `ICON_SUCCESS`, `ICON_ERROR`, `ICON_TOOL`, `ICON_THINKING`). Do not hardcode emoji or symbols.
 - **TCSS Variables**: The `citrine.tcss` file mirrors the theme tokens with `$c-*` CSS variables. When adding new CSS rules, always use these variables instead of hex values.
+- **Overriding Default CSS**: Textual's built-in widgets (e.g., `Collapsible`, `RichLog`, `MarkdownFence`) ship with `DEFAULT_CSS` that uses built-in design variables (like `$surface`, `$background`, `$footer-background`). These default to neutral grays and will clash with the Tokyo Night palette. Always explicitly override `background`, `border`, and `background-tint` properties (especially on `:focus-within` or `:focus` states) to prevent gray colors from bleeding through.
+- **Border-Induced Layout Shifts**: Borders in Textual consume physical terminal columns. If a widget dynamically gains a border (e.g., `border-left: thick $c-primary;`) on `:focus`, `:hover`, or via an active class, the content will noticeably shift sideways. To prevent text jitter, always define a transparent border of identical thickness on the base class (e.g., `border-left: thick transparent;`).
 - **CSS Animations (CRITICAL)**: Do **NOT** use CSS `@keyframes` or `animation:` properties in `citrine.tcss`. Textual's TCSS parser does not fully support them and will crash on startup. For animations, either use CSS `transition:` in combination with Python-driven class toggling (e.g., `set_interval`), or use Textual's Python API natively inside `on_mount` (e.g., `self.styles.animate("opacity", 1.0, duration=0.8)`).
 
 ## 5. Streaming & Live Updates
@@ -81,7 +83,7 @@ This document captures the current User Interface (UI) conventions and patterns 
 
 The `#chat-timeline` (`VerticalScroll`) contains widgets in this order for each turn:
 
-```
+```text
 TurnHeader
 UserMessage
 WorkGroup (collapsible)

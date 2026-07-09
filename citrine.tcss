@@ -393,6 +393,17 @@ UserMessage, AgentMessage, ThinkingMessage {
 .border-green { border-left: solid $c-success-dim; }
 .border-rule { border-left: solid $c-border-subtle; }
 
+/* ── Markdown Code Blocks ────────────────────────────────────────────── */
+
+MarkdownFence {
+    background: $c-panel;
+}
+
+MarkdownBlock > .code_inline {
+    background: $c-elevated;
+    color: $c-primary;
+}
+
 /* ── Tool Calls (expandable) ─────────────────────────────────────────── */
 
 ToolCallMessage {
@@ -595,12 +606,12 @@ Footer {
     border-top: solid $c-border-subtle;
 }
 
-Footer > .footer--key {
+FooterKey .footer-key--key {
     background: $c-elevated;
     color: $c-primary;
 }
 
-Footer > .footer--description {
+FooterKey .footer-key--description {
     color: $c-text;
 }
 
@@ -628,6 +639,7 @@ Screen.-narrow SessionPanel {
 .session-item {
     padding: 0 2;
     border-bottom: solid $c-border-subtle;
+    border-left: thick transparent;
     height: auto;
     transition: background 200ms;
 }
@@ -652,6 +664,12 @@ ToolTerminalWidget {
     margin: 0 0 0 2;
     background: $c-bg;
     border: round $c-border-subtle;
+    border-top: round $c-border-subtle;
+    padding: 0;
+}
+
+ToolTerminalWidget:focus-within {
+    background-tint: transparent;
 }
 
 /* Style the Textual Collapsible title bar and arrow button */
@@ -665,6 +683,16 @@ ToolTerminalWidget > CollapsibleTitle:hover {
     background: $c-elevated;
 }
 
+ToolTerminalWidget > CollapsibleTitle:focus {
+    background: $c-elevated;
+    color: $c-accent;
+}
+
+/* Override Collapsible Contents padding */
+ToolTerminalWidget > Contents {
+    padding: 0;
+}
+
 /* Style the terminal console area inside */
 .inline-terminal {
     background: $c-bg;
@@ -672,6 +700,10 @@ ToolTerminalWidget > CollapsibleTitle:hover {
     height: 12;
     padding: 0 1;
     border-top: solid $c-border-subtle;
+}
+
+.inline-terminal:focus {
+    background-tint: transparent;
 }
 
 /* ── WorkGroup (Collapsible Work Container) ──────────────────────────── */
