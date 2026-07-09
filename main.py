@@ -133,6 +133,7 @@ class CitrineOS(UIBridgeMixin, App):
                 with Horizontal(id="prompt-bar", classes="prompt-bar"):
                     yield Label("❯", id="prompt-label")
                     yield HistoryInput(history_file=HISTORY_FILE, placeholder="Ask anything… (Shift+Enter for multiline)")
+                    yield Label("Working...", id="prompt-working-indicator")
                     yield Button("🎙️", id="stt-toggle")
             yield AgentStatePanel()
         yield Footer()
@@ -740,6 +741,10 @@ class CitrineOS(UIBridgeMixin, App):
 
         # Eagerly set title cache and refresh sidebar
         if hasattr(self, "_session_panel") and self._session_panel and self.session_id:
+            # Ensure the session folder exists on disk before the sidebar scans for it.
+            # (Session dirs are lazily created, so the first prompt must materialise it.)
+            if self.scribe:
+                self.scribe.session_dir.mkdir(parents=True, exist_ok=True)
             title = user_input[:36] + ("…" if len(user_input) > 36 else "")
             self._session_panel._title_cache[self.session_id] = title
             self._session_panel.load_sessions()
@@ -750,6 +755,11 @@ class CitrineOS(UIBridgeMixin, App):
         # Slash command? Route through the registry instead of the agent.
         if self._handle_slash_command(user_input):
             return
+
+        # Increment the turn counter for subsequent prompts (turn 1 is the initial value).
+        # This ensures the counter reflects the user's prompt count, not the agent's response count.
+        if self.chat_history:
+            self._increment_turn()
 
         timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         # Mount turn header BEFORE the user message so the rule sits above it.
@@ -770,8 +780,14 @@ class CitrineOS(UIBridgeMixin, App):
         )
 
         if self._history_input:
-            self._history_input.placeholder = "Working..."
+            self._history_input.placeholder = ""
             self._history_input.disabled = True
+        # Show working indicator in prompt bar
+        try:
+            prompt_bar = self.query_one("#prompt-bar")
+            prompt_bar.add_class("-working")
+        except Exception:
+            pass
         self._active_worker = self.run_orchestrator_turn()
 
     @work(exclusive=True)
@@ -788,7 +804,6 @@ class CitrineOS(UIBridgeMixin, App):
                 workspace_root=WORKSPACE_ROOT,
                 install_dir=CITRINE_INSTALL_DIR,
             )
-            self._increment_turn()
         except Exception as e:
             import traceback
 
@@ -814,12 +829,20 @@ class CitrineOS(UIBridgeMixin, App):
     def _sync_turn_count(self) -> None:
         if self._panel:
             self._panel.turn_count = self.turn_count
+        if self._status_bar:
+            self._status_bar.turn_display = self.turn_count
 
     def _reenable_input(self) -> None:
         if self._history_input:
             self._history_input.disabled = False
             self._history_input.placeholder = "Ask anything… (Shift+Enter for multiline)"
             self._history_input.focus()
+        # Remove working indicator from prompt bar
+        try:
+            prompt_bar = self.query_one("#prompt-bar")
+            prompt_bar.remove_class("-working")
+        except Exception:
+            pass
 
     # ── Session Management ──────────────────────────────────────────────────
 

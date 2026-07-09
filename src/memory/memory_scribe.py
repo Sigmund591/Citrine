@@ -26,7 +26,9 @@ class MemoryScribe:
         self.turns_dir = self.session_dir / "turns"
 
         self.global_memory_dir.mkdir(parents=True, exist_ok=True)
-        self.session_dir.mkdir(parents=True, exist_ok=True)
+        # NOTE: session_dir is NOT created here — it is lazily created by
+        # create_turn_context() when the first turn starts, so that opening
+        # the app without sending a prompt does not leave an empty session folder.
 
         from src.core import config as citrine_config
 

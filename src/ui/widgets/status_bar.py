@@ -1,14 +1,15 @@
 # Citrine v0.1.5
 # src/ui/widgets/status_bar.py
-# Version: 2
-# Purpose: Inline status bar with animated spinner, live TPS, context gauge, and turn counter.
-#          Sits above the prompt bar to show real-time agent state.
+# Version: 3
+# Purpose: Inline status bar with animated spinner, live TPS, context gauge,
+#          and turn counter. Sits above the prompt bar to show real-time agent state.
+#          Redesigned with clearer visual hierarchy and a model name pill.
 
 from textual.app import ComposeResult
 from textual.reactive import reactive
 from textual.widgets import Label
 from textual.widget import Widget
-from src.ui.theme import BORDER, BORDER_SUBTLE, TEXT_DIM, phase_style, status_color
+from src.ui.theme import BORDER, BORDER_SUBTLE, TEXT_DIM, PRIMARY, phase_style, status_color
 
 
 class StatusBar(Widget):
@@ -19,6 +20,7 @@ class StatusBar(Widget):
     state = reactive("Idle")
     tps = reactive(0.0)
     ctx_pct = reactive(0.0)
+    turn_display = reactive(1)
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -39,12 +41,14 @@ class StatusBar(Widget):
         if len(display_name) > 24:
             display_name = display_name[:22] + "…"
 
-        yield Label(f"⚡ {display_name}", id="status-model", classes="status-model-name")
-        yield Label("┊", classes="status-separator")
+        yield Label(f" {display_name} ", id="status-model", classes="status-model-pill")
+        yield Label("│", classes="status-separator")
         yield Label("● Idle", id="status-state")
-        yield Label("┊", classes="status-separator")
+        yield Label("│", classes="status-separator")
+        yield Label(f"[{TEXT_DIM}]T01[/{TEXT_DIM}]", id="status-turn")
+        yield Label("│", classes="status-separator")
         yield Label(self._format_ctx(0.0), id="status-ctx")
-        yield Label("┊", classes="status-separator")
+        yield Label("│", classes="status-separator")
         yield Label(self._format_tps(0.0), id="status-tps")
 
     def watch_state(self, new_state: str) -> None:
@@ -72,6 +76,11 @@ class StatusBar(Widget):
         icon = "●" if idle else self.SPINNER_FRAMES[self._spinner_index]
         self.query_one("#status-state", Label).update(
             f"[{color}]{icon} {self.state}[/{color}]"
+        )
+
+    def watch_turn_display(self, turn: int) -> None:
+        self.query_one("#status-turn", Label).update(
+            f"[{TEXT_DIM}]T{turn:02d}[/{TEXT_DIM}]"
         )
 
     def _format_tps(self, tps_val: float) -> str:

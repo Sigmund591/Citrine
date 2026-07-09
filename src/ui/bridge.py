@@ -253,6 +253,16 @@ class UIBridgeMixin(BaseClass):
             if getattr(self, "_status_bar", None):
                 self._status_bar.state = "Executing"
 
+            # Mark the most recent matching terminal widget with success/error badge
+            terminals = getattr(self, "_active_terminals", {})
+            for _tid, widget in reversed(list(terminals.items())):
+                if hasattr(widget, "_tool_name") and widget._tool_name == tool_name:
+                    if status == "success":
+                        widget.mark_success()
+                    else:
+                        widget.mark_error()
+                    break
+
             # Use getattr with default to avoid errors
             recent_tools = getattr(self, "_recent_tools", None)
             if recent_tools is not None:

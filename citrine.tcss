@@ -65,6 +65,13 @@ StatusBar > Label {
     width: 1;
 }
 
+.status-model-pill {
+    color: $c-bg;
+    background: $c-primary-dim;
+    text-style: bold;
+    padding: 0 1;
+}
+
 .status-model-name {
     color: $c-primary;
     text-style: bold;
@@ -76,7 +83,12 @@ StatusBar > Label {
     content-align: left middle;
 }
 
-#status-turn, #status-tools, #status-tps, #status-ctx {
+#status-turn {
+    width: auto;
+    color: $c-text-dim;
+}
+
+#status-tools, #status-tps, #status-ctx {
     width: auto;
 }
 
@@ -174,6 +186,25 @@ StatusBar > Label {
 .stt-recording-pulse {
     background: $c-danger-dim;
     color: $c-text-bright;
+}
+
+/* ── Working indicator in prompt bar ─────────────────────────────────── */
+
+#prompt-working-indicator {
+    width: auto;
+    height: 1;
+    margin: 1 1;
+    color: $c-text-dim;
+    text-style: italic;
+    display: none;
+}
+
+.prompt-bar.-working #prompt-working-indicator {
+    display: block;
+}
+
+.prompt-bar.-working #prompt-label {
+    color: $c-primary-dim;
 }
 
 
@@ -305,9 +336,6 @@ ProgressBar.budget-critical > .bar--complete {
     height: 1fr;
     background: $c-bg;
     padding: 0 2;
-    scrollbar-color: $c-border;
-    scrollbar-color-hover: $c-text-dim;
-    scrollbar-color-active: $c-primary;
 }
 
 /* ── Turn Header (horizontal-rule separator) ─────────────────────────── */
@@ -317,8 +345,14 @@ TurnHeader {
     margin: 2 0 1 0;
 }
 
-.turn-marker {
+.turn-rule {
     height: 1;
+    color: $c-border;
+}
+
+.turn-label {
+    height: 1;
+    margin: 0 0 0 0;
     color: $c-text-dim;
 }
 
@@ -641,15 +675,20 @@ Screen.-narrow SessionPanel {
     border-bottom: solid $c-border-subtle;
     border-left: thick transparent;
     height: auto;
-    transition: background 200ms;
+    transition: background 200ms, border 200ms;
 }
 
 .session-item:hover {
     background: $c-elevated;
+    border-left: thick $c-accent-dim;
 }
 
 .session-item-active {
     background: $c-elevated;
+    border-left: thick $c-primary;
+}
+
+.session-item-active:hover {
     border-left: thick $c-primary;
 }
 
@@ -704,6 +743,16 @@ ToolTerminalWidget > Contents {
 
 .inline-terminal:focus {
     background-tint: transparent;
+}
+
+/* ── Tool terminal status badges ─────────────────────────────────────── */
+
+.tool-terminal-success > CollapsibleTitle {
+    color: $c-success;
+}
+
+.tool-terminal-error > CollapsibleTitle {
+    color: $c-danger;
 }
 
 /* ── WorkGroup (Collapsible Work Container) ──────────────────────────── */

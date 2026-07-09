@@ -1,13 +1,15 @@
 # Citrine v0.1.5
 # src/ui/widgets/messages.py
-# Version: 2
+# Version: 3
 # Purpose: Custom Textual widgets for the chat timeline — user, agent,
 #          thinking, system messages, turn headers, and tool terminals.
+#          v3: Stronger turn separators, tool terminal status badges,
+#          improved system message visual weight, better thinking collapse.
 
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Vertical, Horizontal
-from textual.widgets import Static, Markdown, Label, Collapsible, RichLog, Button
+from textual.widgets import Static, Markdown, Label, Collapsible, RichLog, Button, Rule
 from textual.reactive import reactive
 from rich.text import Text
 import time
@@ -15,7 +17,7 @@ from src.ui import theme
 
 
 class TurnHeader(Vertical):
-    """Subtle horizontal rule with inline turn number + timestamp."""
+    """Visual separator between conversation turns with turn number and timestamp."""
 
     def __init__(self, turn_number: int, timestamp: str, **kwargs):
         super().__init__(**kwargs)
@@ -23,12 +25,12 @@ class TurnHeader(Vertical):
         self.timestamp = timestamp
 
     def compose(self) -> ComposeResult:
-        marker = Text.from_markup(
-            f"[{theme.TEXT_DIM}]───[/{theme.TEXT_DIM}] "
+        yield Rule(line_style="heavy", classes="turn-rule")
+        yield Label(
             f"[bold {theme.PRIMARY}]{theme.ICON_TURN} Turn {self.turn_number:02d}[/bold {theme.PRIMARY}]"
-            f" [{theme.TEXT_DIM}]· {self.timestamp} {'─' * 32}[/{theme.TEXT_DIM}]"
+            f"  [{theme.TEXT_DIM}]{self.timestamp}[/{theme.TEXT_DIM}]",
+            classes="turn-label",
         )
-        yield Static(marker, classes="turn-marker")
 
 
 class UserMessage(Vertical):
@@ -241,7 +243,11 @@ class SystemMessage(Horizontal):
 
 
 class ToolTerminalWidget(Collapsible):
-    """An inline, expandable terminal pane nested inside a specific tool call turn."""
+    """An inline, expandable terminal pane nested inside a specific tool call turn.
+    
+    v3: Supports status badges — call mark_success() or mark_error() after
+    tool execution to visually indicate the result in the collapsed title.
+    """
 
     def __init__(self, tool_name: str, target: str, **kwargs):
         # The title shows the tool name and target (e.g., "⚙ run_bash_command → pip install")
@@ -256,8 +262,22 @@ class ToolTerminalWidget(Collapsible):
             max_lines=500,
             classes="inline-terminal",
         )
+        self._tool_name = tool_name
+        self._target = target
         super().__init__(self.terminal_log, title=title, collapsed=True, **kwargs)
 
     def write_line(self, text: str) -> None:
         """Pipes a line of streaming stdout directly into this widget's console log."""
         self.terminal_log.write(text)
+
+    def mark_success(self) -> None:
+        """Add a visual success indicator to the collapsed title."""
+        target_display = f" → {self._target}" if self._target else ""
+        self.title = f" {theme.ICON_SUCCESS}  {self._tool_name}{target_display}"
+        self.add_class("tool-terminal-success")
+
+    def mark_error(self) -> None:
+        """Add a visual error indicator to the collapsed title."""
+        target_display = f" → {self._target}" if self._target else ""
+        self.title = f" {theme.ICON_ERROR}  {self._tool_name}{target_display}"
+        self.add_class("tool-terminal-error")

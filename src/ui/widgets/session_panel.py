@@ -1,8 +1,9 @@
 # Citrine v0.1.5
 # src/ui/widgets/session_panel.py
-# Version: 2
+# Version: 3
 # Purpose: Session panel with active session indicator, relative timestamps,
 #          improved click handling, and empty state design.
+#          v3: Better hover affordances, new-session indicator, optimized refresh.
 
 from datetime import datetime
 from pathlib import Path
@@ -72,6 +73,7 @@ class SessionPanel(Vertical):
         super().__init__(**kwargs)
         self.workspace_root = workspace_root
         self._title_cache: dict[str, str] = {}
+        self._last_session_ids: list[str] = []
 
     def action_focus_next_session(self) -> None:
         items = list(self.query(SessionItem))
@@ -107,16 +109,19 @@ class SessionPanel(Vertical):
 
     def load_sessions(self) -> None:
         session_list = self.query_one("#session-list", VerticalScroll)
-        session_list.remove_children()
-
+        
         sessions_dir = self.workspace_root / ".citrine" / "sessions"
         if not sessions_dir.exists():
-            session_list.mount(
-                Static(
-                    f"[{theme.TEXT_DIM}]  No sessions yet[/{theme.TEXT_DIM}]",
-                    classes="session-item",
+            # Only remount if the content has changed
+            if self._last_session_ids != []:
+                session_list.remove_children()
+                session_list.mount(
+                    Static(
+                        f"[{theme.TEXT_DIM}]  No sessions yet[/{theme.TEXT_DIM}]",
+                        classes="session-item",
+                    )
                 )
-            )
+                self._last_session_ids = []
             return
 
         sessions = sorted(
@@ -124,6 +129,23 @@ class SessionPanel(Vertical):
             key=lambda x: x.name,
             reverse=True,
         )
+
+        current_ids = [s.name for s in sessions]
+        
+        # Determine the active session ID from the app
+        active_id = None
+        try:
+            app = cast(Any, self.app)
+            active_id = getattr(app, "session_id", None)
+        except Exception:
+            pass
+
+        # Skip remount if nothing changed (prevents flicker)
+        if current_ids == self._last_session_ids and not self._needs_active_update(active_id):
+            return
+        self._last_session_ids = current_ids
+
+        session_list.remove_children()
 
         # Update title with session count
         try:
@@ -143,14 +165,6 @@ class SessionPanel(Vertical):
                 )
             )
             return
-
-        # Determine the active session ID from the app
-        active_id = None
-        try:
-            app = cast(Any, self.app)
-            active_id = getattr(app, "session_id", None)
-        except Exception:
-            pass
 
         for s in sessions:
             rel_time = _relative_time(s.name)
@@ -199,6 +213,18 @@ class SessionPanel(Vertical):
                 classes="session-item",
             )
             session_list.mount(item)
+
+    def _needs_active_update(self, active_id: str | None) -> bool:
+        """Check if the active session marker needs updating."""
+        try:
+            for item in self.query(SessionItem):
+                is_active = item._session_id == active_id
+                has_active_class = item.has_class("session-item-active")
+                if is_active != has_active_class:
+                    return True
+        except Exception:
+            pass
+        return False
 
     class SessionSelected(Message):
         def __init__(self, session_id: str):

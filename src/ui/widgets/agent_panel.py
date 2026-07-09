@@ -1,8 +1,9 @@
 # Citrine v0.1.5
 # src/ui/widgets/agent_panel.py
-# Version: 2
+# Version: 3
 # Purpose: Sidebar showing live agent state with improved visual hierarchy,
 #          tool budget progress bar, and cleaner recent tools display.
+#          v3: Added section icons, better spacing, and visual polish.
 
 from textual.app import ComposeResult
 from textual.containers import Vertical, Grid, Horizontal
@@ -34,7 +35,10 @@ class AgentStatePanel(Vertical):
     def compose(self) -> ComposeResult:
         # ── AGENT ────────────────────────────────────────
         with Vertical(classes="sidebar-section"):
-            yield Label("AGENT", classes="section-header")
+            yield Label(
+                f"[{theme.PRIMARY}]◆[/{theme.PRIMARY}] [{theme.TEXT_DIM}]AGENT[/{theme.TEXT_DIM}]",
+                classes="section-header",
+            )
             with Grid(classes="sidebar-grid"):
                 yield Label("Turn", classes="sidebar-label")
                 yield Label("01", id="panel-turn", classes="sidebar-value")
@@ -43,7 +47,10 @@ class AgentStatePanel(Vertical):
 
         # ── CONTEXT ──────────────────────────────────────
         with Vertical(classes="sidebar-section"):
-            yield Label("CONTEXT", classes="section-header")
+            yield Label(
+                f"[{theme.ACCENT}]◇[/{theme.ACCENT}] [{theme.TEXT_DIM}]CONTEXT[/{theme.TEXT_DIM}]",
+                classes="section-header",
+            )
             with Grid(classes="memory-grid"):
                 yield Label(
                     f"[{theme.TEXT_DIM}]{theme.ICON_MEMORY}[/{theme.TEXT_DIM}]",
@@ -65,7 +72,10 @@ class AgentStatePanel(Vertical):
 
         # ── TOOLS ────────────────────────────────────────
         with Vertical(classes="sidebar-section tools-section"):
-            yield Label("TOOLS", classes="section-header")
+            yield Label(
+                f"[{theme.WARNING}]{theme.ICON_TOOL}[/{theme.WARNING}] [{theme.TEXT_DIM}]TOOLS[/{theme.TEXT_DIM}]",
+                classes="section-header",
+            )
 
             # Tool budget progress bar
             self._budget_bar = ProgressBar(
