@@ -171,19 +171,6 @@ class PromptBuilder:
 
         system_content += self._build_available_skills_block(workspace_root, install_dir)
 
-
-
-        # 3. Volatile Context (Cache-Aware) - frequently changing state goes LAST
-        system_content += self._read_optional(
-            local_citrine / "FILE_TREE.md", tag_name="FILE_TREE.md"
-        )
-        system_content += self._read_optional(
-            local_citrine / "memory" / "MEMORY.md", tag_name="MEMORY.md"
-        )
-        system_content += self._read_optional(
-            global_memory / "USER.md", tag_name="USER.md"
-        )
-
         system_content += (
             """<success_criteria>
 - The user's prompt is fully satisfied.
@@ -205,6 +192,18 @@ You have FAILED the current instruction if you exhibit any of the following beha
 
 """
         )
+
+        # 3. Volatile Context (Cache-Aware) - frequently changing state goes LAST
+        system_content += self._read_optional(
+            local_citrine / "FILE_TREE.md", tag_name="FILE_TREE.md"
+        )
+        system_content += self._read_optional(
+            local_citrine / "memory" / "MEMORY.md", tag_name="MEMORY.md"
+        )
+        system_content += self._read_optional(
+            global_memory / "USER.md", tag_name="USER.md"
+        )
+
         
         if session_id:
             scratchpad_content = self._read_optional(

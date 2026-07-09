@@ -234,132 +234,51 @@ Both transports call this after `session.initialize()`. It fetches `session.list
 
 ---
 
-## Built-in Tool Catalog
+## Built-in Tool Domains
+
+*Note: The exact schema and capabilities of each tool are maintained as single sources of truth in their respective Python files under `src/tools/builtin/`. What follows are the architectural and opinionated design decisions for these tool domains, rather than duplicate API documentation.*
 
 ### Always Unlocked (Default Set)
 
-These tools are available to the agent on every turn without loading any skill:
+#### File Operations (`file_ops.py`)
 
-#### File Operations ([file_ops.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/tools/builtin/file_ops.py))
+- **Single multiplexed tool:** `file_system_op` uses Python's `Literal` enum (`Literal["read", "write", ...]`) instead of natural language descriptions. This guarantees the LLM cannot hallucinate invalid actions, saves tokens, and centralizes file system ops.
+- **Line numbers added:** `read_file` adds line numbers so the model can orient itself for edits.
+- **System prompt files read-blocked:** `identity.md`, `FILE_TREE.md`, etc., return an error explaining the content is already in the system prompt.
+- **Atomic two-pass writes:** `apply_edits` validates all SEARCH blocks before any writes occur, preventing partial edits.
+- **Git-versioned memory commits:** Any write/patch/delete to files under `.citrine/memory/` triggers an automatic `git add . && git commit`.
 
-| Tool | Description |
-| --- | --- |
-| `file_system_op` | Swiss-army file tool. Actions: `read`, `write`, `list`, `stat`, `rename`, `delete`, `mkdir`. |
-| `patch_file` | String replacement: finds an exact unique substring and replaces it. |
-| `apply_edits` | Multi-file SEARCH/REPLACE blocks with atomic validation (two-pass: validate all → write all). |
+#### Search & Discovery (`search_ops.py`)
 
-**Opinionated decisions:**
+- **Strict `Literal` typing:** `codebase_search` uses strict typing (`path_glob`, `regex_pattern`, `semantic`) to programmatically enforce valid choices.
+- **rg over grep:** Auto-detects and prefers `ripgrep` for speed, falling back silently to `grep`.
+- **Path glob auto-wraps:** If the query doesn't contain `*` or `?`, it's wrapped as `*{query}*` for convenience.
+- **Auto-inject YAML frontmatter:** `PromptBuilder` parses `SKILL.md` frontmatter to auto-inject a categorized XML index instead of raw paths.
 
-- **`file_system_op` is a single multiplexed tool** rather than seven separate tools. This relies on the "Swiss Army Knife" pattern. We use Python's `Literal` enum (`Literal["read", "write", ...]`) instead of natural language descriptions. This guarantees the LLM cannot hallucinate invalid actions, saves tokens, and centralizes file system ops into a single tool definition.
+#### Memory Operations (`memory_ops.py`)
 
-- **`read_file` adds line numbers** (`{lineno:4d} | {line}`) so the model can orient itself for edits. The header includes total line count and the displayed range.
+- **Blind to current session:** `session_manager` filters out the active `session_id`. The agent can only recall *past* sessions.
+- **Character budget enforcement:** `remember_fact` forces the agent to consolidate using `replace` if the budget is exceeded, maintaining a dense profile.
+- **Backup before edit:** `remember_fact` triggers `WorkspaceManager.backup_file()` before every edit.
+- **SQLite FTS5 search:** `session_manager` search uses FTS5 via `DatabaseManager` with bracket-delimited match highlights.
 
-- **System prompt files are read-blocked.** `identity.md`, `FILE_TREE.md`, `MEMORY.md`, `USER.md`, and `AGENTS.md` return an error explaining the content is already in the system prompt. This prevents the model from wasting a tool call reading what it already has.
+#### System Operations (`sys_ops.py`)
 
-- **`apply_edits` uses two-pass atomic writes.** Pass 1 validates every SEARCH block across every file in memory. If *any* block fails to match, *nothing* is written and the agent gets a detailed error. Pass 2 writes all files only after complete validation. This prevents partial edits that leave files in broken states.
+- **Network sandboxing and isolation:** `run_python_snippet` uses `-I` (isolated mode) and optionally blocks network access via `unshare -rn`.
+- **Destructive command blocklists:** `run_bash_command` blocklists destructive commands (`rm -rf`, `sudo`, `mkfs`) using simple string-contains checks.
+- **Masking sensitive keys:** `get_env` masks values for keys containing `TOKEN`, `SECRET`, `PASSWORD`, etc.
+- **Identity tool for `final_response`:** Implementation just returns `"SUCCESS"` while the ReAct loop intercepts the content directly.
 
-- **Git-versioned memory commits.** Any write/patch/delete to files under `.citrine/memory/` triggers an automatic `git add . && git commit`. This gives the user a full version history of the agent's knowledge changes.
+#### Web Operations (`web_ops.py`)
 
-#### Search & Discovery ([search_ops.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/tools/builtin/search_ops.py))
-
-| Tool | Description |
-| --- | --- |
-| `codebase_search` | Unified search: `path_glob` (file finding), `regex_pattern` (ripgrep/grep), or `semantic` (vector search). |
-| `sync_semantic_index` | Force-sync the embedding index after changes. |
-| `load_skill` | Load a skill's `SKILL.md` playbook and unlock its tools. |
-
-**Opinionated decisions:**
-
-- **`codebase_search` uses strict `Literal` typing** for its actions (`path_glob`, `regex_pattern`, `semantic`) to programmatically enforce valid choices, preventing LLM hallucinations.
-
-- **`codebase_search` prefers `rg` (ripgrep) over `grep`** when available, falling back silently. The tool auto-detects with `shutil.which("rg")`.
-
-- **Path glob auto-wraps**: If the query doesn't contain `*` or `?`, it's wrapped as `*{query}*` for convenience.
-
-- **`PromptBuilder` parses YAML frontmatter** from `SKILL.md` and `DESCRIPTION.md` files to auto-inject a categorized XML index. The agent sees a clean tree, not raw file paths.
-
-#### Memory Operations ([memory_ops.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/tools/builtin/memory_ops.py))
-
-| Tool | Description |
-| --- | --- |
-| `session_manager` | List/read/search past sessions. Actions: `list`, `read` (by offset or ID), `search` (FTS). |
-| `remember_fact` | Edit `USER.md` persistent profile. Actions: `add`, `replace`, `remove`. |
-| `update_scratchpad` | Overwrite the live session scratchpad. |
-
-**Opinionated decisions:**
-
-- **`session_manager` is blind to the current session.** It filters out the active `session_id` from results. The agent can only recall *past* sessions, not read its own current one.
-
-- **`remember_fact` has a character budget** (`user_profile_max_chars`, default 4096). When the budget would be exceeded, the tool returns the *current* content and instructs the model to consolidate using `replace`. This forces the agent to maintain a curated, dense profile rather than an ever-growing log.
-
-- **`remember_fact` creates a backup** via `WorkspaceManager.backup_file()` before every edit. Changes are immediate but noted as "visible next session" because `USER.md` is injected at turn start.
-
-- **`session_manager` search uses SQLite FTS5** via `DatabaseManager`. Results include ranked snippets with bracket-delimited match highlights.
-
-#### System Operations ([sys_ops.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/tools/builtin/sys_ops.py))
-
-| Tool | Description |
-| --- | --- |
-| `run_python_snippet` | Execute Python in an isolated subprocess (`-I` flag) with network sandboxing (`unshare -rn`). 10s timeout. |
-| `run_bash_command` | Execute a shell command in the workspace. 30s timeout. |
-| `get_env` | List environment variables (sensitive keys masked). |
-| `list_workspaces` | Show all registered workspace roots from `MASTER_INDEX.md`. |
-| `final_response` | Deliver the formatted final answer. Intercepted by the ReAct loop. |
-
-**Opinionated decisions:**
-
-- **`run_python_snippet` uses `-I` (isolated mode) and network sandboxing** — no user site-packages, no `PYTHON*` environment variables, and optionally blocked network access via `unshare -rn` (controlled by `agent.block_python_network`). The snippet runs in a clean, isolated interpreter.
-
-- **`run_bash_command` blocklists destructive commands** (`rm -rf`, `sudo`, `mkfs`, `chown`). These are string-contains checks, not parsing — deliberately simple and hard to bypass accidentally.
-
-- **`get_env` masks sensitive keys** by checking for substrings like `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, etc. in variable names. Masked values show `***MASKED***`.
-
-- **`final_response` is an identity tool.** Its implementation just returns `"SUCCESS"` — the ReAct loop intercepts it and handles the content directly. It exists purely as a structured output channel (see [REACT_LOOP.md](file:///mnt/860Evo/Projects/Citrine/Citrine-main/docs/REACT_LOOP.md#why-final_response-is-a-tool)).
-
-#### Web Operations ([web_ops.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/tools/builtin/web_ops.py))
-
-| Tool | Description |
-| --- | --- |
-| `research_op` | Swiss-army research tool. Actions: `search` (DuckDuckGo search) or `fetch` (parallel URL fetching). |
-
-**Opinionated decisions:**
-
-- **`research_op` consolidates web tools** using the Swiss Army Knife pattern with `Literal["search", "fetch"]`. This reduces schema token bloat and groups all external knowledge retrieval under one logical domain.
-
-- **Fetching is parallel by design.** It uses `asyncio.gather()` to fetch up to 5 URLs concurrently, with each fetch running in a background thread via `asyncio.to_thread()`.
-
-- **Content extraction uses trafilatura** with fallback to regex-based HTML stripping. Binary content types (images, video, PDF, etc.) are rejected before download.
-
-- **Hard truncation at 20,000 characters** per URL. This is a context protection measure — the agent can't accidentally fill its window with a single web page.
-
-- **5MB download limit.** Responses exceeding this are rejected pre-decode.
+- **Swiss Army Knife pattern:** Consolidates web tools (`search`, `fetch`) under `research_op` to reduce schema token bloat.
+- **Parallel fetching:** Fetches up to 5 URLs concurrently via `asyncio.gather()`.
+- **Trafilatura extraction:** Extracts main content with fallback to regex stripping; binary content is rejected.
+- **Context protection:** Hard truncation at 20,000 characters per URL and a 5MB download limit.
 
 ### Locked Tools (Require Skill Loading)
 
-These tools exist in FastMCP but are invisible to the LLM until unlocked via `load_skill`:
-
-#### Code Intelligence ([code_ops.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/tools/builtin/code_ops.py))
-
-| Tool | Description |
-| --- | --- |
-| `get_project_outline` | Full AST map of all classes/functions across the workspace. |
-| `find_function_references` | Where a function is defined and called (AST-based). |
-| `find_class_references` | Where a class is defined, inherited, or instantiated. |
-| `get_file_outline` | Detailed AST map of a single file. |
-| `read_symbol` | Extract the exact source code of a class or function by name. |
-| `get_imports` | List all imports in a file. |
-| `get_imported_by` | Find all files importing a given module. |
-| `type_check_file` | Run ruff + mypy on a file. |
-
-#### Git Operations ([git_ops.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/tools/builtin/git_ops.py))
-
-| Tool | Description |
-| --- | --- |
-| `git_log` | Commit history (`--oneline`). |
-| `git_blame` | Per-line blame. |
-| `git_commit` | Create a commit. |
-| `get_git_status` | Short status (`-s`). |
-| `get_git_diff` | Diff output. |
+Tools like Code Intelligence (`code_ops.py`) and Git Operations (`git_ops.py`) exist in FastMCP but are invisible to the LLM until unlocked via the `load_skill` tool. See `src/tools/builtin/` for their explicit capabilities.
 
 ---
 
@@ -483,6 +402,7 @@ skills:
 ```
 
 When this frontmatter is present:
+
 - Only the listed skills are displayed inside the `<available_skills>` block in the prompt.
 - The agent can only discover and run `load_skill` for the playbooks defined in the allowed list.
 - An empty list (`skills: []`) completely hides the `<available_skills>` prompt section, which is ideal for purely non-technical or text-focused workspaces.
