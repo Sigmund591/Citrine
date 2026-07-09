@@ -230,6 +230,9 @@ class ReActAgent:
         # Preserve the beginning and end of the thought to maintain context
         excerpt = llm_utils.truncate_output(base_text, max_chars=MAX_THINKING_CHARS)
 
+        if is_pure_thought:
+            excerpt = f"[Internal Thought Process]\n{excerpt}"
+
         # Send the excerpt back as plain text to avoid early stop token issues with <think>
         assistant_msg = {"role": "assistant", "content": excerpt}
 
@@ -892,7 +895,6 @@ class ReActAgent:
                             last_turn_sigs = []
                     else:
                         last_turn_sigs = current_turn_sigs
-                        repeat_count = 0
 
                     if any_errors:
                         request_messages.append(
