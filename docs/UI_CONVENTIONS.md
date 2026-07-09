@@ -42,7 +42,9 @@ This document captures the current User Interface (UI) conventions and patterns 
 ## 6. History Input & The "Prompt Bar"
 
 - **Focus**: The `HistoryInput` (which extends `TextArea`) is generally the primary focus target.
-- **State Changes**: When the agent is "Working", disable the input (`disabled = True`) and update the placeholder to clearly indicate the system is busy. Re-enable it when idle.
+- **State Changes**: When the agent is "Working", disable the input (`disabled = True`) and clear the placeholder. Re-enable it when idle.
+- **Working Indicator**: A dedicated `#prompt-working-indicator` label inside the prompt bar shows "Working..." during agent execution. It is hidden by default (`display: none` in TCSS) and revealed by adding the `-working` CSS class to the `#prompt-bar` container. The prompt label dims to `$c-primary-dim` while the indicator is visible.
+- **Class Toggling**: `on_history_input_submitted` adds `-working` to `#prompt-bar`; `_reenable_input` removes it.
 
 ## 7. WorkGroup (Collapsible Work Container)
 
@@ -64,33 +66,60 @@ This document captures the current User Interface (UI) conventions and patterns 
 - **Location**: `src/ui/widgets/messages.py` (extends `Collapsible`).
 - **Mounting**: Created by `ui.create_streaming_terminal()`, which routes through `_mount_to_work_group_or_timeline()` so it appears inside the active `WorkGroup`.
 - **Streaming**: Output is piped via `ui.stream_to_terminal(tool_call_id, text)`.
-- **CSS Classes**: `ToolTerminalWidget`, `.inline-terminal`.
+- **Status Badges**: After tool execution, `bridge.print_tool_call()` calls `mark_success()` or `mark_error()` on the widget. This updates the collapsed title icon (⚙ → ✓ or ✗) and applies a CSS class (`tool-terminal-success` or `tool-terminal-error`) to color the `CollapsibleTitle`.
+- **CSS Classes**: `ToolTerminalWidget`, `.inline-terminal`, `.tool-terminal-success`, `.tool-terminal-error`.
 
-## 9. Agent State Panel
+## 9. StatusBar
+
+- **Purpose**: Inline status bar sitting above the prompt bar, showing real-time agent state.
+- **Layout**: Horizontal row of `Label` widgets separated by `│` characters.
+- **Components** (left to right):
+  1. **Model pill** — model name with contrasting background (`status-model-pill` class).
+  2. **State indicator** — animated spinner during execution, `● Idle` when idle. Uses `phase_style()` for color.
+  3. **Turn counter** — `T01`, `T02`, etc. Driven by the `turn_display` reactive property, synced from `main.py._sync_turn_count()`.
+  4. **Context gauge** — bar chart of context window usage percentage.
+  5. **TPS** — tokens per second during streaming.
+- **Spinner**: Animated at 12 FPS via `set_interval`. Timer is started/stopped by the `watch_state` reactive watcher.
+
+## 10. Agent State Panel
 
 - **Purpose**: Right sidebar showing live agent state (turn, skill, memory status, tool budget, recent tools).
-- **Tool Budget Bar**: A `ProgressBar` widget that color-codes based on usage ratio: green (< 60%), yellow (60–85%), red (> 85%).
-- **Memory Status**: Polled every 3 seconds from a background thread. Shows line counts for `MEMORY.md` and `USER.md`, with a "✓" icon when populated and "○" when empty.
+- **Section Headers**: Each section uses a theme-colored icon prefix for visual hierarchy:
+  - `◆ AGENT` (primary/amber) — turn number, active skill
+  - `◇ CONTEXT` (accent/blue) — memory and user file line counts with status icons
+  - `⚙ TOOLS` (warning/yellow) — budget progress bar, recent tool calls
+- **Tool Budget Bar**: A `ProgressBar` widget that color-codes based on usage ratio: green (< 60%), yellow (60–85%), red (> 85%). CSS classes `budget-healthy`, `budget-warning`, `budget-critical` are toggled dynamically.
+- **Memory Status**: Polled every 3 seconds from a background thread. Shows line counts for `MEMORY.md` and `USER.md`, with a "✓" icon when populated and "○" when empty. Uses mtime-based change detection to skip redundant file reads.
 
-## 10. Session Panel
+## 11. Session Panel
 
 - **Purpose**: Left sidebar showing session history with the ability to switch sessions.
-- **Active Session**: The currently active session is highlighted with a `▸` marker and amber-colored timestamp.
+- **Active Session**: The currently active session is highlighted with a `▸` marker, `session-item-active` CSS class, and amber-colored timestamp.
 - **Relative Timestamps**: Session dates are shown as relative times (e.g., "2h ago", "3d ago") for quick scanning.
 - **Click Handling**: Uses a walk-up-the-tree approach (`while target is not None`) to find the `SessionItem` ancestor, fixing fragile `event.widget` checks with nested markup labels.
+- **Hover Affordance**: `.session-item:hover` adds a left-border accent (`$c-accent-dim`) to signal interactivity. The active session's hover preserves the primary border.
+- **Smart Refresh**: `load_sessions()` tracks `_last_session_ids` and compares against the current filesystem state. It skips the full `remove_children()` + remount cycle when nothing has changed, preventing visible flicker. The `_needs_active_update()` helper detects when only the active marker changed.
+- **Deferred Session Creation**: Session folders are **not** created on app startup. The folder is lazily materialized in `on_history_input_submitted` (via `scribe.session_dir.mkdir()`) immediately before `load_sessions()` is called, so the sidebar shows the new session on the first prompt.
 
-## 11. Timeline Widget Hierarchy
+## 12. Turn Counter Semantics
+
+- **Definition**: The turn counter (`turn_count` in `CitrineOS`) represents which user prompt is currently active.
+- **Increment Timing**: The counter increments at the start of `on_history_input_submitted` — but only for turns 2+. The guard `if self.chat_history:` ensures the first prompt stays at T01.
+- **Why not after agent response?**: Incrementing after `execute_turn()` would cause T02 to appear immediately after the first agent response, before the user has sent a second prompt. This is misleading.
+- **Sync**: `_sync_turn_count()` pushes the value to both `AgentStatePanel.turn_count` and `StatusBar.turn_display`.
+
+## 13. Timeline Widget Hierarchy
 
 The `#chat-timeline` (`VerticalScroll`) contains widgets in this order for each turn:
 
 ```text
-TurnHeader
+TurnHeader (Rule + turn label)
 UserMessage
 WorkGroup (collapsible)
 ├── _WorkGroupHeader (chevron + summary)
 └── _content (Vertical)
     ├── ThinkingMessage (collapsible)
-    ├── ToolTerminalWidget (collapsible)
+    ├── ToolTerminalWidget (collapsible, with status badge)
     ├── AgentMessage (intermediate narration)
     ├── SystemMessage
     ├── Static (directory trees)
@@ -102,7 +131,7 @@ AgentMessage (final response, mounted via mount_agent_response)
 - **Outside the WorkGroup**: The final agent response is mounted directly on the timeline after `end_work_group()` is called. The `mount_agent_response()` bridge method creates a pre-rendered `AgentMessage` (no streaming animation) to avoid flash-then-restream artifacts.
 - **Error Recovery**: If the agent loop throws an exception, `end_work_group()` is called in the exception handler to prevent a dangling open work group.
 
-## 12. Interactive Next Steps
+## 14. Interactive Next Steps
 
 - **Purpose**: The agent can optionally provide clickable "Next Steps" buttons at the end of its final response to guide the user's workflow.
 - **Generation**: Extracted from the `next_steps` array inside the `final_response` tool payload.
