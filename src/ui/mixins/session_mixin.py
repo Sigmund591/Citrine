@@ -1,32 +1,48 @@
 # Citrine v0.1.5
 # src/ui/mixins/session_mixin.py
-# Version: 1
+# Version: 3
 # Purpose: Session loading logic extracted from CitrineOS to keep the god
 #          class smaller and this 90-line method independently testable.
 #
 # Usage:
 #   class CitrineOS(UIBridgeMixin, MurmurMixin, SessionMixin, App):
 #       ...
-#
-# Requirements — the host class MUST provide these attributes:
-#   self._timeline      VerticalScroll widget (or None)
-#   self._panel         AgentStatePanel widget (or None)
-#   self.tool_executor  ToolExecutor instance
-#   self.agent          ReActAgent instance (or None)
-#   self.chat_history   list[dict]
-#   self.turn_count     int
-#   WORKSPACE_ROOT      Path (module-level constant)
 
 from __future__ import annotations
 
 import json
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
-    pass  # Avoid circular imports
+    from src.memory.memory_scribe import MemoryScribe
 
 logger = logging.getLogger("citrine.session")
+
+
+class _SessionHost(Protocol):
+    """Structural interface that the host class (CitrineOS) must satisfy.
+
+    Declared only for type-checker visibility — never instantiated at runtime.
+    Annotating ``self`` in ``load_session`` as ``_SessionHost`` lets Pyright
+    resolve attribute access on host-class methods and state without touching
+    the runtime MRO.
+
+    All signatures must exactly match the real implementations on CitrineOS /
+    UIBridgeMixin so the Protocol assignment check in main.py passes.
+    """
+
+    # ── State attributes set/read by load_session ──────────────────────────
+    chat_history: list[dict[str, Any]]
+    turn_count: int
+    session_id: str | None
+    scribe: MemoryScribe | None
+    turns_folder: str | None
+
+    # ── Methods called from load_session ───────────────────────────────────
+    def update_status(self, state=None, tps=None, ctx_pct=None) -> None: ...
+    def action_clear_chat(self, notify: bool = True) -> None: ...
+    def info(self, msg: str) -> None: ...
 
 
 class SessionMixin:
@@ -39,7 +55,7 @@ class SessionMixin:
     (e.g. from ``on_session_panel_session_selected``).
     """
 
-    async def load_session(self, session_id: str) -> None:
+    async def load_session(self: _SessionHost, session_id: str) -> None:
         """Load an existing session from disk and re-render it in the timeline.
 
         Steps:
@@ -56,7 +72,7 @@ class SessionMixin:
 
         workspace_root: Path = _main_module.WORKSPACE_ROOT
 
-        self.update_status(f"Loading session {session_id}...", None, None)
+        self.update_status(f"Loading session {session_id}...")
 
         # 1. Clear current chat UI without notification spam
         self.action_clear_chat(notify=False)
@@ -140,7 +156,7 @@ class SessionMixin:
             self.turn_count = self.chat_history[-1].get("turn", 0) + 1
             if timeline:
                 timeline.scroll_end(animate=False)
-            self.update_status("Idle", None, None)
+            self.update_status("Idle")
         else:
-            self.update_status("Idle", None, None)
+            self.update_status("Idle")
             self.info("Created new session context for older session.")

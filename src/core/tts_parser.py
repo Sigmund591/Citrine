@@ -655,7 +655,7 @@ def sanitize_text(text: str) -> str:
     # 14. Expand ordinals (1st, 2nd, 3rd, etc.)
     def replace_ordinal(match: re.Match) -> str:
         ordinal = match.group(0).lower()
-        return _ORDINAL_MAP.get(ordinal, ordinal)
+        return _ORDINAL_MAP.get(ordinal) or ordinal
 
     result = re.sub(r"\b\d{1,2}(?:st|nd|rd|th)\b", replace_ordinal, result, flags=re.IGNORECASE)
 
