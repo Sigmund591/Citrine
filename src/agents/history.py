@@ -1,24 +1,21 @@
 # Citrine v0.1.5
 # src/agents/history.py
-# Version: 1
+# Version: 2
 # Purpose: Context hygiene, token-aware trimming, and history management.
 
 from typing import Any, Optional
 import re
 
-import tiktoken
+from src.core.llm_utils import estimate_tokens as _estimate_tokens_str
 
 
 def estimate_tokens(msg: dict) -> int:
+    """Estimate token count for a message dict, caching in `_tokens`."""
     if "_tokens" in msg:
         return msg["_tokens"]
     content_str = str(msg.get("content", ""))
     overhead = 50 + (100 if "tool_calls" in msg else 0)
-    try:
-        enc = tiktoken.get_encoding("cl100k_base")
-        tokens = len(enc.encode(content_str)) + overhead
-    except Exception:
-        tokens = (len(content_str) // 3) + overhead
+    tokens = _estimate_tokens_str(content_str) + overhead
     msg["_tokens"] = tokens
     return tokens
 
@@ -130,11 +127,7 @@ def append_history(
         entry["tool_call_id"] = tool_call_id
 
     # Pre-compute token estimate once upon insertion
-    try:
-        enc = tiktoken.get_encoding("cl100k_base")
-        entry["_tokens"] = len(enc.encode(content)) + 50
-    except Exception:
-        entry["_tokens"] = (len(content) // 3) + 50
+    entry["_tokens"] = _estimate_tokens_str(content) + 50
     chat_history.append(entry)
 
 
@@ -212,11 +205,7 @@ def apply_compression(
         "timestamp": timestamp,
         "turn": turn,
     }
-    try:
-        enc = tiktoken.get_encoding("cl100k_base")
-        compressed_msg["_tokens"] = len(enc.encode(compressed_msg["content"])) + 50
-    except Exception:
-        compressed_msg["_tokens"] = (len(compressed_msg["content"]) // 3) + 50
+    compressed_msg["_tokens"] = _estimate_tokens_str(compressed_msg["content"]) + 50
 
     del chat_history[start_idx : end_idx + 1]
     chat_history.insert(start_idx, compressed_msg)

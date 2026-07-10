@@ -1,10 +1,11 @@
 # Citrine v0.1.5
 # src/agents/middleware.py
-# Version: 1
+# Version: 2
 import copy
 import json
-import litellm
 from typing import Any
+
+from src.core.llm_utils import estimate_tokens as _estimate_tokens_str
 
 class PromptMiddleware:
     def __init__(self, citrine_model: str, payload_token_threshold: int):
@@ -36,12 +37,7 @@ class PromptMiddleware:
             # Auto-Framing (Prompt Middleware) for large user payloads
             if msg["role"] == "user":
                 if "_tokens" not in msg:
-                    try:
-                        msg["_tokens"] = litellm.token_counter(
-                            model=self.citrine_model, text=content
-                        )
-                    except Exception:
-                        msg["_tokens"] = (len(content) // 3) + 50
+                    msg["_tokens"] = _estimate_tokens_str(content) + 50
                 
                 if msg["_tokens"] > self.payload_token_threshold:
                     if "<context_document" not in content:
@@ -71,13 +67,7 @@ class PromptMiddleware:
                 new_msg["tool_call_id"] = msg["tool_call_id"]
 
             if "_tokens" not in msg:
-                try:
-                    # Accurately count tokens using the model's actual tokenizer
-                    msg["_tokens"] = litellm.token_counter(
-                        model=self.citrine_model, text=content
-                    )
-                except Exception:
-                    msg["_tokens"] = (len(content) // 3) + 50
+                msg["_tokens"] = _estimate_tokens_str(content) + 50
 
             new_msg["_tokens"] = msg["_tokens"]
             request_messages.append(new_msg)

@@ -764,9 +764,10 @@ class ReActAgent:
             self.ui.print_directory_tree(target, tool_result)
 
     async def _truncate_and_save_tool_result(self, loop_messages: list, tool_name: str, tool_result: str) -> str:
-        current_tokens = sum(m.get("_tokens", len(str(m.get("content", ""))) // 3 + 50) for m in loop_messages)
+        from src.agents.history import estimate_tokens as _estimate_msg_tokens
+        current_tokens = sum(_estimate_msg_tokens(m) for m in loop_messages)
         safe_token_budget = max(1000, self.context_window - current_tokens - 1000)
-        max_chars = min(self.max_tool_result_chars_base, safe_token_budget * 3)
+        max_chars = min(self.max_tool_result_chars_base, safe_token_budget * 4)
         
         if len(tool_result) > max_chars and tool_name not in ("read_file", "file_system_op"):
             safe_name = f"tool_out_{tool_name}_{uuid.uuid4().hex[:8]}.txt"
