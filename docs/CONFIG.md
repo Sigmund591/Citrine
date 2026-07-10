@@ -405,7 +405,6 @@ workspace:
   ignore_dirs: [.git, node_modules, .citrine, __pycache__, venv, .venv, dist, build, target]
 ```
 
-
 ---
 
 ## Design Decisions & Rationale
