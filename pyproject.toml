@@ -9,37 +9,36 @@ description = "Unified Agentic System for local LLMs"
 requires-python = ">=3.11"
 
 dependencies = [
-    "pydantic>=2.7,<3",       # Core data schemas and rigid XML tool validation
-    "litellm>=1.83.7",        # Universal API translation layer (Pinned for Gemma 4 bug)
-    "pyyaml>=6.0,<7",         # config.yaml parsing
+    "pydantic>=2.7,<3",          # Core data schemas and rigid XML tool validation
+    "litellm>=1.83.7",           # Universal API translation layer (Pinned for Gemma 4 bug)
+    "pyyaml>=6.0,<7",            # config.yaml parsing
     "python-dotenv>=1.0.0",
-    "rich>=13.0.0",           # Rich terminal rendering (used by Textual)
-    "textual>=0.50.0",        # Async TUI framework — replaces prompt_toolkit
-    "trafilatura>=1.9.0",     # Advanced HTML to Text parsing
-    "mcp>=1.2.0",             # Model Context Protocol Python SDK
-    "sqlite-vec>=0.1.9",      # Vector search for SQLite
-    "tiktoken>=0.7.0",        # Tokenizer
-    "aiosqlite>=0.20.0",      # Async SQLite (used in memory/database.py)
-    "kokoro>=0.3.4",          # Local TTS engine
-    "sounddevice>=0.4.7",     # Audio playback for TTS
-    "torch>=2.0.0",           # Required by Kokoro TTS
-    "numpy>=1.24.0",          # Required by Kokoro TTS
-    "RealtimeSTT>=1.0.0", # Local STT engine
-    "silero-vad>=6.0.0",      # Required by RealtimeSTT VAD
-    "PyAudio>=0.2.14",        # Required for RealtimeSTT audio capture
-    "soundfile>=0.12.1",      # Required by Kokoro/STT
-    "ollama>=0.5.0",          # Optional Ollama integration
-    "duckduckgo-search>=6.0.0", # Web search
-    "ddgs>=9.14.0",           # Web search
+    "rich>=13.0.0",              # Rich terminal rendering (used by Textual)
+    "textual>=0.50.0",           # Async TUI framework — replaces prompt_toolkit
+    "trafilatura>=1.9.0",        # Advanced HTML to Text parsing
+    "mcp>=1.2.0",                # Model Context Protocol Python SDK
+    "sqlite-vec>=0.1.9",         # Vector search for SQLite
+    "tiktoken>=0.7.0",           # Tokenizer
+    "aiosqlite>=0.20.0",         # Async SQLite (used in memory/database.py)
+    "kokoro>=0.3.4",             # Local TTS engine
+    "sounddevice>=0.4.7",        # Audio playback for TTS
+    "torch>=2.0.0",              # Required by Kokoro TTS
+    "numpy>=1.24.0",             # Required by Kokoro TTS
+    "RealtimeSTT>=1.0.0",        # Local STT engine
+    "silero-vad>=6.0.0",         # Required by RealtimeSTT VAD
+    "PyAudio>=0.2.14",           # Required for RealtimeSTT audio capture
+    "soundfile>=0.12.1",         # Required by Kokoro/STT
+    "ollama>=0.5.0",             # Optional Ollama integration
+    "ddgs>=9.14.0",              # Web search
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0,<9",
     "pytest-asyncio>=0.23,<1",
-    "requests>=2.31.0,<3",    # Used in live kernel testing
+    "requests>=2.31.0,<3",       # Used in live kernel testing
     "ruff>=0.4,<1",
-    "textual-dev>=1.0.0",     # Provides `textual run --dev` and devtools
+    "textual-dev>=1.0.0",        # Provides `textual run --dev` and devtools
 ]
 
 [tool.pyright]

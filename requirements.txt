@@ -31,7 +31,6 @@ aiosqlite>=0.20.0
 
 # ── Optional Dependencies ──────────────────────────────────────────────────────
 ollama>=0.5.0
-duckduckgo-search>=6.0.0
 ddgs>=9.14.0
 
 # TTS & STT Dependencies
