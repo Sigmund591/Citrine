@@ -224,12 +224,6 @@ Controls the DreamLoop, daemon, session management, and user profile.
 | Category | Key | Type | Default | Description |
 | :--- | :--- | :--- | :--- | :--- |
 | `workspace` | `ignore_dirs` | `list` | `[.git, node_modules]` | Dirs excluded from FILE_TREE.md |
-| `mcp` | `transport` | `str` | `sse` | Transport layer protocol (stdio/sse) |
-| `mcp` | `managed` | `bool` | `true` | Spawn MCP server automatically |
-| `mcp` | `server_url` | `str` | `http://127.0.0.1` | Base URL for the SSE server |
-| `mcp` | `port` | `int` | `8000` | TCP port for the SSE server |
-| `mcp` | `connect_timeout` | `int` | `10` | Seconds to wait for server |
-| `mcp` | `max_retries` | `int` | `5` | Connection retry attempts |
 | `ui` | `max_recent_tools`| `int` | `8` | Max tool calls shown in history |
 | `(root)` | `verbose` | `bool` | `false` | Prints prompt and raw response to terminal |
 
@@ -248,7 +242,7 @@ Citrine/
 │   ├── PROMPT_ARCHITECTURE.md# Guidelines on system prompt construction and constraints
 │   ├── REACT_LOOP.md         # Explains the core ReAct agent execution model
 │   ├── STT_ENGINE.md         # Whisper Speech-to-Text integration — real-time transcription, daemon process isolation
-│   ├── TOOL_SYSTEM.md        # Reference for MCP-based tool implementations
+│   ├── TOOL_SYSTEM.md        # Reference for FastMCP-based tool implementations
 │   ├── TTS_CONVENTIONS.md    # Text-to-speech routing and configuration
 │   ├── UI_CONVENTIONS.md     # Guidelines for Textual-based UI development
 │   └── WIKI_LOOP.md          # Details the background workspace wiki generation
@@ -330,7 +324,7 @@ Each subsystem has its own deep-dive document in `docs/`:
 | Document | Covers |
 | --- | --- |
 | [ReAct Loop](docs/REACT_LOOP.md) | The orchestration engine — turn lifecycle, tool dispatch, budget enforcement, stuck-agent recovery, streaming, context hygiene |
-| [Tool System](docs/TOOL_SYSTEM.md) | FastMCP registry, MCP server/client, built-in tool catalog, skill playbooks, security model, authoring guide |
+| [Tool System](docs/TOOL_SYSTEM.md) | FastMCP registry, built-in tool catalog, skill playbooks, security model, authoring guide |
 | [Memory System](docs/MEMORY_SYSTEM.md) | Five-level memory architecture — prompt injection, session timeline, instant memory, semantic search, DreamLoop consolidation |
 | [Dream Loop](docs/DREAM_LOOP.md) | Background task orchestration — session consolidation, idle daemon, memory promotion |
 | [Workspace Wiki](docs/WIKI_LOOP.md) | Background codebase scanning, file tree ingestion, automated architectural mapping |
