@@ -327,8 +327,6 @@ class ReActAgent:
             "</system_notice>"
         )
 
-        # (Mid-session compression removed so UI visual state is preserved perfectly)
-
         request_messages = self.middleware.format_request(
             chat_history, system_content
         )
@@ -350,43 +348,9 @@ class ReActAgent:
 
         try:
             for iteration in range(active_max_iterations):
-                # Context hygiene: clear stale tool results, then trim if still over budget.
-                clear_old_tool_uses(
-                    request_messages,
-                    safe_token_threshold=max(4000, self.context_window - 1500),
+                loop_messages, budget_exhausted = self._prepare_iteration_messages(
+                    request_messages, iteration, active_max_iterations, tools_used, active_tool_budget
                 )
-                trim_request_messages(
-                    request_messages,
-                    max_tokens=max(4000, self.context_window - 1000),
-                    model=self.citrine_model,
-                )
-
-                loop_messages = list(request_messages)
-                budget_exhausted = (
-                    iteration == active_max_iterations - 1
-                    or tools_used >= active_tool_budget * 2
-                )
-
-                # Preventive: warn the model when tools are off the table.
-                if budget_exhausted:
-                    loop_messages.append(
-                        {
-                            "role": "user",
-                            "content": (
-                                "<system_notice>\nABSOLUTE TOOL BUDGET OR MAX ITERATIONS REACHED. You may NOT call any more tools. "
-                                "Respond to the user NOW using ONLY the information you have already gathered.\n</system_notice>"
-                            ),
-                        }
-                    )
-                elif tools_used >= active_tool_budget:
-                    already_warned = any("begin converging" in m.get("content", "") for m in loop_messages)
-                    if not already_warned:
-                        loop_messages.append(
-                            {
-                                "role": "user",
-                                "content": f"<system_notice>\nYou have used {tools_used} of ~{active_tool_budget} expected tools; begin converging.\n</system_notice>"
-                            }
-                        )
 
                 request = KernelRequest(
                     messages=loop_messages,
@@ -398,9 +362,6 @@ class ReActAgent:
                     tools=self.tool_registry.get_litellm_tools() if not budget_exhausted else None
                 )
 
-                # ------------------------------------------------------
-                # Generate Response (Streaming)
-                # ------------------------------------------------------
                 if not budget_exhausted:
                     self.ui.update_status(state="Thinking")
                 else:
@@ -427,472 +388,16 @@ class ReActAgent:
                 timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 current_turn = chat_history[-1].get("turn", 0) if chat_history else 0
 
-                # Log raw output for debugging and thinking analysis
                 await self.scribe.log_raw_response(raw_text, current_turn, tool_calls)
 
-                # ----------------------------------------------------------
-                # Tool-call branch
-                # ----------------------------------------------------------
                 if tool_calls and tools_used < active_tool_budget * 2:
-                    # Sanitize malformed JSON in tool calls to prevent LiteLLM crashes on the next iteration
-                    import copy
-
-                    sanitized_tool_calls = []
-                    for tc in tool_calls:
-                        tc_copy = copy.deepcopy(tc)
-                        args_str = "{}"
-                        try:
-                            args_str = tc_copy.get("function", {}).get(
-                                "arguments", "{}"
-                            )
-                            if not isinstance(args_str, str):
-                                args_str = json.dumps(args_str)
-                            json.loads(args_str)
-                        except json.JSONDecodeError:
-                            if "function" in tc_copy:
-                                tc_copy["_citrine_error"] = f"[TOOL ERROR] arguments were not valid JSON: {args_str[:200]}"
-                                tc_copy["function"]["arguments"] = "{}"
-                        sanitized_tool_calls.append(tc_copy)
-                    tool_calls = sanitized_tool_calls
-
-                    assistant_msg: dict = {
-                        "role": "assistant",
-                        "content": clean_text.strip(),
-                        "tool_calls": tool_calls,
-                    }
-                    request_messages.append(assistant_msg)
-
-                    # Only append to persistent history if this isn't a pure final_response.
-                    # final_response content gets its own append_history at the decode site below.
-                    is_only_final = all(
-                        tc.get("function", {}).get("name") == "final_response"
-                        for tc in tool_calls if tc.get("type") != "error"
+                    is_final_response, budget_blown, any_errors, tools_used, repeat_count, recent_sigs = await self._dispatch_tool_calls(
+                        request_messages, chat_history, tool_calls, clean_text, tools_used, active_tool_budget,
+                        iteration, active_max_iterations, timestamp, current_turn, recent_sigs, repeat_count, turn_id, telemetry
                     )
-                    if not is_only_final:
-                        append_history(
-                            chat_history,
-                            "assistant",
-                            clean_text,
-                            clean_text,
-                            timestamp,
-                            current_turn,
-                            tool_calls=tool_calls,
-                        )
-
-                    any_errors = False
-                    is_final_response = False
-                    budget_blown = False
-                    current_turn_sigs: list[str] = []
-                    for tc in tool_calls:
-                        if (
-                            tools_used >= active_tool_budget * 2
-                            or iteration >= active_max_iterations - 1
-                        ):
-                            # CRITICAL: We cannot 'break' here. We must append a tool response for every tool call
-                            # generated in the assistant message, otherwise the OpenAI API will crash (HTTP 400).
-                            tool_name = (
-                                tc.get("function", {}).get("name", "unknown")
-                                if isinstance(tc, dict)
-                                else "unknown"
-                            )
-                            err_msg = "[TOOL ERROR] Absolute tool budget exceeded. Call aborted."
-                            err_boundary_id = uuid.uuid4().hex[:6]
-                            err_msg_wrapped = (
-                                f"<tool_response_{err_boundary_id}>\n{err_msg}\n</tool_response_{err_boundary_id}>"
-                            )
-
-                            request_messages.append(
-                                {
-                                    "role": "tool",
-                                    "tool_call_id": tc.get("id"),
-                                    "name": tool_name,
-                                    "content": err_msg_wrapped,
-                                }
-                            )
-                            append_history(
-                                chat_history,
-                                "tool",
-                                err_msg_wrapped,
-                                err_msg_wrapped,
-                                timestamp,
-                                current_turn,
-                                name=tool_name,
-                                tool_call_id=tc.get("id"),
-                            )
-                            any_errors = True
-                            budget_blown = True
-                            continue
-
-                        if tc.get("_citrine_error"):
-                            tool_name = tc.get("function", {}).get("name", "unknown")
-                            target = "JSON Parse"
-                            tool_result = tc["_citrine_error"]
-                            status = "error"
-                            any_errors = True
-                            tools_used += 1
-                            budget_remaining = active_tool_budget - tools_used
-                            self.ui.create_streaming_terminal(
-                                tc.get("id"), tool_name, target
-                            )
-                            self.ui.stream_to_terminal(tc.get("id"), tool_result)
-                            self.ui.print_tool_call(
-                                tool_name,
-                                target,
-                                len(tool_result),
-                                status,
-                                budget=budget_remaining,
-                                content=tool_result,
-                            )
-                            self.ui.update_tool_budget(tools_used, active_tool_budget)
-                            last_sig = None
-                            repeat_count = 0
-                            
-                            err_boundary_id = uuid.uuid4().hex[:6]
-                            err_msg_wrapped = (
-                                f"[Metadata: Time={datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | Turn={current_turn} | Tools={tools_used}/{active_tool_budget}]\n"
-                                f"<tool_response_{err_boundary_id}>\n{tool_result}\n</tool_response_{err_boundary_id}>"
-                            )
-                            request_messages.append(
-                                {
-                                    "role": "tool",
-                                    "tool_call_id": tc.get("id"),
-                                    "name": tool_name,
-                                    "content": err_msg_wrapped,
-                                }
-                            )
-                            append_history(
-                                chat_history,
-                                "tool",
-                                err_msg_wrapped,
-                                err_msg_wrapped,
-                                timestamp,
-                                current_turn,
-                                name=tool_name,
-                                tool_call_id=tc.get("id"),
-                            )
-                            continue
-                            
-                        if tc.get("type") == "error":
-                            tool_name = "system_parser"
-                            target = "Syntax"
-                            tool_result = f"[TOOL ERROR] {tc.get('error')}"
-                            status = "error"
-                            any_errors = True
-                            tools_used += 1
-                            budget_remaining = active_tool_budget - tools_used
-                            self.ui.create_streaming_terminal(
-                                tc.get("id"), tool_name, target
-                            )
-                            self.ui.stream_to_terminal(tc.get("id"), tool_result)
-                            self.ui.print_tool_call(
-                                tool_name,
-                                target,
-                                len(tool_result),
-                                status,
-                                budget=budget_remaining,
-                                content=tool_result,
-                            )
-                            self.ui.update_tool_budget(tools_used, active_tool_budget)
-                            last_sig = None
-                            repeat_count = 0
-                        else:
-                            tool_name = tc.get("function", {}).get("name", "")
-                            arguments_raw = tc.get("function", {}).get(
-                                "arguments", "{}"
-                            )
-
-                            if tool_name == "final_response":
-                                try:
-                                    args_for_target = (
-                                        json.loads(arguments_raw)
-                                        if isinstance(arguments_raw, str)
-                                        else arguments_raw
-                                    )
-                                    if isinstance(args_for_target, dict):
-                                        final_text = args_for_target.get("content", "")
-                                        next_steps = args_for_target.get("next_steps", [])
-                                    else:
-                                        final_text = str(arguments_raw)
-                                        next_steps = []
-                                except Exception:
-                                    final_text = str(arguments_raw)
-                                    next_steps = []
-
-                                # Finalize and collapse the work group before mounting the final response
-                                self.ui.end_work_group()
-
-                                # Mount the final response instantly (no re-streaming)
-                                self.ui.mount_agent_response(final_text, title=self.citrine_model, next_steps=next_steps)
-                                
-                                try:
-                                    from src.core.tts_engine import tts
-                                    from src.core.tts_parser import clean_for_tts
-                                    
-                                    # clean_for_tts now handles code blocks, markdown, emojis, etc.
-                                    clean_text_tts = clean_for_tts(final_text)
-                                    if clean_text_tts:
-                                        tts.speak(clean_text_tts)
-                                except Exception:
-                                    pass
-
-                                append_history(
-                                    chat_history,
-                                    "assistant",
-                                    final_text,
-                                    final_text,
-                                    timestamp,
-                                    current_turn,
-                                )
-                                is_final_response = True
-                                break
-
-                            sig = _sig(tool_name, arguments_raw)
-
-                            # Resolve a display target (path/dir/pattern/func/query) for the UI line.
-                            target = ""
-                            try:
-                                args_for_target = (
-                                    json.loads(arguments_raw)
-                                    if isinstance(arguments_raw, str)
-                                    else arguments_raw
-                                )
-                                if isinstance(args_for_target, dict):
-                                    if "path" in args_for_target:
-                                        target = str(args_for_target["path"])
-                                        s_line = args_for_target.get("start_line")
-                                        e_line = args_for_target.get("end_line")
-                                        if s_line is not None or e_line is not None:
-                                            target += f" (Lines {s_line or '?'}→{e_line or '?'})"
-                                    else:
-                                        target = str(
-                                            args_for_target.get("directory")
-                                            or args_for_target.get("skill_name")
-                                            or args_for_target.get("pattern")
-                                            or args_for_target.get("func_name")
-                                            or args_for_target.get("query")
-                                            or ""
-                                        )
-                                        
-                                    if "action" in args_for_target:
-                                        action_val = str(args_for_target["action"])
-                                        target = f"{action_val} {target}".strip()
-                            except Exception:
-                                target = ""
-
-                            # Update UI *before* dispatch so the user knows what is freezing the background thread
-                            self.ui.update_status(state=f"Executing {tool_name}")
-                            self.ui.create_streaming_terminal(
-                                tc.get("id"), tool_name, target
-                            )
-                            start_ts = time.monotonic()
-                            tool_result = self.tool_registry.dispatch(
-                                tool_name, arguments_raw
-                            )  # type: ignore
-                            if asyncio.iscoroutine(tool_result):
-                                tool_result = await tool_result
-                            
-                            display_text = str(tool_result)
-                            if tool_name == "update_scratchpad" and "[SYSTEM SUCCESS]" in display_text:
-                                try:
-                                    args_for_target = (
-                                        json.loads(arguments_raw)
-                                        if isinstance(arguments_raw, str)
-                                        else arguments_raw
-                                    )
-                                    if isinstance(args_for_target, dict) and "content" in args_for_target:
-                                        display_text += f"\n\n--- Scratchpad Content ---\n{args_for_target['content']}"
-                                except Exception:
-                                    pass
-
-                            self.ui.stream_to_terminal(tc.get("id"), display_text)
-                            duration_ms = int((time.monotonic() - start_ts) * 1000)
-
-                            is_error = tool_result.startswith(
-                                "[TOOL ERROR]"
-                            ) or tool_result.startswith("[ERROR]")
-                            status = "error" if is_error else "success"
-
-                            # Smart Polling Loop Detector
-                            normalized_result = re.sub(r'\d+', '', tool_result)
-                            result_hash = hashlib.sha1(
-                                normalized_result.encode("utf-8", errors="ignore")
-                            ).hexdigest()
-                            full_sig = f"{sig}|{result_hash}"
-                            current_turn_sigs.append(full_sig)
-
-                            if is_error:
-                                any_errors = True
-                            tools_used += 1
-
-                            budget_remaining = active_tool_budget - tools_used
-                            self.ui.print_tool_call(
-                                tool_name,
-                                target,
-                                len(tool_result),
-                                status,
-                                budget=budget_remaining,
-                                content=tool_result,
-                                duration_ms=duration_ms,
-                            )
-                            self.ui.update_tool_budget(tools_used, active_tool_budget)
-                            target_clean = re.sub(r"\s*\(Lines.*?\)$", "", target)
-                            if (
-                                tool_name in ("read_file", "file_system_op")
-                                and "skills/" in target_clean.replace("\\", "/")
-                                and target_clean.endswith("SKILL.md")
-                            ) or tool_name == "load_skill":
-                                if status == "success":
-                                    try:
-                                        if tool_name == "load_skill":
-                                            skill_name = target_clean
-                                        else:
-                                            parts = target_clean.replace(
-                                                "\\", "/"
-                                            ).split("/")
-                                            skill_name = (
-                                                parts[-2]
-                                                if len(parts) >= 2
-                                                else "Unknown"
-                                            )
-
-                                        formatted_skill = (
-                                            skill_name.replace("-", " ")
-                                            .replace("_", " ")
-                                            .title()
-                                        )
-                                        self.ui.set_turn(turn_id, formatted_skill)
-
-                                        # Parse tool_result for [UNLOCKED_TOOLS: ...] structured marker (emitted by load_skill).
-                                        # Falls back to the legacy allowed-tools: frontmatter regex for backward compatibility.
-                                        match = re.search(
-                                            r"\[UNLOCKED_TOOLS:\s*([^\]]+)\]", tool_result
-                                        )
-                                        if not match:
-                                            # Legacy fallback: parse from SKILL.md frontmatter text
-                                            match = re.search(
-                                                r"allowed-tools:\s*(.+)", tool_result
-                                            )
-                                        if match:
-                                            allowed_tools = re.findall(
-                                                r"[\w_-]+", match.group(1)
-                                            )
-                                            for t_name in allowed_tools:
-                                                if hasattr(
-                                                    self.tool_registry, "unlock_tool"
-                                                ):
-                                                    self.tool_registry.unlock_tool(
-                                                        t_name.strip()
-                                                    )
-                                                    self.ui.warn(
-                                                        f"Skill Unlocked Tool: {t_name.strip()}"
-                                                    )
-                                    except Exception:
-                                        pass
-
-                            if (tool_name == "list_dir" or (tool_name == "file_system_op" and '"action": "list"' in str(arguments_raw))) and status == "success":
-                                self.ui.print_directory_tree(target, tool_result)
-
-                        telemetry.emit(
-                            "CHAT_TOOL_CALL",
-                            tool_name=tool_name,
-                            target=target,
-                            status=status,
-                            output_char_count=len(tool_result),
-                        )
-
-                        # Calculate actual remaining token budget instead of hardcoded 6500
-                        current_tokens = sum(
-                            m.get("_tokens", len(str(m.get("content", ""))) // 3 + 50)
-                            for m in request_messages
-                        )
-                        safe_token_budget = max(
-                            1000, self.context_window - current_tokens - 1000
-                        )
-                        MAX_TOOL_RESULT_CHARS = min(self.max_tool_result_chars_base, safe_token_budget * 3)
-                        if (
-                            len(tool_result) > MAX_TOOL_RESULT_CHARS
-                            and tool_name not in ("read_file", "file_system_op")
-                        ):
-                            safe_name = (
-                                f"tool_out_{tool_name}_{uuid.uuid4().hex[:8]}.txt"
-                            )
-                            tool_results_path = str(
-                                Path(self.output_folder).parent / "tool_results"
-                            )
-                            out_path = await self.scribe.write_artifact(
-                                safe_name, tool_result, tool_results_path
-                            )
-
-                            tool_result_compact = llm_utils.truncate_output(
-                                tool_result, max_chars=MAX_TOOL_RESULT_CHARS
-                            )
-                            tool_result_compact += f"\n<system_notice>OUTPUT TOO LARGE: The full output ({len(tool_result)} chars) was saved to {out_path}. Do not re-run the same command. Instead, use grep/search tools, or read specific line ranges.</system_notice>\n"
-                        else:
-                            tool_result_compact = tool_result
-
-                        boundary_id = uuid.uuid4().hex[:6]
-                        tool_result_compact = (
-                            f"[Metadata: Time={datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | Turn={current_turn} | Tools={tools_used}/{active_tool_budget}]\n"
-                            f"<tool_response_{boundary_id}>\n{tool_result_compact}\n</tool_response_{boundary_id}>"
-                        )
-
-                        request_messages.append(
-                            {
-                                "role": "tool",
-                                "tool_call_id": tc.get("id"),
-                                "name": tool_name,
-                                "content": tool_result_compact,
-                            }
-                        )
-
-                        tool_result_str = tool_result_compact
-                        append_history(
-                            chat_history,
-                            "tool",
-                            tool_result_str,
-                            tool_result_str,
-                            timestamp,
-                            current_turn,
-                            name=tool_name,
-                            tool_call_id=tc.get("id"),
-                        )
-
 
                     if is_final_response or budget_blown:
                         break
-
-                    if current_turn_sigs in recent_sigs and current_turn_sigs:
-                        repeat_count += 1
-                    else:
-                        repeat_count = 0
-                        
-                    recent_sigs.append(current_turn_sigs)
-                    if len(recent_sigs) > 4:
-                        recent_sigs.pop(0)
-                        if repeat_count >= self.repeat_intercept_threshold:
-                            self.ui.warn("Stagnant multi-tool loop detected.")
-                            err_msg = (
-                                "<system_notice>\nSTAGNANT LOOP DETECTED: You executed the exact same sequence of tools "
-                                f"{repeat_count + 1} times consecutively, and the outputs were IDENTICAL every time. "
-                                "If you are polling for a change, the state has not changed. If you made a typo, you failed to correct it. "
-                                "Do not repeat this action again immediately. Rethink your approach.\n</system_notice>"
-                            )
-                            request_messages.append(
-                                {"role": "user", "content": err_msg}
-                            )
-                            append_history(
-                                chat_history,
-                                "user",
-                                err_msg,
-                                err_msg,
-                                timestamp,
-                                current_turn,
-                            )
-
-                            repeat_count = 0
-                            last_turn_sigs = []
-                    else:
-                        last_turn_sigs = current_turn_sigs
 
                     if any_errors:
                         request_messages.append(
@@ -906,26 +411,18 @@ class ReActAgent:
                                 ),
                             }
                         )
-
                     continue
 
-                # ----------------------------------------------------------
-                # Failed-to-progress fallback
-                # ----------------------------------------------------------
                 failed_to_progress = False
                 budget_failure = False
                 thought_failure = False
 
                 if tools_used >= active_tool_budget * 2 and not clean_text.strip():
-                    self.ui.warn(
-                        "Absolute tool budget exceeded, and model failed to output a final text response."
-                    )
+                    self.ui.warn("Absolute tool budget exceeded, and model failed to output a final text response.")
                     failed_to_progress = True
                     budget_failure = True
                 elif not tool_calls and not clean_text.strip():
-                    self.ui.warn(
-                        "Agent failed to output any tool calls or text response."
-                    )
+                    self.ui.warn("Agent failed to output any tool calls or text response.")
                     failed_to_progress = True
                     thought_failure = True
 
@@ -936,47 +433,342 @@ class ReActAgent:
                         break
 
                     ast_msg, usr_msgs, new_tools = self._handle_stuck_agent(
-                        clean_text,
-                        thinking,
-                        budget_failure,
-                        thought_failure,
-                        active_tool_budget,
+                        clean_text, thinking, budget_failure, thought_failure, active_tool_budget
                     )
                     request_messages.append(ast_msg)
                     request_messages.extend(usr_msgs)
                     if new_tools is not None:
                         tools_used = new_tools
-
                     continue
 
-                # ----------------------------------------------------------
-                # Normal termination
-                # ----------------------------------------------------------
-                # Close work group, then mount the response directly on the
-                # timeline so there is no flash-then-restream.
                 self.ui.end_work_group()
-
                 if clean_text.strip():
                     self.ui.mount_agent_response(clean_text, title=self.citrine_model)
 
-                append_history(
-                    chat_history,
-                    "assistant",
-                    clean_text,
-                    clean_text,
-                    timestamp,
-                    current_turn,
-                )
-
+                append_history(chat_history, "assistant", clean_text, clean_text, timestamp, current_turn)
                 break
 
         except Exception as e:
             self.ui.end_work_group()
             self.ui.error(f"Chat Error: {e}")
             telemetry.emit("AGENT_LOOP_ERROR", error=str(e))
-            # Crash recovery: persist whatever we have so far
             try:
                 await self.scribe.write_turn(turn_dir, turn_id, user_goal, chat_history)
             except Exception:
                 pass
             return
+
+    def _prepare_iteration_messages(
+        self, request_messages: list[dict[str, Any]], iteration: int, active_max_iterations: int, tools_used: int, active_tool_budget: int
+    ) -> tuple[list[dict[str, Any]], bool]:
+        clear_old_tool_uses(
+            request_messages,
+            safe_token_threshold=max(4000, self.context_window - 1500),
+        )
+        trim_request_messages(
+            request_messages,
+            max_tokens=max(4000, self.context_window - 1000),
+            model=self.citrine_model,
+        )
+
+        loop_messages = list(request_messages)
+        budget_exhausted = (
+            iteration == active_max_iterations - 1
+            or tools_used >= active_tool_budget * 2
+        )
+
+        if budget_exhausted:
+            loop_messages.append(
+                {
+                    "role": "user",
+                    "content": (
+                        "<system_notice>\nABSOLUTE TOOL BUDGET OR MAX ITERATIONS REACHED. You may NOT call any more tools. "
+                        "Respond to the user NOW using ONLY the information you have already gathered.\n</system_notice>"
+                    ),
+                }
+            )
+        elif tools_used >= active_tool_budget:
+            already_warned = any("begin converging" in m.get("content", "") for m in loop_messages)
+            if not already_warned:
+                loop_messages.append(
+                    {
+                        "role": "user",
+                        "content": f"<system_notice>\nYou have used {tools_used} of ~{active_tool_budget} expected tools; begin converging.\n</system_notice>"
+                    }
+                )
+        return loop_messages, budget_exhausted
+
+    async def _dispatch_tool_calls(
+        self, request_messages: list[dict], chat_history: list[dict], tool_calls: list[dict], clean_text: str, tools_used: int,
+        active_tool_budget: int, iteration: int, active_max_iterations: int, timestamp: str, current_turn: int,
+        recent_sigs: list[list[str]], repeat_count: int, turn_id: str, telemetry: TelemetryEmitter
+    ) -> tuple[bool, bool, bool, int, int, list[list[str]]]:
+        import copy
+        import json
+        
+        sanitized_tool_calls = []
+        for tc in tool_calls:
+            tc_copy = copy.deepcopy(tc)
+            args_str = "{}"
+            try:
+                args_str = tc_copy.get("function", {}).get("arguments", "{}")
+                if not isinstance(args_str, str):
+                    args_str = json.dumps(args_str)
+                json.loads(args_str)
+            except json.JSONDecodeError:
+                if "function" in tc_copy:
+                    tc_copy["_citrine_error"] = f"[TOOL ERROR] arguments were not valid JSON: {args_str[:200]}"
+                    tc_copy["function"]["arguments"] = "{}"
+            sanitized_tool_calls.append(tc_copy)
+        tool_calls = sanitized_tool_calls
+
+        assistant_msg: dict = {
+            "role": "assistant",
+            "content": clean_text.strip(),
+            "tool_calls": tool_calls,
+        }
+        request_messages.append(assistant_msg)
+
+        is_only_final = all(
+            tc.get("function", {}).get("name") == "final_response"
+            for tc in tool_calls if tc.get("type") != "error"
+        )
+        if not is_only_final:
+            append_history(
+                chat_history,
+                "assistant",
+                clean_text,
+                clean_text,
+                timestamp,
+                current_turn,
+                tool_calls=tool_calls,
+            )
+
+        any_errors = False
+        is_final_response = False
+        budget_blown = False
+        current_turn_sigs: list[str] = []
+
+        for tc in tool_calls:
+            if (tools_used >= active_tool_budget * 2 or iteration >= active_max_iterations - 1):
+                tool_name = tc.get("function", {}).get("name", "unknown") if isinstance(tc, dict) else "unknown"
+                err_msg = "[TOOL ERROR] Absolute tool budget exceeded. Call aborted."
+                err_boundary_id = uuid.uuid4().hex[:6]
+                err_msg_wrapped = f"<tool_response_{err_boundary_id}>\n{err_msg}\n</tool_response_{err_boundary_id}>"
+
+                request_messages.append({
+                    "role": "tool", "tool_call_id": tc.get("id"), "name": tool_name, "content": err_msg_wrapped
+                })
+                append_history(chat_history, "tool", err_msg_wrapped, err_msg_wrapped, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"))
+                any_errors = True
+                budget_blown = True
+                continue
+
+            if tc.get("_citrine_error"):
+                tool_name = tc.get("function", {}).get("name", "unknown")
+                tool_result = tc["_citrine_error"]
+                self._handle_tool_ui_error(tc, tool_name, "JSON Parse", tool_result, tools_used, active_tool_budget)
+                any_errors = True
+                tools_used += 1
+                repeat_count = 0
+                self._append_tool_error(request_messages, chat_history, tc, tool_name, tool_result, timestamp, current_turn, tools_used, active_tool_budget)
+                continue
+                
+            if tc.get("type") == "error":
+                tool_result = f"[TOOL ERROR] {tc.get('error')}"
+                self._handle_tool_ui_error(tc, "system_parser", "Syntax", tool_result, tools_used, active_tool_budget)
+                any_errors = True
+                tools_used += 1
+                repeat_count = 0
+                self._append_tool_error(request_messages, chat_history, tc, "system_parser", tool_result, timestamp, current_turn, tools_used, active_tool_budget)
+                continue
+
+            tool_name = tc.get("function", {}).get("name", "")
+            arguments_raw = tc.get("function", {}).get("arguments", "{}")
+
+            if tool_name == "final_response":
+                self._handle_final_response(arguments_raw, chat_history, timestamp, current_turn)
+                is_final_response = True
+                break
+
+            sig = _sig(tool_name, arguments_raw)
+            target = self._resolve_target(arguments_raw)
+
+            self.ui.update_status(state=f"Executing {tool_name}")
+            self.ui.create_streaming_terminal(tc.get("id"), tool_name, target)
+            start_ts = time.monotonic()
+            
+            tool_result = self.tool_registry.dispatch(tool_name, arguments_raw)  # type: ignore
+            if asyncio.iscoroutine(tool_result):
+                tool_result = await tool_result
+            
+            display_text = str(tool_result)
+            if tool_name == "update_scratchpad" and "[SYSTEM SUCCESS]" in display_text:
+                try:
+                    args_for_target = json.loads(arguments_raw) if isinstance(arguments_raw, str) else arguments_raw
+                    if isinstance(args_for_target, dict) and "content" in args_for_target:
+                        display_text += f"\n\n--- Scratchpad Content ---\n{args_for_target['content']}"
+                except Exception:
+                    pass
+
+            self.ui.stream_to_terminal(tc.get("id"), display_text)
+            duration_ms = int((time.monotonic() - start_ts) * 1000)
+
+            is_error = tool_result.startswith("[TOOL ERROR]") or tool_result.startswith("[ERROR]")
+            status = "error" if is_error else "success"
+
+            normalized_result = re.sub(r'\d+', '', tool_result)
+            result_hash = hashlib.sha1(normalized_result.encode("utf-8", errors="ignore")).hexdigest()
+            current_turn_sigs.append(f"{sig}|{result_hash}")
+
+            if is_error:
+                any_errors = True
+            tools_used += 1
+
+            self.ui.print_tool_call(
+                tool_name, target, len(tool_result), status, budget=active_tool_budget - tools_used, content=tool_result, duration_ms=duration_ms
+            )
+            self.ui.update_tool_budget(tools_used, active_tool_budget)
+            
+            self._handle_special_tool_ui(tool_name, target, status, tool_result, arguments_raw, turn_id)
+
+            telemetry.emit("CHAT_TOOL_CALL", tool_name=tool_name, target=target, status=status, output_char_count=len(tool_result))
+
+            tool_result_compact = await self._truncate_and_save_tool_result(request_messages, tool_name, tool_result)
+
+            boundary_id = uuid.uuid4().hex[:6]
+            tool_result_wrapped = (
+                f"[Metadata: Time={datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | Turn={current_turn} | Tools={tools_used}/{active_tool_budget}]\n"
+                f"<tool_response_{boundary_id}>\n{tool_result_compact}\n</tool_response_{boundary_id}>"
+            )
+
+            request_messages.append({"role": "tool", "tool_call_id": tc.get("id"), "name": tool_name, "content": tool_result_wrapped})
+            append_history(chat_history, "tool", tool_result_wrapped, tool_result_wrapped, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"))
+
+        if not is_final_response and not budget_blown:
+            if current_turn_sigs in recent_sigs and current_turn_sigs:
+                repeat_count += 1
+            else:
+                repeat_count = 0
+                
+            recent_sigs.append(current_turn_sigs)
+            if len(recent_sigs) > 4:
+                recent_sigs.pop(0)
+                if repeat_count >= self.repeat_intercept_threshold:
+                    self.ui.warn("Stagnant multi-tool loop detected.")
+                    err_msg = (
+                        "<system_notice>\nSTAGNANT LOOP DETECTED: You executed the exact same sequence of tools "
+                        f"{repeat_count + 1} times consecutively, and the outputs were IDENTICAL every time. "
+                        "If you are polling for a change, the state has not changed. If you made a typo, you failed to correct it. "
+                        "Do not repeat this action again immediately. Rethink your approach.\n</system_notice>"
+                    )
+                    request_messages.append({"role": "user", "content": err_msg})
+                    append_history(chat_history, "user", err_msg, err_msg, timestamp, current_turn)
+                    repeat_count = 0
+
+        return is_final_response, budget_blown, any_errors, tools_used, repeat_count, recent_sigs
+
+    def _handle_tool_ui_error(self, tc: dict, tool_name: str, target: str, result: str, tools_used: int, active_tool_budget: int):
+        self.ui.create_streaming_terminal(tc.get("id"), tool_name, target)
+        self.ui.stream_to_terminal(tc.get("id"), result)
+        self.ui.print_tool_call(tool_name, target, len(result), "error", budget=active_tool_budget - (tools_used + 1), content=result)
+        self.ui.update_tool_budget(tools_used + 1, active_tool_budget)
+
+    def _append_tool_error(self, request_messages: list, chat_history: list, tc: dict, tool_name: str, result: str, timestamp: str, current_turn: int, tools_used: int, active_tool_budget: int):
+        err_boundary_id = uuid.uuid4().hex[:6]
+        err_msg_wrapped = (
+            f"[Metadata: Time={datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | Turn={current_turn} | Tools={tools_used}/{active_tool_budget}]\n"
+            f"<tool_response_{err_boundary_id}>\n{result}\n</tool_response_{err_boundary_id}>"
+        )
+        request_messages.append({"role": "tool", "tool_call_id": tc.get("id"), "name": tool_name, "content": err_msg_wrapped})
+        append_history(chat_history, "tool", err_msg_wrapped, err_msg_wrapped, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"))
+
+    def _handle_final_response(self, arguments_raw: Any, chat_history: list, timestamp: str, current_turn: int):
+        import json
+        try:
+            args = json.loads(arguments_raw) if isinstance(arguments_raw, str) else arguments_raw
+            if isinstance(args, dict):
+                final_text = args.get("content", "")
+                next_steps = args.get("next_steps", [])
+            else:
+                final_text = str(arguments_raw)
+                next_steps = []
+        except Exception:
+            final_text = str(arguments_raw)
+            next_steps = []
+
+        self.ui.end_work_group()
+        self.ui.mount_agent_response(final_text, title=self.citrine_model, next_steps=next_steps)
+        
+        try:
+            from src.core.tts_engine import tts
+            from src.core.tts_parser import clean_for_tts
+            clean_text_tts = clean_for_tts(final_text)
+            if clean_text_tts:
+                tts.speak(clean_text_tts)
+        except Exception:
+            pass
+
+        append_history(chat_history, "assistant", final_text, final_text, timestamp, current_turn)
+
+    def _resolve_target(self, arguments_raw: Any) -> str:
+        import json
+        try:
+            args = json.loads(arguments_raw) if isinstance(arguments_raw, str) else arguments_raw
+            if isinstance(args, dict):
+                if "path" in args:
+                    target = str(args["path"])
+                    s_line, e_line = args.get("start_line"), args.get("end_line")
+                    if s_line is not None or e_line is not None:
+                        target += f" (Lines {s_line or '?'}→{e_line or '?'})"
+                    return target
+                
+                target = str(args.get("directory") or args.get("skill_name") or args.get("pattern") or args.get("func_name") or args.get("query") or "")
+                if "action" in args:
+                    target = f"{args['action']} {target}".strip()
+                return target
+        except Exception:
+            pass
+        return ""
+
+    def _handle_special_tool_ui(self, tool_name: str, target: str, status: str, tool_result: str, arguments_raw: Any, turn_id: str):
+        target_clean = re.sub(r"\s*\(Lines.*?\)$", "", target)
+        if (tool_name in ("read_file", "file_system_op") and "skills/" in target_clean.replace("\\", "/") and target_clean.endswith("SKILL.md")) or tool_name == "load_skill":
+            if status == "success":
+                try:
+                    if tool_name == "load_skill":
+                        skill_name = target_clean
+                    else:
+                        parts = target_clean.replace("\\", "/").split("/")
+                        skill_name = parts[-2] if len(parts) >= 2 else "Unknown"
+
+                    self.ui.set_turn(turn_id, skill_name.replace("-", " ").replace("_", " ").title())
+                    
+                    match = re.search(r"\[UNLOCKED_TOOLS:\s*([^\]]+)\]", tool_result)
+                    if not match:
+                        match = re.search(r"allowed-tools:\s*(.+)", tool_result)
+                    if match:
+                        for t_name in re.findall(r"[\w_-]+", match.group(1)):
+                            if hasattr(self.tool_registry, "unlock_tool"):
+                                self.tool_registry.unlock_tool(t_name.strip())
+                                self.ui.warn(f"Skill Unlocked Tool: {t_name.strip()}")
+                except Exception:
+                    pass
+
+        if (tool_name == "list_dir" or (tool_name == "file_system_op" and '"action": "list"' in str(arguments_raw))) and status == "success":
+            self.ui.print_directory_tree(target, tool_result)
+
+    async def _truncate_and_save_tool_result(self, request_messages: list, tool_name: str, tool_result: str) -> str:
+        current_tokens = sum(m.get("_tokens", len(str(m.get("content", ""))) // 3 + 50) for m in request_messages)
+        safe_token_budget = max(1000, self.context_window - current_tokens - 1000)
+        max_chars = min(self.max_tool_result_chars_base, safe_token_budget * 3)
+        
+        if len(tool_result) > max_chars and tool_name not in ("read_file", "file_system_op"):
+            safe_name = f"tool_out_{tool_name}_{uuid.uuid4().hex[:8]}.txt"
+            tool_results_path = str(Path(self.output_folder).parent / "tool_results")
+            out_path = await self.scribe.write_artifact(safe_name, tool_result, tool_results_path)
+
+            compact = llm_utils.truncate_output(tool_result, max_chars=max_chars)
+            return compact + f"\n<system_notice>OUTPUT TOO LARGE: The full output ({len(tool_result)} chars) was saved to {out_path}. Do not re-run the same command. Instead, use grep/search tools, or read specific line ranges.</system_notice>\n"
+        
+        return tool_result
