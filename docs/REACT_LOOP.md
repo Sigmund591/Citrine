@@ -18,9 +18,10 @@ The ReAct system spans several files:
 
 | File | Responsibility |
 | --- | --- |
-| [`agent_loop.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py) | The `ReActAgent` class: turn setup, the main loop, tool dispatch, budget enforcement, stuck-agent recovery |
+| [`agent_loop.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py) | The `ReActAgent` class: turn setup, the main loop, tool dispatch, budget enforcement, stuck-agent recovery. Uses `DispatchResult` / `TurnContext` dataclasses for structured state flow. |
 | [`interfaces.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/interfaces.py) | Defines `AgentUIBridge` protocol establishing the formal typing boundary between the agent and the TUI |
-| [`history.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/history.py) | Context hygiene: token-aware trimming, tool-result clearing, mid-session compression, history append |
+| [`history.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/history.py) | Context hygiene: unified `manage_context_budget()` (two-phase hollowing + trimming), history append |
+| [`llm_utils.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/core/llm_utils.py) | Canonical `estimate_tokens()` function (all callers route here), plus `truncate_output()` / `truncate_head()` |
 | [`streaming.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/streaming.py) | `StreamHandler`: real-time streaming, thinking/agent panel management, TTS routing |
 | [`tool_parser.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/kernel/tool_parser.py) | Regex-based XML tool-call extraction from raw text output |
 | [`schemas.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/core/schemas.py) | `KernelRequest` / `KernelResponse`: Pydantic-validated payloads for all LLM communication |
@@ -38,8 +39,7 @@ run_loop()              ◄── The bounded ReAct loop (max N iterations)
     │
     ├──► PromptMiddleware.format_request() ◄── Message sanitization, metadata, and auto-framing (middleware.py)
     │
-    ├──► clear_old_tool_uses()           ◄── Progressive context clearing (history.py)
-    ├──► trim_request_messages()         ◄── Hard token-budget trim via LiteLLM (history.py)
+    ├──► manage_context_budget()          ◄── Two-phase context window management (history.py)
     │
     ├──► StreamHandler.stream_response() ◄── Streaming generation + UI panels (streaming.py)
     │       │
@@ -94,21 +94,26 @@ Each iteration of `run_loop` follows this sequence:
 
 ### 1. Context Hygiene
 
-Before every LLM call, two cleaning passes run in order:
+Before every LLM call, a single context budget manager runs: `manage_context_budget(request_messages, context_window)`.
 
-**Pass 1: `clear_old_tool_uses()`** — Selective result eviction.
+This function performs two phases in a single pass:
 
-- Counts total tokens across all request messages.
-- If under the safe threshold (`context_window - 1500`), does nothing.
-- If over: replaces the *content* of old tool-result messages (only those *before* the most recent assistant message) with a stub: `"Result cleared to save context space."`.
+**Phase 1: Hollow old tool results** — Selective content eviction.
+
+- Calculates the budget as `max(4000, context_window - 1500)` tokens.
+- If under budget, returns immediately (no-op).
+- If over: replaces the *content* of old tool-result messages (only those *before* the most recent assistant message) with a short stub: `"Result cleared to save context space."`.
 - Special case: `load_skill` results get a different stub preserving the fact that tools were unlocked.
-- Stops evicting as soon as the total drops below threshold.
+- Token savings are tracked incrementally — no O(n²) recounting.
+- Stops evicting as soon as the total drops below budget.
 - **Key design choice**: The message *structure* (role, name, tool_call_id) is preserved. The LLM still knows a tool was called and succeeded — it just can't see the output anymore. This prevents the "orphan tool_call" 400 errors that plague naive trimming approaches.
 
-**Pass 2: `trim_request_messages()`** — Hard LiteLLM trim.
+**Phase 2: Drop oldest messages** — Hard structural trim.
 
-- If *still* over budget after Pass 1, delegates to LiteLLM's `trim_messages()` with 1500 tokens of headroom.
-- This is a last resort. It drops entire messages from the oldest end.
+- If *still* over budget after Phase 1, removes messages from the front of the list.
+- Two anchor messages are always preserved: the system message (index 0) and the first user message (the original task).
+- All other messages are dropped oldest-first until the budget is satisfied.
+- No external dependencies — replaces the former `litellm.utils.trim_messages` call.
 
 ### 2. Budget Exhaustion Check
 
@@ -193,7 +198,7 @@ If the model returned tool calls and the budget isn't blown:
 
    If a result exceeds this (and isn't from `read_file` / `file_system_op`), the full output is saved to disk and the model gets a truncated version with a notice pointing to the file.
 
-7. **Message assembly**: The tool result is wrapped in `<tool_response>` tags and appended to `request_messages` with the matching `tool_call_id`.
+7. **Message assembly**: The tool result is wrapped in `<tool_result>` tags and appended to `request_messages` with the matching `tool_call_id`.
 
 ### 5. Loop Detection
 
@@ -251,27 +256,18 @@ If the model produces text output with no tool calls and no stuck-state conditio
 
 Context management is arguably the most opinionated part of the system. The philosophy is: **the model should never see stale data if we can help it, but the conversation structure must always remain valid for the API.**
 
-### The Three Layers
+### The Two Layers
 
 | Layer | Mechanism | When |
 | --- | --- | --- |
-| **Tool result clearing** | `clear_old_tool_uses()` | Every iteration, before generation |
-| **Token-budget trimming** | `trim_request_messages()` | Every iteration, after clearing |
-| **Mid-session compression** | `_compress_history_if_needed()` | Currently disabled (preserves UI visual state) |
+| **Layer 1: Tool output truncation** | `_truncate_and_save_tool_result()` in `agent_loop.py` | Proactively, on every tool call before its result enters the message list |
+| **Layer 2: Context budget management** | `manage_context_budget()` in `history.py` | Every iteration, before generation. Phase 1 hollows old tool results; Phase 2 drops oldest messages if still over budget. |
 
-### Why Clearing Instead of Removing?
+All token estimation flows through a single canonical function: `estimate_tokens()` in `llm_utils.py`, which uses a consistent `len(text) // 4` heuristic. This ensures budget decisions are coherent across all layers.
+
+### Why Hollowing Instead of Removing?
 
 The OpenAI-compatible API requires that every `tool_call` in an assistant message has a corresponding `tool` response message. If you naively drop old tool messages, the API returns HTTP 400. Clearing the *content* while preserving the message structure avoids this entirely.
-
-### The Compression Engine (Currently Disabled)
-
-`_compress_history_if_needed()` exists but is commented out in `run_loop()` to preserve UI visual state. When active:
-
-1. Checks if total chat_history tokens exceed `compression_threshold_pct` (default 50%) of the context window.
-2. If so, takes the oldest `compression_compress_pct` (default 70%) of messages.
-3. Strips `<semantic_memory_injection>` blocks from the text to prevent the summarizer from hallucinating about old injections.
-4. Sends the text to the LLM as a compression prompt requesting a "dense, highly detailed technical summary."
-5. Replaces the compressed slice with a single `<compressed_history>` message.
 
 ### Metadata Injection & Prompt Middleware
 
@@ -361,8 +357,6 @@ All tunables live in `.citrine/config.yaml`. Here are the ones that directly con
 | `final_response_chunk_size` | 30 | Char chunk size for fake-streaming `final_response` output. |
 | `max_tool_result_chars` | 12000 | Base cap on tool output before truncation. Dynamically scaled. |
 | `semantic_auto_inject_top_k` | 3 | Number of semantic memory results auto-injected per turn. |
-| `compression_threshold_pct` | 0.5 | Context fullness % that triggers compression (when enabled). |
-| `compression_compress_pct` | 0.7 | Fraction of oldest history to compress when triggered. |
 | `stream_flush_ms` | 150 | Min interval between UI flushes during streaming. |
 | `stream_telemetry_interval` | 10 | Recalculate tok/s every Nth chunk. |
 
@@ -406,9 +400,9 @@ A single hard budget creates a cliff: the model is happily calling tools, then s
 
 Name-only detection would flag legitimate retry patterns (e.g., reading the same file after editing it). By hashing both the arguments *and* the result, we only flag truly stagnant loops where the model is doing the exact same thing and getting the exact same output.
 
-### Why tool results are wrapped in `<tool_response>` tags
+### Why tool results are wrapped in `<tool_result>` tags
 
-XML-style wrapping gives the model a clear structural boundary for tool output. Without it, models frequently confuse tool output with their own prior text, especially when tool results contain natural language or code. The tags act as a parsing fence.
+XML-style wrapping gives the model a clear structural boundary for tool output. Without it, models frequently confuse tool output with their own prior text, especially when tool results contain natural language or code. The static `<tool_result>` tags (rather than dynamic UUID-suffixed boundaries) improve model pattern recognition across iterations.
 
 ### Why `<system_notice>` instead of system messages
 

@@ -415,6 +415,8 @@ Every check_interval seconds (default 10):
 
 ### The DreamLoop (`dream_loop.py`)
 
+Inherits from `BackgroundAgent` (`src/agents/background_agent.py`), which provides shared scaffolding for all background maintenance agents: single `KernelAdapter` instantiation, standard tool-call parsing via `_extract_tool_calls()`, and the `_call_with_tools()` helper that sends a prompt with tool schemas and returns parsed results.
+
 A single-pass LLM call that reads raw session logs and produces structured memory artifacts.
 
 #### Step 1: Orient

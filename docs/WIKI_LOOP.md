@@ -1,6 +1,6 @@
 # Workspace Wiki Loop
 
-The `WorkspaceWikiLoop` is a background daemon process that automatically builds and maintains a high-level architectural overview of your codebase (`workspace_overview.md`).
+The `WorkspaceWikiLoop` is a background daemon process that automatically builds and maintains a high-level architectural overview of your codebase (`workspace_overview.md`). It inherits from `BackgroundAgent` (`src/agents/background_agent.py`), sharing the same `KernelAdapter` setup, tool-call parsing, and `_call_with_tools()` helper as the `DreamLoop`.
 
 This solves the "cold start" problem. When Citrine starts a new session or wakes up after a long break, she doesn't need to read every single file or guess what the project does. She simply reads the `workspace_overview.md` file, gaining instant orientation regarding the tech stack, module layout, and entry points.
 
