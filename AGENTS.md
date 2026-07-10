@@ -78,3 +78,34 @@ When writing commit messages for your changes, use the Conventional Commits form
 
 **Body:** Always include a bulleted list explaining *why* the change was made and the *impact* on the system, rather than just restating *what* the code diff shows.
 </commit_protocol>
+
+<architecture_guardrails>
+
+## ARCHITECTURAL GUARDRAILS
+
+These rules codify anti-patterns that were identified and resolved. Do not reintroduce them.
+
+### Token Estimation
+- **Single source of truth:** All per-message token estimation MUST go through `src/core/llm_utils.estimate_tokens()`. Do not import `tiktoken`, call `litellm.token_counter()` for per-message estimates, or inline your own `len // N` heuristic. The one exception is `kernel_adapter.py`, which uses `litellm.token_counter(messages=...)` for full-payload telemetry.
+
+### Context Management
+- **One function, two phases:** Context window management is handled by `history.manage_context_budget()`. Do not add separate trimming passes, compression layers, or alternate budget functions. If the logic needs to change, modify the existing two-phase function (hollow old tool results → drop oldest messages).
+- **Never drop tool messages without their tool_call:** The OpenAI-compatible API requires every `tool_call` in an assistant message to have a matching `tool` response. Phase 1 hollows content, Phase 2 drops messages — but both preserve this invariant. Do not write code that removes tool messages without also removing their parent assistant message.
+
+### XML Boundaries
+- **Static tags only:** Tool results use `<tool_result>` / `</tool_result>`. System notices use `<system_notice>` / `</system_notice>`. Do not generate dynamic/randomized XML tag names (e.g., `<tool_response_a1b2c3>`). Static tags improve model pattern recognition across iterations.
+
+### Background Agents
+- **Inherit from `BackgroundAgent`:** All background LLM maintenance agents (Dream, Librarian, Wiki, or any future ones) must inherit from `src/agents/background_agent.py`. Use its `_call_with_tools()` and `_extract_tool_calls()` methods instead of writing inline `KernelRequest` construction and `json.loads(args_raw)` boilerplate.
+
+### Main.py Discipline
+- **Extract, don't expand:** `main.py` (`CitrineOS`) should stay under ~800 LOC. If adding a self-contained feature (50+ lines), extract it into a mixin under `src/ui/mixins/` and add it to the `CitrineOS` MRO. Existing mixins: `UIBridgeMixin`, `MurmurMixin`, `SessionMixin`.
+- **No blocking in the event loop:** Textual's async event loop must never be blocked. Background work goes through `@work(thread=True)` or `asyncio.to_thread()`.
+
+### History Management
+- **`chat_history` is the single source of truth.** `request_messages` is rebuilt from `chat_history` every iteration in `run_loop`. Do not maintain a parallel message list that diverges from `chat_history`. Do not append to `request_messages` without also appending to `chat_history` (except for ephemeral system notices).
+
+### Dead Code
+- **Delete, don't comment out.** If a function has no callers, remove it. Git preserves history. Do not leave commented-out code blocks or "currently disabled" features in the codebase.
+
+</architecture_guardrails>
