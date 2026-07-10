@@ -248,27 +248,6 @@ Murmurs are read from a separate file: `.citrine/murmurs.yaml`. The config secti
 
 ---
 
-### `mcp:` — MCP Transport
-
-Controls the transport layer between the TUI process and the MCP tool server.
-
-| Key | Type | Default | Consumer | Effect |
-| --- | --- | --- | --- | --- |
-| `transport` | str | `"stdio"` | [MCPClientManager](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/tools/mcp_client.py#L82) | Transport protocol: `"stdio"` (subprocess pipes) or `"sse"` (HTTP/SSE over TCP). |
-| `managed` | bool | `true` | [MCPClientManager](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/tools/mcp_client.py#L83) | If true, Citrine spawns the MCP server subprocess. If false, connects to an external server. |
-| `server_url` | str | `"http://127.0.0.1"` | [MCPClientManager](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/tools/mcp_client.py#L84) | Base URL for the SSE server endpoint. Only used when `transport: "sse"`. |
-| `port` | int | `8000` | [MCPClientManager](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/tools/mcp_client.py#L85), [mcp_server.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/tools/mcp_server.py#L75) | TCP port for the SSE server. |
-| `connect_timeout` | int | `10` | [MCPClientManager](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/tools/mcp_client.py#L86) | Max seconds to wait for the SSE server to become available during startup. |
-| `max_retries` | int | `5` | [MCPClientManager](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/tools/mcp_client.py#L87) | Number of connection retry attempts with exponential backoff. |
-
-> [!NOTE]
-> The `mcp.transport` setting only affects the out-of-process server connection. The in-process `_LegacyRegistryProxy` (used during boot before MCP connects) is always available regardless of transport.
-
-> [!TIP]
-> For distributed or multi-agent setups, set `transport: "sse"` and `managed: false`, then point `server_url` and `port` to the externally running MCP server. This decouples the TUI from tool execution entirely.
-
----
-
 ### `ui:` — User Interface
 
 | Key | Type | Default | Consumer | Effect |
@@ -349,14 +328,6 @@ tts:
 workspace:
   ignore_dirs: [.git, node_modules, .citrine, __pycache__, venv, .venv]
 
-mcp:
-  transport: "stdio"             # "stdio" or "sse"
-  managed: true                  # Spawn server subprocess automatically?
-  server_url: "http://127.0.0.1" # Base URL for SSE server
-  port: 8000                     # TCP port for SSE server
-  connect_timeout: 10            # Seconds to wait for SSE server readiness
-  max_retries: 5                 # Connection retry attempts
-
 ui:
   max_recent_tools: 8
 ```
@@ -434,28 +405,6 @@ workspace:
   ignore_dirs: [.git, node_modules, .citrine, __pycache__, venv, .venv, dist, build, target]
 ```
 
-### For SSE Transport (Local)
-
-```yaml
-mcp:
-  transport: "sse"
-  managed: true                  # Citrine spawns the server
-  port: 8000
-  connect_timeout: 10
-  max_retries: 5
-```
-
-### For Remote/Distributed MCP Server
-
-```yaml
-mcp:
-  transport: "sse"
-  managed: false                 # Don't spawn — connect to external server
-  server_url: "http://192.168.1.100"
-  port: 8000
-  connect_timeout: 15            # Higher timeout for network latency
-  max_retries: 8
-```
 
 ---
 
