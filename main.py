@@ -174,13 +174,10 @@ class CitrineOS(UIBridgeMixin, App):
         self.tool_executor.session_id = self.session_id
         self.tool_executor.session_dir = self.scribe.session_dir
 
-        # Initialize MCP Client Manager (started asynchronously in the background)
-        from src.tools.mcp_client import MCPClientManager
+        # Use the in-process tool registry directly
+        from src.tools.tool_executor import registry
 
-        self.mcp_client_manager = MCPClientManager(
-            WORKSPACE_ROOT, CITRINE_INSTALL_DIR, session_id=self.session_id
-        )
-        self.tool_registry = self.mcp_client_manager
+        self.tool_registry = registry
 
         # Initialize the agent with the session-specific folders
         self.agent = ReActAgent(
@@ -193,9 +190,6 @@ class CitrineOS(UIBridgeMixin, App):
         self._mount_welcome_banner()
         # Delayed focus to ensure CSS :focus-within triggers after mount
         self.set_timer(0.1, self._focus_prompt)
-
-        # Start MCP connection in the background to prevent startup blocking
-        self._start_mcp_client()
 
         # IdleDaemon
         daemon_interval = int(citrine_config.get("memory.daemon_check_interval", 10))
@@ -224,8 +218,6 @@ class CitrineOS(UIBridgeMixin, App):
             logger.error(f"Failed to cleanly shutdown TTS: {e}")
 
         # 2. Existing cleanups
-        if hasattr(self, "mcp_client_manager") and self.mcp_client_manager:
-            await self.mcp_client_manager.stop()
         if hasattr(self, "daemon_task") and self.daemon_task:
             await self.daemon_task.stop()
 
@@ -286,30 +278,7 @@ class CitrineOS(UIBridgeMixin, App):
                 logger.debug(f"Failed to remove banner: {e}", exc_info=True)
             self._banner_widget = None
 
-    @work(exclusive=True)
-    async def _start_mcp_client(self) -> None:
-        """Start the MCP Client connection loop in the background to prevent startup blocking."""
-        self.update_status("Connecting to MCP...")
-        try:
-            await self.mcp_client_manager.start()
-            self.update_status("Idle")
-            # Refresh the banner widget to show newly loaded tools if the user hasn't dismissed it
-            if getattr(self, "_banner_widget", None) is not None:
-                await self._refresh_welcome_banner()
-        except Exception as e:
-            logger.error("Failed to connect to MCP: %s", e)
-            self.error(f"Failed to connect to MCP server: {e}")
-            self.update_status("MCP Connect Error")
 
-    async def _refresh_welcome_banner(self) -> None:
-        """Re-mount the welcome banner so compose() runs again and loads the categorized tools list."""
-        banner = getattr(self, "_banner_widget", None)
-        if banner is not None:
-            try:
-                await banner.remove()
-            except Exception:
-                pass
-            self._mount_welcome_banner()
 
     def on_resize(self, event) -> None:
         if event.size.width < 110:

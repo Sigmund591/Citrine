@@ -30,16 +30,11 @@ def get_executor() -> "ToolExecutor":
     return _global_executor
 
 
-class _LegacyRegistryProxy:
-    """Boot-time tool registry used before the MCP client connects.
+class ToolRegistry:
+    """In-process FastMCP tool registry.
 
-    This proxy is replaced by MCPClientManager after on_mount(). It exists so the
-    tool dispatch path in main.py works before the MCP subprocess is fully alive.
-
-    The `unlocked_tools` set is initialised from DEFAULT_UNLOCKED_TOOLS (the canonical
+    The `unlocked_tools` set is initialized from DEFAULT_UNLOCKED_TOOLS (the canonical
     allowlist in tool_allowlist.py) and can be expanded at runtime via unlock_tool().
-    mcp_server.py reads from the same constant to mark locked tools at server startup,
-    ensuring both sides agree on which tools are available by default.
     """
 
     def __init__(self):
@@ -48,6 +43,10 @@ class _LegacyRegistryProxy:
 
     def unlock_tool(self, name: str):
         self.unlocked_tools.add(name)
+        
+    def clear_discovered_tools(self) -> None:
+        """Reset the discovered tools set for a new agent turn by reverting to defaults."""
+        self.unlocked_tools = set(DEFAULT_UNLOCKED_TOOLS)
 
     def get_litellm_tools(self):
         def _clean_schema(schema, is_root=False):
@@ -114,7 +113,7 @@ class _LegacyRegistryProxy:
         discover_builtin_tools()
 
 
-registry = _LegacyRegistryProxy()
+registry = ToolRegistry()
 
 
 def discover_builtin_tools():

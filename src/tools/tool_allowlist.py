@@ -4,12 +4,7 @@
 # Purpose: Single source of truth for the default set of unlocked tools.
 #
 # This module is the canonical list of tools available to the agent at startup,
-# before any skill is loaded. It is imported by both:
-#   - tool_executor.py (_LegacyRegistryProxy, used at boot and before MCP connects)
-#   - mcp_server.py (marks non-allowlisted tools as [LOCKED] at server init)
-#
-# Having two separate copies of this set was the root cause of subtle drift bugs
-# where mcp_server.py and the main process disagreed on which tools were locked.
+# before any skill is loaded.
 
 DEFAULT_UNLOCKED_TOOLS: frozenset[str] = frozenset(
     {
