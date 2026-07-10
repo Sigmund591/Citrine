@@ -45,9 +45,7 @@ class PromptMiddleware:
                 
                 if msg["_tokens"] > self.payload_token_threshold:
                     if "<context_document" not in content:
-                        import uuid
-                        boundary_id = uuid.uuid4().hex[:6]
-                        content = f"<context_document_{boundary_id}>\n{content}\n</context_document_{boundary_id}>\n\n<system_notice>\nThe user has provided a large data payload above. Please analyze the document and fulfill any instructions provided within the text.\n</system_notice>"
+                        content = f"<context_document>\n{content}\n</context_document>\n\n<system_notice>\nThe user has provided a large data payload above. Please analyze the document and fulfill any instructions provided within the text.\n</system_notice>"
                         msg["_tokens"] += 50 # Roughly account for the wrapper tokens
 
             new_msg = {"role": msg["role"], "content": content}

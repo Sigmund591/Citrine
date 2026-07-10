@@ -30,14 +30,39 @@ from src.agents.history import (
     clear_old_tool_uses,
     trim_request_messages,
     append_history,
-    get_compressible_slice,
-    apply_compression,
 )  # noqa: E402
 from src.agents.streaming import StreamHandler  # noqa: E402
 from src.agents.middleware import PromptMiddleware  # noqa: E402
 
 
 from src.agents.interfaces import AgentUIBridge  # noqa: E402
+from dataclasses import dataclass, field
+
+@dataclass
+class DispatchResult:
+    """Result of a single tool dispatch iteration."""
+    is_final_response: bool = False
+    budget_blown: bool = False
+    any_errors: bool = False
+    tools_used: int = 0
+    repeat_count: int = 0
+    recent_sigs: list[list[str]] = field(default_factory=list)
+
+@dataclass
+class TurnContext:
+    """Mutable state bag for a single agent turn iteration."""
+    tools_used: int = 0
+    active_tool_budget: int = 15
+    iteration: int = 0
+    active_max_iterations: int = 20
+    timestamp: str = ""
+    current_turn: int = 0
+    recent_sigs: list[list[str]] = field(default_factory=list)
+    repeat_count: int = 0
+    turn_id: str = ""
+    telemetry: TelemetryEmitter | None = None
+
+import copy
 
 
 def _sig(name: str, args: Any) -> str:
@@ -91,8 +116,6 @@ class ReActAgent:
         self.final_response_chunk_size = int(config.get("agent.final_response_chunk_size", 30))
         self.max_tool_result_chars_base = int(config.get("agent.max_tool_result_chars", 12000))
         self.semantic_auto_inject_top_k = int(config.get("agent.semantic_auto_inject_top_k", 3))
-        self.compression_threshold_pct = float(config.get("agent.compression_threshold_pct", 0.5))
-        self.compression_compress_pct = float(config.get("agent.compression_compress_pct", 0.7))
         self.payload_token_threshold = int(config.get("agent.payload_token_threshold", 2000))
 
         self.middleware = PromptMiddleware(
@@ -265,45 +288,6 @@ class ReActAgent:
 
         return assistant_msg, user_msgs, new_tools_used
 
-    async def _compress_history_if_needed(self, chat_history: list[dict[str, Any]]):
-        start_idx, end_idx, text_to_compress = get_compressible_slice(
-            chat_history, self.context_window, threshold_pct=self.compression_threshold_pct, compress_pct=self.compression_compress_pct
-        )
-        if start_idx == -1:
-            return
-
-        self.ui.update_status(state="Compressing Context (50% threshold reached)")
-
-        prompt = (
-            "You are a context-compression engine. Summarize the following chronological conversation events and tool results into a dense, highly detailed technical summary.\n"
-            "Preserve exact file paths, critical code snippets, error messages, and the current overall goal.\n"
-            "Do not output pleasantries. Output ONLY the summary.\n\n"
-            "=== CONVERSATION LOG TO COMPRESS ===\n"
-            f"{text_to_compress}\n"
-        )
-
-        request = KernelRequest(
-            messages=[{"role": "user", "content": prompt}],
-            model=self.citrine_model,
-            max_output_tokens=4096,
-            context_window=self.context_window,
-            temperature=0.3,
-        )
-
-        try:
-            response = await self.kernel.generate(request)
-            summary = response.text or "Compression failed."
-            timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            current_turn = chat_history[-1].get("turn", 0) if chat_history else 0
-
-            apply_compression(
-                chat_history, start_idx, end_idx, summary, current_turn, timestamp
-            )
-            self.ui.warn(
-                f"Context window reached 50%. Compressed {end_idx - start_idx + 1} older messages into a dense summary block."
-            )
-        except Exception as e:
-            self.ui.error(f"Failed to compress history: {e}")
 
     async def run_loop(
         self,
@@ -333,6 +317,13 @@ class ReActAgent:
         repeat_count = 0
         active_tool_budget = self.turn_tool_budget
         active_max_iterations = self.turn_max_iterations
+
+        ctx = TurnContext(
+            active_tool_budget=active_tool_budget,
+            active_max_iterations=active_max_iterations,
+            turn_id=turn_id,
+            telemetry=telemetry,
+        )
 
         self.ui.update_tool_budget(tools_used, active_tool_budget)
         self.ui.begin_work_group(turn_number=0)
@@ -394,15 +385,24 @@ class ReActAgent:
                 await self.scribe.log_raw_response(raw_text, current_turn, tool_calls)
 
                 if tool_calls and tools_used < active_tool_budget * 2:
-                    is_final_response, budget_blown, any_errors, tools_used, repeat_count, recent_sigs = await self._dispatch_tool_calls(
-                        loop_messages, chat_history, tool_calls, clean_text, tools_used, active_tool_budget,
-                        iteration, active_max_iterations, timestamp, current_turn, recent_sigs, repeat_count, turn_id, telemetry
-                    )
+                    ctx.iteration = iteration
+                    ctx.timestamp = timestamp
+                    ctx.current_turn = current_turn
+                    ctx.tools_used = tools_used
+                    ctx.repeat_count = repeat_count
+                    ctx.recent_sigs = recent_sigs
 
-                    if is_final_response or budget_blown:
+                    result = await self._dispatch_tool_calls(
+                        ctx, loop_messages, chat_history, tool_calls, clean_text,
+                    )
+                    tools_used = result.tools_used
+                    repeat_count = result.repeat_count
+                    recent_sigs = result.recent_sigs
+
+                    if result.is_final_response or result.budget_blown:
                         break
 
-                    if any_errors:
+                    if result.any_errors:
                         err_content = (
                             "<system_notice>\nTOOL EXECUTION FAILED. "
                             "One or more tools returned an error. Think carefully about WHY it failed. "
@@ -458,6 +458,7 @@ class ReActAgent:
             except Exception:
                 pass
             return
+
     def _prepare_iteration_messages(
         self, request_messages: list[dict[str, Any]], iteration: int, active_max_iterations: int, tools_used: int, active_tool_budget: int
     ) -> tuple[list[dict[str, Any]], bool]:
@@ -499,12 +500,19 @@ class ReActAgent:
         return loop_messages, budget_exhausted
 
     async def _dispatch_tool_calls(
-        self, loop_messages: list[dict], chat_history: list[dict], tool_calls: list[dict], clean_text: str, tools_used: int,
-        active_tool_budget: int, iteration: int, active_max_iterations: int, timestamp: str, current_turn: int,
-        recent_sigs: list[list[str]], repeat_count: int, turn_id: str, telemetry: TelemetryEmitter
-    ) -> tuple[bool, bool, bool, int, int, list[list[str]]]:
-        import copy
-        import json
+        self, ctx: TurnContext, loop_messages: list[dict], chat_history: list[dict],
+        tool_calls: list[dict], clean_text: str,
+    ) -> DispatchResult:
+        tools_used = ctx.tools_used
+        active_tool_budget = ctx.active_tool_budget
+        iteration = ctx.iteration
+        active_max_iterations = ctx.active_max_iterations
+        timestamp = ctx.timestamp
+        current_turn = ctx.current_turn
+        recent_sigs = ctx.recent_sigs
+        repeat_count = ctx.repeat_count
+        turn_id = ctx.turn_id
+        telemetry = ctx.telemetry
         
         sanitized_tool_calls = []
         for tc in tool_calls:
@@ -529,20 +537,16 @@ class ReActAgent:
         }
         loop_messages.append(assistant_msg)
 
-        is_only_final = all(
-            tc.get("function", {}).get("name") == "final_response"
-            for tc in tool_calls if tc.get("type") != "error"
+        # Always persist the assistant message that triggered tool calls.
+        append_history(
+            chat_history,
+            "assistant",
+            clean_text,
+            clean_text,
+            timestamp,
+            current_turn,
+            tool_calls=tool_calls,
         )
-        if not is_only_final:
-            append_history(
-                chat_history,
-                "assistant",
-                clean_text,
-                clean_text,
-                timestamp,
-                current_turn,
-                tool_calls=tool_calls,
-            )
 
         any_errors = False
         is_final_response = False
@@ -553,8 +557,7 @@ class ReActAgent:
             if (tools_used >= active_tool_budget * 2 or iteration >= active_max_iterations - 1):
                 tool_name = tc.get("function", {}).get("name", "unknown") if isinstance(tc, dict) else "unknown"
                 err_msg = "[TOOL ERROR] Absolute tool budget exceeded. Call aborted."
-                err_boundary_id = uuid.uuid4().hex[:6]
-                err_msg_wrapped = f"<tool_response_{err_boundary_id}>\n{err_msg}\n</tool_response_{err_boundary_id}>"
+                err_msg_wrapped = f"<tool_result>\n{err_msg}\n</tool_result>"
 
                 loop_messages.append({
                     "role": "tool", "tool_call_id": tc.get("id"), "name": tool_name, "content": err_msg_wrapped
@@ -632,14 +635,14 @@ class ReActAgent:
             
             self._handle_special_tool_ui(tool_name, target, status, tool_result, arguments_raw, turn_id)
 
-            telemetry.emit("CHAT_TOOL_CALL", tool_name=tool_name, target=target, status=status, output_char_count=len(tool_result))
+            if telemetry:
+                telemetry.emit("CHAT_TOOL_CALL", tool_name=tool_name, target=target, status=status, output_char_count=len(tool_result))
 
             tool_result_compact = await self._truncate_and_save_tool_result(loop_messages, tool_name, tool_result)
 
-            boundary_id = uuid.uuid4().hex[:6]
             tool_result_wrapped = (
                 f"[Metadata: Time={datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | Turn={current_turn} | Tools={tools_used}/{active_tool_budget}]\n"
-                f"<tool_response_{boundary_id}>\n{tool_result_compact}\n</tool_response_{boundary_id}>"
+                f"<tool_result>\n{tool_result_compact}\n</tool_result>"
             )
 
             loop_messages.append({"role": "tool", "tool_call_id": tc.get("id"), "name": tool_name, "content": tool_result_wrapped})
@@ -666,7 +669,14 @@ class ReActAgent:
                     append_history(chat_history, "user", err_msg, err_msg, timestamp, current_turn)
                     repeat_count = 0
 
-        return is_final_response, budget_blown, any_errors, tools_used, repeat_count, recent_sigs
+        return DispatchResult(
+            is_final_response=is_final_response,
+            budget_blown=budget_blown,
+            any_errors=any_errors,
+            tools_used=tools_used,
+            repeat_count=repeat_count,
+            recent_sigs=recent_sigs,
+        )
 
     def _handle_tool_ui_error(self, tc: dict, tool_name: str, target: str, result: str, tools_used: int, active_tool_budget: int):
         self.ui.create_streaming_terminal(tc.get("id", ""), tool_name, target)
@@ -675,16 +685,14 @@ class ReActAgent:
         self.ui.update_tool_budget(tools_used + 1, active_tool_budget)
 
     def _append_tool_error(self, loop_messages: list, chat_history: list, tc: dict, tool_name: str, result: str, timestamp: str, current_turn: int, tools_used: int, active_tool_budget: int):
-        err_boundary_id = uuid.uuid4().hex[:6]
         err_msg_wrapped = (
             f"[Metadata: Time={datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | Turn={current_turn} | Tools={tools_used}/{active_tool_budget}]\n"
-            f"<tool_response_{err_boundary_id}>\n{result}\n</tool_response_{err_boundary_id}>"
+            f"<tool_result>\n{result}\n</tool_result>"
         )
         loop_messages.append({"role": "tool", "tool_call_id": tc.get("id"), "name": tool_name, "content": err_msg_wrapped})
         append_history(chat_history, "tool", err_msg_wrapped, err_msg_wrapped, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"))
 
     def _handle_final_response(self, arguments_raw: Any, chat_history: list, timestamp: str, current_turn: int):
-        import json
         try:
             args = json.loads(arguments_raw) if isinstance(arguments_raw, str) else arguments_raw
             if isinstance(args, dict):
@@ -709,10 +717,7 @@ class ReActAgent:
         except Exception:
             pass
 
-        append_history(chat_history, "assistant", final_text, final_text, timestamp, current_turn)
-
     def _resolve_target(self, arguments_raw: Any) -> str:
-        import json
         try:
             args = json.loads(arguments_raw) if isinstance(arguments_raw, str) else arguments_raw
             if isinstance(args, dict):
