@@ -138,7 +138,7 @@ AgentMessage (final response, mounted via mount_agent_response)
 ## 14. Interactive Next Steps
 
 - **Purpose**: The agent can optionally provide clickable "Next Steps" buttons at the end of its final response to guide the user's workflow.
-- **Generation**: Extracted from the `next_steps` array inside the `final_response` tool payload.
+- **Generation**: Extracted from the `next_steps` array inside the `final_answer` tool payload.
 - **Rendering**: Rendered as a `Vertical` stack of `Button` widgets under the `AgentMessage` markdown content.
 - **Styling**: Styled in `citrine.tcss` (`.next-step-button`) to match the Tokyo Night aesthetic, appearing as subtle list items (`$c-border-subtle`) that elevate and illuminate (`$c-primary` border) on hover and focus.
 - **Interaction**: Clicks are intercepted in `CitrineOS.on_button_pressed()` where the button label is injected into the `HistoryInput` and immediately submitted on behalf of the user.

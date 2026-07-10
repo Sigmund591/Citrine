@@ -19,7 +19,7 @@ src/core/
 
 src/agents/
 ├── streaming.py     ← StreamHandler: real-time TTS buffering during streaming generation
-├── agent_loop.py    ← ReAct loop: TTS of final_response tool call output
+├── agent_loop.py    ← ReAct loop: TTS of final_answer tool call output
 
 main.py              ← Lifecycle: ALSA suppression, shutdown on exit, interrupt on Escape, murmur TTS
 
@@ -39,7 +39,7 @@ main.py              ← Lifecycle: ALSA suppression, shutdown on exit, interrup
 │      │  on sentence boundary (\n\n) → clean_for_tts(buffer) → tts.speak()   │
 │      │                                                                       │
 │  ReActAgent (agent_loop.py)                                                  │
-│      │  on final_response tool call → clean_for_tts(text) → tts.speak()     │
+│      │  on final_answer tool call → clean_for_tts(text) → tts.speak()     │
 │      │                                                                       │
 │  CitrineOS (main.py)                                                         │
 │      │  on murmur → tts.speak()                                              │
@@ -87,7 +87,7 @@ TTS is invoked from exactly three places:
 | Call Site | File | When | What Gets Spoken |
 |:---|:---|:---|:---|
 | **Streaming buffer** | [streaming.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/streaming.py) | On `\n\n` boundaries during streaming | Each paragraph as it arrives |
-| **Final response** | [agent_loop.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py) | On `final_response` tool call | The complete agent message |
+| **Final response** | [agent_loop.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py) | On `final_answer` tool call | The complete agent message |
 | **Murmurs** | [main.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/main.py) | During idle murmur playback | Murmur content (if `murmurs.tts` enabled) |
 
 > [!IMPORTANT]

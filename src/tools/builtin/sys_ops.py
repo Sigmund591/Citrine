@@ -108,12 +108,12 @@ async def run_python_snippet(
     # ── Print-only script interceptor ──────────────────────────────
     # Detects scripts whose only purpose is to print() pre-written text
     # (essays, explanations, formatted responses) and redirects the model
-    # to use final_response instead of wasting a tool call + subprocess.
+    # to use final_answer instead of wasting a tool call + subprocess.
     if _is_print_only_script(code):
         return (
             "[SYSTEM NOTICE] This script only contains print() statements with static text. "
             "Do NOT use run_python_snippet as a text rendering engine. "
-            "Use the `final_response` tool to deliver your answer directly."
+            "Use the `final_answer` tool to deliver your answer directly."
         )
     temp_path = None
     try:
@@ -249,10 +249,10 @@ def list_workspaces() -> str:
 
 
 @mcp.tool(
-    name="final_response",
+    name="final_answer",
     description="Call this tool to deliver your final, formatted answer to the user once you have gathered all necessary information. Do not output text directly; you MUST use this tool to answer.",
 )
-def final_response(
+def final_answer(
     content: Annotated[
         str, Field(description="The complete, final markdown response to show the human.")
     ],

@@ -28,7 +28,7 @@ src/tools/
     ├── code_ops.py          ← AST tools: outline, references, read_symbol, type_check
     ├── search_ops.py        ← codebase_search, semantic index, load_skill
     ├── memory_ops.py        ← session_manager, remember_fact, update_scratchpad
-    ├── sys_ops.py           ← run_python_snippet, run_bash_command, get_env, final_response
+    ├── sys_ops.py           ← run_python_snippet, run_bash_command, get_env, final_answer
     ├── git_ops.py           ← git_log, git_blame, git_commit, get_git_status, get_git_diff
     └── web_ops.py           ← research_op
 ```
@@ -72,7 +72,7 @@ This is the in-process registry used by the ReAct loop. It wraps the FastMCP ins
 DEFAULT_UNLOCKED_TOOLS: frozenset[str] = frozenset({
     "file_system_op", "session_manager", "remember_fact", "update_scratchpad",
     "load_skill", "list_workspaces", "codebase_search", "sync_semantic_index",
-    "get_env", "research_op", "final_response", "run_python_snippet",
+    "get_env", "research_op", "final_answer", "run_python_snippet",
 })
 ```
 
@@ -166,7 +166,7 @@ Citrine uses [FastMCP](https://github.com/modelcontextprotocol/python-sdk) for o
 - **Network sandboxing and isolation:** `run_python_snippet` uses `-I` (isolated mode) and optionally blocks network access via `unshare -rn`.
 - **Destructive command blocklists:** `run_bash_command` blocklists destructive commands (`rm -rf`, `sudo`, `mkfs`) using simple string-contains checks.
 - **Masking sensitive keys:** `get_env` masks values for keys containing `TOKEN`, `SECRET`, `PASSWORD`, etc.
-- **Identity tool for `final_response`:** Implementation just returns `"SUCCESS"` while the ReAct loop intercepts the content directly.
+- **Identity tool for `final_answer`:** Implementation just returns `"SUCCESS"` while the ReAct loop intercepts the content directly.
 
 #### Web Operations (`web_ops.py`)
 

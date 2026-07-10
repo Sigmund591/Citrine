@@ -12,7 +12,7 @@ Most agent systems invest hundreds of lines in system prompts — elaborate pers
 | --- | --- | --- |
 | "Don't call tools after budget" | `tools=None` in `KernelRequest` | Prompt text saying "please stop" |
 | "Don't read your own system prompt" | `_is_system_prompt()` check in file tools | A rule in the system prompt |
-| "Always use `final_response` to answer" | Tool interception in the ReAct loop | A directive in the prompt |
+| "Always use `final_answer` to answer" | Tool interception in the ReAct loop | A directive in the prompt |
 | "Don't repeat stale tool calls" | Signature-based loop detection | Instructions to "vary your approach" |
 | "Don't escape the workspace" | `_resolve_path()` security check | A "stay in workspace" instruction |
 

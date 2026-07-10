@@ -40,7 +40,7 @@ from dataclasses import dataclass, field
 @dataclass
 class DispatchResult:
     """Result of a single tool dispatch iteration."""
-    is_final_response: bool = False
+    is_final_answer: bool = False
     budget_blown: bool = False
     any_errors: bool = False
     tools_used: int = 0
@@ -112,7 +112,7 @@ class ReActAgent:
 
         # Agent loop tunables from config.yaml -> agent:
         self.max_thinking_chars = int(config.get("agent.max_thinking_chars", 8000))
-        self.final_response_chunk_size = int(config.get("agent.final_response_chunk_size", 30))
+        self.final_answer_chunk_size = int(config.get("agent.final_answer_chunk_size", 30))
         self.max_tool_result_chars_base = int(config.get("agent.max_tool_result_chars", 12000))
         self.semantic_auto_inject_top_k = int(config.get("agent.semantic_auto_inject_top_k", 3))
         self.payload_token_threshold = int(config.get("agent.payload_token_threshold", 2000))
@@ -271,7 +271,7 @@ class ReActAgent:
                     "content": (
                         "<system_notice>\nFAILED TO PROGRESS: ABSOLUTE TOOL BUDGET EXCEEDED. "
                         "Do NOT use tools. Think carefully to finalize your reasoning. "
-                        "You MUST output a direct final response to the user NOW using the `final_response` tool.\n</system_notice>"
+                        "You MUST output a direct final response to the user NOW using the `final_answer` tool.\n</system_notice>"
                     ),
                 }
             )
@@ -283,17 +283,17 @@ class ReActAgent:
                     "content": (
                         "<system_notice>\nYou did not output any tool calls or text to the user. "
                         "If you need to gather information, use a tool now. "
-                        "If you have all the information you need, output your final response to the user using the `final_response` tool.\n</system_notice>"
+                        "If you have all the information you need, output your final response to the user using the `final_answer` tool.\n</system_notice>"
                     ),
                 }
             )
 
         return assistant_msg, user_msgs, new_tools_used
 
-    _CHAT_MODE_TOOLS: frozenset[str] = frozenset({"final_response", "research_op"})
+    _CHAT_MODE_TOOLS: frozenset[str] = frozenset({"final_answer", "research_op"})
 
     def _get_chat_mode_tools(self) -> list[dict] | None:
-        """Return the restricted tool schema for chat mode: only final_response + research_op."""
+        """Return the restricted tool schema for chat mode: only final_answer + research_op."""
         all_tools = self.tool_registry.get_litellm_tools()
         filtered = [
             t for t in all_tools
@@ -330,14 +330,14 @@ class ReActAgent:
             "chat": (
                 "<mode>\n"
                 "CONVERSATIONAL: You are in a lightweight chat mode. "
-                "Only `final_response` and `research_op` are available. "
+                "Only `final_answer` and `research_op` are available. "
                 "Respond directly and naturally. Do not use file system, code, or memory tools.\n"
                 "</mode>"
             ),
             "plan": (
                 "<mode>\n"
                 "PLANNING: Prioritize producing a detailed, structured step-by-step plan "
-                "as your final_response. Gather only the minimum context needed to plan "
+                "as your final_answer. Gather only the minimum context needed to plan "
                 "accurately. Do not execute — plan.\n"
                 "</mode>"
             ),
@@ -436,7 +436,7 @@ class ReActAgent:
                     repeat_count = result.repeat_count
                     recent_sigs = result.recent_sigs
 
-                    if result.is_final_response or result.budget_blown:
+                    if result.is_final_answer or result.budget_blown:
                         break
 
                     if result.any_errors:
@@ -578,7 +578,7 @@ class ReActAgent:
         )
 
         any_errors = False
-        is_final_response = False
+        is_final_answer = False
         budget_blown = False
         current_turn_sigs: list[str] = []
 
@@ -618,9 +618,9 @@ class ReActAgent:
             tool_name = tc.get("function", {}).get("name", "")
             arguments_raw = tc.get("function", {}).get("arguments", "{}")
 
-            if tool_name == "final_response":
-                self._handle_final_response(arguments_raw, chat_history, timestamp, current_turn)
-                is_final_response = True
+            if tool_name == "final_answer":
+                self._handle_final_answer(arguments_raw, chat_history, timestamp, current_turn)
+                is_final_answer = True
                 break
 
             sig = _sig(tool_name, arguments_raw)
@@ -677,7 +677,7 @@ class ReActAgent:
             loop_messages.append({"role": "tool", "tool_call_id": tc.get("id"), "name": tool_name, "content": tool_result_wrapped})
             append_history(chat_history, "tool", tool_result_wrapped, tool_result_wrapped, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"))
 
-        if not is_final_response and not budget_blown:
+        if not is_final_answer and not budget_blown:
             if current_turn_sigs in recent_sigs and current_turn_sigs:
                 repeat_count += 1
             else:
@@ -699,7 +699,7 @@ class ReActAgent:
                     repeat_count = 0
 
         return DispatchResult(
-            is_final_response=is_final_response,
+            is_final_answer=is_final_answer,
             budget_blown=budget_blown,
             any_errors=any_errors,
             tools_used=tools_used,
@@ -721,7 +721,7 @@ class ReActAgent:
         loop_messages.append({"role": "tool", "tool_call_id": tc.get("id"), "name": tool_name, "content": err_msg_wrapped})
         append_history(chat_history, "tool", err_msg_wrapped, err_msg_wrapped, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"))
 
-    def _handle_final_response(self, arguments_raw: Any, chat_history: list, timestamp: str, current_turn: int):
+    def _handle_final_answer(self, arguments_raw: Any, chat_history: list, timestamp: str, current_turn: int):
         try:
             args = json.loads(arguments_raw) if isinstance(arguments_raw, str) else arguments_raw
             if isinstance(args, dict):

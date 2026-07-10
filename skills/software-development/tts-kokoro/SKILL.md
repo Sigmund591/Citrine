@@ -32,7 +32,7 @@ speak() → text_queue → [Worker Thread: KPipeline] → audio_queue → [Playe
 | `src/core/tts_engine.py` | `KokoroTTS` singleton. Queue-based producer/consumer with `speak()`, `flush()`, `interrupt()`, `shutdown()`. |
 | `src/core/tts_parser.py` | 19-stage text normalization pipeline and pronunciation dictionary loader. |
 | `src/agents/streaming.py` | Real-time TTS buffering during streaming agent output. Imports `clean_for_tts` from `tts_parser`. |
-| `src/agents/agent_loop.py` | Invokes `tts.speak()` on `final_response` tool calls. |
+| `src/agents/agent_loop.py` | Invokes `tts.speak()` on `final_answer` tool calls. |
 | `.citrine/config.yaml` | `tts:` section: `enabled`, `voice`, `speed`, `device`, `lang_code`, `torch_threads`, `samplerate`, `split_pattern`. |
 | `.citrine/pronunciations.yaml` | User pronunciation overrides. Supports respelling and Kokoro bracket IPA notation. |
 | `main.py` | TTS lifecycle: ALSA error suppression, shutdown on exit, `tts.interrupt()` on Escape. |

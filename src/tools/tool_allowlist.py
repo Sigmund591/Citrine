@@ -18,7 +18,7 @@ DEFAULT_UNLOCKED_TOOLS: frozenset[str] = frozenset(
         "sync_semantic_index",
         "get_env",
         "research_op",
-        "final_response",
+        "final_answer",
         "run_python_snippet",
     }
 )

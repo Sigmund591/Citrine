@@ -90,7 +90,7 @@ Every user message initiates a **turn**. A turn is the full lifecycle from user 
 
 If not in `/chat` mode, the scratchpad notice is appended to the system content. A `<mode>` XML block is then injected for `/plan` or `/chat` modes to declare intent to the model. `PromptMiddleware.format_request()` builds the initial request payload.
 
-The loop runs for up to `turn_max_iterations` iterations (default: 20). In `/chat` mode, the `KernelRequest` `tools` field is restricted to `{final_response, research_op}` on every iteration regardless of budget state — this is enforced architecturally, not via prompt text.
+The loop runs for up to `turn_max_iterations` iterations (default: 20). In `/chat` mode, the `KernelRequest` `tools` field is restricted to `{final_answer, research_op}` on every iteration regardless of budget state — this is enforced architecturally, not via prompt text.
 
 ### Phase 3: Finalization
 
@@ -184,8 +184,8 @@ If the model returned tool calls and the budget isn't blown:
 
 1. **Sanitization**: Every tool call's `arguments` field is validated as parseable JSON. If it's malformed, it's replaced with `"{}"` to prevent LiteLLM crashes on the next iteration.
 
-2. **`final_response` handling**: If the tool call is `final_response`:
-   - The content is extracted and fake-streamed to the UI in configurable chunks (`final_response_chunk_size`, default 30 chars) for a natural reading cadence.
+2. **`final_answer` handling**: If the tool call is `final_answer`:
+   - The content is extracted and fake-streamed to the UI in configurable chunks (`final_answer_chunk_size`, default 30 chars) for a natural reading cadence.
    - TTS speaks it (with code blocks replaced by "Code snippet provided.").
    - The response is appended to `chat_history` and the loop terminates.
 
@@ -251,7 +251,7 @@ If the model produces *no tool calls and no text output*, or the budget is blown
 1. A `stranded_count` increments. After 3 consecutive stranded iterations, the loop force-terminates.
 
 2. `_handle_stuck_agent()` constructs recovery messages:
-   - **Budget failure**: Injects a notice demanding an immediate `final_response`. Sets `tools_used` to `budget * 2` to guarantee the next iteration strips tools.
+   - **Budget failure**: Injects a notice demanding an immediate `final_answer`. Sets `tools_used` to `budget * 2` to guarantee the next iteration strips tools.
    - **Thought failure** (model only emitted thinking, no visible output): Injects a gentler notice asking the model to either use a tool or finalize.
 
 3. The model's thinking/text output (even if it was empty visible text) is preserved as an assistant message, truncated to `max_thinking_chars` (default 8000). This ensures the conversation structure remains valid.
@@ -364,7 +364,7 @@ All tunables live in `.citrine/config.yaml`. Here are the ones that directly con
 | Key | Default | Effect |
 | --- | --- | --- |
 | `max_thinking_chars` | 8000 | Max chars preserved from thinking blocks in stuck-agent recovery. |
-| `final_response_chunk_size` | 30 | Char chunk size for fake-streaming `final_response` output. |
+| `final_answer_chunk_size` | 30 | Char chunk size for fake-streaming `final_answer` output. |
 | `max_tool_result_chars` | 12000 | Base cap on tool output before truncation. Dynamically scaled. |
 | `semantic_auto_inject_top_k` | 3 | Number of semantic memory results auto-injected per turn. |
 | `stream_flush_ms` | 150 | Min interval between UI flushes during streaming. |
@@ -392,15 +392,15 @@ The loop **never crashes the TUI**. All exceptions are caught at the `run_loop` 
 
 ## Design Decisions & Rationale
 
-### Why `final_response` is a tool
+### Why `final_answer` is a tool
 
-The `final_response` tool exists because models frequently struggle with "just stop and talk to the user." By making the final response a *tool call*, the model is forced into the same structured output path it uses for everything else. This eliminates a whole class of bugs where models:
+The `final_answer` tool exists because models frequently struggle with "just stop and talk to the user." By making the final response a *tool call*, the model is forced into the same structured output path it uses for everything else. This eliminates a whole class of bugs where models:
 
 - Emit tool calls *and* text in the same response (ambiguous intent)
 - Trail off mid-thought without committing to a response
 - Output raw JSON or XML instead of natural language
 
-The fake-streaming (chunked replay) of `final_response` content preserves the visual experience of real streaming.
+The fake-streaming (chunked replay) of `final_answer` content preserves the visual experience of real streaming.
 
 ### Why two-tier budgets
 

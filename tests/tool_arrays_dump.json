@@ -40,7 +40,7 @@
   {
     "type": "function",
     "function": {
-      "name": "final_response",
+      "name": "final_answer",
       "description": "Call this tool to deliver your final, formatted answer to the user once you have gathered all necessary information. Do not output text directly; you MUST use this tool to answer.",
       "parameters": {
         "properties": {

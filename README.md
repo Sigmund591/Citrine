@@ -118,7 +118,7 @@ Citrine supports three persistent execution modes, switched via slash command. T
 | :--- | :--- | :--- | :--- |
 | `/agent` | `/a` | **Agent** (default) | Full agentic execution. All tools available. AGENTS.md, FILE_TREE, skills, and scratchpad are injected into the prompt. |
 | `/plan` | `/p` | **Planning** | Full tool access, but the model is instructed to produce a structured plan as its response rather than immediately executing. |
-| `/chat` | — | **Conversational** | Lightweight mode. Only `final_response` and `research_op` are available. AGENTS.md, FILE_TREE, skills, scratchpad, and failure conditions are stripped from the prompt to minimize token overhead. |
+| `/chat` | — | **Conversational** | Lightweight mode. Only `final_answer` and `research_op` are available. AGENTS.md, FILE_TREE, skills, scratchpad, and failure conditions are stripped from the prompt to minimize token overhead. |
 
 ## Configuration
 
@@ -158,7 +158,7 @@ Tuning knobs for the agent execution loop, streaming UI, and context management.
 | Key | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `max_thinking_chars` | `int` | `8000` | Max chars of thinking blocks preserved |
-| `final_response_chunk_size` | `int` | `30` | Char chunk size for fake-streaming final_response |
+| `final_answer_chunk_size` | `int` | `30` | Char chunk size for fake-streaming final_answer |
 | `max_tool_result_chars` | `int` | `12000` | Hard cap on tool output chars before truncation |
 | `semantic_auto_inject_top_k` | `int` | `3` | Number of semantic memory results auto-injected |
 | `compression_threshold_pct` | `float`| `0.5` | Context fullness % that triggers compression |
