@@ -620,7 +620,7 @@ class ReActAgent:
             tools_used += 1
 
             self.ui.print_tool_call(
-                tool_name, target, len(tool_result), status, budget=active_tool_budget - tools_used, content=tool_result, duration_ms=duration_ms
+                tool_name, target, status
             )
             self.ui.update_tool_budget(tools_used, active_tool_budget)
             
@@ -672,7 +672,7 @@ class ReActAgent:
     def _handle_tool_ui_error(self, tc: dict, tool_name: str, target: str, result: str, tools_used: int, active_tool_budget: int):
         self.ui.create_streaming_terminal(tc.get("id", ""), tool_name, target)
         self.ui.stream_to_terminal(tc.get("id", ""), result)
-        self.ui.print_tool_call(tool_name, target, len(result), "error", budget=active_tool_budget - (tools_used + 1), content=result)
+        self.ui.print_tool_call(tool_name, target, "error")
         self.ui.update_tool_budget(tools_used + 1, active_tool_budget)
 
     def _append_tool_error(self, loop_messages: list, chat_history: list, tc: dict, tool_name: str, result: str, timestamp: str, current_turn: int, tools_used: int, active_tool_budget: int):

@@ -141,7 +141,6 @@ class KokoroTTS:
         # Import heavy libraries here in the background thread to avoid blocking the UI
         global torch, np, sd, KPipeline
         import torch
-        import numpy as np
         import sounddevice as sd
         from kokoro import KPipeline
 

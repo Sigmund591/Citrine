@@ -47,11 +47,7 @@ class AgentUIBridge(Protocol):
         self,
         tool_name: str,
         target: str,
-        length: int,
         status: str = "success",
-        budget: Optional[int] = None,
-        content: str = "",
-        duration_ms: Optional[int] = None,
     ) -> None:
         ...
 

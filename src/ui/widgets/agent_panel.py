@@ -192,7 +192,7 @@ class AgentStatePanel(Vertical):
     def watch_turn_tool_count(self, count: int) -> None:
         self._update_tool_counter()
 
-    def watch_turn_tool_errors(self, err: int) -> None:
+    def watch_turn_tool_errors(self, _err: int) -> None:
         self._update_tool_counter()
 
     def _update_tool_counter(self) -> None:

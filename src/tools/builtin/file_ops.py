@@ -27,9 +27,7 @@ def _is_system_prompt(path: str | Path) -> bool:
     return any(f in path_str for f in INJECTED_PROMPT_FILES)
 
 
-async def _maybe_commit_memory(
-    executor_instance: Any, resolved_path: Path, action: str
-):
+async def _maybe_commit_memory(resolved_path: Path, action: str):
     """If the operation modified the semantic memory repository, create an atomic commit.
 
     Disabled by default. Opt in via `memory.git_versioning: true` in config.yaml.
@@ -109,7 +107,7 @@ async def _write_file(
         resolved = get_executor()._resolve_path(path)
         resolved.parent.mkdir(parents=True, exist_ok=True)
         resolved.write_text(content, encoding="utf-8")
-        await _maybe_commit_memory(get_executor(), resolved, "write")
+        await _maybe_commit_memory(resolved, "write")
         return f"[SYSTEM SUCCESS] Successfully wrote to {path}"
     except Exception as e:
         return f"[ERROR] Could not write file: {e}"
@@ -202,7 +200,7 @@ async def patch_file(
 
         new_content = content.replace(search_string, replace_string)
         resolved.write_text(new_content, encoding="utf-8")
-        await _maybe_commit_memory(get_executor(), resolved, "patch")
+        await _maybe_commit_memory(resolved, "patch")
         return f"[SYSTEM SUCCESS] Successfully patched {path}"
     except Exception as e:
         return f"[ERROR] Could not patch file: {e}"
@@ -221,7 +219,7 @@ async def _rename_file(
             return f"[ERROR] Source {old_path} not found."
         new_res.parent.mkdir(parents=True, exist_ok=True)
         os.rename(old_res, new_res)
-        await _maybe_commit_memory(get_executor(), new_res, f"rename from {old_path}")
+        await _maybe_commit_memory(new_res, f"rename from {old_path}")
         return f"[SYSTEM SUCCESS] Successfully renamed {old_path} to {new_path}"
     except Exception as e:
         return f"[ERROR] Rename failed: {e}"
@@ -247,7 +245,7 @@ async def _delete_file(
             shutil.rmtree(resolved)
         else:
             os.remove(resolved)
-        await _maybe_commit_memory(get_executor(), resolved, "delete")
+        await _maybe_commit_memory(resolved, "delete")
         return f"[SYSTEM SUCCESS] Successfully deleted {path}"
     except Exception as e:
         return f"[ERROR] Delete failed: {e}"
@@ -263,7 +261,7 @@ async def _mkdir(
     try:
         resolved = get_executor()._resolve_path(path)
         resolved.mkdir(parents=True, exist_ok=True)
-        await _maybe_commit_memory(get_executor(), resolved, "mkdir")
+        await _maybe_commit_memory(resolved, "mkdir")
         return f"[SYSTEM SUCCESS] Successfully created directory {path}"
     except Exception as e:
         return f"[ERROR] Mkdir failed: {e}"
@@ -364,7 +362,7 @@ You can include multiple blocks for multiple files.
     # Pass 2: every block validated. Now write atomically.
     for resolved_path, new_content in staged.items():
         resolved_path.write_text(new_content, encoding="utf-8")
-        await _maybe_commit_memory(get_executor(), resolved_path, "apply_edits")
+        await _maybe_commit_memory(resolved_path, "apply_edits")
     results.append(
         f"[SYSTEM SUCCESS] Applied edits across {len(staged)} file(s) atomically."
     )

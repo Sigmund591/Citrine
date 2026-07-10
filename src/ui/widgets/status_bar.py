@@ -9,7 +9,7 @@ from textual.app import ComposeResult
 from textual.reactive import reactive
 from textual.widgets import Label
 from textual.widget import Widget
-from src.ui.theme import BORDER, BORDER_SUBTLE, TEXT_DIM, PRIMARY, phase_style, status_color
+from src.ui.theme import BORDER_SUBTLE, TEXT_DIM, PRIMARY, phase_style, status_color
 
 
 class StatusBar(Widget):

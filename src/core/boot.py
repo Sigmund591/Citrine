@@ -33,7 +33,7 @@ def setup_environment():
             ctypes.c_char_p,
         )
 
-        def py_error_handler(filename, line, function, err, fmt):
+        def py_error_handler(filename, line, function, _err, _fmt):
             pass
 
         _c_error_handler = ERROR_HANDLER_FUNC(py_error_handler)

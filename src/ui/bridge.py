@@ -241,11 +241,7 @@ class UIBridgeMixin(BaseClass):
         self,
         tool_name: str,
         target: str,
-        length: int,
         status: str = "success",
-        budget: int | None = None,
-        content: str = "",
-        duration_ms: int | None = None,
     ) -> None:
         def _do():
             # Tool call widgets are created by create_streaming_terminal(), not here.
