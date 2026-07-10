@@ -764,8 +764,6 @@ class ReActAgent:
 
                                         # Parse tool_result for [UNLOCKED_TOOLS: ...] structured marker (emitted by load_skill).
                                         # Falls back to the legacy allowed-tools: frontmatter regex for backward compatibility.
-                                        # NOTE: The actual unlock call here is by design — load_skill() runs in the MCP
-                                        # subprocess and cannot reach the main-process registry directly. See load_skill() docblock.
                                         match = re.search(
                                             r"\[UNLOCKED_TOOLS:\s*([^\]]+)\]", tool_result
                                         )

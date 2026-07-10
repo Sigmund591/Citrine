@@ -93,14 +93,6 @@ workspace:
     - "venv"
     - ".venv"
 
-# MCP transport settings: controls the transport layer between the TUI and the tool server.
-mcp:
-  transport: "sse"                          # "stdio" (legacy subprocess pipes) or "sse" (HTTP/SSE over TCP).
-  managed: true                             # If true, Citrine spawns the MCP server subprocess automatically.
-  server_url: "http://127.0.0.1"            # Base URL for the SSE server (used when transport is "sse").
-  port: 8000                                # TCP port for the SSE server.
-  connect_timeout: 10                       # Seconds to wait for the SSE server to become available.
-  max_retries: 5                            # Number of connection retry attempts with exponential backoff.
 
 # UI behavior settings.
 ui:
