@@ -232,15 +232,18 @@ Citrine/
 │   ├── images/               # Diagrams and visual aids for docs
 │   ├── research/             # Theoretical research and background material
 │   ├── CONFIG.md             # Detailed reference for Citrine's configuration schema
+│   ├── DREAM_LOOP.md         # Background task orchestration — session consolidation, idle daemon, memory promotion
 │   ├── KERNEL.md             # Documentation for the LLM kernel adapter and generation pipeline
 │   ├── MEMORY_SYSTEM.md      # Explains the vector database and semantic memory loop
 │   ├── PROMPT_ARCHITECTURE.md# Guidelines on system prompt construction and constraints
 │   ├── REACT_LOOP.md         # Explains the core ReAct agent execution model
+│   ├── STT_ENGINE.md         # Whisper Speech-to-Text integration — real-time transcription, daemon process isolation
 │   ├── TOOL_SYSTEM.md        # Reference for MCP-based tool implementations
 │   ├── TTS_CONVENTIONS.md    # Text-to-speech routing and configuration
 │   ├── UI_CONVENTIONS.md     # Guidelines for Textual-based UI development
 │   └── WIKI_LOOP.md          # Details the background workspace wiki generation
 ├── evals/                    # Evaluation frameworks and test scaffolding
+│   ├── __init__.py
 │   ├── check_prompt_consistency.py
 │   ├── dataset.json
 │   ├── judge.py
@@ -251,6 +254,7 @@ Citrine/
 │   ├── Modelfile_ornith_9b_citrine
 │   └── Modelfile_qwen35_9b_citrine
 ├── scripts/                  # Utility scripts
+│   ├── count_doc_tokens.py
 │   ├── run_tui_web.py
 │   └── test_prompt_visibility.py
 ├── skills/                   # Skill playbooks and specialized instructions
@@ -258,8 +262,10 @@ Citrine/
 │   ├── research/
 │   └── software-development/
 ├── src/                      # Source code for Citrine
+│   ├── daemon.py             # Idle daemon orchestrating background tasks
 │   ├── agents/               # Core agent execution loops
 │   │   ├── agent_loop.py     # Main ReAct loop for processing user requests
+│   │   ├── background_agent.py # Abstract base class for background agents
 │   │   ├── dream_loop.py     # Background consolidation daemon for memory
 │   │   ├── history.py        # Dialogue history management
 │   │   ├── interfaces.py     # Abstract classes and typings
@@ -274,7 +280,7 @@ Citrine/
 │   │   ├── llm_utils.py      # Token estimation and encoding tools
 │   │   ├── schemas.py        # Pydantic schemas for data validation
 │   │   ├── stt_engine.py     # Speech-to-text recognition system
-│   │   ├── stt_server.py     # Fastapi server for STT
+│   │   ├── stt_server.py     # RealtimeSTT daemon process for STT
 │   │   ├── telemetry.py      # Metrics and performance tracking
 │   │   ├── tts_engine.py     # Text-to-speech synthesis
 │   │   ├── tts_parser.py     # Chunks text intelligently for TTS streaming
@@ -290,13 +296,12 @@ Citrine/
 │   ├── tools/                # Subsystem for executing discrete actions
 │   │   ├── builtin/          # Standard filesystem and reasoning tools
 │   │   ├── code_intelligence.py # Code navigation and inspection tools
-│   │   ├── mcp_client.py     # Client for Model Context Protocol
-│   │   ├── mcp_server.py     # Host server for executing tools safely
 │   │   ├── subprocess_utils.py # Helpers for running bash commands
 │   │   ├── tool_allowlist.py # Security filters for execution
 │   │   └── tool_executor.py  # Dispatches and tracks tool execution
 │   └── ui/                   # Textual UI components
 │       ├── bridge.py         # Thread-safe event bus between UI and Agent
+│       ├── mixins/           # UI component mixins (bridge, murmur, session)
 │       ├── theme.py          # Color schemes and styling definition
 │       └── widgets/          # Individual TUI components (chat, sidebar, etc.)
 └── tests/                    # Pytest suite mimicking src structure
