@@ -201,6 +201,7 @@ Controls the DreamLoop, daemon, session management, and user profile.
 | `user_profile_max_chars` | int | `4096` | [memory_ops.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/tools/builtin/memory_ops.py#L207) | Hard cap on `USER.md` character count. Forces curation over accumulation. |
 | `session_search_limit` | int | `5` | [memory_ops.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/tools/builtin/memory_ops.py#L59) | Max FTS results from `session_manager search`. |
 | `exit_summary_max_chars` | int | `60000` | [main.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/main.py#L520) | Max chars of session history fed to the exit summarizer. |
+| `git_versioning` | bool | `false` | [file_ops.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/tools/builtin/file_ops.py#L37) | Automatically create git commits for memory operations. |
 
 #### `memory.semantic:` — Semantic Search
 
