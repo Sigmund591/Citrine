@@ -595,7 +595,7 @@ class ReActAgent:
             target = self._resolve_target(arguments_raw)
 
             self.ui.update_status(state=f"Executing {tool_name}")
-            self.ui.create_streaming_terminal(tc.get("id"), tool_name, target)
+            self.ui.create_streaming_terminal(tc.get("id", ""), tool_name, target)
             start_ts = time.monotonic()
             
             tool_result = self.tool_registry.dispatch(tool_name, arguments_raw)  # type: ignore
@@ -611,7 +611,7 @@ class ReActAgent:
                 except Exception:
                     pass
 
-            self.ui.stream_to_terminal(tc.get("id"), display_text)
+            self.ui.stream_to_terminal(tc.get("id", ""), display_text)
             duration_ms = int((time.monotonic() - start_ts) * 1000)
 
             is_error = tool_result.startswith("[TOOL ERROR]") or tool_result.startswith("[ERROR]")
@@ -669,8 +669,8 @@ class ReActAgent:
         return is_final_response, budget_blown, any_errors, tools_used, repeat_count, recent_sigs
 
     def _handle_tool_ui_error(self, tc: dict, tool_name: str, target: str, result: str, tools_used: int, active_tool_budget: int):
-        self.ui.create_streaming_terminal(tc.get("id"), tool_name, target)
-        self.ui.stream_to_terminal(tc.get("id"), result)
+        self.ui.create_streaming_terminal(tc.get("id", ""), tool_name, target)
+        self.ui.stream_to_terminal(tc.get("id", ""), result)
         self.ui.print_tool_call(tool_name, target, len(result), "error", budget=active_tool_budget - (tools_used + 1), content=result)
         self.ui.update_tool_budget(tools_used + 1, active_tool_budget)
 
