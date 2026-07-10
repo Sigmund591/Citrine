@@ -327,12 +327,6 @@ class ReActAgent:
             "</system_notice>"
         )
 
-        request_messages = self.middleware.format_request(
-            chat_history, system_content
-        )
-        if semantic_injection_msg:
-            request_messages.append(semantic_injection_msg)
-
         tools_used = 0
         stranded_count = 0
         recent_sigs: list[list[str]] = []
@@ -346,8 +340,17 @@ class ReActAgent:
         if injected_memory:
             self.ui.info("🧠 Citrine recalled relevant memories based on your prompt.")
 
+        if semantic_injection_msg:
+            timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            current_turn = chat_history[-1].get("turn", 0) if chat_history else 0
+            append_history(chat_history, "user", semantic_injection_msg["content"], semantic_injection_msg["content"], timestamp, current_turn)
+
         try:
             for iteration in range(active_max_iterations):
+                request_messages = self.middleware.format_request(
+                    chat_history, system_content
+                )
+
                 loop_messages, budget_exhausted = self._prepare_iteration_messages(
                     request_messages, iteration, active_max_iterations, tools_used, active_tool_budget
                 )
@@ -392,7 +395,7 @@ class ReActAgent:
 
                 if tool_calls and tools_used < active_tool_budget * 2:
                     is_final_response, budget_blown, any_errors, tools_used, repeat_count, recent_sigs = await self._dispatch_tool_calls(
-                        request_messages, chat_history, tool_calls, clean_text, tools_used, active_tool_budget,
+                        loop_messages, chat_history, tool_calls, clean_text, tools_used, active_tool_budget,
                         iteration, active_max_iterations, timestamp, current_turn, recent_sigs, repeat_count, turn_id, telemetry
                     )
 
@@ -400,17 +403,13 @@ class ReActAgent:
                         break
 
                     if any_errors:
-                        request_messages.append(
-                            {
-                                "role": "user",
-                                "content": (
-                                    "<system_notice>\nTOOL EXECUTION FAILED. "
-                                    "One or more tools returned an error. Think carefully about WHY it failed. "
-                                    "If it was a simple typo or syntax error, correct your arguments and try again. "
-                                    "If the tool is the wrong approach entirely, attempt a different strategy.\n</system_notice>"
-                                ),
-                            }
+                        err_content = (
+                            "<system_notice>\nTOOL EXECUTION FAILED. "
+                            "One or more tools returned an error. Think carefully about WHY it failed. "
+                            "If it was a simple typo or syntax error, correct your arguments and try again. "
+                            "If the tool is the wrong approach entirely, attempt a different strategy.\n</system_notice>"
                         )
+                        append_history(chat_history, "user", err_content, err_content, timestamp, current_turn)
                     continue
 
                 failed_to_progress = False
@@ -435,8 +434,10 @@ class ReActAgent:
                     ast_msg, usr_msgs, new_tools = self._handle_stuck_agent(
                         clean_text, thinking, budget_failure, thought_failure, active_tool_budget
                     )
-                    request_messages.append(ast_msg)
-                    request_messages.extend(usr_msgs)
+                    append_history(chat_history, ast_msg["role"], ast_msg.get("content", ""), ast_msg.get("content", ""), timestamp, current_turn)
+                    for um in usr_msgs:
+                        append_history(chat_history, um["role"], um.get("content", ""), um.get("content", ""), timestamp, current_turn)
+                    
                     if new_tools is not None:
                         tools_used = new_tools
                     continue
@@ -457,7 +458,6 @@ class ReActAgent:
             except Exception:
                 pass
             return
-
     def _prepare_iteration_messages(
         self, request_messages: list[dict[str, Any]], iteration: int, active_max_iterations: int, tools_used: int, active_tool_budget: int
     ) -> tuple[list[dict[str, Any]], bool]:
@@ -499,7 +499,7 @@ class ReActAgent:
         return loop_messages, budget_exhausted
 
     async def _dispatch_tool_calls(
-        self, request_messages: list[dict], chat_history: list[dict], tool_calls: list[dict], clean_text: str, tools_used: int,
+        self, loop_messages: list[dict], chat_history: list[dict], tool_calls: list[dict], clean_text: str, tools_used: int,
         active_tool_budget: int, iteration: int, active_max_iterations: int, timestamp: str, current_turn: int,
         recent_sigs: list[list[str]], repeat_count: int, turn_id: str, telemetry: TelemetryEmitter
     ) -> tuple[bool, bool, bool, int, int, list[list[str]]]:
@@ -527,7 +527,7 @@ class ReActAgent:
             "content": clean_text.strip(),
             "tool_calls": tool_calls,
         }
-        request_messages.append(assistant_msg)
+        loop_messages.append(assistant_msg)
 
         is_only_final = all(
             tc.get("function", {}).get("name") == "final_response"
@@ -556,7 +556,7 @@ class ReActAgent:
                 err_boundary_id = uuid.uuid4().hex[:6]
                 err_msg_wrapped = f"<tool_response_{err_boundary_id}>\n{err_msg}\n</tool_response_{err_boundary_id}>"
 
-                request_messages.append({
+                loop_messages.append({
                     "role": "tool", "tool_call_id": tc.get("id"), "name": tool_name, "content": err_msg_wrapped
                 })
                 append_history(chat_history, "tool", err_msg_wrapped, err_msg_wrapped, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"))
@@ -571,7 +571,7 @@ class ReActAgent:
                 any_errors = True
                 tools_used += 1
                 repeat_count = 0
-                self._append_tool_error(request_messages, chat_history, tc, tool_name, tool_result, timestamp, current_turn, tools_used, active_tool_budget)
+                self._append_tool_error(loop_messages, chat_history, tc, tool_name, tool_result, timestamp, current_turn, tools_used, active_tool_budget)
                 continue
                 
             if tc.get("type") == "error":
@@ -580,7 +580,7 @@ class ReActAgent:
                 any_errors = True
                 tools_used += 1
                 repeat_count = 0
-                self._append_tool_error(request_messages, chat_history, tc, "system_parser", tool_result, timestamp, current_turn, tools_used, active_tool_budget)
+                self._append_tool_error(loop_messages, chat_history, tc, "system_parser", tool_result, timestamp, current_turn, tools_used, active_tool_budget)
                 continue
 
             tool_name = tc.get("function", {}).get("name", "")
@@ -634,7 +634,7 @@ class ReActAgent:
 
             telemetry.emit("CHAT_TOOL_CALL", tool_name=tool_name, target=target, status=status, output_char_count=len(tool_result))
 
-            tool_result_compact = await self._truncate_and_save_tool_result(request_messages, tool_name, tool_result)
+            tool_result_compact = await self._truncate_and_save_tool_result(loop_messages, tool_name, tool_result)
 
             boundary_id = uuid.uuid4().hex[:6]
             tool_result_wrapped = (
@@ -642,7 +642,7 @@ class ReActAgent:
                 f"<tool_response_{boundary_id}>\n{tool_result_compact}\n</tool_response_{boundary_id}>"
             )
 
-            request_messages.append({"role": "tool", "tool_call_id": tc.get("id"), "name": tool_name, "content": tool_result_wrapped})
+            loop_messages.append({"role": "tool", "tool_call_id": tc.get("id"), "name": tool_name, "content": tool_result_wrapped})
             append_history(chat_history, "tool", tool_result_wrapped, tool_result_wrapped, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"))
 
         if not is_final_response and not budget_blown:
@@ -662,7 +662,7 @@ class ReActAgent:
                         "If you are polling for a change, the state has not changed. If you made a typo, you failed to correct it. "
                         "Do not repeat this action again immediately. Rethink your approach.\n</system_notice>"
                     )
-                    request_messages.append({"role": "user", "content": err_msg})
+                    loop_messages.append({"role": "user", "content": err_msg})
                     append_history(chat_history, "user", err_msg, err_msg, timestamp, current_turn)
                     repeat_count = 0
 
@@ -674,13 +674,13 @@ class ReActAgent:
         self.ui.print_tool_call(tool_name, target, len(result), "error", budget=active_tool_budget - (tools_used + 1), content=result)
         self.ui.update_tool_budget(tools_used + 1, active_tool_budget)
 
-    def _append_tool_error(self, request_messages: list, chat_history: list, tc: dict, tool_name: str, result: str, timestamp: str, current_turn: int, tools_used: int, active_tool_budget: int):
+    def _append_tool_error(self, loop_messages: list, chat_history: list, tc: dict, tool_name: str, result: str, timestamp: str, current_turn: int, tools_used: int, active_tool_budget: int):
         err_boundary_id = uuid.uuid4().hex[:6]
         err_msg_wrapped = (
             f"[Metadata: Time={datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | Turn={current_turn} | Tools={tools_used}/{active_tool_budget}]\n"
             f"<tool_response_{err_boundary_id}>\n{result}\n</tool_response_{err_boundary_id}>"
         )
-        request_messages.append({"role": "tool", "tool_call_id": tc.get("id"), "name": tool_name, "content": err_msg_wrapped})
+        loop_messages.append({"role": "tool", "tool_call_id": tc.get("id"), "name": tool_name, "content": err_msg_wrapped})
         append_history(chat_history, "tool", err_msg_wrapped, err_msg_wrapped, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"))
 
     def _handle_final_response(self, arguments_raw: Any, chat_history: list, timestamp: str, current_turn: int):
@@ -758,8 +758,8 @@ class ReActAgent:
         if (tool_name == "list_dir" or (tool_name == "file_system_op" and '"action": "list"' in str(arguments_raw))) and status == "success":
             self.ui.print_directory_tree(target, tool_result)
 
-    async def _truncate_and_save_tool_result(self, request_messages: list, tool_name: str, tool_result: str) -> str:
-        current_tokens = sum(m.get("_tokens", len(str(m.get("content", ""))) // 3 + 50) for m in request_messages)
+    async def _truncate_and_save_tool_result(self, loop_messages: list, tool_name: str, tool_result: str) -> str:
+        current_tokens = sum(m.get("_tokens", len(str(m.get("content", ""))) // 3 + 50) for m in loop_messages)
         safe_token_budget = max(1000, self.context_window - current_tokens - 1000)
         max_chars = min(self.max_tool_result_chars_base, safe_token_budget * 3)
         
