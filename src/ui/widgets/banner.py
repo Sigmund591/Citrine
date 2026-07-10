@@ -106,9 +106,9 @@ class DashboardWidget(Widget):
                 if (
                     hasattr(app, "tool_registry")
                     and getattr(app, "tool_registry", None)
-                    and getattr(app.tool_registry, "tools", None)
+                    and hasattr(app.tool_registry, "unlocked_tools")
                 ):
-                    tools = list(app.tool_registry.tools.keys())
+                    tools = sorted(list(app.tool_registry.unlocked_tools))
                     grouped = {"file": [], "system": [], "other": []}
                     for t in tools:
                         if "file" in t or "dir" in t:
@@ -147,7 +147,7 @@ class DashboardWidget(Widget):
                     yield Static("\n".join(tool_lines), classes="dashboard-list")
                 else:
                     yield Static(
-                        f"[{theme.TEXT_DIM}]Connecting to tool server...[/{theme.TEXT_DIM}]",
+                        f"[{theme.TEXT_DIM}]No tools unlocked.[/{theme.TEXT_DIM}]",
                         classes="dashboard-list",
                     )
 
