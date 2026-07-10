@@ -1,0 +1,146 @@
+# Citrine v0.1.5
+# src/ui/mixins/session_mixin.py
+# Version: 1
+# Purpose: Session loading logic extracted from CitrineOS to keep the god
+#          class smaller and this 90-line method independently testable.
+#
+# Usage:
+#   class CitrineOS(UIBridgeMixin, MurmurMixin, SessionMixin, App):
+#       ...
+#
+# Requirements — the host class MUST provide these attributes:
+#   self._timeline      VerticalScroll widget (or None)
+#   self._panel         AgentStatePanel widget (or None)
+#   self.tool_executor  ToolExecutor instance
+#   self.agent          ReActAgent instance (or None)
+#   self.chat_history   list[dict]
+#   self.turn_count     int
+#   WORKSPACE_ROOT      Path (module-level constant)
+
+from __future__ import annotations
+
+import json
+import logging
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    pass  # Avoid circular imports
+
+logger = logging.getLogger("citrine.session")
+
+
+class SessionMixin:
+    """Mixin that handles session loading from disk into the chat timeline.
+
+    Pull this into ``CitrineOS`` via the MRO:
+        class CitrineOS(UIBridgeMixin, MurmurMixin, SessionMixin, App): ...
+
+    The ``load_session`` coroutine must be called from an ``async`` context
+    (e.g. from ``on_session_panel_session_selected``).
+    """
+
+    async def load_session(self, session_id: str) -> None:
+        """Load an existing session from disk and re-render it in the timeline.
+
+        Steps:
+          1. Clear the current chat UI.
+          2. Re-initialise the MemoryScribe for the selected session.
+          3. Load the most recent ``chat_history.json`` from ``turns/``.
+          4. Re-mount message widgets for user, assistant, and tool messages.
+        """
+        from pathlib import Path
+        from src.memory.memory_scribe import MemoryScribe
+
+        # Import WORKSPACE_ROOT from the module that defines it (main.py)
+        import main as _main_module
+
+        workspace_root: Path = _main_module.WORKSPACE_ROOT
+
+        self.update_status(f"Loading session {session_id}...", None, None)
+
+        # 1. Clear current chat UI without notification spam
+        self.action_clear_chat(notify=False)
+
+        # 2. Update session variables
+        self.session_id = session_id
+        self.scribe = MemoryScribe(workspace_root, session_id)
+        await self.scribe.initialize()
+
+        self.turns_folder = str(self.scribe.turns_dir)
+        tool_executor = getattr(self, "tool_executor", None)
+        if tool_executor is not None:
+            tool_executor.session_id = self.session_id
+            tool_executor.session_dir = self.scribe.session_dir
+        agent = getattr(self, "agent", None)
+        if agent:
+            agent.scribe = self.scribe
+
+        # 3. Load latest turn's chat_history.json
+        history_loaded = False
+        if self.scribe.turns_dir.exists():
+            turns = sorted(list(self.scribe.turns_dir.glob("turn_*")))
+            if turns:
+                latest_turn = turns[-1]
+                history_file = latest_turn / "chat_history.json"
+                if history_file.exists():
+                    try:
+                        self.chat_history = json.loads(
+                            history_file.read_text(encoding="utf-8")
+                        )
+                        history_loaded = True
+                    except Exception as e:
+                        logger.error(f"Failed to load chat_history.json: {e}")
+
+        # 4. Re-mount UI visually
+        if history_loaded and self.chat_history:
+            panel = getattr(self, "_panel", None)
+            if panel:
+                panel.display = True
+
+            from src.ui.widgets.messages import UserMessage, AgentMessage, TurnHeader, SystemMessage
+
+            timeline = getattr(self, "_timeline", None)
+            for msg in self.chat_history:
+                role = msg.get("role")
+                if role == "system":
+                    continue
+
+                content = str(msg.get("raw_content", msg.get("content", "")))
+                timestamp = msg.get("timestamp", "")
+
+                if role == "user":
+                    turn_num = msg.get("turn", 1)
+                    if timeline:
+                        await timeline.mount(TurnHeader(turn_number=turn_num, timestamp=timestamp))
+                        await timeline.mount(UserMessage(content, timestamp=timestamp))
+                elif role == "assistant":
+                    if not content.strip() and "tool_calls" in msg:
+                        continue  # Skip empty assistant messages that just make tool calls
+
+                    if content.strip():
+                        agent_msg = AgentMessage(content=content, title="Agent")
+                        if timeline:
+                            await timeline.mount(agent_msg)
+                        agent_msg.finalize_stream()
+                elif role == "tool":
+                    tool_name = msg.get("name", "unknown")
+                    is_error = (
+                        content.startswith("<tool_response>\n[TOOL ERROR]")
+                        or content.startswith("[TOOL ERROR]")
+                    )
+                    icon = "✗" if is_error else "✓"
+                    level = "error" if is_error else "info"
+                    tool_msg = SystemMessage(
+                        content=f"{icon} {tool_name} → {len(content):,} chars",
+                        level=level,
+                    )
+                    if timeline:
+                        await timeline.mount(tool_msg)
+
+            self.turn_count = self.chat_history[-1].get("turn", 0) + 1
+            if timeline:
+                timeline.scroll_end(animate=False)
+            self.update_status("Idle", None, None)
+        else:
+            self.update_status("Idle", None, None)
+            self.info("Created new session context for older session.")

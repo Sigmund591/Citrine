@@ -1,7 +1,22 @@
 # Citrine v0.1.5
 # src/agents/history.py
-# Version: 2
+# Version: 3
 # Purpose: Context hygiene, token-aware trimming, and history management.
+#
+# Context Management Architecture
+# ================================
+# Three layers operate in sequence to prevent context window overflow:
+#
+#   Layer 1 (agent_loop.py): Truncates individual tool *results* before they
+#     enter the message list. Fires proactively on every tool call.
+#
+#   Layer 2 (this file, manage_context_budget): Single-pass context budget
+#     manager called at the start of each iteration. Two phases:
+#       Phase 1 — "hollow" old tool results (preserves message structure).
+#       Phase 2 — drop oldest messages if still over budget.
+#     Replaces the former separate clear_old_tool_uses + trim_request_messages
+#     functions to eliminate the litellm.utils dependency, the O(n²) re-count,
+#     and the two-threshold confusion (they were only 500 tokens apart).
 
 from typing import Any, Optional
 import re
@@ -20,85 +35,91 @@ def estimate_tokens(msg: dict) -> int:
     return tokens
 
 
-def clear_old_tool_uses(messages: list[dict], safe_token_threshold: int) -> None:
-    """
-    In-place: replace bloated tool-result content for the oldest tool messages
-    ONLY if the total context exceeds `safe_token_threshold`.
-    Preserves message structure (role, name) so the LLM still sees the action took place.
-    """
+def manage_context_budget(messages: list[dict], context_window: int) -> None:
+    """Single-pass, in-place context window management.
 
-    total_tokens = sum(estimate_tokens(m) for m in messages)
-    if total_tokens <= safe_token_threshold:
+    Replaces the former ``clear_old_tool_uses`` + ``trim_request_messages``
+    pair.  Two phases:
+
+    Phase 1 — Hollow out old tool results.
+        Replace the *content* of tool messages that pre-date the most recent
+        assistant message with a short stub.  This preserves the message
+        skeleton (role, name, tool_call_id) so the LLM still knows the action
+        was taken, while freeing the bulk of their tokens.
+
+    Phase 2 — Drop oldest messages.
+        If Phase 1 is not sufficient, remove messages from the front of the
+        list, always keeping:
+          • The system message (index 0, if present).
+          • The first user message (the original task anchor).
+
+    Args:
+        messages:       The live request_messages list (mutated in-place).
+        context_window: The model's total context window size in tokens.
+    """
+    budget = max(4000, context_window - 1500)
+    total = sum(estimate_tokens(m) for m in messages)
+    if total <= budget:
         return
 
-    # Find the index of the most recent "assistant" message
-    last_assistant_idx = -1
-    for i in range(len(messages) - 1, -1, -1):
-        if messages[i].get("role") == "assistant":
-            last_assistant_idx = i
-            break
-
-    # Only clear tool messages that occurred BEFORE the most recent assistant message.
-    # Tools that appear after the last assistant message are from the current batch
-    # and MUST be preserved so the model can read their results on this iteration!
-    tool_idxs = [
-        i
-        for i, m in enumerate(messages)
-        if m.get("role") == "tool" and i < last_assistant_idx
-    ]
-
-    for i in tool_idxs:
-        tool_name = messages[i].get("name", "unknown")
-        if tool_name == "load_skill":
-            messages[i]["content"] = (
-                "<system_notice>Skill playbook was successfully loaded and tools were unlocked. The playbook text has been cleared to save space. You can still use the unlocked tools.</system_notice>"
-            )
-        else:
-            messages[i]["content"] = (
-                "<system_notice>Result cleared to save context space. If you critically need this exact data again, you must re-run the tool.</system_notice>"
-            )
-        messages[i].pop("_tokens", None)
-
-        # Check if we've saved enough tokens
-        total_tokens = sum(estimate_tokens(m) for m in messages)
-        if total_tokens <= safe_token_threshold:
-            break
-
-
-from litellm.utils import trim_messages
-
-
-def trim_request_messages(
-    request_messages: list[dict], max_tokens: int, model: str = "gpt-4"
-) -> None:
-    """Rolling in-place token-aware trim of the request_messages payload using litellm."""
-
-    total_tokens = sum(estimate_tokens(m) for m in request_messages)
-    if total_tokens <= max_tokens:
-        return
-
-    # Free up 1500 tokens of headroom
-    target_budget = max(max_tokens - 1500, int(max_tokens * 0.8))
-
-    # Pin the first user message
-    pinned_user_msg = None
-    for m in request_messages:
-        if m.get("role") == "user":
-            pinned_user_msg = m
-            break
-
-    trimmed = trim_messages(
-        messages=request_messages, model=model, max_tokens=target_budget
+    # ── Phase 1: hollow old tool results ─────────────────────────────────────
+    last_asst = max(
+        (i for i, m in enumerate(messages) if m.get("role") == "assistant"),
+        default=-1,
     )
-    
-    if pinned_user_msg and pinned_user_msg not in trimmed:
-        if trimmed and trimmed[0].get("role") == "system":
-            trimmed.insert(1, pinned_user_msg)
-        else:
-            trimmed.insert(0, pinned_user_msg)
 
-    request_messages.clear()
-    request_messages.extend(trimmed)
+    for i, m in enumerate(messages):
+        if total <= budget:
+            break
+        if m.get("role") != "tool" or i >= last_asst:
+            continue
+
+        old_tokens = estimate_tokens(m)
+        tool_name = m.get("name", "unknown")
+
+        if tool_name == "load_skill":
+            stub = (
+                "<system_notice>Skill playbook was successfully loaded and tools were "
+                "unlocked. The playbook text has been cleared to save space. "
+                "You can still use the unlocked tools.</system_notice>"
+            )
+        else:
+            stub = (
+                "<system_notice>Result cleared to save context space. If you critically "
+                "need this exact data again, you must re-run the tool.</system_notice>"
+            )
+
+        m["content"] = stub
+        m.pop("_tokens", None)
+        total -= old_tokens - estimate_tokens(m)
+
+    if total <= budget:
+        return
+
+    # ── Phase 2: drop oldest messages ────────────────────────────────────────
+    # Identify anchors to preserve.
+    system_idx: int | None = None
+    first_user_idx: int | None = None
+    for i, m in enumerate(messages):
+        role = m.get("role")
+        if role == "system" and system_idx is None:
+            system_idx = i
+        if role == "user" and first_user_idx is None:
+            first_user_idx = i
+        if system_idx is not None and first_user_idx is not None:
+            break
+
+    pinned = {idx for idx in (system_idx, first_user_idx) if idx is not None}
+
+    i = 0
+    while total > budget and i < len(messages):
+        if i not in pinned:
+            removed = messages.pop(i)
+            total -= estimate_tokens(removed)
+            # Adjust pinned indices for removed element
+            pinned = {p - 1 if p > i else p for p in pinned}
+        else:
+            i += 1
 
 
 def append_history(

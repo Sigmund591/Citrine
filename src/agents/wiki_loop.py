@@ -1,18 +1,19 @@
 # Citrine v0.1.5
 # src/agents/wiki_loop.py
-# Version: 1
+# Version: 2
 # Purpose: Generates a workspace wiki from codebase analysis (not session logs).
+#          Inherits shared scaffolding from BackgroundAgent.
 
-import logging
+import shutil
 import time
 from pathlib import Path
-from src.kernel.kernel_adapter import KernelAdapter
-from src.core.schemas import KernelRequest
+
+from src.agents.background_agent import BackgroundAgent
 from src.core import config as citrine_config
 from src.core import llm_utils
 
 
-class WorkspaceWikiLoop:
+class WorkspaceWikiLoop(BackgroundAgent):
     """Scans the workspace codebase and generates/updates a domain wiki file.
 
     Unlike DreamLoop (which processes session logs), this processes the
@@ -20,17 +21,13 @@ class WorkspaceWikiLoop:
     sessions can use for instant orientation.
     """
 
+    _logger_name = "wiki_loop"
+
     def __init__(self, workspace_root: Path, install_dir: Path):
-        self.workspace_root = workspace_root
-        self.install_dir = install_dir
-        self.memory_dir = self.workspace_root / ".citrine" / "memory"
-        self.prompts_dir = self.install_dir / ".citrine" / "prompts"
+        super().__init__(workspace_root, install_dir)
+
         self.wiki_file = self.memory_dir / "domain" / "workspace_overview.md"
-        self.kernel = KernelAdapter()
-        self.model = self.kernel.config["citrine_model"]
-        self.max_output_tokens = self.kernel.config.get("max_output_tokens", 8192)
         self.max_source_chars = int(citrine_config.get("memory.wiki_max_source_chars", 15000))
-        self.logger = logging.getLogger("wiki_loop")
 
     def _read_file_tree(self) -> str:
         """Read the pre-generated FILE_TREE.md workspace map."""
@@ -46,6 +43,7 @@ class WorkspaceWikiLoop:
         """Get recently changed files via git log."""
         try:
             from src.tools.subprocess_utils import run_async_subprocess
+
             returncode, stdout, _ = await run_async_subprocess(
                 ["git", "log", "--oneline", "--name-only", "-20"],
                 cwd=str(self.workspace_root),
@@ -86,7 +84,7 @@ class WorkspaceWikiLoop:
                 return ""
         return ""
 
-    async def run(self):
+    async def run(self) -> None:
         """Execute the workspace wiki generation/update pass."""
         file_tree = self._read_file_tree()
         if not file_tree:
@@ -117,7 +115,8 @@ class WorkspaceWikiLoop:
 
         existing_section = (
             f"\n\n=== EXISTING WIKI (update incrementally, don't rebuild from scratch) ===\n{existing_wiki}"
-            if existing_wiki else ""
+            if existing_wiki
+            else ""
         )
 
         prompt = (
@@ -150,30 +149,17 @@ class WorkspaceWikiLoop:
             }
         ]
 
-        request = KernelRequest(
-            messages=[{"role": "user", "content": prompt}],
-            model=self.model,
-            max_output_tokens=self.max_output_tokens,
-            context_window=self.kernel.config.get("context_window", 8192),
-            enable_thinking=True,
-            temperature=0.5,
-            tools=tools,
-        )
-
         try:
-            response = await self.kernel.generate(request)
+            tool_calls = await self._call_with_tools(
+                prompt, tools, enable_thinking=True, temperature=0.5
+            )
 
-            if hasattr(response, "tool_calls") and response.tool_calls:
-                import json
-
-                for tc in response.tool_calls:
+            if tool_calls:
+                for tc in tool_calls:
                     try:
-                        name = tc.get("function", {}).get("name")
-                        if name != "write_workspace_wiki":
+                        if tc["name"] != "write_workspace_wiki":
                             continue
-                        args_raw = tc.get("function", {}).get("arguments", "{}")
-                        args = json.loads(args_raw) if isinstance(args_raw, str) else args_raw
-                        content = args.get("content", "")
+                        content = tc["args"].get("content", "")
 
                         if len(content.strip()) < 100:
                             self.logger.warning(
@@ -183,7 +169,6 @@ class WorkspaceWikiLoop:
 
                         # Backup existing wiki before overwrite
                         if self.wiki_file.exists():
-                            import shutil
                             shutil.copy2(self.wiki_file, self.wiki_file.with_suffix(".md.bak"))
 
                         self.wiki_file.parent.mkdir(parents=True, exist_ok=True)
@@ -197,6 +182,7 @@ class WorkspaceWikiLoop:
                         # Rebuild MEMORY.md to include the new wiki entry
                         try:
                             from src.memory.memory_scribe import MemoryScribe
+
                             staging_dirs = citrine_config.get("memory.staging_dirs", ["domain", "tools"])
                             MemoryScribe.rebuild_memory_index(self.memory_dir, staging_dirs)
                         except Exception as e:

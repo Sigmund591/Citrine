@@ -1,6 +1,6 @@
 # Citrine v0.1.5
 # src/agents/agent_loop.py
-# Version: 2
+# Version: 3
 # Purpose: Bounded ReAct loop with Pydantic-validated tools, hash-based loop
 #          detection, tool-result clearing, and streaming for terminal iterations.
 
@@ -27,8 +27,7 @@ from src.core import config  # noqa: E402
 from src.memory.memory_scribe import MemoryScribe  # noqa: E402
 
 from src.agents.history import (
-    clear_old_tool_uses,
-    trim_request_messages,
+    manage_context_budget,
     append_history,
 )  # noqa: E402
 from src.agents.streaming import StreamHandler  # noqa: E402
@@ -462,15 +461,7 @@ class ReActAgent:
     def _prepare_iteration_messages(
         self, request_messages: list[dict[str, Any]], iteration: int, active_max_iterations: int, tools_used: int, active_tool_budget: int
     ) -> tuple[list[dict[str, Any]], bool]:
-        clear_old_tool_uses(
-            request_messages,
-            safe_token_threshold=max(4000, self.context_window - 1500),
-        )
-        trim_request_messages(
-            request_messages,
-            max_tokens=max(4000, self.context_window - 1000),
-            model=self.citrine_model,
-        )
+        manage_context_budget(request_messages, self.context_window)
 
         loop_messages = list(request_messages)
         budget_exhausted = (

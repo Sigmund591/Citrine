@@ -43,6 +43,8 @@ from src.ui.widgets.history_input import HistoryInput
 from src.ui.widgets.status_bar import StatusBar
 from src.ui.widgets.banner import create_banner_widget
 from src.ui.bridge import UIBridgeMixin
+from src.ui.mixins.murmur_mixin import MurmurMixin
+from src.ui.mixins.session_mixin import SessionMixin
 from src.ui.widgets.slash_hints import SlashHints
 from src.ui.widgets.messages import ThinkingMessage
 from src.ui.widgets.session_panel import SessionPanel
@@ -59,7 +61,7 @@ WORKSPACE_ROOT = Path.cwd().resolve()
 # ─── The App ─────────────────────────────────────────────────────────────────
 
 
-class CitrineOS(UIBridgeMixin, App):
+class CitrineOS(UIBridgeMixin, MurmurMixin, SessionMixin, App):
     CSS_PATH = "citrine.tcss"
 
     BINDINGS = [
@@ -78,6 +80,8 @@ class CitrineOS(UIBridgeMixin, App):
     def __init__(self):
         super().__init__()
         self.ui_bridge = self
+        # Needed by MurmurMixin to locate murmurs.yaml
+        self._install_dir = CITRINE_INSTALL_DIR
 
         from src.core.commands import COMMAND_REGISTRY
 
@@ -636,57 +640,6 @@ class CitrineOS(UIBridgeMixin, App):
     def on_mouse_scroll_up(self, event) -> None:
         self._last_activity_time = time.time()
 
-    def _check_ambient_murmur(self) -> None:
-        """Play a subtle murmur if the UI is idle for the configured threshold."""
-        config_enabled = citrine_config.get("murmurs.enabled", False)
-        if not config_enabled:
-            return
-
-        idle_threshold = int(citrine_config.get("murmurs.idle_threshold", 180))
-        if self._status_bar is not None and self._status_bar.state == "Idle":
-            if time.time() - getattr(self, "_last_activity_time", time.time()) > idle_threshold:
-                if not hasattr(self, "_cached_murmurs"):
-                    self._cached_murmurs = []
-                    try:
-                        import yaml
-
-                        murmurs_file = CITRINE_INSTALL_DIR / ".citrine" / "murmurs.yaml"
-                        if murmurs_file.exists():
-                            with open(murmurs_file, "r", encoding="utf-8") as f:
-                                data = yaml.safe_load(f)
-                                if data and isinstance(data, dict) and "murmurs" in data:
-                                    self._cached_murmurs = data["murmurs"]
-                    except Exception as e:
-                        logger.error(f"Failed to load murmurs.yaml: {e}")
-
-                    if not self._cached_murmurs:
-                        self._cached_murmurs = ["[dim]✦ Citrine is stagnant.[/dim]"]
-                selected = random.choice(self._cached_murmurs)
-
-                clean_text = re.sub(r"\[dim\]|\[/dim\]|✦|⚙|⚡|✿", "", selected).strip()
-                if "\n" in clean_text:
-                    first_line, rest = clean_text.split("\n", 1)
-                    if first_line.strip().endswith(":"):
-                        clean_text = rest.strip()
-                if not clean_text.endswith("..."):
-                    clean_text += "..."
-
-                murmur_msg = ThinkingMessage(
-                    content=clean_text, title="Citrine (Ambient)"
-                )
-
-                # We are in the main UI thread (via set_interval), so just mount it directly
-                if self._timeline is not None:
-                    self._timeline.mount(murmur_msg)
-                murmur_msg.finalize_stream()
-                self.ui_bridge._throttled_scroll(force=True)
-
-                config_tts = citrine_config.get("murmurs.tts", False)
-                if config_tts:
-                    tts.speak(clean_text)
-
-                self._last_activity_time = time.time()
-
     # ── Input handler ───────────────────────────────────────────────────────
 
     async def on_history_input_submitted(self, message: HistoryInput.Submitted) -> None:
@@ -819,96 +772,6 @@ class CitrineOS(UIBridgeMixin, App):
         self, message: SessionPanel.SessionSelected
     ) -> None:
         await self.load_session(message.session_id)
-
-    async def load_session(self, session_id: str) -> None:
-        self.update_status(f"Loading session {session_id}...", None, None)
-
-        # 1. Clear current chat UI without notification spam
-        self.action_clear_chat(notify=False)
-
-        # 2. Update session variables
-        self.session_id = session_id
-        self.scribe = MemoryScribe(WORKSPACE_ROOT, session_id)
-        await self.scribe.initialize()
-
-        self.turns_folder = str(self.scribe.turns_dir)
-        self.tool_executor.session_id = self.session_id
-        self.tool_executor.session_dir = self.scribe.session_dir
-        if self.agent:
-            self.agent.scribe = self.scribe
-
-        # 3. Load latest turn's chat_history.json
-        import json
-
-        history_loaded = False
-        if self.scribe.turns_dir.exists():
-            turns = sorted(list(self.scribe.turns_dir.glob("turn_*")))
-            if turns:
-                latest_turn = turns[-1]
-                history_file = latest_turn / "chat_history.json"
-                if history_file.exists():
-                    try:
-                        self.chat_history = json.loads(
-                            history_file.read_text(encoding="utf-8")
-                        )
-                        history_loaded = True
-                    except Exception as e:
-                        logger.error(f"Failed to load chat_history.json: {e}")
-
-        # 4. Re-mount UI visually
-        if history_loaded and self.chat_history:
-            if self._panel:
-                self._panel.display = True
-
-            # Simple mounting of basic messages
-            from src.ui.widgets.messages import UserMessage, AgentMessage, TurnHeader, SystemMessage
-
-            for msg in self.chat_history:
-                role = msg.get("role")
-                if role == "system":
-                    continue
-
-                content = str(msg.get("raw_content", msg.get("content", "")))
-                timestamp = msg.get("timestamp", "")
-
-                if role == "user":
-                    turn_num = msg.get("turn", 1)
-                    if self._timeline:
-                        await self._timeline.mount(
-                            TurnHeader(turn_number=turn_num, timestamp=timestamp)
-                        )
-                        await self._timeline.mount(
-                            UserMessage(content, timestamp=timestamp)
-                        )
-                elif role == "assistant":
-                    if not content.strip() and "tool_calls" in msg:
-                        continue # Skip empty assistant messages that just make tool calls
-                    
-                    # Recreate an AgentMessage with finalized stream
-                    if content.strip():
-                        agent_msg = AgentMessage(content=content, title="Agent")
-                        if self._timeline:
-                            await self._timeline.mount(agent_msg)
-                        agent_msg.finalize_stream()
-                elif role == "tool":
-                    tool_name = msg.get("name", "unknown")
-                    is_error = content.startswith("<tool_response>\n[TOOL ERROR]") or content.startswith("[TOOL ERROR]")
-                    icon = "✗" if is_error else "✓"
-                    level = "error" if is_error else "info"
-                    tool_msg = SystemMessage(
-                        content=f"{icon} {tool_name} → {len(content):,} chars",
-                        level=level,
-                    )
-                    if self._timeline:
-                        await self._timeline.mount(tool_msg)
-
-            self.turn_count = self.chat_history[-1].get("turn", 0) + 1
-            if self._timeline:
-                self._timeline.scroll_end(animate=False)
-            self.update_status("Idle", None, None)
-        else:
-            self.update_status("Idle", None, None)
-            self.info("Created new session context for older session.")
 
 
 def main() -> None:
