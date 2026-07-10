@@ -110,6 +110,16 @@ Inside the unified cognitive shell, use standard natural language or try the sla
 - `/clear` - Wipes the active timeline memory.
 - `/exit` - Shuts down the agent and daemon.
 
+### Execution Modes
+
+Citrine supports three persistent execution modes, switched via slash command. The mode stays active until you change it or run `/clear`/`/home`.
+
+| Command | Alias | Mode | Behavior |
+| :--- | :--- | :--- | :--- |
+| `/agent` | `/a` | **Agent** (default) | Full agentic execution. All tools available. AGENTS.md, FILE_TREE, skills, and scratchpad are injected into the prompt. |
+| `/plan` | `/p` | **Planning** | Full tool access, but the model is instructed to produce a structured plan as its response rather than immediately executing. |
+| `/chat` | — | **Conversational** | Lightweight mode. Only `final_response` and `research_op` are available. AGENTS.md, FILE_TREE, skills, scratchpad, and failure conditions are stripped from the prompt to minimize token overhead. |
+
 ## Configuration
 
 Customize Citrine's behavior by editing `.citrine/config.yaml`. See the [Configuration Reference](docs/CONFIG.md) for every tunable with defaults, consumers, and tuning guides for different model sizes.

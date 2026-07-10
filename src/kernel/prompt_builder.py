@@ -145,6 +145,7 @@ class PromptBuilder:
         install_dir: Path,
         required_context: Optional[list[str]] = None,
         session_id: Optional[str] = None,
+        active_mode: str = "agent",
     ) -> str:
         """Loads identity and auxiliary prompt files to build the Master Index."""
         global_prompts = install_dir / ".citrine" / "prompts"
@@ -157,9 +158,12 @@ class PromptBuilder:
             system_content = system_content.replace("[session_id]", session_id)
 
         # 2. Stable Context (Cache-Aware) - Invariants and protocols
-        system_content += self._read_optional(
-            workspace_root / "AGENTS.md", tag_name="AGENTS.md"
-        )
+        # AGENTS.md contains workspace-specific agent architecture rules — not needed
+        # in conversational mode where tool use and agentic behavior are disabled.
+        if active_mode != "chat":
+            system_content += self._read_optional(
+                workspace_root / "AGENTS.md", tag_name="AGENTS.md"
+            )
         
         if required_context is None:
             required_context = []
@@ -169,10 +173,20 @@ class PromptBuilder:
                 global_prompts / file_name, tag_name=file_name
             )
 
-        system_content += self._build_available_skills_block(workspace_root, install_dir)
+        if active_mode != "chat":
+            system_content += self._build_available_skills_block(workspace_root, install_dir)
 
-        system_content += (
-            """<success_criteria>
+        if active_mode == "chat":
+            system_content += (
+                "<success_criteria>\n"
+                "- Respond helpfully and directly to the user's message.\n"
+                "- Use `final_response` to deliver your answer.\n"
+                "- Use `research_op` only when the user explicitly asks for web information.\n"
+                "</success_criteria>\n\n"
+            )
+        else:
+            system_content += (
+                """<success_criteria>
 - The user's prompt is fully satisfied.
 - You have used `final_response` to output the final answer.
 - Claims about the state of this workspace require tool evidence.
@@ -191,12 +205,13 @@ You have FAILED the current instruction if you exhibit any of the following beha
 </failure_conditions>
 
 """
-        )
+            )
 
         # 3. Volatile Context (Cache-Aware) - frequently changing state goes LAST
-        system_content += self._read_optional(
-            local_citrine / "FILE_TREE.md", tag_name="FILE_TREE.md"
-        )
+        if active_mode != "chat":
+            system_content += self._read_optional(
+                local_citrine / "FILE_TREE.md", tag_name="FILE_TREE.md"
+            )
         system_content += self._read_optional(
             local_citrine / "memory" / "MEMORY.md", tag_name="MEMORY.md"
         )
@@ -205,7 +220,7 @@ You have FAILED the current instruction if you exhibit any of the following beha
         )
 
         
-        if session_id:
+        if session_id and active_mode != "chat":
             scratchpad_content = self._read_optional(
                 local_citrine / "sessions" / session_id / "scratchpad.md"
             ).strip()

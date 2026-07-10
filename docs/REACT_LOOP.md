@@ -68,7 +68,17 @@ Every user message initiates a **turn**. A turn is the full lifecycle from user 
 
 4. **Raw Logging**: The user's goal is appended to `session_raw.log` with a timestamp header.
 
-5. **System Prompt Assembly**: `prompt_builder.build_master_index_prompt()` constructs the system message from context files (`identity.md`, `FILE_TREE.md`, `MEMORY.md`, etc.).
+5. **System Prompt Assembly**: `prompt_builder.build_master_index_prompt()` constructs the system message from context files (`identity.md`, `FILE_TREE.md`, `MEMORY.md`, etc.). The active execution mode (set via `/agent`, `/plan`, or `/chat` slash command) is passed here and gates what gets included:
+
+   | Component | Agent | Plan | Chat |
+   | :--- | :---: | :---: | :---: |
+   | `identity.md` | ✓ | ✓ | ✓ |
+   | `AGENTS.md` | ✓ | ✓ | — |
+   | `<available_skills>` | ✓ | ✓ | — |
+   | `<success_criteria>` / `<failure_conditions>` | ✓ (full) | ✓ (full) | ✓ (minimal) |
+   | `FILE_TREE.md` | ✓ | ✓ | — |
+   | `MEMORY.md` / `USER.md` | ✓ | ✓ | ✓ |
+   | Scratchpad notice | ✓ | ✓ | — |
 
 6. **Semantic Auto-Injection (Level 3 Memory)**: If the user's message is longer than 5 characters and a `SemanticSearchManager` is available:
    - The workspace semantic index is synced.
@@ -78,9 +88,9 @@ Every user message initiates a **turn**. A turn is the full lifecycle from user 
 
 ### Phase 2: The Loop (`run_loop`)
 
-The scratchpad notice is appended to the system content, then `PromptMiddleware.format_request()` builds the initial request payload.
+If not in `/chat` mode, the scratchpad notice is appended to the system content. A `<mode>` XML block is then injected for `/plan` or `/chat` modes to declare intent to the model. `PromptMiddleware.format_request()` builds the initial request payload.
 
-The loop runs for up to `turn_max_iterations` iterations (default: 20).
+The loop runs for up to `turn_max_iterations` iterations (default: 20). In `/chat` mode, the `KernelRequest` `tools` field is restricted to `{final_response, research_op}` on every iteration regardless of budget state — this is enforced architecturally, not via prompt text.
 
 ### Phase 3: Finalization
 

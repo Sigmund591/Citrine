@@ -126,6 +126,7 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, SessionMixin, App):
         self._banner_widget: Any = None
         self._active_work_group: Any = None
         self._pending_next_steps: set[str] = set()
+        self._active_mode: str = "agent"
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="body"):
@@ -362,6 +363,7 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, SessionMixin, App):
                 child.remove()
         self._active_stream = None
         self._active_work_group = None
+        self._active_mode = "agent"
 
         if self._panel:
             self._panel.turn_count = 1
@@ -455,6 +457,18 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, SessionMixin, App):
         if self._panel:
             self._panel.skill = skill_name
         self.info(f"Active skill switched to {skill_name}")
+
+    def _cmd_agent(self, _arg: str) -> None:
+        self._active_mode = "agent"
+        self.info("Mode: Agent — full agentic execution with tools.")
+
+    def _cmd_plan(self, _arg: str) -> None:
+        self._active_mode = "plan"
+        self.info("Mode: Planning — produce a structured plan before acting.")
+
+    def _cmd_chat(self, _arg: str) -> None:
+        self._active_mode = "chat"
+        self.info("Mode: Conversational — direct response, no tools.")
 
     def _cmd_exit(self, _arg: str) -> None:
         self.update_status("Summarizing session before exit...", None, None)
@@ -661,8 +675,8 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, SessionMixin, App):
         if self._panel and not self._panel.display:
             self._panel.display = True
 
-        # Eagerly set title cache and refresh sidebar
-        if hasattr(self, "_session_panel") and self._session_panel and self.session_id:
+        # Eagerly set title cache and refresh sidebar — only for real prompts, not slash commands.
+        if not user_input.startswith("/") and hasattr(self, "_session_panel") and self._session_panel and self.session_id:
             # Ensure the session folder exists on disk before the sidebar scans for it.
             # (Session dirs are lazily created, so the first prompt must materialise it.)
             if self.scribe:
@@ -725,6 +739,7 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, SessionMixin, App):
                 turn_count=self.turn_count,
                 workspace_root=WORKSPACE_ROOT,
                 install_dir=CITRINE_INSTALL_DIR,
+                active_mode=self._active_mode,
             )
         except Exception as e:
             import traceback

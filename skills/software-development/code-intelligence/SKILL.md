@@ -35,24 +35,6 @@ Do not use this skill for:
 - Standard web searches or documentation lookups (use `web-research` instead).
 - Writing non-code text or design specifications.
 
-## Codebase Navigation & Modification Protocols
-
-### 1. Mapping Before Reading
-
-- You are **FORBIDDEN** from using `file_system_op` (action="read") blindly on large files.
-- Use `get_file_outline` on a specific file to map its classes and functions before reading it.
-- Use `get_imports` and `get_imported_by` to map dependencies before making sweeping architectural changes.
-- Instead of reading arbitrary file line ranges, you **MUST** use `read_symbol` to pull exact function/class definitions dynamically.
-
-### 2. Surgical Modifying
-
-- When editing code, use `patch_file` (or `replace_file_content`) for surgical edits rather than rewriting the entire file.
-
-### 3. Deep Directory Mapping
-
-- Do **NOT** spam `file_system_op` (action="list") to map out deep directory structures recursively.
-- Instead, use `codebase_search` (with action="path_glob") to capture the entire structure efficiently in a single step, rather than running arbitrary bash commands.
-
 ## Codebase Environment Standards
 
 - **Language & Runtime:** Python 3.11+
@@ -77,3 +59,22 @@ Do not use this skill for:
 - [ ] Code modifications performed surgically.
 - [ ] Pytest suite executed successfully (`pytest`) with no regression failures.
 - [ ] Hidden paths and environment files ignored.
+
+## Codebase Navigation & Modification Protocols
+
+<success_criteria>
+
+- You have mapped file classes and functions using `get_file_outline` before reading their contents.
+- You have mapped dependencies using `get_imports` and `get_imported_by` prior to making architectural changes.
+- You have pulled exact function and class definitions dynamically using `read_symbol`.
+- You have made surgical, targeted edits using `patch_file` or `replace_file_content`.
+- You have captured directory structures efficiently using `codebase_search` (action="path_glob") in a single step.
+</success_criteria>
+
+<failure_conditions>
+
+- You blindly executed `file_system_op` (action="read") on a large file without mapping its outline first.
+- You read arbitrary file line ranges instead of pulling specific symbols.
+- You recursively spammed `file_system_op` (action="list") to map the project tree.
+- You rewrote an entire file instead of using surgical patches.
+</failure_conditions>

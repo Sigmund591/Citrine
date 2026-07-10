@@ -165,6 +165,7 @@ class ReActAgent:
         turn_count: int,
         workspace_root: Path,
         install_dir: Path,
+        active_mode: str = "agent",
     ) -> None:
         turn_id = str(uuid.uuid4())
 
@@ -199,6 +200,7 @@ class ReActAgent:
             install_dir,
             required_context=[],
             session_id=self.scribe.session_id,
+            active_mode=active_mode,
         )
         # Level 3: Semantic Auto-Injection
         injected_memory = False
@@ -227,6 +229,7 @@ class ReActAgent:
             system_content,
             injected_memory=injected_memory,
             semantic_injection_msg=semantic_injection_msg,
+            active_mode=active_mode,
         )
 
         # Finalize turn (single write at turn end instead of per-tool-call)
@@ -287,6 +290,17 @@ class ReActAgent:
 
         return assistant_msg, user_msgs, new_tools_used
 
+    _CHAT_MODE_TOOLS: frozenset[str] = frozenset({"final_response", "research_op"})
+
+    def _get_chat_mode_tools(self) -> list[dict] | None:
+        """Return the restricted tool schema for chat mode: only final_response + research_op."""
+        all_tools = self.tool_registry.get_litellm_tools()
+        filtered = [
+            t for t in all_tools
+            if t.get("function", {}).get("name") in self._CHAT_MODE_TOOLS
+        ]
+        return filtered if filtered else None
+
 
     async def run_loop(
         self,
@@ -298,17 +312,38 @@ class ReActAgent:
         system_content: str,
         injected_memory: bool = False,
         semantic_injection_msg: Optional[dict[str, Any]] = None,
+        active_mode: str = "agent",
     ) -> None:
         """ReAct-style tool-aware chat agent loop."""
         telemetry.emit("AGENT_LOOP_START")
 
-        system_content += (
-            "\n\n<system_notice>\n"
-            f"You have a live scratchpad at `.citrine/sessions/{self.scribe.session_id}/scratchpad.md`. "
-            "Use the `update_scratchpad` tool to update this scratchpad "
-            "as a running list of 'Things I am currently working on this hour'.\n"
-            "</system_notice>"
-        )
+        if active_mode != "chat":
+            system_content += (
+                "\n\n<system_notice>\n"
+                f"You have a live scratchpad at `.citrine/sessions/{self.scribe.session_id}/scratchpad.md`. "
+                "Use the `update_scratchpad` tool to update this scratchpad "
+                "as a running list of 'Things I am currently working on this hour'.\n"
+                "</system_notice>"
+            )
+
+        _MODE_BLOCKS: dict[str, str] = {
+            "chat": (
+                "<mode>\n"
+                "CONVERSATIONAL: You are in a lightweight chat mode. "
+                "Only `final_response` and `research_op` are available. "
+                "Respond directly and naturally. Do not use file system, code, or memory tools.\n"
+                "</mode>"
+            ),
+            "plan": (
+                "<mode>\n"
+                "PLANNING: Prioritize producing a detailed, structured step-by-step plan "
+                "as your final_response. Gather only the minimum context needed to plan "
+                "accurately. Do not execute — plan.\n"
+                "</mode>"
+            ),
+        }
+        if active_mode in _MODE_BLOCKS:
+            system_content += "\n\n" + _MODE_BLOCKS[active_mode]
 
         tools_used = 0
         stranded_count = 0
@@ -352,7 +387,10 @@ class ReActAgent:
                     context_window=self.context_window,
                     temperature=self.chat_temperature,
                     enable_thinking=self.enable_model_thinking,
-                    tools=self.tool_registry.get_litellm_tools() if not budget_exhausted else None
+                    tools=(
+                        self._get_chat_mode_tools() if active_mode == "chat"
+                        else (self.tool_registry.get_litellm_tools() if not budget_exhausted else None)
+                    )
                 )
 
                 if not budget_exhausted:
