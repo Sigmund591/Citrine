@@ -236,16 +236,14 @@ Citrine/
 │   ├── images/               # Diagrams and visual aids for docs
 │   ├── research/             # Theoretical research and background material
 │   ├── CONFIG.md             # Detailed reference for Citrine's configuration schema
-│   ├── DREAM_LOOP.md         # Background task orchestration — session consolidation, idle daemon, memory promotion
 │   ├── KERNEL.md             # Documentation for the LLM kernel adapter and generation pipeline
-│   ├── MEMORY_SYSTEM.md      # Explains the vector database and semantic memory loop
+│   ├── MEMORY_SYSTEM.md      # Explains the vector database, semantic memory loop, and background processes
 │   ├── PROMPT_ARCHITECTURE.md# Guidelines on system prompt construction and constraints
 │   ├── REACT_LOOP.md         # Explains the core ReAct agent execution model
 │   ├── STT_ENGINE.md         # Whisper Speech-to-Text integration — real-time transcription, daemon process isolation
 │   ├── TOOL_SYSTEM.md        # Reference for FastMCP-based tool implementations
 │   ├── TTS_CONVENTIONS.md    # Text-to-speech routing and configuration
-│   ├── UI_CONVENTIONS.md     # Guidelines for Textual-based UI development
-│   └── WIKI_LOOP.md          # Details the background workspace wiki generation
+│   └── UI_CONVENTIONS.md     # Guidelines for Textual-based UI development
 ├── evals/                    # Evaluation frameworks and test scaffolding
 │   ├── __init__.py
 │   ├── check_prompt_consistency.py
@@ -325,9 +323,7 @@ Each subsystem has its own deep-dive document in `docs/`:
 | --- | --- |
 | [ReAct Loop](docs/REACT_LOOP.md) | The orchestration engine — turn lifecycle, tool dispatch, budget enforcement, stuck-agent recovery, streaming, context hygiene |
 | [Tool System](docs/TOOL_SYSTEM.md) | FastMCP registry, built-in tool catalog, skill playbooks, security model, authoring guide |
-| [Memory System](docs/MEMORY_SYSTEM.md) | Five-level memory architecture — prompt injection, session timeline, instant memory, semantic search, DreamLoop consolidation |
-| [Dream Loop](docs/DREAM_LOOP.md) | Background task orchestration — session consolidation, idle daemon, memory promotion |
-| [Workspace Wiki](docs/WIKI_LOOP.md) | Background codebase scanning, file tree ingestion, automated architectural mapping |
+| [Memory System](docs/MEMORY_SYSTEM.md) | Five-level memory architecture, semantic search, DreamLoop background task, Librarian promotion, and Workspace Wiki generation |
 | [Kernel](docs/KERNEL.md) | LLM transport — request/response schemas, backend preparation, streaming, token telemetry, config system |
 | [Prompt Architecture](docs/PROMPT_ARCHITECTURE.md) | Prompt philosophy — the Attention Tax, three prompt personas, runtime injection taxonomy, murmurs, XML conventions |
 | [Configuration](docs/CONFIG.md) | Unified config reference — every key, type, default, consumer, tuning guides |

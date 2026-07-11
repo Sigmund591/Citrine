@@ -516,6 +516,19 @@ Librarian reads:
 
   This means `git log` in `.citrine/memory/` shows the agent's complete knowledge evolution.
 
+### The Workspace Wiki Loop
+
+While the DreamLoop and Librarian consolidate *conversational* memory (what you talked about), the Wiki Loop consolidates *codebase* memory (what the project actually looks like).
+
+When triggered during the daemon's idle cycle, the Wiki Loop scans the workspace's `FILE_TREE.md`, recent `git log` changes, and samples of key files (like `README.md` or `main.py`). It synthesizes this into a single, high-level architectural overview (`workspace_overview.md`). This solves the "cold start" problem: when Citrine wakes up or starts a new session, she gains instant orientation regarding the tech stack and entry points without re-reading the entire project.
+
+**Relationship to the Librarian:**
+
+- **The Librarian** tracks decisions, preferences, and workflows. Output: multiple files across `domain/`, `tools/`.
+- **The Wiki Loop** tracks the literal structure of the project on disk. Output: exactly one file (`workspace_overview.md`).
+
+If you discuss architecture in chat, the Librarian can merge those insights directly into the `workspace_overview.md` file created by the Wiki Loop.
+
 ---
 
 ## Git-Versioned Memory
@@ -572,48 +585,7 @@ The agent's primary interface for recalling past work:
 
 ## Configuration Reference
 
-All memory tunables in `.citrine/config.yaml`:
-
-### `memory:` section
-
-| Key | Default | Effect |
-| --- | --- | --- |
-| `dream_idle_timeout` | 600 | Seconds of silence before the DreamLoop triggers. |
-| `promotion_threshold` | 100 | Line count at which a staging file is flagged for Librarian promotion. |
-| `wiki_enabled` | `true` | Enable workspace wiki generation during dream cycles. |
-| `wiki_max_source_chars` | 15000 | Max chars of source material fed to the wiki generator. |
-| `staging_dirs` | `[tools, domain, workflows]` | Subdirectories under `.citrine/memory/` scanned for knowledge files. |
-| `repeat_intercept_threshold` | 2 | (Used by ReAct loop, not memory directly.) |
-| `daemon_check_interval` | 10 | Seconds between daemon polling cycles. |
-| `stale_lock_timeout` | 3600 | Age (seconds) at which a `.dream_lock` is considered stale. |
-| `user_profile_max_chars` | 4096 | Hard cap on `USER.md` character count. |
-| `session_search_limit` | 5 | Max FTS results from `session_manager` search. |
-| `exit_summary_max_chars` | 60000 | Max chars of session history fed to the exit summarizer. |
-
-### `memory.semantic:` section
-
-| Key | Default | Effect |
-| --- | --- | --- |
-| `max_indexed_files` | 500 | File cap for semantic indexing. |
-| `embedding_batch_size` | 50 | Chunks per embedding API call. |
-| `default_top_k` | 5 | Default results from explicit semantic search. |
-| `indexed_extensions` | `[.py, .md]` | File types indexed for semantic search. |
-| `result_display_max_chars` | 1500 | Max chars shown per search result. |
-
-### `kernel:` section (memory-relevant)
-
-| Key | Default | Effect |
-| --- | --- | --- |
-| `model_embedding` | `nomic-embed-text:latest` | Embedding model used for semantic search. |
-| `dreamer_temperature` | 0.7 | Temperature for DreamLoop LLM calls. |
-
-### `agent:` section (memory-relevant)
-
-| Key | Default | Effect |
-| --- | --- | --- |
-| `semantic_auto_inject_top_k` | 3 | Number of semantic results auto-injected per turn (Level 3). |
-| `compression_threshold_pct` | 0.5 | Context fullness % that triggers mid-session compression. |
-| `compression_compress_pct` | 0.7 | Fraction of oldest history to compress when triggered. |
+For all memory-related configuration options (including DreamLoop timeouts, daemon intervals, embedding models, and semantic index limits), please see the unified **[Configuration Guide](CONFIG.md)**.
 
 ---
 

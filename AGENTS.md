@@ -25,7 +25,7 @@ Do not guess how the system works. If you need deep architectural context to com
 - **Kernel & Telemetry:** `docs/KERNEL.md` (Read for LiteLLM adapters and metric emissions)
 - **Configuration Engine:** `docs/CONFIG.md` (Read for runtime config overrides and validation)
 - **TTS Engine:** `docs/TTS_CONVENTIONS.md` (Read for text-to-speech routing)
-- **Wiki Generator:** `docs/WIKI_LOOP.md` (Read for the startup workspace summarization workflow)
+- **Wiki Generator:** `docs/MEMORY_SYSTEM.md` (Read for the startup workspace summarization workflow)
 </documentation_pointers>
 
 <feature_development>

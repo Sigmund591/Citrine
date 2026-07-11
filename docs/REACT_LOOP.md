@@ -346,35 +346,7 @@ During streaming, agent text is buffered for TTS. Code blocks (triple-backtick r
 
 ## Configuration Reference
 
-All tunables live in `.citrine/config.yaml`. Here are the ones that directly control the ReAct loop:
-
-### `kernel:` section
-
-| Key | Default | Effect |
-| --- | --- | --- |
-| `context_window` | 65536 | Total context budget in tokens. Drives all trimming/clearing math. |
-| `max_output_tokens` | 32768 | Max tokens the model can generate per iteration. |
-| `chat_temperature` | 0.5 | Temperature for the main agent loop. |
-| `enable_model_thinking` | true | Passes `think=True` to Ollama for out-of-band reasoning. |
-| `turn_tool_budget` | 15 | Soft tool budget (UI display). Hard budget is 2× this. |
-| `turn_max_iterations` | 20 | Max LLM round-trips per turn. |
-
-### `agent:` section
-
-| Key | Default | Effect |
-| --- | --- | --- |
-| `max_thinking_chars` | 8000 | Max chars preserved from thinking blocks in stuck-agent recovery. |
-| `final_answer_chunk_size` | 30 | Char chunk size for fake-streaming `final_answer` output. |
-| `max_tool_result_chars` | 12000 | Base cap on tool output before truncation. Dynamically scaled. |
-| `semantic_auto_inject_top_k` | 3 | Number of semantic memory results auto-injected per turn. |
-| `stream_flush_ms` | 150 | Min interval between UI flushes during streaming. |
-| `stream_telemetry_interval` | 10 | Recalculate tok/s every Nth chunk. |
-
-### `memory:` section
-
-| Key | Default | Effect on the loop |
-| --- | --- | --- |
-| `repeat_intercept_threshold` | 2 | Consecutive identical tool-call sequences before loop-detection fires. |
+For all ReAct loop tunables (including context windows, budgets, token limits, and agent behavior parameters), please see the unified **[Configuration Guide](CONFIG.md)**.
 
 ---
 

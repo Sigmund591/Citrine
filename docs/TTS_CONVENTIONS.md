@@ -212,7 +212,7 @@ The `sanitize_text()` function applies 19 transformations in a fixed sequence. *
 
 Three ordering constraints are load-bearing. Breaking them causes silent bugs:
 
-1. **URLs/emails/hashtags before markdown** (stages 2→3): The markdown formatter strips `#` as part of `[*~`#]+`. If hashtags aren't expanded first, `#KokoroTTS` becomes `KokoroTTS` instead of `Kokoro TTS`. Similarly, `@` in emails gets caught by username expansion if emails aren't matched first.
+1. **URLs/emails/hashtags before markdown** (stages 2→3): The markdown formatter strips `#` as part of `[*~`#]+`. If hashtags aren't expanded first,`#KokoroTTS` becomes `KokoroTTS` instead of `Kokoro TTS`. Similarly,`@` in emails gets caught by username expansion if emails aren't matched first.
 
 2. **Symbol expansion before unsafe-char stripping** (stages 5→6): The degree symbol `°`, ampersand `&`, and caret `^` have spoken equivalents. They must be expanded before the unsafe-char regex removes them.
 
@@ -242,6 +242,7 @@ When extending the pipeline:
 2. Write a standalone expansion function (`def _expand_new_thing(text: str) -> str`).
 3. Insert the call at the correct position in `sanitize_text()` — respect the three ordering constraints above.
 4. Test the full pipeline:
+
    ```bash
    python -c "from src.core.tts_parser import sanitize_text; print(sanitize_text('input with YOUR NEW PATTERN'))"
    ```
@@ -277,6 +278,7 @@ When extending the pipeline:
 | **IPA bracket notation** | `"word": "[word/IPA/]"` | You need precise phoneme control. Bypasses Misaki's G2P entirely, sending IPA directly to the Kokoro model. |
 
 **Respelling examples:**
+
 ```yaml
 "daemon": "daymon"       # /ˈdeɪmən/ — prevents "day-mon" misread
 "CUDA": "koodah"         # /ˈkuːdɑː/ — prevents "see-you-dee-ay"
@@ -284,6 +286,7 @@ When extending the pipeline:
 ```
 
 **Bracket notation examples:**
+
 ```yaml
 "Kokoro": "[Kokoro/kˈOkəɹO/]"  # Precise IPA with primary stress marked
 ```
@@ -400,18 +403,7 @@ Idle murmurs (ambient thoughts displayed when the user is inactive) can optional
 
 ## Configuration Reference
 
-### `tts:` section ([config.yaml](file:///mnt/860Evo/Projects/Citrine/Citrine-main/.citrine/config.yaml))
-
-| Key | Default | Type | Effect |
-|:---|:---|:---|:---|
-| `enabled` | `true` | bool | Master switch. When `false`, `speak()` returns immediately without queuing. |
-| `voice` | `"af_heart"` | str | Kokoro voice ID. Supports blending: `"af_heart(1)+af_nicole(5)"`. |
-| `speed` | `1.2` | float | Speech rate multiplier. `1.0` = natural pace, `1.2` = Citrine default. |
-| `device` | `"cpu"` | str | Inference device. `"cpu"` or `"cuda"` (requires NVIDIA GPU + CUDA). |
-| `lang_code` | `"a"` | str | KPipeline language code. `"a"` = American English. |
-| `torch_threads` | `4` | int | `torch.set_num_threads()` value for the worker thread. |
-| `samplerate` | `24000` | int | Audio sample rate in Hz. Must match Kokoro's output (24kHz). Do not change. |
-| `split_pattern` | `"\\n+"` | str | Regex passed to `KPipeline` for internal text chunking. |
+For the base `tts:` configuration keys and default values, please see the unified **[Configuration Guide](CONFIG.md)**.
 
 ### Voice Blending
 
