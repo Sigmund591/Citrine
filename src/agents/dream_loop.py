@@ -27,11 +27,15 @@ class DreamLoop(BackgroundAgent):
         self.index_file = self.memory_dir / "MEMORY.md"
         self.user_file = self.install_dir / ".citrine" / "memory" / "USER.md"
 
-        mem_cfg = self.kernel.config.get("memory", {})
-        self.dreamer_temperature: float = self.kernel.config.get("dreamer_temperature", 0.7)
-        self.promotion_threshold: int = int(mem_cfg.get("promotion_threshold", 100))
+        # memory.* lives at the TOP level of config.yaml (like the daemon and
+        # MemoryScribe read it) — not under kernel:, which only holds transport
+        # and generation settings such as dreamer_temperature.
+        from src.core import config as citrine_config
 
-        self.configured_dirs: list[str] = mem_cfg.get("staging_dirs", ["domain", "tools"])
+        self.dreamer_temperature: float = self.kernel.config.get("dreamer_temperature", 0.7)
+        self.promotion_threshold: int = int(citrine_config.get("memory.promotion_threshold", 100))
+
+        self.configured_dirs: list[str] = citrine_config.get("memory.staging_dirs", ["domain", "tools"])
         self.staging_dirs: list[Path] = [self.memory_dir / d for d in self.configured_dirs]
 
         self.memory_dir.mkdir(parents=True, exist_ok=True)

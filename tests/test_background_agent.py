@@ -137,7 +137,6 @@ def test_dream_loop_inherits_from_background_agent(tmp_path):
             "max_output_tokens": 4096,
             "context_window": 8192,
             "dreamer_temperature": 0.7,
-            "memory": {"promotion_threshold": 100, "staging_dirs": ["domain", "tools"]},
         }
         from src.agents.dream_loop import DreamLoop
         loop = DreamLoop(workspace_root=tmp_path, install_dir=tmp_path)

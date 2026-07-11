@@ -52,8 +52,7 @@ def extract_xml_tools(
                     arguments = {}
                 
                     wrapper_tags = {"tool_code", "tool_call", "tool", "function_call", "call", "action", "invoke"}
-                    html_tags = {"a", "b", "i", "p", "div", "span", "img", "br", "ul", "li", "ol", "strong", "em", "code", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "table", "tr", "td", "th", "tbody", "thead"}
-                
+
                     if tag_name in wrapper_tags:
                         # 1. Try parsing as pure JSON
                         if inner_content.startswith("{") and inner_content.endswith("}"):
@@ -110,10 +109,7 @@ def extract_xml_tools(
                                         arguments = args_text
                             except ET.ParseError:
                                 pass
-                            
-                    elif tag_name not in html_tags:
-                        pass
-                
+
                     if name and isinstance(name, str):
                         tc = {
                             "id": f"call_{uuid.uuid4().hex[:8]}",
@@ -124,12 +120,15 @@ def extract_xml_tools(
                             }
                         }
                         tool_calls.append(tc)
-                
-                    # Remove the xml tag from the clean text
-                    if text_type == "agent":
-                        agent_text = agent_text.replace(match.group(0), "")
-                    else:
-                        thinking_text = thinking_text.replace(match.group(0), "")
+
+                    # Remove the xml tag from the clean text — but only when it was a
+                    # recognized tool-call wrapper. Arbitrary or HTML tags the model
+                    # emits as part of its visible answer must stay intact.
+                    if name or tag_name in wrapper_tags:
+                        if text_type == "agent":
+                            agent_text = agent_text.replace(match.group(0), "")
+                        else:
+                            thinking_text = thinking_text.replace(match.group(0), "")
                 except Exception:
                     pass
         
