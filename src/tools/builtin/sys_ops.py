@@ -250,7 +250,7 @@ def list_workspaces() -> str:
 
 @mcp.tool(
     name="final_answer",
-    description="Call this tool to deliver your final response to the user. Do not output your answer as raw text; you must use this tool.",
+    description="Deliver your final response to the user exclusively through this tool. Ensure all intended text is submitted here.",
 )
 def final_answer(
     content: Annotated[
@@ -259,7 +259,7 @@ def final_answer(
     next_steps: Annotated[
         list[str], Field(
             default_factory=list, 
-            description="Optional actionable next steps. These are rendered automatically as clickable UI buttons. Leave the list completely empty if there are no concrete next steps (do NOT write filler like 'None' or 'No next steps needed'). Do NOT mention 'next steps' or include the raw list or XML in the `content` field; the system handles the UI rendering entirely on its own."
+            description="Actionable next steps for the user. These are rendered automatically as clickable UI buttons. Leave the list completely empty if there are no concrete next steps. The system handles the UI rendering entirely on its own, so omit any mention of 'next steps' from the `content` field."
         )
     ]
 ) -> str:

@@ -300,8 +300,8 @@ class ReActAgent:
                     "role": "notice",
                     "content": (
                         "FAILED TO PROGRESS: ABSOLUTE TOOL BUDGET EXCEEDED. "
-                        "Do NOT use tools. Think carefully to finalize your reasoning. "
-                        "You MUST deliver your final response to the user NOW — as plain text (tools are no longer available)."
+                        "Tools are now unavailable. Think carefully to finalize your reasoning, "
+                        "and deliver your final response to the user NOW as plain text."
                     ),
                 }
             )
@@ -312,12 +312,11 @@ class ReActAgent:
                     "role": "notice",
                     "content": (
                         "Your last turn produced ONLY an internal thought process. The user "
-                        "has NOT seen any of it. If that thought already contains the answer "
-                        "you composed, deliver that exact answer to the user now via the "
-                        "`final_answer` tool (put it in the `content` field) — do not "
-                        "re-plan it, shorten it, or wrap it in <think> tags. "
-                        "Do NOT repeat an earlier reply; respond to the user's CURRENT "
-                        "request. If you still need information, call a tool instead."
+                        "has seen none of it. If that thought already contains the answer "
+                        "you composed, extract and deliver that exact answer to the user now "
+                        "exclusively via the `final_answer` tool. Respond exclusively to the "
+                        "user's CURRENT request. If you still need information, call an appropriate "
+                        "tool to proceed."
                     ),
                 }
             )

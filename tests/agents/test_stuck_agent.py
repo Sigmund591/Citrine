@@ -40,8 +40,8 @@ def test_thought_failure_nudge_states_undelivered_and_current_request():
     nudge = user_msgs[0]
     assert nudge["role"] == "notice"
     # The two facts that prevent the observed failure mode:
-    assert "NOT seen" in nudge["content"]          # thought was never delivered
-    assert "CURRENT" in nudge["content"]           # don't re-send an earlier reply
+    assert "none of it" in nudge["content"]          # thought was never delivered
+    assert "CURRENT request" in nudge["content"]   # do not repeat past replies
     assert "deliver that exact answer" in nudge["content"]
 
 

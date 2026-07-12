@@ -21,7 +21,7 @@ def test_agent_mode_prompt_requires_final_answer(tmp_path: Path):
         tmp_path, tmp_path, session_id="s1", active_mode="agent"
     )
     assert "final_answer" in prompt
-    assert "<think>" in prompt  # the never-leave-answer-in-think warning
+    assert "internal thought process" in prompt
 
 
 def test_chat_mode_prompt_requires_final_answer(tmp_path: Path):

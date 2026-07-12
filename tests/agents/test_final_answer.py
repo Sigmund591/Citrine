@@ -5,7 +5,11 @@
 #          dangling tool call is replayed on subsequent requests.
 
 import json
+import sys
+from pathlib import Path
 from unittest.mock import MagicMock
+
+sys.path.append(str(Path(__file__).parent.parent.parent))
 
 from src.agents.agent_loop import ReActAgent
 from src.agents.session_log import SessionLog
