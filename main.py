@@ -317,9 +317,9 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, SessionMixin, App):
         try:
             if not self.session_log.events:
                 return
-            for msg in reversed(self.chat_history):
-                if msg.get("role") == "assistant":
-                    content = msg.get("content", "")
+            for event in reversed(self.session_log.events):
+                if event.kind == "assistant":
+                    content = event.content or ""
                     tts.speak(content)
                     self.info("Reading last agent response...")
                     break
