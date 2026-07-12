@@ -628,7 +628,9 @@ class ReActAgent:
             arguments_raw = tc.get("function", {}).get("arguments", "{}")
 
             if tool_name == "final_answer":
-                self._handle_final_answer(arguments_raw, session_log, timestamp, current_turn)
+                self._handle_final_answer(
+                    arguments_raw, session_log, timestamp, current_turn, tc.get("id")
+                )
                 is_final_answer = True
                 break
 
@@ -746,7 +748,7 @@ class ReActAgent:
         except Exception:
             pass
 
-    def _handle_final_answer(self, arguments_raw: Any, session_log: 'SessionLog', timestamp: str, current_turn: int):
+    def _handle_final_answer(self, arguments_raw: Any, session_log: 'SessionLog', timestamp: str, current_turn: int, tool_call_id: str | None = None):
         try:
             args = json.loads(arguments_raw) if isinstance(arguments_raw, str) else arguments_raw
             if isinstance(args, dict):
@@ -758,6 +760,16 @@ class ReActAgent:
         except Exception:
             final_text = str(arguments_raw)
             next_steps = []
+
+        # Persist the answer. Without these two events the final text never
+        # reaches the session log: restore/copy-last/dream-chronology all lose
+        # the response, and the assistant's final_answer tool_call dangles with
+        # no role:tool reply on every subsequent request (protocol violation).
+        session_log.append(
+            "tool", "Final answer delivered to the user.", timestamp, current_turn,
+            name="final_answer", tool_call_id=tool_call_id,
+        )
+        session_log.append("assistant", final_text, timestamp, current_turn)
 
         self.ui.end_work_group()
         self.ui.mount_agent_response(final_text, title=self.citrine_model, next_steps=next_steps)

@@ -21,8 +21,12 @@ def test_litellm_tools_schema():
     
     # Dump to a file for manual inspection as requested by the user
     # "i want to see what citrine sees tool arrays everything"
+    # Sorted by name so the dump is deterministic — otherwise it reorders on
+    # every run (registration order varies with imports) and churns the diff.
     with open("tests/tool_arrays_dump.json", "w") as f:
-        json.dump(litellm_tools, f, indent=2)
+        json.dump(
+            sorted(litellm_tools, key=lambda t: t["function"]["name"]), f, indent=2
+        )
         
     # Check that each tool has the required structure
     for tool in litellm_tools:

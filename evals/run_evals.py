@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.kernel.kernel_adapter import KernelAdapter
 from src.agents.agent_loop import ReActAgent
+from src.agents.session_log import SessionLog
 from src.tools.tool_executor import registry, discover_builtin_tools, ToolExecutor
 from src.kernel.prompt_builder import PromptBuilder
 
@@ -118,16 +119,21 @@ async def run_task(task_obj, model_name=None):
             tool_registry=registry
         )
         
-        chat_history = [{"role": "user", "content": task_prompt, "raw_content": task_prompt}]
-        
+        from datetime import datetime
+
+        session_log = SessionLog()
+        session_log.append(
+            "user", task_prompt, datetime.now().strftime("%Y-%m-%d %H:%M:%S"), 1
+        )
+
         workspace_root = Path(temp_dir)
         install_dir = Path(__file__).resolve().parent.parent
         executor = ToolExecutor(workspace_root, install_dir, kernel)
         executor.session_id = scribe.session_id
-        
+
         try:
             await agent.execute_turn(
-                chat_history=chat_history,
+                session_log=session_log,
                 prompt_builder=PromptBuilder(),
                 tool_executor=executor,
                 turn_count=1,
