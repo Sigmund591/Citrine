@@ -99,6 +99,7 @@ The layer responsible for managing test-time compute. The architecture splits ba
 | **Standard Text Models** *(SLMs, Legacy)* | Field-Order CoT & Trace Injection | Force pre-computation by ordering fields in JSON (e.g., `rationale` before `decision`), creating an in-context scratchpad. |
 
 * **ReAct Streaming vs. Field-Order CoT:** Citrine deliberately rejects forced JSON rationale for standard flows in favor of a standard **ReAct Loop** (allowing free-text thoughts *before* tool structured outputs). This avoids JSON-streaming UX nightmares and preserves optimal reasoning.
+* **Terminal Format Attractor:** Plain-text termination is unreliable for reasoning models (e.g., DeepSeek R1, QwQ), which often trap their final answers inside `<think>` blocks and stop generating. We mandate the use of the `final_answer` tool because the structural JSON syntax physically pulls the model out of the think channel.
 
 ---
 

@@ -166,7 +166,7 @@ Citrine uses [FastMCP](https://github.com/modelcontextprotocol/python-sdk) for o
 - **Network sandboxing and isolation:** `run_python_snippet` uses `-I` (isolated mode) and optionally blocks network access via `unshare -rn`.
 - **Destructive command blocklists:** `run_bash_command` blocklists destructive commands (`rm -rf`, `sudo`, `mkfs`) using simple string-contains checks.
 - **Masking sensitive keys:** `get_env` masks values for keys containing `TOKEN`, `SECRET`, `PASSWORD`, etc.
-- **Identity tool for `final_answer`:** Implementation just returns `"SUCCESS"` while the ReAct loop intercepts the content directly.
+- **Identity tool for `final_answer`:** Implementation just returns `"SUCCESS"` while the ReAct loop intercepts the content directly. Note: this tool is *explicitly required* to end a turn. Reasoning models tend to trap answers in their internal `<think>` block, and the explicit JSON schema of `final_answer` acts as a format attractor to successfully pull them out.
 
 #### Web Operations (`web_ops.py`)
 
