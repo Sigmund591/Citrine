@@ -188,7 +188,7 @@ class PromptBuilder:
             system_content += (
                 """<success_criteria>
 - The user's prompt is fully satisfied.
-- You have used `final_answer` to output the final answer. Plain text also ends the turn, but `final_answer` is the reliable terminal — never leave your answer inside a <think> block.
+- You have used `final_answer` to output the final answer. Never deliver your answer as raw text, and never leave it inside a <think> block.
 - Claims about the state of this workspace require tool evidence.
 - You consult `MEMORY.md` before starting tasks to locate relevant context.
 - You respect the 15-tool soft limit by planning efficient tool batches.
