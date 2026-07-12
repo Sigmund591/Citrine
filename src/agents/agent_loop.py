@@ -112,7 +112,6 @@ class ReActAgent:
 
         # Agent loop tunables from config.yaml -> agent:
         self.max_thinking_chars = int(config.get("agent.max_thinking_chars", 8000))
-        self.final_answer_chunk_size = int(config.get("agent.final_answer_chunk_size", 30))
         self.max_tool_result_chars_base = int(config.get("agent.max_tool_result_chars", 12000))
         self.semantic_auto_inject_top_k = int(config.get("agent.semantic_auto_inject_top_k", 3))
         self.payload_token_threshold = int(config.get("agent.payload_token_threshold", 2000))

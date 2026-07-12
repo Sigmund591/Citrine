@@ -185,7 +185,7 @@ If the model returned tool calls and the budget isn't blown:
 1. **Sanitization**: Every tool call's `arguments` field is validated as parseable JSON. If it's malformed, it's replaced with `"{}"` to prevent LiteLLM crashes on the next iteration.
 
 2. **`final_answer` handling**: If the tool call is `final_answer`:
-   - The content is extracted and fake-streamed to the UI in configurable chunks (`final_answer_chunk_size`, default 30 chars) for a natural reading cadence.
+   - The content is extracted and mounted directly to the UI via `mount_agent_response`.
    - TTS speaks it (with code blocks replaced by "Code snippet provided.").
    - The response is appended to `chat_history` and the loop terminates.
 
@@ -372,7 +372,6 @@ The `final_answer` tool exists because models frequently struggle with "just sto
 - Trail off mid-thought without committing to a response
 - Output raw JSON or XML instead of natural language
 
-The fake-streaming (chunked replay) of `final_answer` content preserves the visual experience of real streaming.
 
 ### Why two-tier budgets
 

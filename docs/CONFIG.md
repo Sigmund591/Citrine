@@ -173,11 +173,8 @@ Tuning knobs for the agent execution loop, streaming UI, and context management.
 | Key | Type | Default | Consumer | Effect |
 | --- | --- | --- | --- | --- |
 | `max_thinking_chars` | int | `8000` | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L86) | Max chars preserved from thinking blocks in stuck-agent recovery. Larger models may benefit from more. |
-| `final_answer_chunk_size` | int | `30` | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L87) | Char chunk size for fake-streaming `final_answer` output. Affects perceived responsiveness. |
 | `max_tool_result_chars` | int | `12000` | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L88) | Base cap on tool output before truncation. Dynamically scaled by context window utilization. |
 | `semantic_auto_inject_top_k` | int | `3` | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L89) | Number of semantic memory results auto-injected into the system prompt per turn. |
-| `compression_threshold_pct` | float | `0.5` | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L90) | Context fullness % that triggers mid-session history compression (0.0–1.0). |
-| `compression_compress_pct` | float | `0.7` | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L91) | Fraction of oldest history to compress when triggered (0.0–1.0). |
 | `stream_flush_ms` | int | `150` | [StreamHandler](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/streaming.py#L37) | Min interval (ms) between UI flushes during streaming. Lower = smoother but heavier. |
 | `stream_telemetry_interval` | int | `10` | [StreamHandler](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/streaming.py#L38) | Every Nth chunk, recalculate tok/s during streaming. |
 | `block_python_network` | bool | `true` | [sys_ops.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/tools/builtin/sys_ops.py#L126) | Enable network sandboxing via `unshare -rn` for `run_python_snippet`. |
@@ -284,11 +281,8 @@ verbose: false
 
 agent:
   max_thinking_chars: 8000
-  final_answer_chunk_size: 30
   max_tool_result_chars: 12000
   semantic_auto_inject_top_k: 3
-  compression_threshold_pct: 0.5
-  compression_compress_pct: 0.7
   stream_flush_ms: 150
   stream_telemetry_interval: 10
   block_python_network: true
