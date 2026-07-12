@@ -250,7 +250,7 @@ def list_workspaces() -> str:
 
 @mcp.tool(
     name="final_answer",
-    description="Optional. Call this tool ONLY when you need to attach interactive `next_steps` buttons to your response. For normal responses, simply output your text directly without calling any tool.",
+    description="Call this tool to deliver your final response to the user. Do not output your answer as raw text; you must use this tool.",
 )
 def final_answer(
     content: Annotated[
