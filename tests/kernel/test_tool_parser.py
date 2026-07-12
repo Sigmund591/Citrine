@@ -44,6 +44,26 @@ def test_extract_xml_tools_hermes_format():
     assert args["AbsolutePath"] == "/workspace/main.py"
     assert "<function=read_file>" not in clean_thinking
 
+def test_extract_xml_tools_preserves_visible_tags():
+    """Regression: arbitrary/HTML tag pairs in the visible answer must NOT be stripped."""
+    agent_text = "Here is <b>bold</b> text and an <example>inline illustration</example> of tags."
+    tool_calls, clean_agent, _ = extract_xml_tools(agent_text, "")
+
+    assert not tool_calls
+    assert "<b>bold</b>" in clean_agent
+    assert "<example>inline illustration</example>" in clean_agent
+
+
+def test_extract_xml_tools_strips_unparseable_wrapper():
+    """A recognized wrapper tag is stripped even when its payload can't be parsed."""
+    agent_text = "<tool_call>this is not valid json or xml</tool_call> Done."
+    tool_calls, clean_agent, _ = extract_xml_tools(agent_text, "")
+
+    assert not tool_calls
+    assert "<tool_call>" not in clean_agent
+    assert "Done." in clean_agent
+
+
 def test_extract_xml_tools_ignore_code_blocks():
     agent_text = """
     Please see this example tool call structure:

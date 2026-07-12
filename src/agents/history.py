@@ -34,7 +34,9 @@ def estimate_tokens(msg: dict) -> int:
     return tokens
 
 
-def manage_context_budget(messages: list[dict], context_window: int) -> None:
+def manage_context_budget(
+    messages: list[dict], context_window: int, reserve_tokens: int = 1500
+) -> None:
     """Single-pass, in-place context window management.
 
     Replaces the former ``clear_old_tool_uses`` + ``trim_request_messages``
@@ -55,8 +57,13 @@ def manage_context_budget(messages: list[dict], context_window: int) -> None:
     Args:
         messages:       The live request_messages list (mutated in-place).
         context_window: The model's total context window size in tokens.
+        reserve_tokens: Headroom kept free for generation. For local backends
+                        (Ollama num_ctx) the prompt and the completion share the
+                        same window, so this should be the model's
+                        max_output_tokens — a flat 1500 leaves a near-full
+                        prompt with almost no room to generate.
     """
-    budget = max(4000, context_window - 1500)
+    budget = max(4000, context_window - max(1500, reserve_tokens))
     total = sum(estimate_tokens(m) for m in messages)
     if total <= budget:
         return

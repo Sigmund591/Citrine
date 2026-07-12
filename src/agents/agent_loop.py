@@ -499,7 +499,9 @@ class ReActAgent:
     def _prepare_iteration_messages(
         self, request_messages: list[dict[str, Any]], iteration: int, active_max_iterations: int, tools_used: int, active_tool_budget: int
     ) -> tuple[list[dict[str, Any]], bool]:
-        manage_context_budget(request_messages, self.context_window)
+        manage_context_budget(
+            request_messages, self.context_window, reserve_tokens=self.max_output_tokens
+        )
 
         loop_messages = list(request_messages)
         budget_exhausted = (
@@ -686,17 +688,21 @@ class ReActAgent:
             recent_sigs.append(current_turn_sigs)
             if len(recent_sigs) > 4:
                 recent_sigs.pop(0)
-                if repeat_count >= self.repeat_intercept_threshold:
-                    self.ui.warn("Stagnant multi-tool loop detected.")
-                    err_msg = (
-                        "<system_notice>\nSTAGNANT LOOP DETECTED: You executed the exact same sequence of tools "
-                        f"{repeat_count + 1} times consecutively, and the outputs were IDENTICAL every time. "
-                        "If you are polling for a change, the state has not changed. If you made a typo, you failed to correct it. "
-                        "Do not repeat this action again immediately. Rethink your approach.\n</system_notice>"
-                    )
-                    loop_messages.append({"role": "user", "content": err_msg})
-                    append_history(chat_history, "user", err_msg, err_msg, timestamp, current_turn)
-                    repeat_count = 0
+
+            # Intercept must fire regardless of whether the sig window is full yet —
+            # a loop that starts on iteration 2 deserves the same warning as one on
+            # iteration 6.
+            if repeat_count >= self.repeat_intercept_threshold:
+                self.ui.warn("Stagnant multi-tool loop detected.")
+                err_msg = (
+                    "<system_notice>\nSTAGNANT LOOP DETECTED: You executed the exact same sequence of tools "
+                    f"{repeat_count + 1} times consecutively, and the outputs were IDENTICAL every time. "
+                    "If you are polling for a change, the state has not changed. If you made a typo, you failed to correct it. "
+                    "Do not repeat this action again immediately. Rethink your approach.\n</system_notice>"
+                )
+                loop_messages.append({"role": "user", "content": err_msg})
+                append_history(chat_history, "user", err_msg, err_msg, timestamp, current_turn)
+                repeat_count = 0
 
         return DispatchResult(
             is_final_answer=is_final_answer,
