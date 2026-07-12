@@ -86,17 +86,17 @@ TTS is invoked from exactly three places:
 
 | Call Site | File | When | What Gets Spoken |
 |:---|:---|:---|:---|
-| **Streaming buffer** | [streaming.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/streaming.py) | On `\n\n` boundaries during streaming | Each paragraph as it arrives |
-| **Plain text response** | [agent_loop.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py) | On plain text terminal (no tool calls) | The complete agent message |
-| **`final_answer` response** | [agent_loop.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py) | On `final_answer` tool call | The complete agent message |
-| **Murmurs** | [main.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/main.py) | During idle murmur playback | Murmur content (if `murmurs.tts` enabled) |
+| **Streaming buffer** | [streaming.py](src/agents/streaming.py) | On `\n\n` boundaries during streaming | Each paragraph as it arrives |
+| **Plain text response** | [agent_loop.py](src/agents/agent_loop.py) | On plain text terminal (no tool calls) | The complete agent message |
+| **`final_answer` response** | [agent_loop.py](src/agents/agent_loop.py) | On `final_answer` tool call | The complete agent message |
+| **Murmurs** | [main.py](main.py) | During idle murmur playback | Murmur content (if `murmurs.tts` enabled) |
 
 > [!IMPORTANT]
-> Both streaming and final-response paths run text through the same `clean_for_tts()` function, which is imported from [`tts_parser.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/core/tts_parser.py). There must be only **one** normalization pipeline. Never duplicate sanitization logic.
+> Both streaming and final-response paths run text through the same `clean_for_tts()` function, which is imported from [`tts_parser.py`](src/core/tts_parser.py). There must be only **one** normalization pipeline. Never duplicate sanitization logic.
 
 ---
 
-## The `KokoroTTS` Singleton ([tts_engine.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/core/tts_engine.py))
+## The `KokoroTTS` Singleton ([tts_engine.py](src/core/tts_engine.py))
 
 ### Lifecycle
 
@@ -163,7 +163,7 @@ When a new `speak()` call arrives, it clears `_interrupt_event`, allowing speech
 
 ---
 
-## The Normalization Pipeline ([tts_parser.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/core/tts_parser.py))
+## The Normalization Pipeline ([tts_parser.py](src/core/tts_parser.py))
 
 ### Why Normalization Matters
 
@@ -250,7 +250,7 @@ When extending the pipeline:
 
 ---
 
-## The Pronunciation Dictionary ([pronunciations.yaml](file:///mnt/860Evo/Projects/Citrine/Citrine-main/.citrine/pronunciations.yaml))
+## The Pronunciation Dictionary ([pronunciations.yaml](.citrine/pronunciations.yaml))
 
 ### File Format
 
@@ -318,7 +318,7 @@ The dictionary is organized into semantic groups with comments:
 
 ---
 
-## Streaming TTS Integration ([streaming.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/streaming.py))
+## Streaming TTS Integration ([streaming.py](src/agents/streaming.py))
 
 ### The TTS Buffer
 
@@ -354,7 +354,7 @@ When inside a code block, text is **not** appended to the TTS buffer. Instead, w
 
 ---
 
-## Lifecycle Integration ([main.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/main.py))
+## Lifecycle Integration ([main.py](main.py))
 
 ### Startup: ALSA Error Suppression
 

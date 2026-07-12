@@ -18,14 +18,14 @@ The ReAct system spans several files:
 
 | File | Responsibility |
 | --- | --- |
-| [`agent_loop.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py) | The `ReActAgent` class: turn setup, the main loop, tool dispatch, budget enforcement, stuck-agent recovery. Uses `DispatchResult` / `TurnContext` dataclasses for structured state flow. |
-| [`interfaces.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/interfaces.py) | Defines `AgentUIBridge` protocol establishing the formal typing boundary between the agent and the TUI |
-| [`session_log.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/session_log.py) | Owns typed turn events, v1 session migration, and projection into an LLM-compatible request without mutating stored history. |
-| [`history.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/history.py) | Context hygiene: unified `manage_context_budget()` (two-phase hollowing + trimming), history append |
-| [`llm_utils.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/core/llm_utils.py) | Canonical `estimate_tokens()` function (all callers route here), plus `truncate_output()` / `truncate_head()` |
-| [`streaming.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/streaming.py) | `StreamHandler`: real-time streaming, thinking/agent panel management, TTS routing |
-| [`tool_parser.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/kernel/tool_parser.py) | Regex-based XML tool-call extraction from raw text output |
-| [`schemas.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/core/schemas.py) | `KernelRequest` / `KernelResponse`: Pydantic-validated payloads for all LLM communication |
+| [`agent_loop.py`](src/agents/agent_loop.py) | The `ReActAgent` class: turn setup, the main loop, tool dispatch, budget enforcement, stuck-agent recovery. Uses `DispatchResult` / `TurnContext` dataclasses for structured state flow. |
+| [`interfaces.py`](src/agents/interfaces.py) | Defines `AgentUIBridge` protocol establishing the formal typing boundary between the agent and the TUI |
+| [`session_log.py`](src/agents/session_log.py) | Owns typed turn events, v1 session migration, and projection into an LLM-compatible request without mutating stored history. |
+| [`history.py`](src/agents/history.py) | Context hygiene: unified `manage_context_budget()` (two-phase hollowing + trimming), history append |
+| [`llm_utils.py`](src/core/llm_utils.py) | Canonical `estimate_tokens()` function (all callers route here), plus `truncate_output()` / `truncate_head()` |
+| [`streaming.py`](src/agents/streaming.py) | `StreamHandler`: real-time streaming, thinking/agent panel management, TTS routing |
+| [`tool_parser.py`](src/kernel/tool_parser.py) | Regex-based XML tool-call extraction from raw text output |
+| [`schemas.py`](src/core/schemas.py) | `KernelRequest` / `KernelResponse`: Pydantic-validated payloads for all LLM communication |
 
 ### Dependency Flow
 

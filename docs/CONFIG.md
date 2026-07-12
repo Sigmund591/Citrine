@@ -29,7 +29,7 @@ The config system makes three opinionated decisions:
 
 ---
 
-## The Config Loader ([config.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/core/config.py))
+## The Config Loader ([config.py](src/core/config.py))
 
 A module-level singleton with lazy loading and dot-path access:
 
@@ -130,18 +130,19 @@ Controls the LLM transport layer, model selection, and generation parameters.
 
 | Key | Type | Default | Consumer | Effect |
 | --- | --- | --- | --- | --- |
-| `backend` | str | `"ollama"` | [KernelAdapter](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/kernel/kernel_adapter.py#L38) | LLM provider: `ollama`, `gemini`, or `openai`. Determines how kwargs are prepared. |
-| `base_url` | str | `"http://127.0.0.1:11434"` | [KernelAdapter](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/kernel/kernel_adapter.py#L47) | API endpoint. Ollama strips `/v1` automatically. |
-| `citrine_model` | str | *(required)* | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L70), [DreamLoop](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/dream_loop.py#L23), UI widgets | Model name for all generation. Backend prefix added automatically. |
-| `model_embedding` | str | `"nomic-embed-text:latest"` | [SemanticSearchManager](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/memory/semantic_search.py#L35) | Embedding model for vector search. |
-| `context_window` | int | `65536` | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L71), history trimming, DreamLoop | Total context budget in tokens. Drives all trimming/clearing math. |
-| `max_output_tokens` | int | `32768` | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L72), [DreamLoop](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/dream_loop.py#L24) | Max generation tokens per request. Also sets Ollama's `num_predict`. |
-| `timeout_seconds` | int | `300` | [KernelAdapter](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/kernel/kernel_adapter.py#L48) | Per-request network timeout. |
-| `chat_temperature` | float | `0.5` | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L79) | Temperature for the main agent loop. |
-| `dreamer_temperature` | float | `0.7` | [DreamLoop](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/dream_loop.py#L25) | Temperature for background consolidation. Higher for creative synthesis. |
-| `enable_model_thinking` | bool | `true` | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L73) | Passes `think=True` to Ollama for out-of-band reasoning. |
-| `turn_tool_budget` | int | `15` | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L77) | Soft tool budget (UI-facing). Hard cutoff is `2×` this value. |
-| `turn_max_iterations` | int | `20` | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L78) | Max ReAct loop round-trips per turn. Independent safety valve. |
+| `backend` | str | `"ollama"` | [KernelAdapter](src/kernel/kernel_adapter.py#L38) | LLM provider: `ollama`, `gemini`, or `openai`. Determines how kwargs are prepared. |
+| `base_url` | str | `"http://127.0.0.1:11434"` | [KernelAdapter](src/kernel/kernel_adapter.py#L47) | API endpoint. Ollama strips `/v1` automatically. |
+| `citrine_model` | str | *(required)* | [ReActAgent](src/agents/agent_loop.py#L70), [DreamLoop](src/agents/dream_loop.py#L23), UI widgets | Model name for all generation. Backend prefix added automatically. |
+| `model_embedding` | str | `"nomic-embed-text:latest"` | [SemanticSearchManager](src/memory/semantic_search.py#L35) | Embedding model for vector search. |
+| `context_window` | int | `65536` | [ReActAgent](src/agents/agent_loop.py#L71), history trimming, DreamLoop | Total context budget in tokens. Drives all trimming/clearing math. |
+| `max_output_tokens` | int | `32768` | [ReActAgent](src/agents/agent_loop.py#L72), [DreamLoop](src/agents/dream_loop.py#L24) | Max generation tokens per request. Also sets Ollama's `num_predict`. |
+| `timeout_seconds` | int | `300` | [KernelAdapter](src/kernel/kernel_adapter.py#L48) | Per-request network timeout. |
+| `chat_temperature` | float | `0.5` | [ReActAgent](src/agents/agent_loop.py#L79) | Temperature for the main agent loop. |
+| `dreamer_temperature` | float | `0.7` | [DreamLoop](src/agents/dream_loop.py#L25) | Temperature for background consolidation. Higher for creative synthesis. |
+| `enable_model_thinking` | bool | `true` | [ReActAgent](src/agents/agent_loop.py#L73) | Passes `think=True` to Ollama for out-of-band reasoning. |
+| `turn_tool_budget` | int | `15` | [ReActAgent](src/agents/agent_loop.py#L77) | Soft tool budget (UI-facing). |
+| `turn_hard_tool_budget` | int | `30` | [ReActAgent](src/agents/agent_loop.py#L77) | Hard cutoff for tools. Defaults to `2×` soft budget. |
+| `turn_max_iterations` | int | `20` | [ReActAgent](src/agents/agent_loop.py#L78) | Max ReAct loop round-trips per turn. Independent safety valve. |
 
 #### `kernel.advanced_options:` — Ollama-Specific
 
@@ -162,7 +163,7 @@ Merged directly into LiteLLM kwargs. Only applied when `backend: ollama`.
 
 | Key | Type | Default | Consumer | Effect |
 | --- | --- | --- | --- | --- |
-| `verbose` | bool | `false` | [KernelAdapter](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/kernel/kernel_adapter.py#L40) | Enables `litellm.set_verbose` and disables `suppress_debug_info`. Prints raw LLM I/O to terminal. |
+| `verbose` | bool | `false` | [KernelAdapter](src/kernel/kernel_adapter.py#L40) | Enables `litellm.set_verbose` and disables `suppress_debug_info`. Prints raw LLM I/O to terminal. |
 
 ---
 
@@ -172,12 +173,12 @@ Tuning knobs for the agent execution loop, streaming UI, and context management.
 
 | Key | Type | Default | Consumer | Effect |
 | --- | --- | --- | --- | --- |
-| `max_thinking_chars` | int | `8000` | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L86) | Max chars preserved from thinking blocks in stuck-agent recovery. Larger models may benefit from more. |
-| `max_tool_result_chars` | int | `12000` | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L88) | Base cap on tool output before truncation. Dynamically scaled by context window utilization. |
-| `semantic_auto_inject_top_k` | int | `3` | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L89) | Number of semantic memory results auto-injected into the system prompt per turn. |
-| `stream_flush_ms` | int | `150` | [StreamHandler](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/streaming.py#L37) | Min interval (ms) between UI flushes during streaming. Lower = smoother but heavier. |
-| `stream_telemetry_interval` | int | `10` | [StreamHandler](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/streaming.py#L38) | Every Nth chunk, recalculate tok/s during streaming. |
-| `block_python_network` | bool | `true` | [sys_ops.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/tools/builtin/sys_ops.py#L126) | Enable network sandboxing via `unshare -rn` for `run_python_snippet`. |
+| `max_thinking_chars` | int | `8000` | [ReActAgent](src/agents/agent_loop.py#L86) | Max chars preserved from thinking blocks in stuck-agent recovery. Larger models may benefit from more. |
+| `max_tool_result_chars` | int | `12000` | [ReActAgent](src/agents/agent_loop.py#L88) | Base cap on tool output before truncation. Dynamically scaled by context window utilization. |
+| `semantic_auto_inject_top_k` | int | `3` | [ReActAgent](src/agents/agent_loop.py#L89) | Number of semantic memory results auto-injected into the system prompt per turn. |
+| `stream_flush_ms` | int | `150` | [StreamHandler](src/agents/streaming.py#L37) | Min interval (ms) between UI flushes during streaming. Lower = smoother but heavier. |
+| `stream_telemetry_interval` | int | `10` | [StreamHandler](src/agents/streaming.py#L38) | Every Nth chunk, recalculate tok/s during streaming. |
+| `block_python_network` | bool | `true` | [sys_ops.py](src/tools/builtin/sys_ops.py#L126) | Enable network sandboxing via `unshare -rn` for `run_python_snippet`. |
 
 ---
 
@@ -187,28 +188,28 @@ Controls the DreamLoop, daemon, session management, and user profile.
 
 | Key | Type | Default | Consumer | Effect |
 | --- | --- | --- | --- | --- |
-| `dream_idle_timeout` | int | `600` | [IdleDaemon](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/daemon.py#L113) | Seconds of absolute silence before the DreamLoop triggers. |
-| `promotion_threshold` | int | `100` | [DreamLoop](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/dream_loop.py#L27) | Line count at which a staging file is flagged for Librarian promotion. |
-| `wiki_enabled` | bool | `true` | [IdleDaemon](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/daemon.py#L135) | Enable workspace wiki generation during dream cycles. |
-| `wiki_max_source_chars` | int | `15000` | [WorkspaceWikiLoop](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/wiki_loop.py#L31) | Max chars of source material fed to the wiki generator. |
-| `staging_dirs` | list | `[tools, domain, workflows]` | [MemoryScribe](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/memory/memory_scribe.py#L30), DreamLoop | Subdirectories under `.citrine/memory/` scanned for knowledge files. |
-| `repeat_intercept_threshold` | int | `2` | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L82) | Consecutive identical tool-call sequences before stagnant loop detection fires. |
-| `daemon_check_interval` | int | `10` | [main.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/main.py#L251) | Seconds between daemon polling cycles. |
-| `stale_lock_timeout` | int | `3600` | [IdleDaemon](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/daemon.py#L47) | Age (seconds) at which a `.dream_lock` is auto-cleared. |
-| `user_profile_max_chars` | int | `4096` | [memory_ops.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/tools/builtin/memory_ops.py#L207) | Hard cap on `USER.md` character count. Forces curation over accumulation. |
-| `session_search_limit` | int | `5` | [memory_ops.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/tools/builtin/memory_ops.py#L59) | Max FTS results from `session_manager search`. |
-| `exit_summary_max_chars` | int | `60000` | [main.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/main.py#L520) | Max chars of session history fed to the exit summarizer. |
-| `git_versioning` | bool | `false` | [file_ops.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/tools/builtin/file_ops.py#L37) | Automatically create git commits for memory operations. |
+| `dream_idle_timeout` | int | `600` | [IdleDaemon](src/daemon.py#L113) | Seconds of absolute silence before the DreamLoop triggers. |
+| `promotion_threshold` | int | `100` | [DreamLoop](src/agents/dream_loop.py#L27) | Line count at which a staging file is flagged for Librarian promotion. |
+| `wiki_enabled` | bool | `true` | [IdleDaemon](src/daemon.py#L135) | Enable workspace wiki generation during dream cycles. |
+| `wiki_max_source_chars` | int | `15000` | [WorkspaceWikiLoop](src/agents/wiki_loop.py#L31) | Max chars of source material fed to the wiki generator. |
+| `staging_dirs` | list | `[tools, domain, workflows]` | [MemoryScribe](src/memory/memory_scribe.py#L30), DreamLoop | Subdirectories under `.citrine/memory/` scanned for knowledge files. |
+| `repeat_intercept_threshold` | int | `2` | [ReActAgent](src/agents/agent_loop.py#L82) | Consecutive identical tool-call sequences before stagnant loop detection fires. |
+| `daemon_check_interval` | int | `10` | [main.py](main.py#L251) | Seconds between daemon polling cycles. |
+| `stale_lock_timeout` | int | `3600` | [IdleDaemon](src/daemon.py#L47) | Age (seconds) at which a `.dream_lock` is auto-cleared. |
+| `user_profile_max_chars` | int | `4096` | [memory_ops.py](src/tools/builtin/memory_ops.py#L207) | Hard cap on `USER.md` character count. Forces curation over accumulation. |
+| `session_search_limit` | int | `5` | [memory_ops.py](src/tools/builtin/memory_ops.py#L59) | Max FTS results from `session_manager search`. |
+| `exit_summary_max_chars` | int | `60000` | [main.py](main.py#L520) | Max chars of session history fed to the exit summarizer. |
+| `git_versioning` | bool | `false` | [file_ops.py](src/tools/builtin/file_ops.py#L37) | Automatically create git commits for memory operations. |
 
 #### `memory.semantic:` — Semantic Search
 
 | Key | Type | Default | Consumer | Effect |
 | --- | --- | --- | --- | --- |
-| `max_indexed_files` | int | `500` | [SemanticSearchManager](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/memory/semantic_search.py#L53) | File cap for indexing. Large monorepos need higher values. |
-| `embedding_batch_size` | int | `50` | [SemanticSearchManager](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/memory/semantic_search.py#L54) | Chunks per embedding API call. Balances memory vs speed. |
-| `default_top_k` | int | `5` | [SemanticSearchManager](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/memory/semantic_search.py#L55) | Default results from explicit `codebase_search` semantic mode. |
-| `indexed_extensions` | list | `[".py", ".md"]` | [SemanticSearchManager](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/memory/semantic_search.py#L56) | File types indexed. Add `.js`, `.ts`, `.rs` for non-Python projects. |
-| `result_display_max_chars` | int | `1500` | [SemanticSearchManager](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/memory/semantic_search.py#L58) | Max chars shown per search result. |
+| `max_indexed_files` | int | `500` | [SemanticSearchManager](src/memory/semantic_search.py#L53) | File cap for indexing. Large monorepos need higher values. |
+| `embedding_batch_size` | int | `50` | [SemanticSearchManager](src/memory/semantic_search.py#L54) | Chunks per embedding API call. Balances memory vs speed. |
+| `default_top_k` | int | `5` | [SemanticSearchManager](src/memory/semantic_search.py#L55) | Default results from explicit `codebase_search` semantic mode. |
+| `indexed_extensions` | list | `[".py", ".md"]` | [SemanticSearchManager](src/memory/semantic_search.py#L56) | File types indexed. Add `.js`, `.ts`, `.rs` for non-Python projects. |
+| `result_display_max_chars` | int | `1500` | [SemanticSearchManager](src/memory/semantic_search.py#L58) | Max chars shown per search result. |
 
 ---
 
@@ -216,10 +217,10 @@ Controls the DreamLoop, daemon, session management, and user profile.
 
 | Key | Type | Default | Consumer | Effect |
 | --- | --- | --- | --- | --- |
-| `enabled` | bool | `true` | [main.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/main.py#L647) | Enable ambient murmurs when the UI is idle. |
-| `tts` | bool | `false` | [main.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/main.py#L690) | Speak murmurs aloud via TTS engine. |
-| `check_interval` | float | `60` | [main.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/main.py#L206) | Seconds between murmur timer checks. |
-| `idle_threshold` | int | `180` | [main.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/main.py#L652) | Seconds of UI inactivity before a murmur plays. |
+| `enabled` | bool | `true` | [main.py](main.py#L647) | Enable ambient murmurs when the UI is idle. |
+| `tts` | bool | `false` | [main.py](main.py#L690) | Speak murmurs aloud via TTS engine. |
+| `check_interval` | float | `60` | [main.py](main.py#L206) | Seconds between murmur timer checks. |
+| `idle_threshold` | int | `180` | [main.py](main.py#L652) | Seconds of UI inactivity before a murmur plays. |
 
 Murmurs are read from a separate file: `.citrine/murmurs.yaml`. The config section only controls timing and toggle — the actual text content lives in the murmurs file.
 
@@ -229,12 +230,12 @@ Murmurs are read from a separate file: `.citrine/murmurs.yaml`. The config secti
 
 | Key | Type | Default | Consumer | Effect |
 | --- | --- | --- | --- | --- |
-| `voice` | str | `"af_heart"` | [tts_engine.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/core/tts_engine.py#L39) | Voice model. Options: `af_bella`, `af_sarah`, `af_heart`. |
-| `speed` | float | `1.2` | [tts_engine.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/core/tts_engine.py#L40) | Playback speed multiplier. |
-| `device` | str | `"cpu"` | [tts_engine.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/core/tts_engine.py#L41) | Compute device. `"cuda"` for GPU acceleration. |
-| `lang_code` | str | `"a"` | [tts_engine.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/core/tts_engine.py#L42) | Language code. `"a"` = American English, `"b"` = British. |
-| `torch_threads` | int | `4` | [tts_engine.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/core/tts_engine.py#L43) | CPU threads for TTS generation. Too high starves the UI. |
-| `samplerate` | int | `24000` | [tts_engine.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/core/tts_engine.py#L44) | Audio playback sample rate. Must match model output. |
+| `voice` | str | `"af_heart"` | [tts_engine.py](src/core/tts_engine.py#L39) | Voice model. Options: `af_bella`, `af_sarah`, `af_heart`. |
+| `speed` | float | `1.2` | [tts_engine.py](src/core/tts_engine.py#L40) | Playback speed multiplier. |
+| `device` | str | `"cpu"` | [tts_engine.py](src/core/tts_engine.py#L41) | Compute device. `"cuda"` for GPU acceleration. |
+| `lang_code` | str | `"a"` | [tts_engine.py](src/core/tts_engine.py#L42) | Language code. `"a"` = American English, `"b"` = British. |
+| `torch_threads` | int | `4` | [tts_engine.py](src/core/tts_engine.py#L43) | CPU threads for TTS generation. Too high starves the UI. |
+| `samplerate` | int | `24000` | [tts_engine.py](src/core/tts_engine.py#L44) | Audio playback sample rate. Must match model output. |
 
 ---
 
@@ -242,7 +243,7 @@ Murmurs are read from a separate file: `.citrine/murmurs.yaml`. The config secti
 
 | Key | Type | Default | Consumer | Effect |
 | --- | --- | --- | --- | --- |
-| `ignore_dirs` | list | `[.git, node_modules, .citrine, __pycache__, venv, .venv]` | [WorkspaceManager](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/core/workspace.py#L66) | Directories excluded from `FILE_TREE.md` generation. |
+| `ignore_dirs` | list | `[.git, node_modules, .citrine, __pycache__, venv, .venv]` | [WorkspaceManager](src/core/workspace.py#L66) | Directories excluded from `FILE_TREE.md` generation. |
 
 ---
 
@@ -250,13 +251,13 @@ Murmurs are read from a separate file: `.citrine/murmurs.yaml`. The config secti
 
 | Key | Type | Default | Consumer | Effect |
 | --- | --- | --- | --- | --- |
-| `max_recent_tools` | int | `8` | [main.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/main.py#L110) | Max tool calls shown in the sidebar panel history. |
+| `max_recent_tools` | int | `8` | [main.py](main.py#L110) | Max tool calls shown in the sidebar panel history. |
 
 ---
 
 ## The Full Config File
 
-For reference, the annotated default [config.default.yaml](file:///mnt/860Evo/Projects/Citrine/Citrine-main/.citrine/config.default.yaml):
+For reference, the annotated default [config.default.yaml](.citrine/config.default.yaml):
 
 ```yaml
 kernel:

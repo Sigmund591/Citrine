@@ -43,13 +43,10 @@ class TurnBudget:
     properties instead of ad-hoc comparisons scattered across run_loop.
     """
     soft_limit: int = 15
-    hard_limit: int = 30  # Computed as 2× soft_limit at init
+    hard_limit: int = 30
     max_iterations: int = 20
     tools_used: int = 0
     stranded_count: int = 0
-
-    def __post_init__(self):
-        self.hard_limit = self.soft_limit * 2
 
     # --- Boolean properties ---
 
@@ -145,6 +142,7 @@ class ReActAgent:
         )
 
         self.turn_tool_budget = self.kernel.config.get("turn_tool_budget", 15)
+        self.turn_hard_tool_budget = self.kernel.config.get("turn_hard_tool_budget", self.turn_tool_budget * 2)
         self.turn_max_iterations = self.kernel.config.get("turn_max_iterations", 20)
         self.chat_temperature = self.kernel.config.get("chat_temperature", 0.5)
 
@@ -379,6 +377,7 @@ class ReActAgent:
 
         budget = TurnBudget(
             soft_limit=self.turn_tool_budget,
+            hard_limit=self.turn_hard_tool_budget,
             max_iterations=self.turn_max_iterations,
         )
         recent_sigs: list[list[str]] = []

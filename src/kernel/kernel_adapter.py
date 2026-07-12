@@ -17,6 +17,7 @@ if __package__ in (None, ""):
 
 from src.core.schemas import KernelRequest, KernelResponse  # type: ignore # noqa: E402
 from src.core import config as citrine_config
+from src.core.llm_utils import estimate_tokens
 
 
 class KernelAdapter:
@@ -102,14 +103,7 @@ class KernelAdapter:
                 else (8192 if request.model.startswith("qwen") else 4096)
             )
 
-        try:
-            current_tokens = litellm.token_counter(
-                model=request.model, messages=messages
-            )
-            if not current_tokens:
-                current_tokens = int(len(str(messages)) / 4)
-        except Exception:
-            current_tokens = int(len(str(messages)) / 4)
+        current_tokens = estimate_tokens(str(messages))
 
         return limit, current_tokens
 

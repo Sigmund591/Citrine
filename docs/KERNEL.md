@@ -64,7 +64,7 @@ ReActAgent (agent_loop.py)
 
 ## The Request/Response Contract
 
-### `KernelRequest` ([schemas.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/core/schemas.py))
+### `KernelRequest` ([schemas.py](src/core/schemas.py))
 
 ```python
 class KernelRequest(BaseModel):
@@ -90,7 +90,7 @@ class KernelRequest(BaseModel):
 > [!NOTE]
 > `model` in the request is the *raw* name from config. The kernel's `_prepare_litellm_kwargs()` transforms it into the backend-specific format (e.g., `ornith_9b_citrine:latest` → `ollama_chat/ornith_9b_citrine:latest`). Callers never need to know the backend.
 
-### `KernelResponse` ([schemas.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/core/schemas.py))
+### `KernelResponse` ([schemas.py](src/core/schemas.py))
 
 ```python
 class KernelResponse(BaseModel):
@@ -115,7 +115,7 @@ class KernelResponse(BaseModel):
 
 ---
 
-## The Kernel Adapter ([kernel_adapter.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/kernel/kernel_adapter.py))
+## The Kernel Adapter ([kernel_adapter.py](src/kernel/kernel_adapter.py))
 
 ### Initialization
 
