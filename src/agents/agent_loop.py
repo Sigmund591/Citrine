@@ -173,13 +173,6 @@ class ReActAgent:
             if tps is not None:
                 self.ui.update_status(tps=tps)
 
-        def on_tts_speak(text):
-            from src.core.tts_engine import tts
-            from src.core.tts_parser import clean_for_tts
-            clean_text = clean_for_tts(text)
-            if clean_text:
-                tts.speak(clean_text)
-
         self.stream_handler = StreamHandler(
             kernel=self.kernel,
             citrine_model=self.citrine_model,
@@ -188,7 +181,7 @@ class ReActAgent:
             on_stream_chunk=on_stream_chunk,
             on_stream_finalize=on_stream_finalize,
             on_status_change=on_status_change,
-            on_tts_speak=on_tts_speak,
+            on_tts_speak=self._speak,
             stream_flush_ms=int(config.get("agent.stream_flush_ms", 150)),
             stream_telemetry_interval=int(config.get("agent.stream_telemetry_interval", 10)),
         )
@@ -738,6 +731,22 @@ class ReActAgent:
     def _append_tool_error(self, session_log: 'SessionLog', tc: dict, tool_name: str, result: str, timestamp: str, current_turn: int):
         session_log.append("tool", result, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"))
 
+    def _speak(self, text: str) -> None:
+        """Single clean-and-speak pipeline (see docs/TTS_CONVENTIONS.md).
+
+        Two callers: the StreamHandler's on_tts_speak callback (streamed
+        plain-text responses) and _handle_final_answer (final_answer arrives
+        as tool-call arguments, which the stream handler never voices).
+        """
+        try:
+            from src.core.tts_engine import tts
+            from src.core.tts_parser import clean_for_tts
+            clean_text = clean_for_tts(text)
+            if clean_text:
+                tts.speak(clean_text)
+        except Exception:
+            pass
+
     def _handle_final_answer(self, arguments_raw: Any, session_log: 'SessionLog', timestamp: str, current_turn: int):
         try:
             args = json.loads(arguments_raw) if isinstance(arguments_raw, str) else arguments_raw
@@ -753,6 +762,9 @@ class ReActAgent:
 
         self.ui.end_work_group()
         self.ui.mount_agent_response(final_text, title=self.citrine_model, next_steps=next_steps)
+        # final_answer text is never streamed as agent-kind chunks, so the
+        # stream handler's TTS path cannot voice it — this call is the only one.
+        self._speak(final_text)
 
     def _resolve_target(self, arguments_raw: Any) -> str:
         try:
