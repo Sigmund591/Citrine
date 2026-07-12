@@ -151,7 +151,7 @@ class MemoryScribe:
         turn_dir: Path,
         turn_id: str,
         user_goal: str,
-        chat_history: Optional[list[dict[str, Any]]] = None,
+        session_log: Optional['SessionLog'] = None,
     ) -> None:
         """Writes the turn state to a markdown log file."""
         now = datetime.now()
@@ -159,17 +159,18 @@ class MemoryScribe:
         filename = "turn.md"
         file_path = turn_dir / filename
 
-        # Snapshot for thread safety
-        chat_history_copy = list(chat_history) if chat_history else None
-
         # turn.md: only include messages from THIS turn, not the full cumulative history.
         # The full history is preserved in chat_history.json for session restoration.
         current_turn_msgs = None
-        if chat_history_copy:
-            max_turn = max((m.get("turn", 0) for m in chat_history_copy), default=0)
+        if session_log and session_log.events:
+            max_turn = max((e.turn for e in session_log.events), default=0)
             current_turn_msgs = [
-                m for m in chat_history_copy if m.get("turn") == max_turn
+                e for e in session_log.events if e.turn == max_turn
             ]
+            # Convert to dict format expected by _format_chat_history
+            from src.agents.session_log import SessionLog
+            temp_log = SessionLog(current_turn_msgs)
+            current_turn_msgs = temp_log.to_v1_adapter()
 
         lines = []
         lines.append(f"# Turn {turn_id}")
@@ -180,13 +181,11 @@ class MemoryScribe:
         try:
             def _write_files():
                 file_path.write_text("\n".join(lines), encoding="utf-8")
-                if chat_history_copy:
+                if session_log:
                     import json
-                    from src.agents.session_log import SessionLog
-                    log = SessionLog._from_v1(chat_history_copy)
                     json_path = turn_dir / "chat_history.json"
                     json_path.write_text(
-                        json.dumps(log.to_disk(), indent=2), encoding="utf-8"
+                        json.dumps(session_log.to_disk(), indent=2), encoding="utf-8"
                     )
             await asyncio.to_thread(_write_files)
         except OSError as e:

@@ -109,7 +109,7 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, SessionMixin, App):
         self.agent: ReActAgent | None = None
         self.turns_folder: str | None = None
 
-        self.chat_history: list[dict[str, Any]] = []
+        self.log = SessionLog()
         self.turn_count = 1
         self._recent_tools: deque = deque(maxlen=MAX_RECENT_TOOLS)
         self._active_terminals: dict[str, Any] = {}
@@ -301,11 +301,11 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, SessionMixin, App):
 
     def action_copy_last(self) -> None:
         try:
-            if not self.chat_history:
+            if not self.log.events:
                 return
-            for msg in reversed(self.chat_history):
-                if msg.get("role") == "assistant":
-                    content = msg.get("content", "")
+            for event in reversed(self.log.events):
+                if event.kind == "assistant":
+                    content = event.content or ""
                     self.copy_to_clipboard(content)
                     self.info("Copied last agent response to clipboard!")
                     break
@@ -314,7 +314,7 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, SessionMixin, App):
 
     def action_read_last(self) -> None:
         try:
-            if not self.chat_history:
+            if not self.log.events:
                 return
             for msg in reversed(self.chat_history):
                 if msg.get("role") == "assistant":
@@ -357,7 +357,7 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, SessionMixin, App):
             self._reenable_input()
 
     def action_clear_chat(self, notify: bool = True) -> None:
-        self.chat_history.clear()
+        self.log = SessionLog()
         self.turn_count = 1
         self._recent_tools.clear()
         if self._timeline:
@@ -479,7 +479,7 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, SessionMixin, App):
     @work(exclusive=True)
     async def _summarize_and_exit(self) -> None:
         try:
-            if not self.chat_history:
+            if not self.log.events:
                 return
 
             if self.scribe is not None:
@@ -487,9 +487,9 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, SessionMixin, App):
 
                 history_text = self.scribe.get_session_chronology()
                 if not history_text or history_text == "No turns recorded.":
-                    if self.chat_history:
+                    if self.log.events:
                         history_text = self.scribe._format_chat_history(
-                            self.chat_history
+                            self.log.to_v1_adapter()
                         )
                     else:
                         history_text = "No history available."
@@ -696,7 +696,7 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, SessionMixin, App):
 
         # Increment the turn counter for subsequent prompts (turn 1 is the initial value).
         # This ensures the counter reflects the user's prompt count, not the agent's response count.
-        if self.chat_history:
+        if self.log.events:
             self._increment_turn()
 
         timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -706,16 +706,7 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, SessionMixin, App):
 
         self.ui_bridge.print_user_message(user_input)
 
-        formatted_content = f"[TURN {self.turn_count:02d}] [{timestamp}]\n{user_input}"
-        self.chat_history.append(
-            {
-                "role": "user",
-                "content": formatted_content,
-                "raw_content": user_input,
-                "timestamp": timestamp,
-                "turn": self.turn_count,
-            }
-        )
+        self.log.append("user", user_input, timestamp, self.turn_count)
 
         if self._history_input:
             self._history_input.placeholder = ""
@@ -735,7 +726,7 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, SessionMixin, App):
         self.update_status("Working", None, None)
         try:
             await self.agent.execute_turn(
-                chat_history=self.chat_history,
+                session_log=self.log,
                 prompt_builder=self.prompt_builder,
                 tool_executor=self.tool_executor,
                 turn_count=self.turn_count,

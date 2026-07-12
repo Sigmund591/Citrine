@@ -33,7 +33,7 @@ class _SessionHost(Protocol):
     """
 
     # ── State attributes set/read by load_session ──────────────────────────
-    chat_history: list[dict[str, Any]]
+    log: 'SessionLog'
     turn_count: int
     session_id: str | None
     scribe: MemoryScribe | None
@@ -101,14 +101,13 @@ class SessionMixin:
                 if history_file.exists():
                     try:
                         from src.agents.session_log import SessionLog
-                        log = SessionLog.from_disk(history_file)
-                        self.chat_history = log.to_v1_adapter()
+                        self.log = SessionLog.from_disk(history_file)
                         history_loaded = True
                     except Exception as e:
                         logger.error(f"Failed to load chat_history.json: {e}")
 
         # 4. Re-mount UI visually
-        if history_loaded and self.chat_history:
+        if history_loaded and self.log.events:
             panel = getattr(self, "_panel", None)
             if panel:
                 panel.display = True
@@ -116,21 +115,21 @@ class SessionMixin:
             from src.ui.widgets.messages import UserMessage, AgentMessage, TurnHeader, SystemMessage
 
             timeline = getattr(self, "_timeline", None)
-            for msg in self.chat_history:
-                role = msg.get("role")
-                if role == "system":
+            for event in self.log.events:
+                role = event.kind
+                if role == "system" or role == "notice":
                     continue
 
-                content = str(msg.get("raw_content", msg.get("content", "")))
-                timestamp = msg.get("timestamp", "")
+                content = str(event.content or "")
+                timestamp = event.timestamp
 
                 if role == "user":
-                    turn_num = msg.get("turn", 1)
+                    turn_num = event.turn
                     if timeline:
                         await timeline.mount(TurnHeader(turn_number=turn_num, timestamp=timestamp))
                         await timeline.mount(UserMessage(content, timestamp=timestamp))
                 elif role == "assistant":
-                    if not content.strip() and "tool_calls" in msg:
+                    if not content.strip() and event.tool_calls:
                         continue  # Skip empty assistant messages that just make tool calls
 
                     if content.strip():
@@ -139,7 +138,7 @@ class SessionMixin:
                             await timeline.mount(agent_msg)
                         agent_msg.finalize_stream()
                 elif role == "tool":
-                    tool_name = msg.get("name", "unknown")
+                    tool_name = event.name or "unknown"
                     is_error = (
                         content.startswith("<tool_response>\n[TOOL ERROR]")
                         or content.startswith("[TOOL ERROR]")
@@ -153,7 +152,7 @@ class SessionMixin:
                     if timeline:
                         await timeline.mount(tool_msg)
 
-            self.turn_count = self.chat_history[-1].get("turn", 0) + 1
+            self.turn_count = self.log.events[-1].turn + 1
             if timeline:
                 timeline.scroll_end(animate=False)
             self.update_status("Idle")

@@ -28,9 +28,9 @@ from src.memory.memory_scribe import MemoryScribe  # noqa: E402
 
 from src.agents.history import (
     manage_context_budget,
-    append_history,
 )  # noqa: E402
 from src.agents.streaming import StreamHandler  # noqa: E402
+from src.agents.session_log import SessionLog
 
 
 
@@ -197,7 +197,7 @@ class ReActAgent:
 
     async def execute_turn(
         self,
-        chat_history: list[dict[str, Any]],
+        session_log: 'SessionLog',
         prompt_builder: Any,
         tool_executor: Any,
         turn_count: int,
@@ -219,9 +219,9 @@ class ReActAgent:
         # from text markers, which any content flowing through a tool result
         # could forge. (Sessions saved before this field existed simply require
         # load_skill to be called again.)
-        for msg in chat_history:
-            if msg.get("role") == "tool":
-                for t_name in msg.get("unlocked_tools") or []:
+        for event in session_log.events:
+            if event.kind == "tool":
+                for t_name in event.unlocked_tools or []:
                     if hasattr(self.tool_registry, "unlock_tool"):
                         self.tool_registry.unlock_tool(str(t_name))
         # Discard replay unlock events so they aren't misattributed to this
@@ -231,8 +231,8 @@ class ReActAgent:
 
         telemetry = TelemetryEmitter(turn_id, str(turn_dir))
 
-        last = chat_history[-1] if chat_history else {}
-        user_goal = str(last.get("raw_content", last.get("content", "Chat")))
+        last = session_log.events[-1] if session_log.events else None
+        user_goal = str(last.content) if last else "Chat"
         telemetry.emit("TURN_START", user_goal=user_goal, mode="execution")
 
         await self.scribe.log_raw_request(user_goal, turn_count)
@@ -261,11 +261,11 @@ class ReActAgent:
         self.ui.set_turn(turn_id, "")
 
         await self.run_loop(
-            turn_id,
             turn_dir,
+            turn_id,
             user_goal,
             telemetry,
-            chat_history,
+            session_log,
             system_content,
             injected_memory=injected_memory,
             semantic_injection_msg=semantic_injection_msg,
@@ -273,7 +273,7 @@ class ReActAgent:
         )
 
         # Finalize turn (single write at turn end instead of per-tool-call)
-        await self.scribe.write_turn(turn_dir, turn_id, user_goal, chat_history or [])
+        await self.scribe.write_turn(turn_dir, turn_id, user_goal, session_log)
         telemetry.emit("TURN_END")
 
 
@@ -347,7 +347,7 @@ class ReActAgent:
         turn_dir: Path,
         user_goal: str,
         telemetry: TelemetryEmitter,
-        chat_history: list[dict[str, Any]],
+        session_log: 'SessionLog',
         system_content: str,
         injected_memory: bool = False,
         semantic_injection_msg: Optional[dict[str, Any]] = None,
@@ -405,13 +405,12 @@ class ReActAgent:
 
         try:
             for iteration in range(budget.max_iterations):
-                from src.agents.session_log import SessionLog
-                log_view = SessionLog._from_v1(chat_history)
-                request_messages = log_view.to_request(system_content, self.context_window, self.max_output_tokens)
+                
+                request_messages = session_log.to_request(system_content, self.context_window, self.max_output_tokens)
 
                 # Ephemeral injection: insert semantic memory into the per-request
                 # messages on the first iteration only.  It is never persisted to
-                # chat_history, so it doesn't accumulate across turns.
+                # session_log, so it doesn't accumulate across turns.
                 if iteration == 0 and semantic_injection_msg:
                     request_messages.append(semantic_injection_msg)
 
@@ -456,7 +455,7 @@ class ReActAgent:
                 self.ui.print_simple_telemetry(response_telemetry)
 
                 timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-                current_turn = chat_history[-1].get("turn", 0) if chat_history else 0
+                current_turn = session_log.events[-1].turn if session_log.events else 0
 
                 await self.scribe.log_raw_response(raw_text, current_turn, tool_calls)
 
@@ -468,7 +467,7 @@ class ReActAgent:
                     ctx.recent_sigs = recent_sigs
 
                     result = await self._dispatch_tool_calls(
-                        ctx, loop_messages, chat_history, tool_calls, clean_text,
+                        ctx, loop_messages, session_log, tool_calls, clean_text,
                     )
                     repeat_count = result.repeat_count
                     recent_sigs = result.recent_sigs
@@ -483,7 +482,7 @@ class ReActAgent:
                             "If it was a simple typo or syntax error, correct your arguments and try again. "
                             "If the tool is the wrong approach entirely, attempt a different strategy.\n</system_notice>"
                         )
-                        append_history(chat_history, "user", err_content, err_content, timestamp, current_turn)
+                        session_log.append("user", err_content, timestamp, current_turn)
                     continue
 
                 failed_to_progress = False
@@ -507,9 +506,9 @@ class ReActAgent:
                     ast_msg, usr_msgs = self._handle_stuck_agent(
                         clean_text, thinking, budget_failure, thought_failure, budget
                     )
-                    append_history(chat_history, ast_msg["role"], ast_msg.get("content", ""), ast_msg.get("content", ""), timestamp, current_turn)
+                    session_log.append(ast_msg["role"], ast_msg.get("content", ""), timestamp, current_turn)
                     for um in usr_msgs:
-                        append_history(chat_history, um["role"], um.get("content", ""), um.get("content", ""), timestamp, current_turn)
+                        session_log.append(um["role"], um.get("content", ""), timestamp, current_turn)
                     continue
 
                 self.ui.end_work_group()
@@ -524,7 +523,7 @@ class ReActAgent:
                     except Exception:
                         pass
 
-                append_history(chat_history, "assistant", clean_text, clean_text, timestamp, current_turn)
+                session_log.append("assistant", clean_text, timestamp, current_turn)
                 break
 
         except Exception as e:
@@ -532,7 +531,7 @@ class ReActAgent:
             self.ui.error(f"Chat Error: {e}")
             telemetry.emit("AGENT_LOOP_ERROR", error=str(e))
             try:
-                await self.scribe.write_turn(turn_dir, turn_id, user_goal, chat_history)
+                await self.scribe.write_turn(turn_dir, turn_id, user_goal, session_log)
             except Exception:
                 pass
             return
@@ -569,7 +568,7 @@ class ReActAgent:
         return loop_messages, budget_exhausted
 
     async def _dispatch_tool_calls(
-        self, ctx: TurnContext, loop_messages: list[dict], chat_history: list[dict],
+        self, ctx: TurnContext, loop_messages: list[dict], session_log: 'SessionLog',
         tool_calls: list[dict], clean_text: str,
     ) -> DispatchResult:
         budget = ctx.budget
@@ -605,10 +604,8 @@ class ReActAgent:
         loop_messages.append(assistant_msg)
 
         # Always persist the assistant message that triggered tool calls.
-        append_history(
-            chat_history,
+        session_log.append(
             "assistant",
-            clean_text,
             clean_text,
             timestamp,
             current_turn,
@@ -628,7 +625,7 @@ class ReActAgent:
                 loop_messages.append({
                     "role": "tool", "tool_call_id": tc.get("id"), "name": tool_name, "content": err_msg
                 })
-                append_history(chat_history, "tool", err_msg, err_msg, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"))
+                session_log.append("tool", err_msg, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"))
                 any_errors = True
                 budget_blown = True
                 continue
@@ -640,7 +637,7 @@ class ReActAgent:
                 any_errors = True
                 budget.use_tool()
                 repeat_count = 0
-                self._append_tool_error(loop_messages, chat_history, tc, tool_name, tool_result, timestamp, current_turn, budget.tools_used, budget.soft_limit)
+                self._append_tool_error(loop_messages, session_log, tc, tool_name, tool_result, timestamp, current_turn, budget.tools_used, budget.soft_limit)
                 continue
                 
             if tc.get("type") == "error":
@@ -649,14 +646,14 @@ class ReActAgent:
                 any_errors = True
                 budget.use_tool()
                 repeat_count = 0
-                self._append_tool_error(loop_messages, chat_history, tc, "system_parser", tool_result, timestamp, current_turn, budget.tools_used, budget.soft_limit)
+                self._append_tool_error(loop_messages, session_log, tc, "system_parser", tool_result, timestamp, current_turn, budget.tools_used, budget.soft_limit)
                 continue
 
             tool_name = tc.get("function", {}).get("name", "")
             arguments_raw = tc.get("function", {}).get("arguments", "{}")
 
             if tool_name == "final_answer":
-                self._handle_final_answer(arguments_raw, chat_history, timestamp, current_turn)
+                self._handle_final_answer(arguments_raw, session_log, timestamp, current_turn)
                 is_final_answer = True
                 break
 
@@ -715,9 +712,7 @@ class ReActAgent:
             tool_result_compact = await self._truncate_and_save_tool_result(loop_messages, tool_name, tool_result)
 
             loop_messages.append({"role": "tool", "tool_call_id": tc.get("id"), "name": tool_name, "content": tool_result_compact})
-            append_history(
-                chat_history, "tool", tool_result_compact, tool_result_compact,
-                timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"),
+            session_log.append("tool", tool_result_compact, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"),
                 unlocked_tools=unlocked_now or None,
             )
 
@@ -743,7 +738,7 @@ class ReActAgent:
                     "Do not repeat this action again immediately. Rethink your approach.\n</system_notice>"
                 )
                 loop_messages.append({"role": "user", "content": err_msg})
-                append_history(chat_history, "user", err_msg, err_msg, timestamp, current_turn)
+                session_log.append("user", err_msg, timestamp, current_turn)
                 repeat_count = 0
 
         return DispatchResult(
@@ -760,11 +755,11 @@ class ReActAgent:
         self.ui.print_tool_call(tool_name, target, "error")
         self.ui.update_tool_budget(tools_used + 1, active_tool_budget)
 
-    def _append_tool_error(self, loop_messages: list, chat_history: list, tc: dict, tool_name: str, result: str, timestamp: str, current_turn: int, tools_used: int, active_tool_budget: int):
+    def _append_tool_error(self, loop_messages: list, session_log: 'SessionLog', tc: dict, tool_name: str, result: str, timestamp: str, current_turn: int, tools_used: int, active_tool_budget: int):
         loop_messages.append({"role": "tool", "tool_call_id": tc.get("id"), "name": tool_name, "content": result})
-        append_history(chat_history, "tool", result, result, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"))
+        session_log.append("tool", result, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"))
 
-    def _handle_final_answer(self, arguments_raw: Any, chat_history: list, timestamp: str, current_turn: int):
+    def _handle_final_answer(self, arguments_raw: Any, session_log: 'SessionLog', timestamp: str, current_turn: int):
         try:
             args = json.loads(arguments_raw) if isinstance(arguments_raw, str) else arguments_raw
             if isinstance(args, dict):

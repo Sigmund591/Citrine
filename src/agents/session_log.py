@@ -23,8 +23,16 @@ class SessionLog:
     def __init__(self, events: list[TurnEvent] | None = None):
         self.events: list[TurnEvent] = events or []
 
-    def append(self, event: TurnEvent) -> None:
+    def append(self, kind: str, content: str | None, timestamp: str, turn: int, **kwargs) -> TurnEvent:
+        event = TurnEvent(
+            kind=kind,
+            content=content,
+            timestamp=timestamp,
+            turn=turn,
+            **kwargs
+        )
         self.events.append(event)
+        return event
 
     def to_disk(self) -> dict:
         return {
