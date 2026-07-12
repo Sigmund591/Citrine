@@ -261,8 +261,8 @@ class ReActAgent:
         self.ui.set_turn(turn_id, "")
 
         await self.run_loop(
-            turn_dir,
             turn_id,
+            turn_dir,
             user_goal,
             telemetry,
             session_log,

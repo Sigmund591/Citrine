@@ -23,7 +23,7 @@ class SessionLog:
     def __init__(self, events: list[TurnEvent] | None = None):
         self.events: list[TurnEvent] = events or []
 
-    def append(self, kind: str, content: str | None, timestamp: str, turn: int, **kwargs) -> TurnEvent:
+    def append(self, kind: Literal["user", "assistant", "tool", "notice"], content: str, timestamp: str, turn: int, **kwargs) -> TurnEvent:
         event = TurnEvent(
             kind=kind,
             content=content,
@@ -148,6 +148,7 @@ class SessionLog:
 
         payload = []
         for e in self.events:
+            msg: dict[str, Any]
             if e.kind == "notice":
                 content = f"<system_notice>\n{e.content}\n</system_notice>"
                 msg = {"role": "user", "content": content}
@@ -178,6 +179,8 @@ class SessionLog:
                     msg["name"] = e.name
                 if e.tool_call_id:
                     msg["tool_call_id"] = e.tool_call_id
+            else:
+                continue
             
             payload.append(msg)
             

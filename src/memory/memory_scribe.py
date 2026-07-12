@@ -8,9 +8,12 @@ import asyncio
 import os
 from pathlib import Path
 from datetime import datetime
-from typing import Optional, Any
+from typing import Optional, Any, TYPE_CHECKING
 from src.memory.database import DatabaseManager
 from src.core import llm_utils
+
+if TYPE_CHECKING:
+    from src.agents.session_log import SessionLog
 
 
 class MemoryScribe:
@@ -196,11 +199,10 @@ class MemoryScribe:
             )
 
         try:
-            history_text = (
-                self._format_chat_history(chat_history_copy)
-                if chat_history_copy
-                else ""
-            )
+            history_text = ""
+            if session_log:
+                from src.agents.session_log import SessionLog
+                history_text = self._format_chat_history(session_log.to_v1_adapter())
             async with self.db.session() as conn:
                 await conn.execute(
                     "INSERT INTO turns_fts (turn_id, timestamp, user_goal, chat_history) VALUES (?, ?, ?, ?)",

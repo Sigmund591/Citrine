@@ -37,6 +37,7 @@ from src.core.tts_engine import tts
 from src.kernel.kernel_adapter import KernelAdapter
 from src.memory.memory_scribe import MemoryScribe
 from src.kernel.prompt_builder import PromptBuilder
+from src.agents.session_log import SessionLog
 from src.agents.agent_loop import ReActAgent
 from src.ui.widgets.agent_panel import AgentStatePanel
 from src.ui.widgets.history_input import HistoryInput
