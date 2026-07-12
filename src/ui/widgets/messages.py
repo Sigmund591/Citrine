@@ -257,7 +257,7 @@ class ToolTerminalWidget(Collapsible):
         # Create the log instance attached to this specific tool execution
         self.terminal_log = RichLog(
             highlight=True,
-            markup=True,
+            markup=False,
             auto_scroll=True,
             max_lines=500,
             classes="inline-terminal",
