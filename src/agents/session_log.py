@@ -1,3 +1,9 @@
+# Citrine v0.1.5
+# src/agents/session_log.py
+# Version: 1
+# Purpose: Owns typed turn events, session migration, and context projection.
+# Primary: SessionLog, TurnEvent
+
 from dataclasses import dataclass, field, asdict
 from typing import Any, Literal
 from pathlib import Path
