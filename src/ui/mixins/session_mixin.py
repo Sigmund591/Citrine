@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
     from src.memory.memory_scribe import MemoryScribe
+    from src.agents.session_log import SessionLog
 
 logger = logging.getLogger("citrine.session")
 
@@ -33,7 +34,7 @@ class _SessionHost(Protocol):
     """
 
     # ── State attributes set/read by load_session ──────────────────────────
-    log: 'SessionLog'
+    session_log: 'SessionLog'
     turn_count: int
     session_id: str | None
     scribe: MemoryScribe | None
@@ -101,13 +102,15 @@ class SessionMixin:
                 if history_file.exists():
                     try:
                         from src.agents.session_log import SessionLog
-                        self.log = SessionLog.from_disk(history_file)
+                        # NOTE: must be session_log — `self.log` is Textual App's
+                        # read-only logger property; assigning to it raises.
+                        self.session_log = SessionLog.from_disk(history_file)
                         history_loaded = True
                     except Exception as e:
                         logger.error(f"Failed to load chat_history.json: {e}")
 
         # 4. Re-mount UI visually
-        if history_loaded and self.log.events:
+        if history_loaded and self.session_log.events:
             panel = getattr(self, "_panel", None)
             if panel:
                 panel.display = True
@@ -115,7 +118,7 @@ class SessionMixin:
             from src.ui.widgets.messages import UserMessage, AgentMessage, TurnHeader, SystemMessage
 
             timeline = getattr(self, "_timeline", None)
-            for event in self.log.events:
+            for event in self.session_log.events:
                 role = event.kind
                 if role == "system" or role == "notice":
                     continue
@@ -152,7 +155,7 @@ class SessionMixin:
                     if timeline:
                         await timeline.mount(tool_msg)
 
-            self.turn_count = self.log.events[-1].turn + 1
+            self.turn_count = self.session_log.events[-1].turn + 1
             if timeline:
                 timeline.scroll_end(animate=False)
             self.update_status("Idle")

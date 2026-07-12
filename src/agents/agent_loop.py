@@ -26,9 +26,6 @@ from src.core import llm_utils  # noqa: E402
 from src.core import config  # noqa: E402
 from src.memory.memory_scribe import MemoryScribe  # noqa: E402
 
-from src.agents.history import (
-    manage_context_budget,
-)  # noqa: E402
 from src.agents.streaming import StreamHandler  # noqa: E402
 from src.agents.session_log import SessionLog
 
@@ -159,6 +156,7 @@ class ReActAgent:
         self.max_thinking_chars = int(config.get("agent.max_thinking_chars", 8000))
         self.max_tool_result_chars_base = int(config.get("agent.max_tool_result_chars", 12000))
         self.semantic_auto_inject_top_k = int(config.get("agent.semantic_auto_inject_top_k", 3))
+        self.payload_token_threshold = int(config.get("agent.payload_token_threshold", 2000))
 
         def on_stream_begin(title, kind, style):
             self.ui.stream_begin(title, kind=kind, style=style)
@@ -301,16 +299,18 @@ class ReActAgent:
         # Send the excerpt back as plain text to avoid early stop token issues with <think>
         assistant_msg = {"role": "assistant", "content": excerpt}
 
+        # Nudges are recorded as kind="notice" events — the request projection
+        # wraps them in <system_notice> and renders them as user role.
         user_msgs = []
 
         if budget_failure:
             user_msgs.append(
                 {
-                    "role": "user",
+                    "role": "notice",
                     "content": (
-                        "<system_notice>\nFAILED TO PROGRESS: ABSOLUTE TOOL BUDGET EXCEEDED. "
+                        "FAILED TO PROGRESS: ABSOLUTE TOOL BUDGET EXCEEDED. "
                         "Do NOT use tools. Think carefully to finalize your reasoning. "
-                        "You MUST output a direct final text response to the user NOW.\n</system_notice>"
+                        "You MUST output a direct final text response to the user NOW."
                     ),
                 }
             )
@@ -318,11 +318,11 @@ class ReActAgent:
         elif thought_failure:
             user_msgs.append(
                 {
-                    "role": "user",
+                    "role": "notice",
                     "content": (
-                        "<system_notice>\nYou did not output any tool calls or text to the user. "
+                        "You did not output any tool calls or text to the user. "
                         "If you need to gather information, use a tool now. "
-                        "If you have all the information you need, output your final response to the user directly as text.\n</system_notice>"
+                        "If you have all the information you need, output your final response to the user directly as text."
                     ),
                 }
             )
@@ -406,7 +406,12 @@ class ReActAgent:
         try:
             for iteration in range(budget.max_iterations):
                 
-                request_messages = session_log.to_request(system_content, self.context_window, self.max_output_tokens)
+                request_messages = session_log.to_request(
+                    system_content,
+                    self.context_window,
+                    self.max_output_tokens,
+                    payload_token_threshold=self.payload_token_threshold,
+                )
 
                 # Ephemeral injection: insert semantic memory into the per-request
                 # messages on the first iteration only.  It is never persisted to
@@ -477,12 +482,12 @@ class ReActAgent:
 
                     if result.any_errors:
                         err_content = (
-                            "<system_notice>\nTOOL EXECUTION FAILED. "
+                            "TOOL EXECUTION FAILED. "
                             "One or more tools returned an error. Think carefully about WHY it failed. "
                             "If it was a simple typo or syntax error, correct your arguments and try again. "
-                            "If the tool is the wrong approach entirely, attempt a different strategy.\n</system_notice>"
+                            "If the tool is the wrong approach entirely, attempt a different strategy."
                         )
-                        session_log.append("user", err_content, timestamp, current_turn)
+                        session_log.append("notice", err_content, timestamp, current_turn)
                     continue
 
                 failed_to_progress = False
@@ -539,10 +544,9 @@ class ReActAgent:
     def _prepare_iteration_messages(
         self, request_messages: list[dict[str, Any]], iteration: int, budget: TurnBudget
     ) -> tuple[list[dict[str, Any]], bool]:
-        manage_context_budget(
-            request_messages, self.context_window, reserve_tokens=self.max_output_tokens
-        )
-
+        # NOTE: no trimming here — session_log.to_request already ran the single
+        # manage_context_budget pass with the system message counted. The
+        # notices appended below are ephemeral and small.
         loop_messages = list(request_messages)
         budget_exhausted = budget.is_exhausted(iteration)
 
@@ -717,12 +721,12 @@ class ReActAgent:
             if repeat_count >= self.repeat_intercept_threshold:
                 self.ui.warn("Stagnant multi-tool loop detected.")
                 err_msg = (
-                    "<system_notice>\nSTAGNANT LOOP DETECTED: You executed the exact same sequence of tools "
+                    "STAGNANT LOOP DETECTED: You executed the exact same sequence of tools "
                     f"{repeat_count + 1} times consecutively, and the outputs were IDENTICAL every time. "
                     "If you are polling for a change, the state has not changed. If you made a typo, you failed to correct it. "
-                    "Do not repeat this action again immediately. Rethink your approach.\n</system_notice>"
+                    "Do not repeat this action again immediately. Rethink your approach."
                 )
-                session_log.append("user", err_msg, timestamp, current_turn)
+                session_log.append("notice", err_msg, timestamp, current_turn)
                 repeat_count = 0
 
         return DispatchResult(
