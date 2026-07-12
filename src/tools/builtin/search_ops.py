@@ -124,8 +124,12 @@ def load_skill(
         if match:
             tools_list = re.findall(r"[\w_-]+", match.group(1))
 
-        # ARCHITECTURE NOTE: The actual unlock is delegated to agent_loop.py, which parses the structured
-        # [UNLOCKED_TOOLS: ...] marker from this response and calls unlock_tool() there.
+        # Unlock tools directly — this is the single authority for runtime tool unlocking.
+        # The [UNLOCKED_TOOLS: ...] marker is emitted for model awareness and session replay.
+        from src.tools.tool_executor import registry as _registry
+        for tool_name in tools_list:
+            _registry.unlock_tool(tool_name.strip())
+
         unlocked_marker = (
             f"[UNLOCKED_TOOLS: {', '.join(tools_list)}]" if tools_list else "[UNLOCKED_TOOLS: none]"
         )

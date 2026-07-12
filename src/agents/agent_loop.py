@@ -179,12 +179,11 @@ class ReActAgent:
         for msg in chat_history:
             if msg.get("role") == "tool":
                 content = str(msg.get("content", ""))
-                if "allowed-tools:" in content:
-                    match = re.search(r"allowed-tools:\s*(.+)", content)
-                    if match:
-                        for t_name in re.findall(r"[\w_-]+", match.group(1)):
-                            if hasattr(self.tool_registry, "unlock_tool"):
-                                self.tool_registry.unlock_tool(t_name.strip())
+                match = re.search(r"\[UNLOCKED_TOOLS:\s*([^\]]+)\]", content)
+                if match and match.group(1).strip() != "none":
+                    for t_name in re.findall(r"[\w_-]+", match.group(1)):
+                        if hasattr(self.tool_registry, "unlock_tool"):
+                            self.tool_registry.unlock_tool(t_name.strip())
 
         telemetry = TelemetryEmitter(turn_id, str(turn_dir))
 
@@ -781,15 +780,13 @@ class ReActAgent:
                         skill_name = parts[-2] if len(parts) >= 2 else "Unknown"
 
                     self.ui.set_turn(turn_id, skill_name.replace("-", " ").replace("_", " ").title())
-                    
+
+                    # Tools are already unlocked by load_skill directly;
+                    # just display the UI notification.
                     match = re.search(r"\[UNLOCKED_TOOLS:\s*([^\]]+)\]", tool_result)
-                    if not match:
-                        match = re.search(r"allowed-tools:\s*(.+)", tool_result)
-                    if match:
+                    if match and match.group(1).strip() != "none":
                         for t_name in re.findall(r"[\w_-]+", match.group(1)):
-                            if hasattr(self.tool_registry, "unlock_tool"):
-                                self.tool_registry.unlock_tool(t_name.strip())
-                                self.ui.warn(f"Skill Unlocked Tool: {t_name.strip()}")
+                            self.ui.warn(f"Skill Unlocked Tool: {t_name.strip()}")
                 except Exception:
                     pass
 
