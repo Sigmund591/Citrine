@@ -467,7 +467,7 @@ class ReActAgent:
                     ctx.recent_sigs = recent_sigs
 
                     result = await self._dispatch_tool_calls(
-                        ctx, loop_messages, session_log, tool_calls, clean_text,
+                        ctx, session_log, tool_calls, clean_text, budget, timestamp, current_turn, turn_id
                     )
                     repeat_count = result.repeat_count
                     recent_sigs = result.recent_sigs
@@ -568,16 +568,13 @@ class ReActAgent:
         return loop_messages, budget_exhausted
 
     async def _dispatch_tool_calls(
-        self, ctx: TurnContext, loop_messages: list[dict], session_log: 'SessionLog',
-        tool_calls: list[dict], clean_text: str,
+        self, ctx: TurnContext, session_log: 'SessionLog',
+        tool_calls: list[dict], clean_text: str, budget: TurnBudget,
+        timestamp: str, current_turn: int, turn_id: str
     ) -> DispatchResult:
-        budget = ctx.budget
         iteration = ctx.iteration
-        timestamp = ctx.timestamp
-        current_turn = ctx.current_turn
         recent_sigs = ctx.recent_sigs
         repeat_count = ctx.repeat_count
-        turn_id = ctx.turn_id
         telemetry = ctx.telemetry
         
         sanitized_tool_calls = []
@@ -595,13 +592,6 @@ class ReActAgent:
                     tc_copy["function"]["arguments"] = "{}"
             sanitized_tool_calls.append(tc_copy)
         tool_calls = sanitized_tool_calls
-
-        assistant_msg: dict = {
-            "role": "assistant",
-            "content": clean_text.strip(),
-            "tool_calls": tool_calls,
-        }
-        loop_messages.append(assistant_msg)
 
         # Always persist the assistant message that triggered tool calls.
         session_log.append(
@@ -622,9 +612,6 @@ class ReActAgent:
                 tool_name = tc.get("function", {}).get("name", "unknown") if isinstance(tc, dict) else "unknown"
                 err_msg = "[TOOL ERROR] Absolute tool budget exceeded. Call aborted."
 
-                loop_messages.append({
-                    "role": "tool", "tool_call_id": tc.get("id"), "name": tool_name, "content": err_msg
-                })
                 session_log.append("tool", err_msg, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"))
                 any_errors = True
                 budget_blown = True
@@ -637,7 +624,7 @@ class ReActAgent:
                 any_errors = True
                 budget.use_tool()
                 repeat_count = 0
-                self._append_tool_error(loop_messages, session_log, tc, tool_name, tool_result, timestamp, current_turn, budget.tools_used, budget.soft_limit)
+                self._append_tool_error(session_log, tc, tool_name, tool_result, timestamp, current_turn)
                 continue
                 
             if tc.get("type") == "error":
@@ -646,7 +633,7 @@ class ReActAgent:
                 any_errors = True
                 budget.use_tool()
                 repeat_count = 0
-                self._append_tool_error(loop_messages, session_log, tc, "system_parser", tool_result, timestamp, current_turn, budget.tools_used, budget.soft_limit)
+                self._append_tool_error(session_log, tc, "system_parser", tool_result, timestamp, current_turn)
                 continue
 
             tool_name = tc.get("function", {}).get("name", "")
@@ -709,9 +696,7 @@ class ReActAgent:
             if telemetry:
                 telemetry.emit("CHAT_TOOL_CALL", tool_name=tool_name, target=target, status=status, output_char_count=len(tool_result))
 
-            tool_result_compact = await self._truncate_and_save_tool_result(loop_messages, tool_name, tool_result)
-
-            loop_messages.append({"role": "tool", "tool_call_id": tc.get("id"), "name": tool_name, "content": tool_result_compact})
+            tool_result_compact = await self._truncate_and_save_tool_result(tool_name, tool_result)
             session_log.append("tool", tool_result_compact, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"),
                 unlocked_tools=unlocked_now or None,
             )
@@ -737,7 +722,6 @@ class ReActAgent:
                     "If you are polling for a change, the state has not changed. If you made a typo, you failed to correct it. "
                     "Do not repeat this action again immediately. Rethink your approach.\n</system_notice>"
                 )
-                loop_messages.append({"role": "user", "content": err_msg})
                 session_log.append("user", err_msg, timestamp, current_turn)
                 repeat_count = 0
 
@@ -755,8 +739,7 @@ class ReActAgent:
         self.ui.print_tool_call(tool_name, target, "error")
         self.ui.update_tool_budget(tools_used + 1, active_tool_budget)
 
-    def _append_tool_error(self, loop_messages: list, session_log: 'SessionLog', tc: dict, tool_name: str, result: str, timestamp: str, current_turn: int, tools_used: int, active_tool_budget: int):
-        loop_messages.append({"role": "tool", "tool_call_id": tc.get("id"), "name": tool_name, "content": result})
+    def _append_tool_error(self, session_log: 'SessionLog', tc: dict, tool_name: str, result: str, timestamp: str, current_turn: int):
         session_log.append("tool", result, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"))
 
     def _handle_final_answer(self, arguments_raw: Any, session_log: 'SessionLog', timestamp: str, current_turn: int):
@@ -821,11 +804,8 @@ class ReActAgent:
         if (tool_name == "list_dir" or (tool_name == "file_system_op" and '"action": "list"' in str(arguments_raw))) and status == "success":
             self.ui.print_directory_tree(target, tool_result)
 
-    async def _truncate_and_save_tool_result(self, loop_messages: list, tool_name: str, tool_result: str) -> str:
-        from src.agents.history import estimate_tokens as _estimate_msg_tokens
-        current_tokens = sum(_estimate_msg_tokens(m) for m in loop_messages)
-        safe_token_budget = max(1000, self.context_window - current_tokens - 1000)
-        max_chars = min(self.max_tool_result_chars_base, safe_token_budget * 4)
+    async def _truncate_and_save_tool_result(self, tool_name: str, tool_result: str) -> str:
+        max_chars = self.max_tool_result_chars_base
         
         if len(tool_result) > max_chars and tool_name not in ("read_file", "file_system_op"):
             safe_name = f"tool_out_{tool_name}_{uuid.uuid4().hex[:8]}.txt"
