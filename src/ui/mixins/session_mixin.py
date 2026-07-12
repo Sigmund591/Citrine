@@ -100,9 +100,9 @@ class SessionMixin:
                 history_file = latest_turn / "chat_history.json"
                 if history_file.exists():
                     try:
-                        self.chat_history = json.loads(
-                            history_file.read_text(encoding="utf-8")
-                        )
+                        from src.agents.session_log import SessionLog
+                        log = SessionLog.from_disk(history_file)
+                        self.chat_history = log.to_v1_adapter()
                         history_loaded = True
                     except Exception as e:
                         logger.error(f"Failed to load chat_history.json: {e}")

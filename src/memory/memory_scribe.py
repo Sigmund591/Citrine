@@ -182,9 +182,11 @@ class MemoryScribe:
                 file_path.write_text("\n".join(lines), encoding="utf-8")
                 if chat_history_copy:
                     import json
+                    from src.agents.session_log import SessionLog
+                    log = SessionLog._from_v1(chat_history_copy)
                     json_path = turn_dir / "chat_history.json"
                     json_path.write_text(
-                        json.dumps(chat_history_copy, indent=2), encoding="utf-8"
+                        json.dumps(log.to_disk(), indent=2), encoding="utf-8"
                     )
             await asyncio.to_thread(_write_files)
         except OSError as e:
@@ -258,8 +260,10 @@ class MemoryScribe:
 
             try:
                 import json
+                from src.agents.session_log import SessionLog
 
-                chat_data = json.loads(json_file.read_text(encoding="utf-8"))
+                log = SessionLog.from_disk(json_file)
+                chat_data = log.to_v1_adapter()
 
                 # Since chat_history.json is cumulative, user_goals[0] is always
                 # Turn 1's message. Use user_goals[idx] to get THIS turn's goal.
