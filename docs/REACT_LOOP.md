@@ -20,6 +20,7 @@ The ReAct system spans several files:
 | --- | --- |
 | [`agent_loop.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py) | The `ReActAgent` class: turn setup, the main loop, tool dispatch, budget enforcement, stuck-agent recovery. Uses `DispatchResult` / `TurnContext` dataclasses for structured state flow. |
 | [`interfaces.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/interfaces.py) | Defines `AgentUIBridge` protocol establishing the formal typing boundary between the agent and the TUI |
+| [`session_log.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/session_log.py) | Owns typed turn events, v1 session migration, and projection into an LLM-compatible request without mutating stored history. |
 | [`history.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/history.py) | Context hygiene: unified `manage_context_budget()` (two-phase hollowing + trimming), history append |
 | [`llm_utils.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/core/llm_utils.py) | Canonical `estimate_tokens()` function (all callers route here), plus `truncate_output()` / `truncate_head()` |
 | [`streaming.py`](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/streaming.py) | `StreamHandler`: real-time streaming, thinking/agent panel management, TTS routing |
@@ -37,7 +38,7 @@ execute_turn()          ◄── Turn setup, session scoping, semantic injectio
     ▼
 run_loop()              ◄── The bounded ReAct loop (max N iterations)
     │
-    ├──► PromptMiddleware.format_request() ◄── Message sanitization, metadata, and auto-framing (middleware.py)
+   ├──► SessionLog.to_request()           ◄── Typed-event projection, framing, metadata, and context budgeting
     │
     ├──► manage_context_budget()          ◄── Two-phase context window management (history.py)
     │
@@ -64,7 +65,7 @@ Every user message initiates a **turn**. A turn is the full lifecycle from user 
 
 2. **Session Scoping**: A turn directory is created under `.citrine/sessions/{session_id}/turns/{turn_id}/`. The tool executor's `session_dir` and `output_folder` are pointed here.
 
-3. **Tool Scope Reset**: All previously discovered (skill-unlocked) tools are cleared. The loop then re-scans `chat_history` for any `allowed-tools:` markers from previously loaded skills and re-unlocks them. This ensures tool availability is always deterministic and reproducible from the session history alone.
+3. **Tool Scope Reset**: Previously discovered tools are cleared, then replayed from the `unlocked_tools` field on prior tool events. The field is populated from registry unlock events, rather than text in a tool result, so untrusted output cannot grant capabilities by forging a marker.
 
 4. **Raw Logging**: The user's goal is appended to `session_raw.log` with a timestamp header.
 
@@ -81,14 +82,13 @@ Every user message initiates a **turn**. A turn is the full lifecycle from user 
    | Scratchpad notice | ✓ | ✓ | — |
 
 6. **Semantic Auto-Injection (Level 3 Memory)**: If the user's message is longer than 5 characters and a `SemanticSearchManager` is available:
-   - The workspace semantic index is synced.
    - The top-K most relevant memory chunks are retrieved.
    - These are injected into the system prompt inside `<semantic_memory_injection>` tags.
    - This is invisible to the user and happens on every turn.
 
 ### Phase 2: The Loop (`run_loop`)
 
-If not in `/chat` mode, the scratchpad notice is appended to the system content. A `<mode>` XML block is then injected for `/plan` or `/chat` modes to declare intent to the model. `PromptMiddleware.format_request()` builds the initial request payload.
+If not in `/chat` mode, the scratchpad notice is appended to the system content. A `<mode>` XML block is then injected for `/plan` or `/chat` modes to declare intent to the model. `SessionLog.to_request()` builds the initial request payload from durable turn events.
 
 The loop runs for up to `turn_max_iterations` iterations (default: 20). In `/chat` mode, the `KernelRequest` `tools` field is restricted to `{final_answer, research_op}` on every iteration regardless of budget state — this is enforced architecturally, not via prompt text. Budget state is tracked by a single `TurnBudget` object, which encapsulates soft limit, hard limit (2× soft), max iterations, tools_used, and stranded_count.
 
@@ -195,18 +195,11 @@ If the model returned tool calls and the budget isn't blown:
    - Duration is measured and displayed.
    - Error detection: results starting with `[TOOL ERROR]` or `[ERROR]` are flagged.
 
-4. **Skill detection**: If the tool was `read_file` targeting a `skills/*/SKILL.md` or `load_skill`, the result is parsed for `allowed-tools:` markers, and those tools are dynamically unlocked in the registry.
+4. **Skill state**: `load_skill` changes the registry directly. The dispatch path drains its structured unlock events and persists them on the resulting tool event for replay in later turns.
 
 5. **Directory tree rendering**: If the tool was `list_dir` or `file_system_op` with action `list`, the result is rendered as a visual tree in the UI.
 
-6. **Dynamic truncation**: Tool results are truncated based on *remaining* context budget, not a static limit:
-
-   ```python
-   safe_token_budget = max(1000, context_window - current_tokens - 1000)
-   MAX_TOOL_RESULT_CHARS = min(max_tool_result_chars_base, safe_token_budget * 3)
-   ```
-
-   If a result exceeds this (and isn't from `read_file` / `file_system_op`), the full output is saved to disk and the model gets a truncated version with a notice pointing to the file.
+6. **Tool-result cap**: Results larger than `agent.max_tool_result_chars` are truncated before they enter the session log, except for `read_file` and `file_system_op` results. The complete result is saved under the turn's `tool_results/` directory and the truncated result includes its path.
 
 7. **Message assembly**: The tool result is wrapped in `<tool_result>` tags and appended to `request_messages` with the matching `tool_call_id`.
 
@@ -279,11 +272,9 @@ All token estimation flows through a single canonical function: `estimate_tokens
 
 The OpenAI-compatible API requires that every `tool_call` in an assistant message has a corresponding `tool` response message. If you naively drop old tool messages, the API returns HTTP 400. Clearing the *content* while preserving the message structure avoids this entirely.
 
-### Metadata Injection & Prompt Middleware
+### Session-Log Request Projection
 
-`PromptMiddleware.format_request()` (in `middleware.py`) injects `[Metadata: Time={timestamp} | Turn={turn}]` prefixes into every user and tool message. This was originally promised by `identity.md` but never actually implemented — the comment in the code calls this the "SPITEFUL PATCH."
-
-It also strips whitespace from assistant messages to prevent models like Gemma 4 from emitting early stop tokens when `tool_calls` are present in the message. Furthermore, it implements the **Auto-Framing Pipeline** by wrapping extremely large user payloads in `<context_document>` tags.
+`SessionLog.to_request()` projects durable `TurnEvent` records into a fresh request payload on every iteration. It attaches metadata to user and tool messages, wraps notices and tool results in static XML boundaries, and frames oversized user messages with `<context_document>` after estimating their token count. The projection then runs the sole `manage_context_budget()` pass with the system prompt included, so trimming does not alter the persisted event history.
 
 ---
 

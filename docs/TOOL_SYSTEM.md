@@ -10,7 +10,7 @@ Citrine's tool system is built on two opinionated bets:
 
 2. **Security by default.** Tools start locked. The agent must explicitly load a skill's playbook before the system unlocks its tools. The default set of always-available tools is deliberately minimal — enough to navigate files and reason, but not enough to do damage.
 
-All tools run **in-process** via `_LegacyRegistryProxy`, which wraps the FastMCP instance and provides `get_litellm_tools()` / `dispatch()` to the ReAct loop. The former out-of-process MCP subprocess transport (stdio/SSE via `mcp_server.py` and `mcp_client.py`) was removed to eliminate ~500 lines of subprocess lifecycle management that added complexity without measurable benefit for single-machine deployments.
+All tools run **in-process** through `ToolRegistry`, which exposes FastMCP schemas to the ReAct loop and dispatches calls through the same FastMCP instance. The registry separates the complete set of registered tools from the capability set exposed to the model for the current session.
 
 ---
 
@@ -18,7 +18,7 @@ All tools run **in-process** via `_LegacyRegistryProxy`, which wraps the FastMCP
 
 ```text
 src/tools/
-├── tool_executor.py        ← FastMCP instance, _LegacyRegistryProxy, ToolExecutor
+├── tool_executor.py        ← FastMCP instance, ToolRegistry, ToolExecutor
 ├── tool_allowlist.py       ← DEFAULT_UNLOCKED_TOOLS and skill-based unlock logic
 ├── code_intelligence.py    ← ASTManager (Python structural analysis)
 ├── subprocess_utils.py     ← Async subprocess runner with timeouts
@@ -41,11 +41,11 @@ src/tools/
     ▼
 FastMCP instance (tool_executor.py)
     │
-    ├──► _LegacyRegistryProxy.get_litellm_tools()  → JSON Schema for LiteLLM
+    ├──► ToolRegistry.get_litellm_tools()  → JSON Schema for LiteLLM
     │         │
     │         └──► Filters by unlocked_tools set
     │
-    └──► _LegacyRegistryProxy.dispatch()  → mcp.call_tool() in-process
+    └──► ToolRegistry.dispatch()  → mcp.call_tool() in-process
 ```
 
 ---
@@ -62,7 +62,7 @@ mcp = FastMCP("Citrine Core Tools")
 
 Every tool module in `builtin/` imports this instance and decorates functions with `@mcp.tool()`. When `discover_builtin_tools()` runs, it dynamically imports all modules in `src/tools/builtin/`, which triggers the decorators and registers every tool with FastMCP.
 
-### `_LegacyRegistryProxy`
+### `ToolRegistry`
 
 This is the in-process registry used by the ReAct loop. It wraps the FastMCP instance and adds:
 
@@ -129,7 +129,7 @@ Tools access the `ToolExecutor` via a module-level `get_executor()` function. Th
 Citrine uses [FastMCP](https://github.com/modelcontextprotocol/python-sdk) for one reason: **schema generation**. Pydantic `Annotated[str, Field(description=...)]` type hints automatically produce validated JSON Schema. No hand-written schemas that drift out of sync.
 
 > [!NOTE]
-> The former out-of-process MCP transport (`mcp_server.py` + `mcp_client.py`) was removed. It added ~500 LOC of subprocess lifecycle management, stdio/SSE transport negotiation, and managed server spawning — all for running tools in a separate process on the same machine. The in-process `_LegacyRegistryProxy` provides the same functionality with zero IPC overhead.
+> Tool discovery imports each built-in module once so its `@mcp.tool()` decorators register functions on the shared FastMCP instance. `ToolRegistry` then controls visibility independently of registration.
 
 ---
 
@@ -247,26 +247,19 @@ search_ops.py: load_skill()
     │
     ├──► Parses "allowed-tools:" line
     │
-    └──► Returns content as tool result:
-         "[SYSTEM SUCCESS] Skill 'arxiv' loaded! 
-          The following tools are now UNLOCKED: ..."
+        ├──► Calls registry.unlock_tool() for each declared tool
+        └──► Returns the playbook with a display-only `[UNLOCKED_TOOLS: ...]` marker
               │
               ▼
          ReAct loop (agent_loop.py):
               │
-              ├──► Detects SKILL.md read in tool result
-              ├──► Parses "allowed-tools:" from result
-              ├──► Calls registry.unlock_tool() for each tool
-              └──► Updates UI turn label with skill name
+                ├──► Drains structured registry unlock events
+                ├──► Persists them on the corresponding tool event
+                └──► Replays that field at the next turn
 ```
 
 > [!IMPORTANT]
-> Tool unlocking happens in *two places*:
->
-> 1. The `load_skill` tool itself returns the text, but doesn't unlock anything.
-> 2. The ReAct loop's tool dispatch handler detects `SKILL.md` reads and performs the actual unlock.
->
-> This dual path also works for `read_file` / `file_system_op` reading a `SKILL.md` directly — the ReAct loop still parses `allowed-tools:` from the result.
+> `load_skill` is the only runtime authority for capability expansion. Reading a `SKILL.md` through a file tool provides instructions but does not unlock its tools. The visible marker exists for model awareness only; replay uses the structured `TurnEvent.unlocked_tools` field.
 
 ### Category Descriptions
 
@@ -282,7 +275,7 @@ These are displayed alongside the category tag in the auto-injected `<available_
 
 ### Session Persistence
 
-At the start of each turn, `execute_turn()` clears all discovered tools and re-scans `chat_history` for `allowed-tools:` markers. This means:
+At the start of each turn, `execute_turn()` clears discovered tools and replays `unlocked_tools` from prior tool events. This means:
 
 - Skills loaded earlier in the session remain available.
 - Skills from previous sessions are NOT available (you must reload them).
@@ -384,7 +377,7 @@ All methods use `iter_ast_trees()` from `file_utils.py`, which yields `(path, tr
    ```
 
 4. **Decide if the tool should be always-unlocked or locked:**
-   - Always-unlocked: Add its name to `unlocked_tools` in `_LegacyRegistryProxy.__init__()`.
+    - Always-unlocked: Add its name to `DEFAULT_UNLOCKED_TOOLS` in `tool_allowlist.py`.
    - Locked: Leave it out. Create a skill playbook with `allowed-tools: my_new_tool`.
 
 5. **The tool is auto-discovered** — `discover_builtin_tools()` imports all modules in `builtin/` via `pkgutil.iter_modules()`. No manual registration needed.

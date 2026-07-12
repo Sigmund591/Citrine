@@ -156,14 +156,17 @@ Citrine defines distinct personas to segment complex systems:
 
 The operational shield. This layer validates runtime stability and neutralizes adversarial payloads.
 
-### The Auto-Framing Pipeline & Spotlighting
+### Request Projection Boundaries
 
-Using static tags like `<context_document>` is vulnerable to prompt injection. The `PromptMiddleware` and `agent_loop.py` neutralize this via **Spotlighting**. They generate unpredictable, random UUID strings per-turn to wrap untrusted payloads.
+`SessionLog.to_request()` is the boundary between durable session events and the backend payload. It applies the same static XML delimiters on every iteration so the model can distinguish system notices, large user-supplied documents, and tool results without introducing per-turn tag formats.
 
-| Intercepted Payload | Auto-Framed Output |
-| --- | --- |
-| Huge User Text | `<context_document_a4f9b2> ... </context_document_a4f9b2>` + `<system_notice>` |
-| Tool Result | `<tool_response_8d21c0> ... </tool_response_8d21c0>` |
+| Event or payload | Request representation | Constraint |
+| --- | --- | --- |
+| Notice | `<system_notice>...</system_notice>` in a user-role message | Notices remain separate `TurnEvent` records and are not stored as user goals. |
+| Large user payload | `<context_document>...</context_document>` followed by a notice | Applied only when the estimated message size exceeds `agent.payload_token_threshold` and the content is not already framed. |
+| Tool result | `<tool_result>...</tool_result>` in a tool-role message | The tool name and `tool_call_id`, when present, remain on the message to preserve the tool-call protocol. |
+
+This is a formatting and provenance boundary, not a claim that XML alone prevents prompt injection. The implementation does not generate randomized tag names or expose a `PromptMiddleware` component.
 
 ### Additional Security Perimeters
 

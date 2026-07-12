@@ -53,7 +53,7 @@ ReActAgent (agent_loop.py)
     │                   │
     │                   └──► Yields final telemetry dict
     │
-    └──► KernelResponse (non-streaming path, used by DreamLoop/compression)
+    └──► KernelResponse (non-streaming path used by background agents)
               │
               └──► KernelAdapter.generate(request)
                         │
@@ -82,7 +82,7 @@ class KernelRequest(BaseModel):
 | `messages` | The full message list (system + history + tool results). Already trimmed by `history.py`. |
 | `model` | Raw model name from config (e.g., `ornith_9b_citrine:latest`). The kernel adds the backend prefix. |
 | `max_output_tokens` | Hard cap on generation length. Passed as both `max_tokens` and `num_predict` (Ollama). |
-| `temperature` | Per-request temperature. The ReAct loop uses `chat_temperature`; compression uses `0.3`; DreamLoop uses `dreamer_temperature`. |
+| `temperature` | Per-request temperature. The ReAct loop uses `chat_temperature`; background agents may use their own configured values. |
 | `context_window` | The total context budget. Used for telemetry calculations, not directly passed to the model (Ollama gets it via `advanced_options`). |
 | `enable_thinking` | When true, passes `think=True` to Ollama for out-of-band reasoning tokens. Only supported by compatible models. |
 | `tools` | LiteLLM-format tool schemas (`{"type": "function", "function": {...}}`). `None` when budget is exhausted. |
@@ -121,24 +121,16 @@ class KernelResponse(BaseModel):
 
 ```python
 class KernelAdapter:
-    def __init__(self, config_path: str = ".citrine/config.yaml"):
+    def __init__(self):
 ```
 
 On init, the adapter:
 
-1. Loads `config.yaml` and extracts the `kernel:` section.
+1. Reads the shared configuration singleton and extracts the `kernel:` section.
 2. Sets `litellm.suppress_debug_info` / `set_verbose` based on the global `verbose` flag.
 3. Reads `backend`, `base_url`, and `timeout_seconds`.
 
 The `full_config` (entire YAML) is stored alongside `config` (just the `kernel:` section). The ReAct agent reads from `self.kernel.config` to get model names, temperatures, budgets, etc.
-
-### LiteLLM Cost Map Override
-
-```python
-os.environ["LITELLM_LOCAL_MODEL_COST_MAP"] = "True"
-```
-
-This is set at import time, before LiteLLM is imported. It tells LiteLLM to accept unknown model names without looking them up in its cost database. Essential for local/custom models that don't exist in LiteLLM's registry.
 
 ### Backend-Specific Preparation (`_prepare_litellm_kwargs`)
 
@@ -240,11 +232,7 @@ Token counts and timing flow through to:
 
 ### Non-Streaming: `generate()`
 
-Used by:
-
-- **DreamLoop** — single-pass consolidation call.
-- **History compression** — `_compress_history_if_needed()` in `agent_loop.py`.
-- Any future one-shot LLM calls.
+Used by the background agents for one-shot consolidation and workspace-wiki generation. The foreground ReAct loop uses `generate_stream()`.
 
 ```python
 async def generate(self, request: KernelRequest) -> KernelResponse:
@@ -330,7 +318,7 @@ Some Ollama models emit all parallel tool calls with `index=0`. When the kernel 
 
 ## How the ReAct Loop Uses the Kernel
 
-The ReAct loop constructs `KernelRequest` with carefully chosen parameters at three call sites:
+The foreground loop and background agents construct `KernelRequest` with different policy-specific parameters:
 
 ### 1. Main Loop Iteration
 
@@ -350,22 +338,7 @@ request_kwargs = dict(
 - All parameters come from `self.kernel.config` (loaded once at agent init).
 - The request is passed to `StreamHandler.stream_response()`, which calls `kernel.generate_stream()`.
 
-### 2. History Compression
-
-```python
-request_kwargs = dict(
-    messages=[{"role": "user", "content": prompt}],
-    model=self.citrine_model,
-    max_output_tokens=4096,
-    context_window=self.context_window,
-    temperature=0.3,
-)
-```
-
-- No tools. Lower temperature (0.3) for factual, dense summaries.
-- Uses `kernel.generate()` (non-streaming) since no UI feedback is needed.
-
-### 3. DreamLoop
+### 2. DreamLoop
 
 ```python
 request = KernelRequest(

@@ -46,7 +46,7 @@ The system has five distinct levels, each serving a different temporal and seman
 │   │   └── turns/
 │   │       └── turn_2026-07-01_0200_{uuid}/
 │   │           ├── turn.md         ← Formatted turn log (this turn only)
-│   │           ├── chat_history.json ← Full cumulative JSON (for session restore)
+│   │           ├── chat_history.json ← Full cumulative versioned event log (for session restore)
 │   │           ├── tool_results/   ← Truncated tool outputs saved to disk
 │   │           └── Artifacts/      ← Generated files from this turn
 │   └── ...
@@ -196,7 +196,7 @@ These serve different purposes:
 | File | Content | Used By |
 | --- | --- | --- |
 | `turn.md` | Only messages from *this* turn, formatted as readable markdown | Humans reviewing sessions, DreamLoop |
-| `chat_history.json` | Full cumulative history (all turns), raw JSON | Session restoration, `get_session_chronology()` |
+| `chat_history.json` | Full cumulative history as a versioned `SessionLog` event document | Session restoration, `get_session_chronology()` |
 
 The `turn.md` file filters messages by checking `msg["turn"] == max_turn`. Tool outputs longer than 500 characters are truncated.
 

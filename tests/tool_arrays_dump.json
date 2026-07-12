@@ -2,69 +2,6 @@
   {
     "type": "function",
     "function": {
-      "name": "run_python_snippet",
-      "description": "Execute arbitrary Python code in a sandboxed environment.",
-      "parameters": {
-        "properties": {
-          "code": {
-            "description": "Python code to execute in the sandbox.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "code"
-        ]
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "get_env",
-      "description": "Get all environment variables visible to the sandbox.",
-      "parameters": {
-        "properties": {}
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "list_workspaces",
-      "description": "Returns a list of all active workspaces the user has been working on.",
-      "parameters": {
-        "properties": {}
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "final_answer",
-      "description": "Optional. Call this tool ONLY when you need to attach interactive `next_steps` buttons to your response. For normal responses, simply output your text directly without calling any tool.",
-      "parameters": {
-        "properties": {
-          "content": {
-            "description": "The complete, final markdown response to show the human.",
-            "type": "string"
-          },
-          "next_steps": {
-            "description": "Optional actionable next steps. These are rendered automatically as clickable UI buttons. Leave the list completely empty if there are no concrete next steps (do NOT write filler like 'None' or 'No next steps needed'). Do NOT mention 'next steps' or include the raw list or XML in the `content` field; the system handles the UI rendering entirely on its own.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "content"
-        ]
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
       "name": "file_system_op",
       "description": "Perform a standard file system operation.",
       "parameters": {
@@ -235,6 +172,69 @@
         },
         "required": [
           "skill_name"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "run_python_snippet",
+      "description": "Execute arbitrary Python code in a sandboxed environment.",
+      "parameters": {
+        "properties": {
+          "code": {
+            "description": "Python code to execute in the sandbox.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "get_env",
+      "description": "Get all environment variables visible to the sandbox.",
+      "parameters": {
+        "properties": {}
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "list_workspaces",
+      "description": "Returns a list of all active workspaces the user has been working on.",
+      "parameters": {
+        "properties": {}
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "final_answer",
+      "description": "Optional. Call this tool ONLY when you need to attach interactive `next_steps` buttons to your response. For normal responses, simply output your text directly without calling any tool.",
+      "parameters": {
+        "properties": {
+          "content": {
+            "description": "The complete, final markdown response to show the human.",
+            "type": "string"
+          },
+          "next_steps": {
+            "description": "Optional actionable next steps. These are rendered automatically as clickable UI buttons. Leave the list completely empty if there are no concrete next steps (do NOT write filler like 'None' or 'No next steps needed'). Do NOT mention 'next steps' or include the raw list or XML in the `content` field; the system handles the UI rendering entirely on its own.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "content"
         ]
       }
     }

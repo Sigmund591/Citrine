@@ -231,82 +231,82 @@ Controls the DreamLoop, daemon, session management, and user profile.
 
 ```text
 Citrine/
-├── .citrine/                 # Local configuration, memory databases, and logs (generated at runtime)
-├── docs/                     # Architectural documentation and research
-│   ├── images/               # Diagrams and visual aids for docs
-│   ├── research/             # Theoretical research and background material
-│   ├── CONFIG.md             # Detailed reference for Citrine's configuration schema
-│   ├── KERNEL.md             # Documentation for the LLM kernel adapter and generation pipeline
-│   ├── MEMORY_SYSTEM.md      # Explains the vector database, semantic memory loop, and background processes
-│   ├── PROMPT_ARCHITECTURE.md# Guidelines on system prompt construction and constraints
-│   ├── REACT_LOOP.md         # Explains the core ReAct agent execution model
-│   ├── STT_ENGINE.md         # Whisper Speech-to-Text integration — real-time transcription, daemon process isolation
-│   ├── TOOL_SYSTEM.md        # Reference for FastMCP-based tool implementations
-│   ├── TTS_CONVENTIONS.md    # Text-to-speech routing and configuration
-│   └── UI_CONVENTIONS.md     # Guidelines for Textual-based UI development
-├── evals/                    # Evaluation frameworks and test scaffolding
+├── .citrine/                                      # Local configuration, memory databases, and logs (generated at runtime)
+├── docs/                                          # Architectural documentation and research
+│   ├── images/                                    # Diagrams and visual aids for docs
+│   ├── research/                                  # Theoretical research and background material
+│   ├── CONFIG.md                                  # Detailed reference for Citrine's configuration schema
+│   ├── KERNEL.md                                  # Documentation for the LLM kernel adapter and generation pipeline
+│   ├── MEMORY_SYSTEM.md                           # Explains the vector database, semantic memory loop, and background processes
+│   ├── PROMPT_ARCHITECTURE.md                     # Guidelines on system prompt construction and constraints
+│   ├── REACT_LOOP.md                              # Explains the core ReAct agent execution model
+│   ├── STT_ENGINE.md                              # Whisper Speech-to-Text integration — real-time transcription, daemon process isolation
+│   ├── TOOL_SYSTEM.md                             # Reference for FastMCP-based tool implementations
+│   ├── TTS_CONVENTIONS.md                         # Text-to-speech routing and configuration
+│   └── UI_CONVENTIONS.md                          # Guidelines for Textual-based UI development
+├── evals/                                         # Evaluation frameworks and test scaffolding
 │   ├── __init__.py
 │   ├── check_prompt_consistency.py
 │   ├── dataset.json
 │   ├── judge.py
 │   ├── run_ablations.py
-│   └── run_evals.py          # The main test harness for evaluating model performance
-├── modelfiles/               # Modelfile templates for different backend setups
+│   └── run_evals.py                               # The main test harness for evaluating model performance
+├── modelfiles/                                    # Modelfile templates for different backend setups
 │   ├── Modelfile_gemma4_12b_citrine
 │   ├── Modelfile_ornith_9b_citrine
 │   └── Modelfile_qwen35_9b_citrine
-├── scripts/                  # Utility scripts
+├── scripts/                                       # Utility scripts
 │   ├── count_doc_tokens.py
 │   ├── run_tui_web.py
 │   └── test_prompt_visibility.py
-├── skills/                   # Skill playbooks and specialized instructions
+├── skills/                                        # Skill playbooks and specialized instructions
 │   ├── creative/
 │   ├── research/
 │   └── software-development/
-├── src/                      # Source code for Citrine
-│   ├── daemon.py             # Idle daemon orchestrating background tasks
-│   ├── agents/               # Core agent execution loops
-│   │   ├── agent_loop.py     # Main ReAct loop for processing user requests
-│   │   ├── background_agent.py # Abstract base class for background agents
-│   │   ├── dream_loop.py     # Background consolidation daemon for memory
-│   │   ├── history.py        # Dialogue history management
-│   │   ├── interfaces.py     # Abstract classes and typings
-│   │   ├── middleware.py     # Prompt routing and injection handlers
-│   │   ├── streaming.py      # Token streaming handlers for UI updates
-│   │   └── wiki_loop.py      # Background worker for summarizing workspace state
-│   ├── core/                 # Foundation systems and bootstrapping
-│   │   ├── boot.py           # Application startup sequence
-│   │   ├── commands.py       # TUI command parsing (/exit, /clear, etc.)
-│   │   ├── config.py         # YAML configuration loader
-│   │   ├── file_utils.py     # Filesystem helpers
-│   │   ├── llm_utils.py      # Token estimation and encoding tools
-│   │   ├── schemas.py        # Pydantic schemas for data validation
-│   │   ├── stt_engine.py     # Speech-to-text recognition system
-│   │   ├── stt_server.py     # RealtimeSTT daemon process for STT
-│   │   ├── telemetry.py      # Metrics and performance tracking
-│   │   ├── tts_engine.py     # Text-to-speech synthesis
-│   │   ├── tts_parser.py     # Chunks text intelligently for TTS streaming
-│   │   └── workspace.py      # Handles reading .citrine/ and workspace boundary
-│   ├── kernel/               # Abstracting the LLM Backend
-│   │   ├── kernel_adapter.py # Normalizes requests to Ollama/OpenAI/Gemini
-│   │   ├── prompt_builder.py # Assembles dynamic system prompts
-│   │   └── tool_parser.py    # Extracts tool schemas from LLM responses
-│   ├── memory/               # Persistent context management
-│   │   ├── database.py       # SQLite wrapper for persistent history
-│   │   ├── memory_scribe.py  # Handles Librarian promotions and domain updates
-│   │   └── semantic_search.py# Vector indexing and retrieval logic
-│   ├── tools/                # Subsystem for executing discrete actions
-│   │   ├── builtin/          # Standard filesystem and reasoning tools
-│   │   ├── code_intelligence.py # Code navigation and inspection tools
-│   │   ├── subprocess_utils.py # Helpers for running bash commands
-│   │   ├── tool_allowlist.py # Security filters for execution
-│   │   └── tool_executor.py  # Dispatches and tracks tool execution
-│   └── ui/                   # Textual UI components
-│       ├── bridge.py         # Thread-safe event bus between UI and Agent
-│       ├── mixins/           # UI component mixins (bridge, murmur, session)
-│       ├── theme.py          # Color schemes and styling definition
-│       └── widgets/          # Individual TUI components (chat, sidebar, etc.)
-└── tests/                    # Pytest suite mimicking src structure
+├── src/                                           # Source code for Citrine
+│   ├── daemon.py                                  # Idle daemon orchestrating background tasks
+│   ├── agents/                                    # Core agent execution loops
+│   │   ├── agent_loop.py                          # Main ReAct loop for processing user requests
+│   │   ├── background_agent.py                    # Abstract base class for background agents
+│   │   ├── dream_loop.py                          # Background consolidation daemon for memory
+│   │   ├── history.py                             # Dialogue history management
+│   │   ├── interfaces.py                          # Abstract classes and typings
+│   │   ├── session_log.py                         # Typed session events and LLM request projection
+│   │   ├── streaming.py                           # Token streaming handlers for UI updates
+│   │   └── wiki_loop.py                           # Background worker for summarizing workspace state
+│   ├── core/                                      # Foundation systems and bootstrapping
+│   │   ├── boot.py                                # Application startup sequence
+│   │   ├── commands.py                            # TUI command parsing (/exit, /clear, etc.)
+│   │   ├── config.py                              # YAML configuration loader
+│   │   ├── file_utils.py                          # Filesystem helpers
+│   │   ├── llm_utils.py                           # Token estimation and encoding tools
+│   │   ├── schemas.py                             # Pydantic schemas for data validation
+│   │   ├── stt_engine.py                          # Speech-to-text recognition system
+│   │   ├── stt_server.py                          # RealtimeSTT daemon process for STT
+│   │   ├── telemetry.py                           # Metrics and performance tracking
+│   │   ├── tts_engine.py                          # Text-to-speech synthesis
+│   │   ├── tts_parser.py                          # Chunks text intelligently for TTS streaming
+│   │   └── workspace.py                           # Handles reading .citrine/ and workspace boundary
+│   ├── kernel/                                    # Abstracting the LLM Backend
+│   │   ├── kernel_adapter.py                      # Normalizes requests to Ollama/OpenAI/Gemini
+│   │   ├── prompt_builder.py                      # Assembles dynamic system prompts
+│   │   └── tool_parser.py                         # Extracts tool schemas from LLM responses
+│   ├── memory/                                    # Persistent context management
+│   │   ├── database.py                            # SQLite wrapper for persistent history
+│   │   ├── memory_scribe.py                       # Handles Librarian promotions and domain updates
+│   │   └── semantic_search.py                     # Vector indexing and retrieval logic
+│   ├── tools/                                     # Subsystem for executing discrete actions
+│   │   ├── builtin/                               # Standard filesystem and reasoning tools
+│   │   ├── code_intelligence.py                   # Code navigation and inspection tools
+│   │   ├── subprocess_utils.py                    # Helpers for running bash commands
+│   │   ├── tool_allowlist.py                      # Security filters for execution
+│   │   └── tool_executor.py                       # Dispatches and tracks tool execution
+│   └── ui/                                        # Textual UI components
+│       ├── bridge.py                              # Thread-safe event bus between UI and Agent
+│       ├── mixins/                                # UI component mixins (bridge, murmur, session)
+│       ├── theme.py                               # Color schemes and styling definition
+│       └── widgets/                               # Individual TUI components (chat, sidebar, etc.)
+└── tests/                                         # Pytest suite mimicking src structure
     ├── agents/
     ├── core/
     ├── kernel/
