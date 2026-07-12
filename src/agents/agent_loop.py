@@ -364,16 +364,17 @@ class ReActAgent:
         if injected_memory:
             self.ui.info("🧠 Citrine recalled relevant memories based on your prompt.")
 
-        if semantic_injection_msg:
-            timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            current_turn = chat_history[-1].get("turn", 0) if chat_history else 0
-            append_history(chat_history, "user", semantic_injection_msg["content"], semantic_injection_msg["content"], timestamp, current_turn)
-
         try:
             for iteration in range(active_max_iterations):
                 request_messages = self.middleware.format_request(
                     chat_history, system_content
                 )
+
+                # Ephemeral injection: insert semantic memory into the per-request
+                # messages on the first iteration only.  It is never persisted to
+                # chat_history, so it doesn't accumulate across turns.
+                if iteration == 0 and semantic_injection_msg:
+                    request_messages.append(semantic_injection_msg)
 
                 loop_messages, budget_exhausted = self._prepare_iteration_messages(
                     request_messages, iteration, active_max_iterations, tools_used, active_tool_budget
