@@ -38,22 +38,67 @@ from src.agents.interfaces import AgentUIBridge  # noqa: E402
 from dataclasses import dataclass, field
 
 @dataclass
+class TurnBudget:
+    """State machine for turn budget tracking.
+
+    Encapsulates soft limit, hard limit (2× soft), max iterations,
+    stranded count, and tools_used into one object with explicit
+    properties instead of ad-hoc comparisons scattered across run_loop.
+    """
+    soft_limit: int = 15
+    hard_limit: int = 30  # Computed as 2× soft_limit at init
+    max_iterations: int = 20
+    tools_used: int = 0
+    stranded_count: int = 0
+
+    def __post_init__(self):
+        self.hard_limit = self.soft_limit * 2
+
+    # --- Boolean properties ---
+
+    @property
+    def soft_exhausted(self) -> bool:
+        return self.tools_used >= self.soft_limit
+
+    @property
+    def hard_exhausted(self) -> bool:
+        return self.tools_used >= self.hard_limit
+
+    def is_exhausted(self, iteration: int) -> bool:
+        """True when the loop should strip tools from the next request."""
+        return iteration >= self.max_iterations - 1 or self.hard_exhausted
+
+    # --- Mutation methods ---
+
+    def use_tool(self) -> int:
+        """Increment and return new tools_used count."""
+        self.tools_used += 1
+        return self.tools_used
+
+    def force_exhaust(self) -> None:
+        """Set tools_used to the hard limit to prevent further dispatch."""
+        self.tools_used = self.hard_limit
+
+    def strand(self) -> bool:
+        """Increment stranded count. Returns True if terminally stuck (> 3)."""
+        self.stranded_count += 1
+        return self.stranded_count > 3
+
+
+@dataclass
 class DispatchResult:
     """Result of a single tool dispatch iteration."""
     is_final_answer: bool = False
     budget_blown: bool = False
     any_errors: bool = False
-    tools_used: int = 0
     repeat_count: int = 0
     recent_sigs: list[list[str]] = field(default_factory=list)
 
 @dataclass
 class TurnContext:
-    """Mutable state bag for a single agent turn iteration."""
-    tools_used: int = 0
-    active_tool_budget: int = 15
+    """Per-iteration state bag passed to _dispatch_tool_calls."""
+    budget: TurnBudget = field(default_factory=TurnBudget)
     iteration: int = 0
-    active_max_iterations: int = 20
     timestamp: str = ""
     current_turn: int = 0
     recent_sigs: list[list[str]] = field(default_factory=list)
@@ -240,8 +285,8 @@ class ReActAgent:
         thinking: str,
         budget_failure: bool,
         thought_failure: bool,
-        active_tool_budget: int,
-    ) -> tuple[dict, list[dict], int | None]:
+        budget: TurnBudget,
+    ) -> tuple[dict, list[dict]]:
         MAX_THINKING_CHARS = self.max_thinking_chars
 
         # Determine if this was purely a thinking block
@@ -258,7 +303,6 @@ class ReActAgent:
         assistant_msg = {"role": "assistant", "content": excerpt}
 
         user_msgs = []
-        new_tools_used = None
 
         if budget_failure:
             user_msgs.append(
@@ -271,7 +315,7 @@ class ReActAgent:
                     ),
                 }
             )
-            new_tools_used = active_tool_budget * 2
+            budget.force_exhaust()
         elif thought_failure:
             user_msgs.append(
                 {
@@ -284,7 +328,7 @@ class ReActAgent:
                 }
             )
 
-        return assistant_msg, user_msgs, new_tools_used
+        return assistant_msg, user_msgs
 
     _CHAT_MODE_TOOLS: frozenset[str] = frozenset({"final_answer", "research_op"})
 
@@ -341,28 +385,27 @@ class ReActAgent:
         if active_mode in _MODE_BLOCKS:
             system_content += "\n\n" + _MODE_BLOCKS[active_mode]
 
-        tools_used = 0
-        stranded_count = 0
+        budget = TurnBudget(
+            soft_limit=self.turn_tool_budget,
+            max_iterations=self.turn_max_iterations,
+        )
         recent_sigs: list[list[str]] = []
         repeat_count = 0
-        active_tool_budget = self.turn_tool_budget
-        active_max_iterations = self.turn_max_iterations
 
         ctx = TurnContext(
-            active_tool_budget=active_tool_budget,
-            active_max_iterations=active_max_iterations,
+            budget=budget,
             turn_id=turn_id,
             telemetry=telemetry,
         )
 
-        self.ui.update_tool_budget(tools_used, active_tool_budget)
+        self.ui.update_tool_budget(budget.tools_used, budget.soft_limit)
         self.ui.begin_work_group(turn_number=0)
 
         if injected_memory:
             self.ui.info("🧠 Citrine recalled relevant memories based on your prompt.")
 
         try:
-            for iteration in range(active_max_iterations):
+            for iteration in range(budget.max_iterations):
                 request_messages = self.middleware.format_request(
                     chat_history, system_content
                 )
@@ -374,7 +417,7 @@ class ReActAgent:
                     request_messages.append(semantic_injection_msg)
 
                 loop_messages, budget_exhausted = self._prepare_iteration_messages(
-                    request_messages, iteration, active_max_iterations, tools_used, active_tool_budget
+                    request_messages, iteration, budget
                 )
 
                 request = KernelRequest(
@@ -418,18 +461,16 @@ class ReActAgent:
 
                 await self.scribe.log_raw_response(raw_text, current_turn, tool_calls)
 
-                if tool_calls and tools_used < active_tool_budget * 2:
+                if tool_calls and not budget.hard_exhausted:
                     ctx.iteration = iteration
                     ctx.timestamp = timestamp
                     ctx.current_turn = current_turn
-                    ctx.tools_used = tools_used
                     ctx.repeat_count = repeat_count
                     ctx.recent_sigs = recent_sigs
 
                     result = await self._dispatch_tool_calls(
                         ctx, loop_messages, chat_history, tool_calls, clean_text,
                     )
-                    tools_used = result.tools_used
                     repeat_count = result.repeat_count
                     recent_sigs = result.recent_sigs
 
@@ -450,7 +491,7 @@ class ReActAgent:
                 budget_failure = False
                 thought_failure = False
 
-                if tools_used >= active_tool_budget * 2 and not clean_text.strip():
+                if budget.hard_exhausted and not clean_text.strip():
                     self.ui.warn("Absolute tool budget exceeded, and model failed to output a final text response.")
                     failed_to_progress = True
                     budget_failure = True
@@ -460,20 +501,16 @@ class ReActAgent:
                     thought_failure = True
 
                 if failed_to_progress:
-                    stranded_count += 1
-                    if stranded_count > 3:
+                    if budget.strand():
                         self.ui.warn("Agent terminally stuck. Breaking loop.")
                         break
 
-                    ast_msg, usr_msgs, new_tools = self._handle_stuck_agent(
-                        clean_text, thinking, budget_failure, thought_failure, active_tool_budget
+                    ast_msg, usr_msgs = self._handle_stuck_agent(
+                        clean_text, thinking, budget_failure, thought_failure, budget
                     )
                     append_history(chat_history, ast_msg["role"], ast_msg.get("content", ""), ast_msg.get("content", ""), timestamp, current_turn)
                     for um in usr_msgs:
                         append_history(chat_history, um["role"], um.get("content", ""), um.get("content", ""), timestamp, current_turn)
-                    
-                    if new_tools is not None:
-                        tools_used = new_tools
                     continue
 
                 self.ui.end_work_group()
@@ -494,17 +531,14 @@ class ReActAgent:
             return
 
     def _prepare_iteration_messages(
-        self, request_messages: list[dict[str, Any]], iteration: int, active_max_iterations: int, tools_used: int, active_tool_budget: int
+        self, request_messages: list[dict[str, Any]], iteration: int, budget: TurnBudget
     ) -> tuple[list[dict[str, Any]], bool]:
         manage_context_budget(
             request_messages, self.context_window, reserve_tokens=self.max_output_tokens
         )
 
         loop_messages = list(request_messages)
-        budget_exhausted = (
-            iteration == active_max_iterations - 1
-            or tools_used >= active_tool_budget * 2
-        )
+        budget_exhausted = budget.is_exhausted(iteration)
 
         if budget_exhausted:
             loop_messages.append(
@@ -516,13 +550,13 @@ class ReActAgent:
                     ),
                 }
             )
-        elif tools_used >= active_tool_budget:
+        elif budget.soft_exhausted:
             already_warned = any("begin converging" in m.get("content", "") for m in loop_messages)
             if not already_warned:
                 loop_messages.append(
                     {
                         "role": "user",
-                        "content": f"<system_notice>\nYou have used {tools_used} of ~{active_tool_budget} expected tools; begin converging.\n</system_notice>"
+                        "content": f"<system_notice>\nYou have used {budget.tools_used} of ~{budget.soft_limit} expected tools; begin converging.\n</system_notice>"
                     }
                 )
         return loop_messages, budget_exhausted
@@ -531,10 +565,8 @@ class ReActAgent:
         self, ctx: TurnContext, loop_messages: list[dict], chat_history: list[dict],
         tool_calls: list[dict], clean_text: str,
     ) -> DispatchResult:
-        tools_used = ctx.tools_used
-        active_tool_budget = ctx.active_tool_budget
+        budget = ctx.budget
         iteration = ctx.iteration
-        active_max_iterations = ctx.active_max_iterations
         timestamp = ctx.timestamp
         current_turn = ctx.current_turn
         recent_sigs = ctx.recent_sigs
@@ -582,7 +614,7 @@ class ReActAgent:
         current_turn_sigs: list[str] = []
 
         for tc in tool_calls:
-            if (tools_used >= active_tool_budget * 2 or iteration >= active_max_iterations - 1):
+            if budget.is_exhausted(iteration):
                 tool_name = tc.get("function", {}).get("name", "unknown") if isinstance(tc, dict) else "unknown"
                 err_msg = "[TOOL ERROR] Absolute tool budget exceeded. Call aborted."
                 err_msg_wrapped = f"<tool_result>\n{err_msg}\n</tool_result>"
@@ -598,20 +630,20 @@ class ReActAgent:
             if tc.get("_citrine_error"):
                 tool_name = tc.get("function", {}).get("name", "unknown")
                 tool_result = tc["_citrine_error"]
-                self._handle_tool_ui_error(tc, tool_name, "JSON Parse", tool_result, tools_used, active_tool_budget)
+                self._handle_tool_ui_error(tc, tool_name, "JSON Parse", tool_result, budget.tools_used, budget.soft_limit)
                 any_errors = True
-                tools_used += 1
+                budget.use_tool()
                 repeat_count = 0
-                self._append_tool_error(loop_messages, chat_history, tc, tool_name, tool_result, timestamp, current_turn, tools_used, active_tool_budget)
+                self._append_tool_error(loop_messages, chat_history, tc, tool_name, tool_result, timestamp, current_turn, budget.tools_used, budget.soft_limit)
                 continue
                 
             if tc.get("type") == "error":
                 tool_result = f"[TOOL ERROR] {tc.get('error')}"
-                self._handle_tool_ui_error(tc, "system_parser", "Syntax", tool_result, tools_used, active_tool_budget)
+                self._handle_tool_ui_error(tc, "system_parser", "Syntax", tool_result, budget.tools_used, budget.soft_limit)
                 any_errors = True
-                tools_used += 1
+                budget.use_tool()
                 repeat_count = 0
-                self._append_tool_error(loop_messages, chat_history, tc, "system_parser", tool_result, timestamp, current_turn, tools_used, active_tool_budget)
+                self._append_tool_error(loop_messages, chat_history, tc, "system_parser", tool_result, timestamp, current_turn, budget.tools_used, budget.soft_limit)
                 continue
 
             tool_name = tc.get("function", {}).get("name", "")
@@ -654,12 +686,12 @@ class ReActAgent:
 
             if is_error:
                 any_errors = True
-            tools_used += 1
+            budget.use_tool()
 
             self.ui.print_tool_call(
                 tool_name, target, status
             )
-            self.ui.update_tool_budget(tools_used, active_tool_budget)
+            self.ui.update_tool_budget(budget.tools_used, budget.soft_limit)
             
             self._handle_special_tool_ui(tool_name, target, status, tool_result, arguments_raw, turn_id)
 
@@ -669,7 +701,7 @@ class ReActAgent:
             tool_result_compact = await self._truncate_and_save_tool_result(loop_messages, tool_name, tool_result)
 
             tool_result_wrapped = (
-                f"[Metadata: Time={datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | Turn={current_turn} | Tools={tools_used}/{active_tool_budget}]\n"
+                f"[Metadata: Time={datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | Turn={current_turn} | Tools={budget.tools_used}/{budget.soft_limit}]\n"
                 f"<tool_result>\n{tool_result_compact}\n</tool_result>"
             )
 
@@ -705,7 +737,6 @@ class ReActAgent:
             is_final_answer=is_final_answer,
             budget_blown=budget_blown,
             any_errors=any_errors,
-            tools_used=tools_used,
             repeat_count=repeat_count,
             recent_sigs=recent_sigs,
         )

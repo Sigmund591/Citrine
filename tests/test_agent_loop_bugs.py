@@ -5,7 +5,7 @@ import pytest
 import hashlib
 from unittest.mock import Mock, AsyncMock
 
-from src.agents.agent_loop import ReActAgent, _sig
+from src.agents.agent_loop import ReActAgent, TurnBudget, _sig
 
 def test_thought_failure_unreachable():
     """Bug 1: Proves thought_failure logic is unreachable."""
@@ -19,12 +19,12 @@ def test_thought_failure_unreachable():
     
     # Manually invoke _handle_stuck_agent as if the unplugged condition hit
     # with budget_failure=False, thought_failure=False
-    ast_msg, usr_msgs, new_tools = agent._handle_stuck_agent(
+    ast_msg, usr_msgs = agent._handle_stuck_agent(
         clean_text="", 
         thinking="I am thinking very hard but doing nothing...", 
         budget_failure=False, 
         thought_failure=False, 
-        active_tool_budget=10
+        budget=TurnBudget(soft_limit=10)
     )
     
     # No user_msgs are generated to rescue the thought failure
@@ -80,19 +80,15 @@ async def test_budget_exhausted_tool_orphan():
     # This demonstrates that if budget_exhausted=True, tool calls still execute
     # but the loop breaks immediately after, abandoning the tool result.
     
+    budget = TurnBudget(soft_limit=15, max_iterations=20)
+    budget.tools_used = 10
     iteration = 19
-    active_max_iterations = 20
-    tools_used = 10
-    active_tool_budget = 15
     
-    budget_exhausted = (
-        iteration == active_max_iterations - 1
-        or tools_used >= active_tool_budget * 2
-    )
+    budget_exhausted = budget.is_exhausted(iteration)
     
     assert budget_exhausted is True
     
-    # But tools_used (10) is STILL < active_tool_budget * 2 (30)
-    # So the conditional `if tool_calls and tools_used < active_tool_budget * 2:` 
+    # But tools_used (10) is STILL < hard_limit (30)
+    # So the conditional `if tool_calls and not budget.hard_exhausted:` 
     # evaluates to TRUE and processes the tool, appending to history, but the loop ends!
-    assert (tools_used < active_tool_budget * 2) is True
+    assert budget.hard_exhausted is False
