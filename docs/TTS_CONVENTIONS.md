@@ -87,7 +87,8 @@ TTS is invoked from exactly three places:
 | Call Site | File | When | What Gets Spoken |
 |:---|:---|:---|:---|
 | **Streaming buffer** | [streaming.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/streaming.py) | On `\n\n` boundaries during streaming | Each paragraph as it arrives |
-| **Final response** | [agent_loop.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py) | On `final_answer` tool call | The complete agent message |
+| **Plain text response** | [agent_loop.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py) | On plain text terminal (no tool calls) | The complete agent message |
+| **`final_answer` response** | [agent_loop.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py) | On `final_answer` tool call | The complete agent message |
 | **Murmurs** | [main.py](file:///mnt/860Evo/Projects/Citrine/Citrine-main/main.py) | During idle murmur playback | Murmur content (if `murmurs.tts` enabled) |
 
 > [!IMPORTANT]

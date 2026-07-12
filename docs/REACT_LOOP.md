@@ -90,7 +90,7 @@ Every user message initiates a **turn**. A turn is the full lifecycle from user 
 
 If not in `/chat` mode, the scratchpad notice is appended to the system content. A `<mode>` XML block is then injected for `/plan` or `/chat` modes to declare intent to the model. `PromptMiddleware.format_request()` builds the initial request payload.
 
-The loop runs for up to `turn_max_iterations` iterations (default: 20). In `/chat` mode, the `KernelRequest` `tools` field is restricted to `{final_answer, research_op}` on every iteration regardless of budget state — this is enforced architecturally, not via prompt text.
+The loop runs for up to `turn_max_iterations` iterations (default: 20). In `/chat` mode, the `KernelRequest` `tools` field is restricted to `{final_answer, research_op}` on every iteration regardless of budget state — this is enforced architecturally, not via prompt text. Budget state is tracked by a single `TurnBudget` object, which encapsulates soft limit, hard limit (2× soft), max iterations, tools_used, and stranded_count.
 
 ### Phase 3: Finalization
 
@@ -251,7 +251,7 @@ If the model produces *no tool calls and no text output*, or the budget is blown
 1. A `stranded_count` increments. After 3 consecutive stranded iterations, the loop force-terminates.
 
 2. `_handle_stuck_agent()` constructs recovery messages:
-   - **Budget failure**: Injects a notice demanding an immediate `final_answer`. Sets `tools_used` to `budget * 2` to guarantee the next iteration strips tools.
+   - **Budget failure**: Injects a notice demanding an immediate text response. Calls `budget.force_exhaust()` to guarantee the next iteration strips tools.
    - **Thought failure** (model only emitted thinking, no visible output): Injects a gentler notice asking the model to either use a tool or finalize.
 
 3. The model's thinking/text output (even if it was empty visible text) is preserved as an assistant message, truncated to `max_thinking_chars` (default 8000). This ensures the conversation structure remains valid.
@@ -364,13 +364,11 @@ The loop **never crashes the TUI**. All exceptions are caught at the `run_loop` 
 
 ## Design Decisions & Rationale
 
-### Why `final_answer` is a tool
+### Why `final_answer` exists as an optional tool
 
-The `final_answer` tool exists because models frequently struggle with "just stop and talk to the user." By making the final response a *tool call*, the model is forced into the same structured output path it uses for everything else. This eliminates a whole class of bugs where models:
+The `final_answer` tool exists as an optional carrier for `next_steps` buttons — interactive UI elements rendered as clickable buttons in the TUI. The primary terminal path is plain text: when the model emits text with no tool calls, the loop mounts the response, runs TTS, and breaks cleanly. `final_answer` is only needed when the model wants to attach structured action suggestions.
 
-- Emit tool calls *and* text in the same response (ambiguous intent)
-- Trail off mid-thought without committing to a response
-- Output raw JSON or XML instead of natural language
+Historically, `final_answer` was mandatory because models struggled with "just stop and talk." The current architecture eliminates this by treating plain text as a first-class terminal signal.
 
 
 ### Why two-tier budgets

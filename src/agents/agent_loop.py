@@ -311,7 +311,7 @@ class ReActAgent:
                     "content": (
                         "<system_notice>\nFAILED TO PROGRESS: ABSOLUTE TOOL BUDGET EXCEEDED. "
                         "Do NOT use tools. Think carefully to finalize your reasoning. "
-                        "You MUST output a direct final response to the user NOW using the `final_answer` tool.\n</system_notice>"
+                        "You MUST output a direct final text response to the user NOW.\n</system_notice>"
                     ),
                 }
             )
@@ -323,7 +323,7 @@ class ReActAgent:
                     "content": (
                         "<system_notice>\nYou did not output any tool calls or text to the user. "
                         "If you need to gather information, use a tool now. "
-                        "If you have all the information you need, output your final response to the user using the `final_answer` tool.\n</system_notice>"
+                        "If you have all the information you need, output your final response to the user directly as text.\n</system_notice>"
                     ),
                 }
             )
@@ -370,8 +370,8 @@ class ReActAgent:
             "chat": (
                 "<mode>\n"
                 "CONVERSATIONAL: You are in a lightweight chat mode. "
-                "Only `final_answer` and `research_op` are available. "
-                "Respond directly and naturally. Do not use file system, code, or memory tools.\n"
+                "Respond directly as text. Use `final_answer` only if you need to attach next_steps buttons. "
+                "Use `research_op` only when the user explicitly asks for web information.\n"
                 "</mode>"
             ),
             "plan": (
@@ -516,6 +516,14 @@ class ReActAgent:
                 self.ui.end_work_group()
                 if clean_text.strip():
                     self.ui.mount_agent_response(clean_text, title=self.citrine_model)
+                    try:
+                        from src.core.tts_engine import tts
+                        from src.core.tts_parser import clean_for_tts
+                        clean_text_tts = clean_for_tts(clean_text)
+                        if clean_text_tts:
+                            tts.speak(clean_text_tts)
+                    except Exception:
+                        pass
 
                 append_history(chat_history, "assistant", clean_text, clean_text, timestamp, current_turn)
                 break

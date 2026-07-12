@@ -180,7 +180,6 @@ class PromptBuilder:
             system_content += (
                 "<success_criteria>\n"
                 "- Respond helpfully and directly to the user's message.\n"
-                "- Use `final_answer` to deliver your answer.\n"
                 "- Use `research_op` only when the user explicitly asks for web information.\n"
                 "</success_criteria>\n\n"
             )
@@ -188,7 +187,7 @@ class PromptBuilder:
             system_content += (
                 """<success_criteria>
 - The user's prompt is fully satisfied.
-- You have used `final_answer` to output the final answer.
+- You have responded to the user with a complete answer.
 - Claims about the state of this workspace require tool evidence.
 - You consult `MEMORY.md` before starting tasks to locate relevant context.
 - You respect the 15-tool soft limit by planning efficient tool batches.
@@ -199,7 +198,7 @@ class PromptBuilder:
 You have FAILED the current instruction if you exhibit any of the following behaviors:
 - **Over-exploration:** You continue exploring files after the user's prompt is already satisfied.
 - **Context Bloat:** You fetch entire directories of files at once instead of reading specifically what you need.
-- **Text rendering abuse:** You use `run_python_snippet` or `run_bash_command` to render text to the user instead of exclusively using `final_answer`.
+- **Text rendering abuse:** You use `run_python_snippet` or `run_bash_command` to render text to the user instead of responding directly.
 - **Guessing File Contents:** You guess the contents of a file or directory without running a tool against the repo.
 - **Ignoring Rules:** You ignore the explicit constraints set in `AGENTS.md`.
 </failure_conditions>

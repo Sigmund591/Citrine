@@ -71,6 +71,12 @@ class MockScribe:
     async def write_turn(self, *args, **kwargs):
         pass
 
+    async def log_raw_request(self, *args, **kwargs):
+        pass
+
+    async def log_raw_response(self, *args, **kwargs):
+        pass
+
     async def write_artifact(self, safe_name, content, dest_path):
         out_path = Path(dest_path) / safe_name
         out_path.parent.mkdir(parents=True, exist_ok=True)
