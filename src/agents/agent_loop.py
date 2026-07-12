@@ -31,7 +31,7 @@ from src.agents.history import (
     append_history,
 )  # noqa: E402
 from src.agents.streaming import StreamHandler  # noqa: E402
-from src.agents.middleware import PromptMiddleware  # noqa: E402
+
 
 
 from src.agents.interfaces import AgentUIBridge  # noqa: E402
@@ -159,12 +159,6 @@ class ReActAgent:
         self.max_thinking_chars = int(config.get("agent.max_thinking_chars", 8000))
         self.max_tool_result_chars_base = int(config.get("agent.max_tool_result_chars", 12000))
         self.semantic_auto_inject_top_k = int(config.get("agent.semantic_auto_inject_top_k", 3))
-        self.payload_token_threshold = int(config.get("agent.payload_token_threshold", 2000))
-
-        self.middleware = PromptMiddleware(
-            citrine_model=self.citrine_model,
-            payload_token_threshold=self.payload_token_threshold
-        )
 
         def on_stream_begin(title, kind, style):
             self.ui.stream_begin(title, kind=kind, style=style)
@@ -411,9 +405,9 @@ class ReActAgent:
 
         try:
             for iteration in range(budget.max_iterations):
-                request_messages = self.middleware.format_request(
-                    chat_history, system_content
-                )
+                from src.agents.session_log import SessionLog
+                log_view = SessionLog._from_v1(chat_history)
+                request_messages = log_view.to_request(system_content, self.context_window, self.max_output_tokens)
 
                 # Ephemeral injection: insert semantic memory into the per-request
                 # messages on the first iteration only.  It is never persisted to
@@ -630,12 +624,11 @@ class ReActAgent:
             if budget.is_exhausted(iteration):
                 tool_name = tc.get("function", {}).get("name", "unknown") if isinstance(tc, dict) else "unknown"
                 err_msg = "[TOOL ERROR] Absolute tool budget exceeded. Call aborted."
-                err_msg_wrapped = f"<tool_result>\n{err_msg}\n</tool_result>"
 
                 loop_messages.append({
-                    "role": "tool", "tool_call_id": tc.get("id"), "name": tool_name, "content": err_msg_wrapped
+                    "role": "tool", "tool_call_id": tc.get("id"), "name": tool_name, "content": err_msg
                 })
-                append_history(chat_history, "tool", err_msg_wrapped, err_msg_wrapped, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"))
+                append_history(chat_history, "tool", err_msg, err_msg, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"))
                 any_errors = True
                 budget_blown = True
                 continue
@@ -721,14 +714,9 @@ class ReActAgent:
 
             tool_result_compact = await self._truncate_and_save_tool_result(loop_messages, tool_name, tool_result)
 
-            tool_result_wrapped = (
-                f"[Metadata: Time={datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | Turn={current_turn} | Tools={budget.tools_used}/{budget.soft_limit}]\n"
-                f"<tool_result>\n{tool_result_compact}\n</tool_result>"
-            )
-
-            loop_messages.append({"role": "tool", "tool_call_id": tc.get("id"), "name": tool_name, "content": tool_result_wrapped})
+            loop_messages.append({"role": "tool", "tool_call_id": tc.get("id"), "name": tool_name, "content": tool_result_compact})
             append_history(
-                chat_history, "tool", tool_result_wrapped, tool_result_wrapped,
+                chat_history, "tool", tool_result_compact, tool_result_compact,
                 timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"),
                 unlocked_tools=unlocked_now or None,
             )
@@ -773,12 +761,8 @@ class ReActAgent:
         self.ui.update_tool_budget(tools_used + 1, active_tool_budget)
 
     def _append_tool_error(self, loop_messages: list, chat_history: list, tc: dict, tool_name: str, result: str, timestamp: str, current_turn: int, tools_used: int, active_tool_budget: int):
-        err_msg_wrapped = (
-            f"[Metadata: Time={datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | Turn={current_turn} | Tools={tools_used}/{active_tool_budget}]\n"
-            f"<tool_result>\n{result}\n</tool_result>"
-        )
-        loop_messages.append({"role": "tool", "tool_call_id": tc.get("id"), "name": tool_name, "content": err_msg_wrapped})
-        append_history(chat_history, "tool", err_msg_wrapped, err_msg_wrapped, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"))
+        loop_messages.append({"role": "tool", "tool_call_id": tc.get("id"), "name": tool_name, "content": result})
+        append_history(chat_history, "tool", result, result, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"))
 
     def _handle_final_answer(self, arguments_raw: Any, chat_history: list, timestamp: str, current_turn: int):
         try:

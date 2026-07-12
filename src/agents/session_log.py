@@ -128,3 +128,59 @@ class SessionLog:
                 
             v1_list.append(v1_msg)
         return v1_list
+
+    def to_request(self, system_content: str, context_window: int, reserve_tokens: int) -> list[dict]:
+        """Project the session log into the Litellm payload format.
+        
+        Absorbs metadata stamping, tool-result wrapping, context budgeting,
+        and auto-framing. Does NOT mutate the underlying events.
+        """
+        from src.agents.history import manage_context_budget
+        from src.core.llm_utils import estimate_tokens as _estimate_tokens_str
+
+        payload = []
+        for e in self.events:
+            if e.kind == "notice":
+                content = f"<system_notice>\n{e.content}\n</system_notice>"
+                msg = {"role": "user", "content": content}
+            elif e.kind == "user":
+                content = f"[Metadata: Time={e.timestamp} | Turn={e.turn}]\n{e.content}"
+                msg = {"role": "user", "content": content}
+                
+                # Auto-Framing for large payloads
+                # If content is large, wrap it in context_document
+                tokens = _estimate_tokens_str(content) + 50
+                # We use 10000 as threshold for auto-framing (was in middleware payload_token_threshold, 
+                # but we can hardcode or pass it. Let's use 4000)
+                if tokens > 4000 and "<context_document" not in content:
+                    content = f"<context_document>\n{content}\n</context_document>\n\n<system_notice>\nThe user has provided a large data payload above. Please analyze the document and fulfill any instructions provided within the text.\n</system_notice>"
+                    msg["content"] = content
+                    msg["_tokens"] = _estimate_tokens_str(content) + 50
+                else:
+                    msg["_tokens"] = tokens
+
+            elif e.kind == "assistant":
+                msg = {"role": "assistant", "content": e.content.strip() if e.content else ""}
+                if e.tool_calls:
+                    msg["tool_calls"] = e.tool_calls
+            elif e.kind == "tool":
+                content = f"<tool_result>\n{e.content}\n</tool_result>"
+                msg = {"role": "tool", "content": content}
+                if e.name:
+                    msg["name"] = e.name
+                if e.tool_call_id:
+                    msg["tool_call_id"] = e.tool_call_id
+            
+            payload.append(msg)
+            
+        # Apply trimming to the projected payload list (hollows tool results / drops old turns)
+        manage_context_budget(payload, context_window, reserve_tokens)
+        
+        # Cleanup internal _tokens field
+        for msg in payload:
+            msg.pop("_tokens", None)
+
+        if system_content:
+            payload.insert(0, {"role": "system", "content": system_content})
+            
+        return payload
