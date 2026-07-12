@@ -519,14 +519,6 @@ class ReActAgent:
                 self.ui.end_work_group()
                 if clean_text.strip():
                     self.ui.mount_agent_response(clean_text, title=self.citrine_model)
-                    try:
-                        from src.core.tts_engine import tts
-                        from src.core.tts_parser import clean_for_tts
-                        clean_text_tts = clean_for_tts(clean_text)
-                        if clean_text_tts:
-                            tts.speak(clean_text_tts)
-                    except Exception:
-                        pass
 
                 session_log.append("assistant", clean_text, timestamp, current_turn)
                 break
@@ -761,15 +753,6 @@ class ReActAgent:
 
         self.ui.end_work_group()
         self.ui.mount_agent_response(final_text, title=self.citrine_model, next_steps=next_steps)
-        
-        try:
-            from src.core.tts_engine import tts
-            from src.core.tts_parser import clean_for_tts
-            clean_text_tts = clean_for_tts(final_text)
-            if clean_text_tts:
-                tts.speak(clean_text_tts)
-        except Exception:
-            pass
 
     def _resolve_target(self, arguments_raw: Any) -> str:
         try:
