@@ -64,3 +64,90 @@ def test_v1_to_v2_migration(tmp_path: Path):
     assert v2_data["schema_version"] == 2
     assert len(v2_data["events"]) == 4
     assert v2_data["events"][1]["kind"] == "notice"
+
+
+def test_v1_migration_strips_tool_metadata_stamp(tmp_path: Path):
+    """Regression: real v1 tool results carried a THREE-field stamp
+    ([Metadata: Time=... | Turn=N | Tools=n/m]) which the original migration
+    regex failed to match, leaving both the stamp and the <tool_result>
+    wrapper in the migrated content."""
+    v1_history = [
+        {
+            "role": "tool",
+            "name": "read_file",
+            "content": (
+                "[Metadata: Time=2026-07-12 10:00:00 | Turn=2 | Tools=3/15]\n"
+                "<tool_result>\nfile contents here\n</tool_result>"
+            ),
+            "tool_call_id": "call_9",
+            "timestamp": "2026-07-12 10:00:00",
+            "turn": 2,
+        }
+    ]
+    log_file = tmp_path / "chat_history.json"
+    log_file.write_text(json.dumps(v1_history))
+
+    log = SessionLog.from_disk(log_file)
+
+    assert log.events[0].content == "file contents here"
+
+
+# ── to_request projection ─────────────────────────────────────────────────────
+
+def _ts() -> str:
+    return "2026-07-12 12:00:00"
+
+
+def test_to_request_wraps_notice_events():
+    log = SessionLog()
+    log.append("notice", "Budget warning", _ts(), 1)
+    messages = log.to_request("sys", 100000, 1500)
+
+    notice_msg = messages[1]
+    assert notice_msg["role"] == "user"
+    assert notice_msg["content"] == "<system_notice>\nBudget warning\n</system_notice>"
+
+
+def test_to_request_stamps_tool_results():
+    log = SessionLog()
+    log.append("tool", "raw output", _ts(), 1, name="grep", tool_call_id="c1")
+    messages = log.to_request("sys", 100000, 1500)
+
+    tool_msg = messages[1]
+    assert tool_msg["role"] == "tool"
+    assert tool_msg["content"].startswith("[Metadata: Time=")
+    assert "<tool_result>\nraw output\n</tool_result>" in tool_msg["content"]
+
+
+def test_to_request_honors_payload_token_threshold():
+    log = SessionLog()
+    log.append("user", "word " * 200, _ts(), 1)  # ~250 tokens
+    framed = log.to_request("sys", 100000, 1500, payload_token_threshold=100)
+    unframed = log.to_request("sys", 100000, 1500, payload_token_threshold=2000)
+
+    assert "<context_document>" in framed[1]["content"]
+    assert "<context_document>" not in unframed[1]["content"]
+
+
+def test_to_request_counts_system_prompt_against_budget():
+    """Regression: trimming must run WITH the system message included —
+    otherwise a large system prompt silently overflows the context window."""
+    big_system = "S" * 40_000       # ~10,050 tokens
+    old_tool_result = "T" * 25_000  # ~6,300 tokens
+
+    log = SessionLog()
+    log.append("user", "small question", _ts(), 1)
+    log.append("assistant", "let me check", _ts(), 1, tool_calls=[{"id": "c1"}])
+    log.append("tool", old_tool_result, _ts(), 1, name="read_file", tool_call_id="c1")
+    log.append("assistant", "done looking", _ts(), 1)
+
+    # Events alone ≈ 6,600 tokens (under budget); with the system prompt they
+    # exceed it, so the old tool result must be hollowed.
+    messages = log.to_request(big_system, context_window=12_500, reserve_tokens=1500)
+
+    tool_msgs = [m for m in messages if m["role"] == "tool"]
+    assert tool_msgs, "tool message should be hollowed, not dropped"
+    assert "Result cleared" in tool_msgs[0]["content"]
+    # System message survives trimming (pinned) and stays first.
+    assert messages[0]["role"] == "system"
+    assert messages[0]["content"] == big_system

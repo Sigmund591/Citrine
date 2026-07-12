@@ -80,8 +80,11 @@ class SessionLog:
             # and <tool_result> wrappers from tool messages.
             clean_content = raw_content if raw_content is not None else content
             
-            # Strip metadata prefix if present: [Metadata: Time=... | Turn=...]
-            clean_content = re.sub(r"^\[Metadata: Time=.*?\| Turn=\d+\]\n", "", clean_content)
+            # Strip metadata prefix if present. v1 stamps varied by role:
+            #   [Metadata: Time=... | Turn=N]                (user/assistant)
+            #   [Metadata: Time=... | Turn=N | Tools=n/m]    (tool results)
+            # Match the whole bracketed stamp rather than a fixed field list.
+            clean_content = re.sub(r"^\[Metadata:[^\]]*\]\n", "", clean_content)
             
             # Strip <tool_result> wrappers
             if kind == "tool":
@@ -137,11 +140,22 @@ class SessionLog:
             v1_list.append(v1_msg)
         return v1_list
 
-    def to_request(self, system_content: str, context_window: int, reserve_tokens: int) -> list[dict]:
+    def to_request(
+        self,
+        system_content: str,
+        context_window: int,
+        reserve_tokens: int,
+        payload_token_threshold: int = 2000,
+    ) -> list[dict]:
         """Project the session log into the Litellm payload format.
-        
+
         Absorbs metadata stamping, tool-result wrapping, context budgeting,
         and auto-framing. Does NOT mutate the underlying events.
+
+        Args:
+            payload_token_threshold: user messages estimated above this many
+                tokens get Auto-Framed as a <context_document>. Wired to
+                config `agent.payload_token_threshold`.
         """
         from src.agents.history import manage_context_budget
         from src.core.llm_utils import estimate_tokens as _estimate_tokens_str
@@ -155,13 +169,10 @@ class SessionLog:
             elif e.kind == "user":
                 content = f"[Metadata: Time={e.timestamp} | Turn={e.turn}]\n{e.content}"
                 msg = {"role": "user", "content": content}
-                
+
                 # Auto-Framing for large payloads
-                # If content is large, wrap it in context_document
                 tokens = _estimate_tokens_str(content) + 50
-                # We use 10000 as threshold for auto-framing (was in middleware payload_token_threshold, 
-                # but we can hardcode or pass it. Let's use 4000)
-                if tokens > 4000 and "<context_document" not in content:
+                if tokens > payload_token_threshold and "<context_document" not in content:
                     content = f"<context_document>\n{content}\n</context_document>\n\n<system_notice>\nThe user has provided a large data payload above. Please analyze the document and fulfill any instructions provided within the text.\n</system_notice>"
                     msg["content"] = content
                     msg["_tokens"] = _estimate_tokens_str(content) + 50
@@ -173,7 +184,10 @@ class SessionLog:
                 if e.tool_calls:
                     msg["tool_calls"] = e.tool_calls
             elif e.kind == "tool":
-                content = f"<tool_result>\n{e.content}\n</tool_result>"
+                content = (
+                    f"[Metadata: Time={e.timestamp} | Turn={e.turn}]\n"
+                    f"<tool_result>\n{e.content}\n</tool_result>"
+                )
                 msg = {"role": "tool", "content": content}
                 if e.name:
                     msg["name"] = e.name
@@ -181,17 +195,23 @@ class SessionLog:
                     msg["tool_call_id"] = e.tool_call_id
             else:
                 continue
-            
+
             payload.append(msg)
-            
-        # Apply trimming to the projected payload list (hollows tool results / drops old turns)
+
+        # Insert the system message BEFORE trimming so its (large) token count
+        # is charged against the context budget. manage_context_budget pins the
+        # system message and the first user message, so neither is ever dropped.
+        if system_content:
+            payload.insert(0, {"role": "system", "content": system_content})
+
+        # Single trimming pass (hollows old tool results / drops old turns).
+        # This is the ONLY place trimming runs — callers must not re-trim, and
+        # anything appended to the returned list afterwards (ephemeral notices,
+        # semantic injection) must be small relative to reserve_tokens.
         manage_context_budget(payload, context_window, reserve_tokens)
-        
+
         # Cleanup internal _tokens field
         for msg in payload:
             msg.pop("_tokens", None)
 
-        if system_content:
-            payload.insert(0, {"role": "system", "content": system_content})
-            
         return payload

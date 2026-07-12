@@ -260,21 +260,18 @@ class MemoryScribe:
                 continue
 
             try:
-                import json
                 from src.agents.session_log import SessionLog
 
                 log = SessionLog.from_disk(json_file)
-                chat_data = log.to_v1_adapter()
 
+                # Read events by kind directly — the v1 adapter renders notices
+                # as role "user", which would pollute the goal list with system
+                # nudges and break the user_goals[idx] turn mapping below.
                 # Since chat_history.json is cumulative, user_goals[0] is always
                 # Turn 1's message. Use user_goals[idx] to get THIS turn's goal.
-                user_goals = [
-                    m["content"] for m in chat_data if m.get("role") == "user"
-                ]
+                user_goals = [e.content for e in log.events if e.kind == "user"]
                 assistant_responses = [
-                    m["content"]
-                    for m in chat_data
-                    if m.get("role") == "assistant" and m.get("content")
+                    e.content for e in log.events if e.kind == "assistant" and e.content
                 ]
 
                 goal = (
