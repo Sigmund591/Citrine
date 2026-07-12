@@ -98,6 +98,11 @@ These rules codify anti-patterns that were identified and resolved. Do not reint
 
 - **Static tags only:** Tool results use `<tool_result>` / `</tool_result>`. System notices use `<system_notice>` / `</system_notice>`. Do not generate dynamic/randomized XML tag names (e.g., `<tool_response_a1b2c3>`). Static tags improve model pattern recognition across iterations.
 
+### Terminal Contracts & Think Channels
+
+- **The `final_answer` Attractor:** Never relax the prompt to allow plain-text termination. Small reasoning models (like DeepSeek R1 or QwQ) will often compose their entire final answer inside a `<think>` block and stop generating. The explicit JSON schema of the `final_answer` tool acts as a structural "format attractor" that successfully pulls them out of the think channel.
+- **Think Lobotomy on Recovery:** When the agent exhausts its budget or gets stranded in a pure-thought loop, the recovery turn MUST explicitly pass `think=False` to the backend (via `KernelAdapter`). This forcibly disables the think channel for one turn, preventing the model from burying its apology inside another `<think>` block and getting stuck forever.
+
 ### Background Agents
 
 - **Inherit from `BackgroundAgent`:** All background LLM maintenance agents (Dream, Librarian, Wiki, or any future ones) must inherit from `src/agents/background_agent.py`. Use its `_call_with_tools()` and `_extract_tool_calls()` methods instead of writing inline `KernelRequest` construction and `json.loads(args_raw)` boilerplate.
