@@ -11,7 +11,7 @@ kernel:
   base_url: http://127.0.0.1:11434
   citrine_model: qwen3.5_9b_citrine:latest
   model_embedding: nomic-embed-text:latest
-  context_window: 262144                    # Total context budget in tokens. Drives conversation trimming and is passed as Ollama's num_ctx.
+  context_window: 65535                     # Total context budget in tokens. Drives conversation trimming. MUST NOT exceed the num_ctx baked into the active Modelfile — Ollama silently truncates the OLDEST tokens (the system prompt) past that limit; the kernel does not pass num_ctx per request.
   max_output_tokens: 32768                  # Hard cap on generation length per request. Passed as 'max_tokens' (OpenAI) or 'num_predict' (Ollama).
   timeout_seconds: 300                      # Per-request network timeout in seconds when calling the backend API.
   chat_temperature: 0.5                     # Creativity limit for the main chat agent's tool-loop and responses.

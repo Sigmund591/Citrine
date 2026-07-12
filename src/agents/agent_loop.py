@@ -285,7 +285,7 @@ class ReActAgent:
         excerpt = llm_utils.truncate_output(base_text, max_chars=MAX_THINKING_CHARS)
 
         if is_pure_thought:
-            excerpt = f"[Internal Thought Process]\n{excerpt}"
+            excerpt = f"[Internal Thought Process — the user has NOT seen this]\n{excerpt}"
 
         # Send the excerpt back as plain text to avoid early stop token issues with <think>
         assistant_msg = {"role": "assistant", "content": excerpt}
@@ -311,9 +311,12 @@ class ReActAgent:
                 {
                     "role": "notice",
                     "content": (
-                        "You did not output any tool calls or text to the user. "
-                        "If you need to gather information, use a tool now. "
-                        "If you have all the information you need, output your final response to the user directly as text."
+                        "Your last turn produced ONLY an internal thought process. The user "
+                        "has NOT seen any of it. If that thought already contains the answer "
+                        "you composed, deliver that exact answer to the user now as plain "
+                        "text — do not re-plan it, shorten it, or wrap it in <think> tags. "
+                        "Do NOT repeat an earlier reply; respond to the user's CURRENT "
+                        "request. If you still need information, call a tool instead."
                     ),
                 }
             )
