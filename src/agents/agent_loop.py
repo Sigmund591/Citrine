@@ -221,14 +221,19 @@ class ReActAgent:
         if hasattr(self.tool_registry, "clear_discovered_tools"):
             self.tool_registry.clear_discovered_tools()
 
+        # Replay unlocks from the structured `unlocked_tools` field only — never
+        # from text markers, which any content flowing through a tool result
+        # could forge. (Sessions saved before this field existed simply require
+        # load_skill to be called again.)
         for msg in chat_history:
             if msg.get("role") == "tool":
-                content = str(msg.get("content", ""))
-                match = re.search(r"\[UNLOCKED_TOOLS:\s*([^\]]+)\]", content)
-                if match and match.group(1).strip() != "none":
-                    for t_name in re.findall(r"[\w_-]+", match.group(1)):
-                        if hasattr(self.tool_registry, "unlock_tool"):
-                            self.tool_registry.unlock_tool(t_name.strip())
+                for t_name in msg.get("unlocked_tools") or []:
+                    if hasattr(self.tool_registry, "unlock_tool"):
+                        self.tool_registry.unlock_tool(str(t_name))
+        # Discard replay unlock events so they aren't misattributed to this
+        # turn's first live tool call.
+        if hasattr(self.tool_registry, "drain_unlock_events"):
+            self.tool_registry.drain_unlock_events()
 
         telemetry = TelemetryEmitter(turn_id, str(turn_dir))
 
@@ -696,11 +701,19 @@ class ReActAgent:
                 any_errors = True
             budget.use_tool()
 
+            # Collect tools this call unlocked (load_skill calls unlock_tool
+            # at execution time) so they land on the history entry as data.
+            unlocked_now: list[str] = []
+            if hasattr(self.tool_registry, "drain_unlock_events"):
+                unlocked_now = self.tool_registry.drain_unlock_events()
+            for t_name in unlocked_now:
+                self.ui.warn(f"Skill Unlocked Tool: {t_name}")
+
             self.ui.print_tool_call(
                 tool_name, target, status
             )
             self.ui.update_tool_budget(budget.tools_used, budget.soft_limit)
-            
+
             self._handle_special_tool_ui(tool_name, target, status, tool_result, arguments_raw, turn_id)
 
             if telemetry:
@@ -714,7 +727,11 @@ class ReActAgent:
             )
 
             loop_messages.append({"role": "tool", "tool_call_id": tc.get("id"), "name": tool_name, "content": tool_result_wrapped})
-            append_history(chat_history, "tool", tool_result_wrapped, tool_result_wrapped, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"))
+            append_history(
+                chat_history, "tool", tool_result_wrapped, tool_result_wrapped,
+                timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"),
+                unlocked_tools=unlocked_now or None,
+            )
 
         if not is_final_answer and not budget_blown:
             if current_turn_sigs in recent_sigs and current_turn_sigs:
@@ -819,13 +836,6 @@ class ReActAgent:
                         skill_name = parts[-2] if len(parts) >= 2 else "Unknown"
 
                     self.ui.set_turn(turn_id, skill_name.replace("-", " ").replace("_", " ").title())
-
-                    # Tools are already unlocked by load_skill directly;
-                    # just display the UI notification.
-                    match = re.search(r"\[UNLOCKED_TOOLS:\s*([^\]]+)\]", tool_result)
-                    if match and match.group(1).strip() != "none":
-                        for t_name in re.findall(r"[\w_-]+", match.group(1)):
-                            self.ui.warn(f"Skill Unlocked Tool: {t_name.strip()}")
                 except Exception:
                     pass
 

@@ -124,8 +124,11 @@ def load_skill(
         if match:
             tools_list = re.findall(r"[\w_-]+", match.group(1))
 
-        # Unlock tools directly — this is the single authority for runtime tool unlocking.
-        # The [UNLOCKED_TOOLS: ...] marker is emitted for model awareness and session replay.
+        # Unlock tools directly — this is the single authority for runtime tool
+        # unlocking. The registry records these as unlock events, which the agent
+        # loop drains and attaches to the tool's history entry as structured data;
+        # session replay reads that field. The [UNLOCKED_TOOLS: ...] text marker
+        # below is DISPLAY-ONLY (model awareness) — nothing parses it.
         from src.tools.tool_executor import registry as _registry
         for tool_name in tools_list:
             _registry.unlock_tool(tool_name.strip())

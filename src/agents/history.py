@@ -138,6 +138,7 @@ def append_history(
     name: Optional[str] = None,
     tool_calls: Optional[list] = None,
     tool_call_id: Optional[str] = None,
+    unlocked_tools: Optional[list[str]] = None,
 ) -> None:
     entry: dict[str, Any] = {
         "role": role,
@@ -152,6 +153,12 @@ def append_history(
         entry["tool_calls"] = tool_calls
     if tool_call_id:
         entry["tool_call_id"] = tool_call_id
+    if unlocked_tools:
+        # Structured record of tools this call unlocked (load_skill). The
+        # turn-start replay in execute_turn reads THIS field — never the
+        # [UNLOCKED_TOOLS: ...] text marker, which is display-only and could
+        # otherwise be forged by content that merely passes through a tool.
+        entry["unlocked_tools"] = list(unlocked_tools)
 
     # Pre-compute token estimate once upon insertion
     entry["_tokens"] = _estimate_tokens_str(content) + 50
