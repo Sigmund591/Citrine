@@ -76,6 +76,21 @@ class KokoroTTS:
             if self._initialized:
                 return
 
+            # Probe for required voice packages before spawning threads.
+            # If the [voice] extras group isn't installed, disable TTS gracefully.
+            try:
+                import importlib
+                for pkg in ("torch", "kokoro", "sounddevice"):
+                    importlib.import_module(pkg)
+            except ImportError as e:
+                logger.info(
+                    f"TTS disabled: missing package '{e.name}'. "
+                    "Install with: pip install -e '.[voice]'"
+                )
+                self.enabled = False
+                self._initialized = True
+                return
+
             self.worker = threading.Thread(
                 target=self._process_queue, daemon=True, name="TTS_Worker"
             )

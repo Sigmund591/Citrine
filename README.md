@@ -84,7 +84,7 @@ Instead of relying on single-pass stochastic text generation, the agent relies o
 3. Install system dependencies for Audio (TTS & STT):
 
 ```bash
-# Ubuntu/Debian
+# Ubuntu/Debian — only needed if installing voice features (TTS/STT)
 sudo apt-get install -y espeak-ng portaudio19-dev python3-pyaudio
 ```
 
@@ -94,6 +94,9 @@ sudo apt-get install -y espeak-ng portaudio19-dev python3-pyaudio
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+
+# Optional: TTS & STT (adds ~1.5GB for torch/kokoro/whisper)
+pip install -r requirements-voice.txt
 ```
 
 ## Usage

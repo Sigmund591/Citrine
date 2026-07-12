@@ -20,19 +20,21 @@ dependencies = [
     "sqlite-vec>=0.1.9",         # Vector search for SQLite
     "tiktoken>=0.7.0",           # Tokenizer
     "aiosqlite>=0.20.0",         # Async SQLite (used in memory/database.py)
-    "kokoro>=0.3.4",             # Local TTS engine
-    "sounddevice>=0.4.7",        # Audio playback for TTS
-    "torch>=2.0.0",              # Required by Kokoro TTS
-    "numpy>=1.24.0",             # Required by Kokoro TTS
-    "RealtimeSTT>=1.0.0",        # Local STT engine
-    "silero-vad>=6.0.0",         # Required by RealtimeSTT VAD
-    "PyAudio>=0.2.14",           # Required for RealtimeSTT audio capture
-    "soundfile>=0.12.1",         # Required by Kokoro/STT
+    "numpy>=1.24.0",             # Used by sqlite-vec and optional voice packages
     "ollama>=0.5.0",             # Optional Ollama integration
     "ddgs>=9.14.0",              # Web search
 ]
 
 [project.optional-dependencies]
+voice = [
+    "kokoro>=0.3.4",             # Local TTS engine (Kokoro)
+    "sounddevice>=0.4.7",        # Audio playback for TTS
+    "torch>=2.0.0",              # Required by Kokoro TTS
+    "soundfile>=0.12.1",         # Audio file I/O for Kokoro/STT
+    "RealtimeSTT>=1.0.0",        # Local STT engine (Whisper)
+    "silero-vad>=6.0.0",         # Required by RealtimeSTT VAD
+    "PyAudio>=0.2.14",           # Required for RealtimeSTT audio capture
+]
 dev = [
     "pytest>=8.0,<9",
     "pytest-asyncio>=0.23,<1",

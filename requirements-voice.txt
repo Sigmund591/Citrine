@@ -1,0 +1,15 @@
+# Citrine — Voice Dependencies (TTS & STT)
+# Mirrors pyproject.toml [project.optional-dependencies.voice]
+# Install: pip install -r requirements-voice.txt
+# Or: pip install -e ".[voice]"
+
+# TTS (Kokoro)
+kokoro>=0.3.4
+sounddevice>=0.4.7
+torch>=2.0.0
+soundfile>=0.12.1
+
+# STT (Whisper via RealtimeSTT)
+RealtimeSTT>=1.0.0
+silero-vad>=6.0.0
+PyAudio>=0.2.14

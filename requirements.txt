@@ -1,6 +1,7 @@
 # Citrine — Runtime Dependencies
 # Mirrors pyproject.toml [project.dependencies]
 # Install: pip install -r requirements.txt
+# For voice (TTS/STT): pip install -r requirements.txt -r requirements-voice.txt
 
 # Schema validation and global state model
 pydantic>=2.7,<3
@@ -28,20 +29,11 @@ trafilatura>=1.9.0
 # Database and Memory
 sqlite-vec>=0.1.9
 aiosqlite>=0.20.0
+numpy>=1.24.0
 
 # ── Optional Dependencies ──────────────────────────────────────────────────────
 ollama>=0.5.0
 ddgs>=9.14.0
-
-# TTS & STT Dependencies
-soundfile>=0.12.1
-sounddevice>=0.4.7
-kokoro>=0.3.4
-torch>=2.0.0
-numpy>=1.24.0
-RealtimeSTT>=1.0.0
-silero-vad>=6.0.0
-PyAudio>=0.2.14
 
 # ── Dev / Testing ──────────────────────────────────────────────────────────────
 # Install with: pip install -r requirements.txt -r requirements-dev.txt

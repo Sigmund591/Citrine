@@ -23,6 +23,18 @@ class LocalSTT:
         self._ready = threading.Event()
         self._lock = threading.Lock()
 
+        # Probe for STT packages before pre-warming the daemon process.
+        # If the [voice] extras group isn't installed, skip silently.
+        try:
+            import importlib
+            importlib.import_module("RealtimeSTT")
+        except ImportError:
+            logger.info(
+                "STT disabled: missing package 'RealtimeSTT'. "
+                "Install with: pip install -e '.[voice]'"
+            )
+            return
+
         # Pre-warm the engine in the background by starting the daemon process
         threading.Thread(
             target=self._start_server, daemon=True, name="STT_Warmup"
@@ -90,6 +102,9 @@ class LocalSTT:
     def start_listening(self, on_text_callback: Callable[[str], None]):
         """Starts the microphone and processing loop in Push-To-Talk mode."""
         if self._is_listening:
+            return
+        if self._process is None and not self._ready.is_set():
+            logger.warning("STT not available (voice packages not installed).")
             return
 
         self._is_listening = True
