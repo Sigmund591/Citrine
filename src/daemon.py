@@ -20,6 +20,7 @@ class IdleDaemon:
         check_interval: int = 10,
         status_callback=None,
         semantic_manager=None,
+        get_last_activity=None,
     ):
         self.workspace_root = workspace_root or Path.cwd()
         self.install_dir = install_dir or Path(__file__).resolve().parent.parent
@@ -29,6 +30,7 @@ class IdleDaemon:
         self.check_interval = check_interval
         self._status_callback = status_callback
         self._semantic_manager = semantic_manager
+        self._get_last_activity = get_last_activity
         self._task: Optional[asyncio.Task] = None
         self._stop_event = asyncio.Event()
 
@@ -110,16 +112,14 @@ class IdleDaemon:
                     continue
 
                 current_time = time.time()
-                # Find the most recently modified file across sessions to determine inactivity
-                latest_time = 0.0
-                for session in sessions:
-                    for file in session.rglob("*"):
-                        try:
-                            if file.is_file() and file.stat().st_mtime > latest_time:
-                                latest_time = file.stat().st_mtime
-                        except OSError:
-                            pass
-                age_of_last_turn = current_time - latest_time if latest_time > 0 else 0
+                # Use the TUI's activity timestamp if available; fall back
+                # to current time (which effectively disables the idle trigger
+                # until the callback is provided).
+                if self._get_last_activity is not None:
+                    last_activity = self._get_last_activity()
+                else:
+                    last_activity = current_time
+                age_of_last_turn = current_time - last_activity if last_activity > 0 else 0
 
                 idle_timeout = int(citrine_config.get("memory.dream_idle_timeout", 600))
 

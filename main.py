@@ -204,6 +204,7 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, SessionMixin, App):
             check_interval=daemon_interval,
             status_callback=self.update_status,
             semantic_manager=self.tool_executor.semantic_manager,
+            get_last_activity=lambda: self._last_activity_time,
         )
         self.daemon_task.start()
 
