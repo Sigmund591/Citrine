@@ -301,7 +301,7 @@ class ReActAgent:
                     "content": (
                         "FAILED TO PROGRESS: ABSOLUTE TOOL BUDGET EXCEEDED. "
                         "Do NOT use tools. Think carefully to finalize your reasoning. "
-                        "You MUST output a direct final text response to the user NOW."
+                        "You MUST deliver your final response to the user NOW — as plain text (tools are no longer available)."
                     ),
                 }
             )
@@ -313,8 +313,9 @@ class ReActAgent:
                     "content": (
                         "Your last turn produced ONLY an internal thought process. The user "
                         "has NOT seen any of it. If that thought already contains the answer "
-                        "you composed, deliver that exact answer to the user now as plain "
-                        "text — do not re-plan it, shorten it, or wrap it in <think> tags. "
+                        "you composed, deliver that exact answer to the user now via the "
+                        "`final_answer` tool (put it in the `content` field) — do not "
+                        "re-plan it, shorten it, or wrap it in <think> tags. "
                         "Do NOT repeat an earlier reply; respond to the user's CURRENT "
                         "request. If you still need information, call a tool instead."
                     ),
@@ -363,7 +364,8 @@ class ReActAgent:
             "chat": (
                 "<mode>\n"
                 "CONVERSATIONAL: You are in a lightweight chat mode. "
-                "Respond directly as text. Use `final_answer` only if you need to attach next_steps buttons. "
+                "Only `final_answer` and `research_op` are available. "
+                "Deliver your answer with the `final_answer` tool. "
                 "Use `research_op` only when the user explicitly asks for web information.\n"
                 "</mode>"
             ),
@@ -408,10 +410,10 @@ class ReActAgent:
                     payload_token_threshold=self.payload_token_threshold,
                 )
 
-                # Ephemeral injection: insert semantic memory into the per-request
-                # messages on the first iteration only.  It is never persisted to
-                # session_log, so it doesn't accumulate across turns.
-                if iteration == 0 and semantic_injection_msg:
+                # Ephemeral injection: appended to EVERY iteration's request so the
+                # model's context stays consistent for the whole turn, but never
+                # persisted to session_log — it still can't accumulate across turns.
+                if semantic_injection_msg:
                     request_messages.append(semantic_injection_msg)
 
                 loop_messages, budget_exhausted = self._prepare_iteration_messages(
@@ -424,7 +426,15 @@ class ReActAgent:
                     max_output_tokens=self.max_output_tokens,
                     context_window=self.context_window,
                     temperature=self.chat_temperature,
-                    enable_thinking=self.enable_model_thinking,
+                    # Structural backstop: when finalization is forced (tools
+                    # stripped) or the agent just stranded a pure-thought turn,
+                    # disable the think channel so the answer CANNOT be buried
+                    # in a <think> block.
+                    enable_thinking=(
+                        self.enable_model_thinking
+                        and not budget_exhausted
+                        and budget.stranded_count == 0
+                    ),
                     tools=(
                         self._get_chat_mode_tools() if active_mode == "chat"
                         else (self.tool_registry.get_litellm_tools() if not budget_exhausted else None)

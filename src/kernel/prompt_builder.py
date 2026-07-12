@@ -180,6 +180,7 @@ class PromptBuilder:
             system_content += (
                 "<success_criteria>\n"
                 "- Respond helpfully and directly to the user's message.\n"
+                "- Use `final_answer` to deliver your answer.\n"
                 "- Use `research_op` only when the user explicitly asks for web information.\n"
                 "</success_criteria>\n\n"
             )
@@ -187,7 +188,7 @@ class PromptBuilder:
             system_content += (
                 """<success_criteria>
 - The user's prompt is fully satisfied.
-- You have responded to the user with a complete answer.
+- You have used `final_answer` to output the final answer. Plain text also ends the turn, but `final_answer` is the reliable terminal — never leave your answer inside a <think> block.
 - Claims about the state of this workspace require tool evidence.
 - You consult `MEMORY.md` before starting tasks to locate relevant context.
 - You respect the 15-tool soft limit by planning efficient tool batches.

@@ -76,6 +76,11 @@ class KernelAdapter:
             kwargs["num_predict"] = request.max_output_tokens
             if request.enable_thinking:
                 kwargs["think"] = True
+            elif self.config.get("enable_model_thinking", False):
+                # Model is thinking-capable but this request forces the think
+                # channel OFF (forced finalization / stranded recovery). Never
+                # sent to non-thinking models, which reject the parameter.
+                kwargs["think"] = False
 
         elif self.backend == "gemini":
             if "api_base" in kwargs:
