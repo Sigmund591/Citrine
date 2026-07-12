@@ -40,13 +40,25 @@ class ToolRegistry:
     def __init__(self):
         # Mutable per-session copy: unlock_tool() adds to this at runtime.
         self.unlocked_tools: set[str] = set(DEFAULT_UNLOCKED_TOOLS)
+        # Newly unlocked tool names since the last drain_unlock_events() call.
+        # The agent loop drains this after each dispatch to attach unlocks to
+        # the tool's history entry as structured data (no text-marker parsing).
+        self._unlock_events: list[str] = []
 
     def unlock_tool(self, name: str):
+        if name not in self.unlocked_tools:
+            self._unlock_events.append(name)
         self.unlocked_tools.add(name)
-        
+
+    def drain_unlock_events(self) -> list[str]:
+        """Return tools unlocked since the last drain, clearing the buffer."""
+        events, self._unlock_events = self._unlock_events, []
+        return events
+
     def clear_discovered_tools(self) -> None:
         """Reset the discovered tools set for a new agent turn by reverting to defaults."""
         self.unlocked_tools = set(DEFAULT_UNLOCKED_TOOLS)
+        self._unlock_events.clear()
 
     def get_litellm_tools(self):
         def _clean_schema(schema, is_root=False):
