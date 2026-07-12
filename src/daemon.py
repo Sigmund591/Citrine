@@ -19,6 +19,7 @@ class IdleDaemon:
         install_dir: Optional[Path] = None,
         check_interval: int = 10,
         status_callback=None,
+        semantic_manager=None,
     ):
         self.workspace_root = workspace_root or Path.cwd()
         self.install_dir = install_dir or Path(__file__).resolve().parent.parent
@@ -27,6 +28,7 @@ class IdleDaemon:
         self.lock_file = self.memory_dir / ".dream_lock"
         self.check_interval = check_interval
         self._status_callback = status_callback
+        self._semantic_manager = semantic_manager
         self._task: Optional[asyncio.Task] = None
         self._stop_event = asyncio.Event()
 
@@ -91,6 +93,15 @@ class IdleDaemon:
                     await asyncio.sleep(self.check_interval)
                 except asyncio.CancelledError:
                     break
+
+                # Incremental semantic index sync — runs on every tick.
+                # sync_index() is already mtime-aware and no-ops quickly
+                # when nothing has changed.
+                if self._semantic_manager is not None:
+                    try:
+                        await self._semantic_manager.sync_index()
+                    except Exception as idx_e:
+                        self.logger.error(f"DAEMON_SYNC_INDEX_ERROR: {idx_e}")
 
                 sessions = self.get_unconsolidated_sessions()
                 count = len(sessions)

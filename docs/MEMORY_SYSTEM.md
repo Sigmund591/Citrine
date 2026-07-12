@@ -266,20 +266,22 @@ A full-overwrite tool for the session's live to-do list. Unlike `remember_fact` 
 
 ## Level 3: Semantic Auto-Injection
 
-On every turn, before the ReAct loop starts, the agent's query is silently embedded and compared against the workspace's vector index. The top-K results are injected into the system prompt.
+On every turn, before the ReAct loop starts, the agent's query is silently embedded and compared against the workspace's vector index. The top-K results are injected ephemerally into the per-request messages (not persisted to `chat_history`).
 
 ### The Pipeline
 
 ```text
-execute_turn()
+IdleDaemon.run()  (background, every check_interval seconds)
     │
-    ├──► SemanticSearchManager.sync_index()     ← Update embeddings for changed files
-    │        │
-    │        ├── Scan workspace for .py and .md files
-    │        ├── Compare mtimes against indexed_files table
-    │        ├── Chunk changed files (AST for Python, paragraphs for Markdown)
-    │        ├── Batch-embed chunks via LiteLLM → Ollama
-    │        └── Store in sqlite-vec virtual table
+    └──► SemanticSearchManager.sync_index()     ← Update embeddings for changed files
+             │
+             ├── Scan workspace for .py and .md files
+             ├── Compare mtimes against indexed_files table
+             ├── Chunk changed files (AST for Python, paragraphs for Markdown)
+             ├── Batch-embed chunks via LiteLLM → Ollama
+             └── Store in sqlite-vec virtual table
+
+execute_turn()
     │
     └──► SemanticSearchManager.search(query, top_k=3)
              │
@@ -288,7 +290,7 @@ execute_turn()
              └── Return ranked results
                     │
                     ▼
-             Injected into system prompt:
+             Injected ephemerally into request messages (iteration 0 only):
              <semantic_memory_injection>
              === SEMANTIC SEARCH RESULTS FOR: 'query' ===
              [1] src/memory/memory_scribe.py (Line 45) [Distance: 0.234]

@@ -203,6 +203,7 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, SessionMixin, App):
             install_dir=CITRINE_INSTALL_DIR,
             check_interval=daemon_interval,
             status_callback=self.update_status,
+            semantic_manager=self.tool_executor.semantic_manager,
         )
         self.daemon_task.start()
 
