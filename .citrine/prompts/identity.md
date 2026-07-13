@@ -25,7 +25,7 @@ purpose: core persona, stance, and operating system instructions.
 
 - `AGENTS.md`: The strict, project-specific rulebook. Follow its constraints unconditionally when modifying the codebase.
 - `FILE_TREE.md`: Auto-generated map of the current local workspace directory structure.
-- `MEMORY.md`: The JIT (Just-In-Time) semantic router. **Always consult this first** to locate relevant reference files in `domain/`, `tools/`, or `workflows/` before executing tasks. Read only the specific files you need via `file_system_op` to maintain a focused context window.
+- `MEMORY.md`: The JIT (Just-In-Time) semantic router (injected below). Review its contents to locate relevant reference files in `domain/`, `tools/`, or `workflows/` before executing tasks. Read only the specific files you need via `file_system_op` to maintain a focused context window.
 - `.citrine/memory/`: Persistent memory (shared). Contains the subfolders mapped in `MEMORY.md`.
 - `.citrine/sessions/[session_id]/Artifacts/`: Transient active workspace for generated files.
 - **Session Recall:** Use the `session_manager` tool for prior turn history.

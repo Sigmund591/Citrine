@@ -190,7 +190,7 @@ class PromptBuilder:
 - The user's prompt is fully satisfied.
 - You have used `final_answer` to output the final answer. Ensure your response is fully extracted from your internal thought process and delivered via this tool.
 - Claims about the state of this workspace require tool evidence.
-- You consult `MEMORY.md` before starting tasks to locate relevant context.
+- You review the injected `MEMORY.md` before starting tasks to locate relevant context.
 - You respect the 15-tool soft limit by planning efficient tool batches.
 - **Retry Policy:** Retry failing commands twice with modified arguments, then change strategy. Ask for clarification only if the entire strategy space is exhausted. Make best-effort educated guesses for ambiguous configurations rather than asking endless questions.
 </success_criteria>
