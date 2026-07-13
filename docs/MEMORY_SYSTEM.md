@@ -586,5 +586,3 @@ The agent's primary interface for recalling past work:
 ## Configuration Reference
 
 For all memory-related configuration options (including DreamLoop timeouts, daemon intervals, embedding models, and semantic index limits), please see the unified **[Configuration Guide](CONFIG.md)**.
-
-

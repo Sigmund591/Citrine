@@ -244,14 +244,18 @@ If the model produces *no tool calls and no text output*, or the budget is blown
 1. A `stranded_count` increments. After 3 consecutive stranded iterations, the loop force-terminates.
 
 2. `_handle_stuck_agent()` constructs recovery messages:
-   - **Budget failure**: Injects a notice demanding an immediate text response. Calls `budget.force_exhaust()` to guarantee the next iteration strips tools.
-   - **Thought failure** (model only emitted thinking, no visible output): Injects a gentler notice asking the model to either use a tool or finalize.
+   - **Budget failure**: Injects a notice demanding an immediate text response via `final_answer`. Calls `budget.force_exhaust()` to guarantee the next iteration strips tools.
+   - **Thought failure** (model only emitted thinking, no visible output): Injects a gentler notice asking the model to either use a tool or finalize via `final_answer`.
 
-3. The model's thinking/text output (even if it was empty visible text) is preserved as an assistant message, truncated to `max_thinking_chars` (default 8000). This ensures the conversation structure remains valid.
+3. The model's thinking/text output is preserved as an assistant message, truncated to `max_thinking_chars` (default 8000). This ensures the API conversation structure remains valid.
+
+4. **Think Lobotomy**: On the recovery turn following a budget failure or a stranded thought failure, the loop forcibly disables the think channel by explicitly passing `enable_thinking=False` to the kernel request. This prevents small reasoning models from apologizing inside another `<think>` block and getting permanently stuck.
 
 ### 8. Normal Termination
 
-If the model produces text output with no tool calls and no stuck-state conditions, the text is appended to `chat_history` and the loop breaks cleanly.
+The expected and primary path for loop termination is when the model successfully calls the `final_answer` tool.
+
+If the model produces plain text output with no tool calls and no stuck-state conditions (often as a fallback behavior or forced response after budget exhaustion), the text is appended to `chat_history` and the loop breaks cleanly. However, the `final_answer` explicit JSON schema acts as a structural "format attractor" that reliably pulls small reasoning models out of their think channel.
 
 ---
 
@@ -358,6 +362,7 @@ The loop **never crashes the TUI**. All exceptions are caught at the `run_loop` 
 ### Why `final_answer` exists
 
 The `final_answer` tool exists because models frequently struggle with "just stop and talk," especially when reasoning paths lead them to:
+
 - Trail off mid-thought without committing to a response
 - Output raw JSON or XML instead of natural language
 - Get stuck inside `<think>` channels and never emit standard markdown

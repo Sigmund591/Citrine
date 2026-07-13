@@ -28,7 +28,7 @@ src/tools/
     ├── code_ops.py          ← AST tools: outline, references, read_symbol, type_check
     ├── search_ops.py        ← codebase_search, semantic index, load_skill
     ├── memory_ops.py        ← session_manager, remember_fact, update_scratchpad
-    ├── sys_ops.py           ← run_python_snippet, run_bash_command, get_env, final_answer
+    ├── sys_ops.py           ← run_python_snippet, run_bash_command, get_env, final_answer, list_workspaces
     ├── git_ops.py           ← git_log, git_blame, git_commit, get_git_status, get_git_diff
     └── web_ops.py           ← research_op
 ```
@@ -316,6 +316,7 @@ The `ASTManager` provides Python-specific structural analysis without reading fu
 | `read_symbol(path, name)` | Extract exact source code of a class/function with line numbers |
 | `get_imports(path)` | List all import statements |
 | `get_imported_by(module)` | Find all files importing a module path |
+| `type_check_file(path)` | Run ruff and mypy on a specific file to check for syntax and type errors |
 
 ### Design Philosophy
 
@@ -378,7 +379,7 @@ All methods use `iter_ast_trees()` from `file_utils.py`, which yields `(path, tr
 
 4. **Decide if the tool should be always-unlocked or locked:**
     - Always-unlocked: Add its name to `DEFAULT_UNLOCKED_TOOLS` in `tool_allowlist.py`.
-   - Locked: Leave it out. Create a skill playbook with `allowed-tools: my_new_tool`.
+    - Locked: Leave it out. Create a skill playbook with `allowed-tools: my_new_tool`.
 
 5. **The tool is auto-discovered** — `discover_builtin_tools()` imports all modules in `builtin/` via `pkgutil.iter_modules()`. No manual registration needed.
 

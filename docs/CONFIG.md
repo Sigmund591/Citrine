@@ -106,7 +106,7 @@ Both read the same YAML file. `KernelAdapter.__init__()` extracts `_raw["kernel"
 
 When `config.yaml` doesn't exist (fresh clone, or deleted), the config loader automatically copies `config.default.yaml` → `config.yaml` before reading it. A log message confirms the generation:
 
-```
+```text
 INFO:src.core.config:First run detected — created config.yaml from defaults.
 ```
 

@@ -85,7 +85,7 @@ main.py              ← Lifecycle: ALSA suppression, shutdown on exit, interrup
 TTS is invoked from exactly three places:
 
 | Call Site | File | When | What Gets Spoken |
-|:---|:---|:---|:---|
+| :--- | :--- | :--- | :--- |
 | **Streaming buffer** | [streaming.py](src/agents/streaming.py) | On `\n\n` boundaries during streaming | Each paragraph as it arrives |
 | **Plain text response** | [agent_loop.py](src/agents/agent_loop.py) | On plain text terminal (no tool calls) | The complete agent message |
 | **`final_answer` response** | [agent_loop.py](src/agents/agent_loop.py) | On `final_answer` tool call | The complete agent message |
@@ -132,7 +132,7 @@ import time
 ### Public API
 
 | Method | Thread Safety | Effect |
-|:---|:---|:---|
+| :--- | :--- | :--- |
 | `speak(text)` | ✅ Any thread | Sanitizes text, splits on `\n\n`, enqueues chunks. Clears any prior interrupt. |
 | `flush()` | ✅ Any thread | Drains `text_queue` and `audio_queue`. Threads stay alive. |
 | `interrupt()` | ✅ Any thread | Sets interrupt flag, flushes queues, calls `sd.stop()`. Both worker and player immediately skip pending work. |
@@ -274,7 +274,7 @@ When extending the pipeline:
 ### Two Override Strategies
 
 | Strategy | Syntax | Use When |
-|:---|:---|:---|
+| :--- | :--- | :--- |
 | **Respelling** | `"word": "spoken form"` | The word's pronunciation is close to an English respelling. Quick and intuitive. |
 | **IPA bracket notation** | `"word": "[word/IPA/]"` | You need precise phoneme control. Bypasses Misaki's G2P entirely, sending IPA directly to the Kokoro model. |
 
@@ -422,7 +422,7 @@ The weights control relative influence on the synthesized speech characteristics
 This controls how many CPU threads PyTorch uses for inference in the TTS worker. The tradeoff:
 
 | Value | Effect |
-|:---|:---|
+| :--- | :--- |
 | Too high (≥ cores) | TTS inference is fast, but Textual's event loop is starved — input lag, frozen UI |
 | Too low (1-2) | UI remains responsive, but speech generation stutters with audible gaps |
 | Sweet spot (3-4) | Balance between generation speed and UI responsiveness |
