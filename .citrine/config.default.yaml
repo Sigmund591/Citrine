@@ -61,7 +61,6 @@ memory:
   stale_lock_timeout: 3600                  # Age (seconds) at which a dream lock file is considered stale and auto-cleared.
   user_profile_max_chars: 4096              # Hard cap on USER.md character count. Power users may want more.
   session_search_limit: 5                   # Number of FTS results returned by session_manager search.
-  exit_summary_max_chars: 60000             # Max chars of session history fed to the exit summarizer.
   semantic:                                 # Semantic search / indexing settings.
     max_indexed_files: 500                  # Cap on files indexed. Monorepos need higher, small projects need lower.
     embedding_batch_size: 50                # Batching for embedding API calls. Affects memory/speed tradeoff.

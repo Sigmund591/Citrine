@@ -199,7 +199,6 @@ Controls the DreamLoop, daemon, session management, and user profile.
 | `stale_lock_timeout` | int | `3600` | [IdleDaemon](src/daemon.py#L47) | Age (seconds) at which a `.dream_lock` is auto-cleared. |
 | `user_profile_max_chars` | int | `4096` | [memory_ops.py](src/tools/builtin/memory_ops.py#L207) | Hard cap on `USER.md` character count. Forces curation over accumulation. |
 | `session_search_limit` | int | `5` | [memory_ops.py](src/tools/builtin/memory_ops.py#L59) | Max FTS results from `session_manager search`. |
-| `exit_summary_max_chars` | int | `60000` | [main.py](main.py#L520) | Max chars of session history fed to the exit summarizer. |
 | `git_versioning` | bool | `false` | [file_ops.py](src/tools/builtin/file_ops.py#L37) | Automatically create git commits for memory operations. |
 
 #### `memory.semantic:` — Semantic Search
@@ -307,7 +306,6 @@ memory:
   stale_lock_timeout: 3600
   user_profile_max_chars: 4096
   session_search_limit: 5
-  exit_summary_max_chars: 60000
   semantic:
     max_indexed_files: 500
     embedding_batch_size: 50

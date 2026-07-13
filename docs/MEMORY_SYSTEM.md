@@ -8,7 +8,7 @@
 
 Citrine's memory is a multi-layered system designed around one principle: **the agent should get smarter over time, not just within a single conversation.** Every interaction leaves a trace, and background processes asynchronously distill those traces into permanent, structured knowledge.
 
-The system has five distinct levels, each serving a different temporal and semantic scope:
+The system operates across five levels, balancing immediate context with long-term recall to prevent context bloat without losing critical details:
 
 | Level | Name | Scope | Mechanism | Persistence |
 | --- | --- | --- | --- | --- |
@@ -113,7 +113,7 @@ Citrine-main/
 
 ### `MEMORY.md` — The Semantic Router
 
-This is **not** a knowledge store. It's a *routing table* — a JIT index that tells the agent what knowledge exists and where to find it.
+This is **not** a knowledge store. It's a *routing table* — a lightweight index that tells the agent what knowledge exists and where to find it. This prevents context bloat by letting the agent `read_file` specific knowledge on demand.
 
 Auto-rebuilt by `MemoryScribe.rebuild_memory_index()` every time:
 
@@ -290,7 +290,7 @@ execute_turn()
              └── Return ranked results
                     │
                     ▼
-             Injected ephemerally into request messages (iteration 0 only):
+             Injected ephemerally into request messages (every iteration of the turn):
              <semantic_memory_injection>
              === SEMANTIC SEARCH RESULTS FOR: 'query' ===
              [1] src/memory/memory_scribe.py (Line 45) [Distance: 0.234]
@@ -336,6 +336,7 @@ CREATE TABLE semantic_chunks (
 );
 
 -- Vector embeddings stored in sqlite-vec (768-dim for nomic-embed-text)
+-- Used for zero-service, local-first vector search without external DB dependencies.
 CREATE VIRTUAL TABLE vec_chunks USING vec0(
     chunk_embedding float[768]
 );
@@ -380,7 +381,7 @@ Results include path, line number, chunk text (capped at `result_display_max_cha
 
 ## Level 4: Dream Loop & Daemon
 
-The most opinionated part of the memory system. When the user steps away, a background daemon detects the idle period and triggers an LLM-powered consolidation pass.
+When the user steps away, a background daemon detects the idle period and triggers an LLM-powered consolidation pass. Running on idle rather than session-end prevents blocking the UI and avoids redundant processing from rapid starts/stops.
 
 ### The Daemon (`daemon.py`)
 
@@ -450,6 +451,8 @@ Sends everything to the LLM with:
 **Key design decisions:**
 
 - **Append-first philosophy**: The dream prompt explicitly tells the LLM to "prefer appending new observations to USER.md using the append_user_profile tool rather than completely overwriting it." This prevents the LLM from accidentally wiping accumulated knowledge.
+
+- **Staging over direct artifacts**: The Dreamer appends to staging files rather than creating final artifacts. This allows incremental accumulation over multiple sessions before the Librarian performs a final synthesis.
 
 - **Thinking enabled**: `enable_thinking=True` — the dreamer is allowed to reason through the consolidation in its thinking block, producing higher-quality synthesis.
 
@@ -522,14 +525,9 @@ Librarian reads:
 
 While the DreamLoop and Librarian consolidate *conversational* memory (what you talked about), the Wiki Loop consolidates *codebase* memory (what the project actually looks like).
 
-When triggered during the daemon's idle cycle, the Wiki Loop scans the workspace's `FILE_TREE.md`, recent `git log` changes, and samples of key files (like `README.md` or `main.py`). It synthesizes this into a single, high-level architectural overview (`workspace_overview.md`). This solves the "cold start" problem: when Citrine wakes up or starts a new session, she gains instant orientation regarding the tech stack and entry points without re-reading the entire project.
+Triggered during idle cycles, it scans `FILE_TREE.md`, `git log`, and key files to synthesize a high-level `workspace_overview.md`. This provides instant orientation on the tech stack for new sessions.
 
-**Relationship to the Librarian:**
-
-- **The Librarian** tracks decisions, preferences, and workflows. Output: multiple files across `domain/`, `tools/`.
-- **The Wiki Loop** tracks the literal structure of the project on disk. Output: exactly one file (`workspace_overview.md`).
-
-If you discuss architecture in chat, the Librarian can merge those insights directly into the `workspace_overview.md` file created by the Wiki Loop.
+Unlike the Librarian (which outputs multiple conversational insight files), the Wiki Loop maintains exactly one architectural overview file. The Librarian can merge chat-derived architectural insights directly into this file.
 
 ---
 
@@ -589,47 +587,4 @@ The agent's primary interface for recalling past work:
 
 For all memory-related configuration options (including DreamLoop timeouts, daemon intervals, embedding models, and semantic index limits), please see the unified **[Configuration Guide](CONFIG.md)**.
 
----
 
-## Design Decisions & Rationale
-
-### Why five levels instead of one?
-
-Each level serves a fundamentally different need:
-
-- **Level 0** is ephemeral — rebuilt every turn, provides immediate orientation.
-- **Level 1** is archival — raw session data for exact recall.
-- **Level 2** is curated — the agent manually writes what it considers important.
-- **Level 3** is automatic — the system retrieves relevant knowledge without the agent asking.
-- **Level 4** is asynchronous — runs when the user isn't watching, consolidates raw data into knowledge.
-
-A single-level system would either be too noisy (injecting everything) or too lossy (only keeping summaries).
-
-### Why `MEMORY.md` is a router, not a knowledge store
-
-Injecting all knowledge into every turn would exhaust the context window. Instead, `MEMORY.md` is a lightweight index (~20 lines) that tells the agent *where* knowledge lives. The agent then uses `read_file` to load specific knowledge files on demand. This scales — a project can accumulate hundreds of knowledge files without bloating the system prompt.
-
-### Why the DreamLoop runs on idle, not on session end
-
-Running consolidation at session end creates two problems:
-
-1. The user is waiting to close the TUI while the LLM processes the dream.
-2. Rapid session starts/stops trigger redundant consolidation.
-
-By keying on idle time (default 10 minutes), the dream runs as a genuine "coffee break" process — the user stepped away, and the system uses that time productively.
-
-### Why staging files instead of direct artifact creation
-
-The DreamLoop appends to staging files (`domain/topic.md`) rather than creating final artifacts. This is intentional:
-
-1. **Incremental accumulation**: Multiple sessions about the same topic append to the same staging file, building up knowledge gradually.
-2. **Quality gate**: The Librarian only fires when a staging file exceeds `promotion_threshold` lines, ensuring enough raw material for a quality synthesis.
-3. **Separation of concerns**: The Dreamer extracts; the Librarian synthesizes. Two different LLM calls with two different system prompts, each optimized for its task.
-
-### Why sqlite-vec instead of a vector database
-
-Citrine is local-first. Adding a vector database (Chroma, Qdrant, etc.) would introduce a service dependency. `sqlite-vec` runs as a loadable SQLite extension — zero services, zero network calls, zero configuration. The database file is a single `citrine_memory.db` that can be backed up, versioned, or deleted trivially.
-
-### Why `USER.md` has a character budget
-
-Without a budget, the agent would continuously append observations until `USER.md` consumed a significant portion of the context window. The 4096-character cap forces the agent to *decide what matters* — when the budget is full, it must consolidate old entries via `replace` before adding new ones. This produces a denser, higher-quality profile over time.
