@@ -161,6 +161,7 @@ Tuning knobs for the agent execution loop, streaming UI, and context management.
 | Key | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `max_thinking_chars` | `int` | `8000` | Max chars of thinking blocks preserved |
+| `final_answer_chunk_size` | `int` | `30` | Char chunk size for fake-streaming final_answer |
 | `max_tool_result_chars` | `int` | `12000` | Hard cap on tool output chars before truncation |
 | `semantic_auto_inject_top_k` | `int` | `3` | Number of semantic memory results auto-injected |
 | `stream_flush_ms` | `int` | `150` | Min interval (ms) between UI flushes |

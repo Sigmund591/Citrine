@@ -50,21 +50,40 @@ class AgentMessage(Vertical):
     _FLUSH_MS = 100
 
     def __init__(
-        self, content: str = "", title: str = "Agent", style: str = "cyan", next_steps: list[str] | None = None, **kwargs
+        self, content: str = "", title: str = "Agent", style: str = "cyan", next_steps: list[str] | None = None, fake_stream_chunk_size: int = 0, **kwargs
     ):
         super().__init__(**kwargs)
+        self.fake_stream_chunk_size = fake_stream_chunk_size
         self._initial_content = content
         self.title = title
         self.border_style_class = style
         self.next_steps = next_steps or []
         self._is_finalized = False
+        
         self._chunks = [content] if content else []
-        self._pending_writes = [content] if content else []
-        self._final_content = content  # Only populated on finalize
+        if content and fake_stream_chunk_size > 0:
+            self._pending_writes = []
+        else:
+            self._pending_writes = [content] if content else []
+            
+        self._final_content = content
 
     def on_mount(self) -> None:
         self._stream = Markdown.get_stream(self._markdown)
         self._timer = self.set_interval(self._FLUSH_MS / 1000, self._flush)
+        
+        if self.fake_stream_chunk_size > 0 and self._initial_content:
+            self._fake_stream_index = 0
+            self._fake_stream_timer = self.set_interval(0.015, self._tick_fake_stream)
+
+    def _tick_fake_stream(self) -> None:
+        if self._fake_stream_index >= len(self._initial_content):
+            self._fake_stream_timer.stop()
+            return
+            
+        chunk = self._initial_content[self._fake_stream_index : self._fake_stream_index + self.fake_stream_chunk_size]
+        self._fake_stream_index += self.fake_stream_chunk_size
+        self._pending_writes.append(chunk)
 
     def append_chunk(self, chunk: str) -> None:
         self._chunks.append(chunk)

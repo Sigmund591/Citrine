@@ -51,7 +51,7 @@ class AgentUIBridge(Protocol):
     ) -> None:
         ...
 
-    def mount_agent_response(self, content: str, title: str = "Agent", next_steps: Optional[List[str]] = None) -> None:
+    def mount_agent_response(self, content: str, title: str = "Agent", next_steps: Optional[List[str]] = None, fake_stream_chunk_size: int = 0) -> None:
         ...
 
     def print_directory_tree(self, path: str, content: str) -> None:

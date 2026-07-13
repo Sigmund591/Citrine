@@ -185,7 +185,7 @@ If the model returned tool calls and the budget isn't blown:
 1. **Sanitization**: Every tool call's `arguments` field is validated as parseable JSON. If it's malformed, it's replaced with `"{}"` to prevent LiteLLM crashes on the next iteration.
 
 2. **`final_answer` handling**: If the tool call is `final_answer`:
-   - The content is extracted and mounted directly to the UI via `mount_agent_response`.
+   - The content is extracted and fake-streamed to the UI in configurable chunks (`final_answer_chunk_size`, default 30 chars) for a natural reading cadence.
    - TTS speaks it (with code blocks replaced by "Code snippet provided.").
    - The response is appended to `chat_history` and the loop terminates.
 
@@ -355,12 +355,14 @@ The loop **never crashes the TUI**. All exceptions are caught at the `run_loop` 
 
 ## Design Decisions & Rationale
 
-### Why `final_answer` exists as an optional tool
+### Why `final_answer` exists
 
-The `final_answer` tool exists as an optional carrier for `next_steps` buttons — interactive UI elements rendered as clickable buttons in the TUI. The primary terminal path is plain text: when the model emits text with no tool calls, the loop mounts the response, runs TTS, and breaks cleanly. `final_answer` is only needed when the model wants to attach structured action suggestions.
+The `final_answer` tool exists because models frequently struggle with "just stop and talk," especially when reasoning paths lead them to:
+- Trail off mid-thought without committing to a response
+- Output raw JSON or XML instead of natural language
+- Get stuck inside `<think>` channels and never emit standard markdown
 
-Historically, `final_answer` was mandatory because models struggled with "just stop and talk." The current architecture eliminates this by treating plain text as a first-class terminal signal.
-
+The fake-streaming (chunked replay) of `final_answer` content preserves the visual experience of real streaming.
 
 ### Why two-tier budgets
 

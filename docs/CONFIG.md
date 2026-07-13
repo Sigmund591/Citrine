@@ -173,8 +173,9 @@ Tuning knobs for the agent execution loop, streaming UI, and context management.
 
 | Key | Type | Default | Consumer | Effect |
 | --- | --- | --- | --- | --- |
-| `max_thinking_chars` | int | `8000` | [ReActAgent](src/agents/agent_loop.py#L86) | Max chars preserved from thinking blocks in stuck-agent recovery. Larger models may benefit from more. |
-| `max_tool_result_chars` | int | `12000` | [ReActAgent](src/agents/agent_loop.py#L88) | Base cap on tool output before truncation. Dynamically scaled by context window utilization. |
+| `max_thinking_chars` | int | `8000` | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L114) | Max chars preserved from thinking blocks in stuck-agent recovery. Larger models may benefit from more. |
+| `final_answer_chunk_size` | int | `30` | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L115) | Char chunk size for fake-streaming `final_answer` output. Affects perceived responsiveness. |
+| `max_tool_result_chars` | int | `12000` | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L116) | Base cap on tool output before truncation. Dynamically scaled by context window utilization. |
 | `semantic_auto_inject_top_k` | int | `3` | [ReActAgent](src/agents/agent_loop.py#L89) | Number of semantic memory results auto-injected into the system prompt per turn. |
 | `stream_flush_ms` | int | `150` | [StreamHandler](src/agents/streaming.py#L37) | Min interval (ms) between UI flushes during streaming. Lower = smoother but heavier. |
 | `stream_telemetry_interval` | int | `10` | [StreamHandler](src/agents/streaming.py#L38) | Every Nth chunk, recalculate tok/s during streaming. |
@@ -282,6 +283,7 @@ verbose: false
 
 agent:
   max_thinking_chars: 8000
+  final_answer_chunk_size: 30
   max_tool_result_chars: 12000
   semantic_auto_inject_top_k: 3
   stream_flush_ms: 150

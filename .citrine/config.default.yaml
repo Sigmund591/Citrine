@@ -30,6 +30,7 @@ verbose: false                              # When true, prints each agent's pro
 # Agent loop internals: tuning knobs for the ReAct loop, streaming, and context compression.
 agent:
   max_thinking_chars: 8000                  # Max chars of thinking blocks preserved when the agent gets stuck. Larger models may benefit from more headroom.
+  final_answer_chunk_size: 30               # Char chunk size for fake-streaming final_answer tool output. Affects perceived responsiveness.
   max_tool_result_chars: 12000              # Base cap on tool output chars before truncation. Dynamically scaled down by context window utilization.
   semantic_auto_inject_top_k: 3             # Number of semantic memory results auto-injected per turn.
   stream_flush_ms: 150                      # Min interval (ms) between UI flushes during streaming. Lower = smoother but heavier.
