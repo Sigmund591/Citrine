@@ -1,3 +1,5 @@
+# A Local-First, Terminal-Based Autonomous Agent Environment (v0.1.5 / Unit 668)
+
 ```text  
    █████████   ███   █████               ███                     
   ███░░░░░███ ░░░   ░░███               ░░░                      
@@ -8,8 +10,6 @@
  ░░█████████  █████  ░░█████  █████     █████ ████ █████░░██████ 
   ░░░░░░░░░  ░░░░░    ░░░░░  ░░░░░     ░░░░░ ░░░░ ░░░░░  ░░░░░░  
 ```
-
-*A Local-First, Terminal-Based Autonomous Agent Environment (v0.1.5 / Unit 668)*
 
 ![Citrine Petting a Peacock](docs/images/Citrine_hero.png)
 
@@ -140,8 +140,8 @@ Controls the LLM transport layer, model selection, and generation parameters.
 | `context_window` | `int` | `262144` | Default context window passed to model |
 | `max_output_tokens` | `int` | `32768` | Reference output-token budget |
 | `timeout_seconds` | `int` | `300` | Per-request network timeout in seconds |
-| `chat_temperature` | `float`| `0.5` | Creativity limit for main chat agent |
-| `dreamer_temperature` | `float`| `0.7` | Creativity limit for Dream Loop daemon |
+| `chat_temperature` | `float` | `0.5` | Creativity limit for main chat agent |
+| `dreamer_temperature` | `float` | `0.7` | Creativity limit for Dream Loop daemon |
 | `enable_model_thinking` | `bool` | `true` | Passes 'think=True' for compatible models |
 | `turn_tool_budget` | `int` | `15` | Maximum tool calls per conversational turn |
 | `turn_max_iterations` | `int` | `20` | Maximum ReAct loop iterations per turn |
@@ -212,7 +212,7 @@ Controls the DreamLoop, daemon, session management, and user profile.
 | :--- | :--- | :--- | :--- |
 | `enabled` | `bool` | `true` | Master switch for TTS output |
 | `voice` | `str` | `af_heart` | Voice model selection |
-| `speed` | `float`| `1.2` | Playback speed multiplier |
+| `speed` | `float` | `1.2` | Playback speed multiplier |
 | `device` | `str` | `cpu` | Hardware device for TTS generation |
 | `lang_code` | `str` | `a` | Language code (American English) |
 | `torch_threads` | `int` | `4` | CPU threads for TTS generation |
@@ -224,7 +224,7 @@ Controls the DreamLoop, daemon, session management, and user profile.
 | Category | Key | Type | Default | Description |
 | :--- | :--- | :--- | :--- | :--- |
 | `workspace` | `ignore_dirs` | `list` | `[.git, node_modules]` | Dirs excluded from FILE_TREE.md |
-| `ui` | `max_recent_tools`| `int` | `8` | Max tool calls shown in history |
+| `ui` | `max_recent_tools` | `int` | `8` | Max tool calls shown in history |
 | `(root)` | `verbose` | `bool` | `false` | Prints prompt and raw response to terminal |
 
 ## Folder Structure
