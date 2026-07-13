@@ -85,7 +85,7 @@
             "type": "string"
           },
           "next_steps": {
-            "description": "Optional actionable next steps. These are rendered automatically as clickable UI buttons. Leave the list completely empty if there are no concrete next steps (do NOT write filler like 'None' or 'No next steps needed'). Do NOT mention 'next steps' or include the raw list or XML in the `content` field; the system handles the UI rendering entirely on its own.",
+            "description": "Actionable next steps for the user. These are rendered automatically as clickable UI buttons. Leave the list completely empty if there are no concrete next steps. The system handles the UI rendering entirely on its own, so omit any mention of 'next steps' from the `content` field.",
             "items": {
               "type": "string"
             },

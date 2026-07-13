@@ -24,7 +24,7 @@ Your task is twofold:
 Review the existing USER.md, the staging files, and the new chronologically-logged sessions provided in your context.
 
 - Analyze the user's behavior, assumptions, tone, and communication style to update the USER profile.
-- **CRITICAL:** Treat `USER.md` strictly as a permanent psychological and technical profile. Record exclusively long-term traits, core skill levels, and enduring preferences. Omit all transient events or chronological history.
+- **CRITICAL:** Treat `USER.md` strictly as a permanent psychological and technical profile. Record exclusively long-term traits, core skill levels, and enduring preferences. Filter out all transient events and chronological history.
 - Identify learnings that belong to a specific topic domain (e.g., Docker, a library, a workflow tool) or tool integration — these must be routed to staging files.
 
 ## 2. CATEGORIZE BEFORE WRITING
