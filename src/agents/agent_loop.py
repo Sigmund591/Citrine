@@ -236,7 +236,6 @@ class ReActAgent:
         )
         # Level 3: Semantic Auto-Injection
         injected_memory = False
-        semantic_injection_msg = None
         if len(user_goal) > 5 and tool_executor.semantic_manager is not None:
             self.ui.update_status(state="Searching Memory...")
             semantic_results = await tool_executor.semantic_manager.search(
@@ -245,7 +244,7 @@ class ReActAgent:
             if not semantic_results.startswith(
                 "Error"
             ) and not semantic_results.startswith("No semantic results"):
-                semantic_injection_msg = {"role": "user", "content": f"<semantic_memory_injection>\n{semantic_results}\n</semantic_memory_injection>"}
+                system_content += f"\n\n<semantic_memory_injection>\n{semantic_results}\n</semantic_memory_injection>"
                 injected_memory = True
 
         self.ui.set_turn(turn_id, "")
@@ -258,7 +257,6 @@ class ReActAgent:
             session_log,
             system_content,
             injected_memory=injected_memory,
-            semantic_injection_msg=semantic_injection_msg,
             active_mode=active_mode,
         )
 
@@ -345,7 +343,6 @@ class ReActAgent:
         session_log: 'SessionLog',
         system_content: str,
         injected_memory: bool = False,
-        semantic_injection_msg: Optional[dict[str, Any]] = None,
         active_mode: str = "agent",
     ) -> None:
         """ReAct-style tool-aware chat agent loop."""
@@ -409,12 +406,6 @@ class ReActAgent:
                     self.max_output_tokens,
                     payload_token_threshold=self.payload_token_threshold,
                 )
-
-                # Ephemeral injection: appended to EVERY iteration's request so the
-                # model's context stays consistent for the whole turn, but never
-                # persisted to session_log — it still can't accumulate across turns.
-                if semantic_injection_msg:
-                    request_messages.append(semantic_injection_msg)
 
                 loop_messages, budget_exhausted = self._prepare_iteration_messages(
                     request_messages, iteration, budget
