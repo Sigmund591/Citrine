@@ -266,7 +266,7 @@ A full-overwrite tool for the session's live to-do list. Unlike `remember_fact` 
 
 ## Level 3: Semantic Auto-Injection
 
-On every turn, before the ReAct loop starts, the agent's query is silently embedded and compared against the workspace's vector index. The top-K results are injected ephemerally into the per-request messages (not persisted to `chat_history`).
+On every turn, before the ReAct loop starts, the agent's query is silently embedded and compared against the workspace's vector index. The top-K results are injected ephemerally into the `system_content` at the very top of the context window (not persisted to `chat_history` or appended as a user message). This preserves the conversational recency of the user's actual prompt while still providing background knowledge.
 
 ### The Pipeline
 
@@ -290,7 +290,7 @@ execute_turn()
              └── Return ranked results
                     │
                     ▼
-             Injected ephemerally into request messages (every iteration of the turn):
+             Injected ephemerally into the system_content (acts as background knowledge):
              <semantic_memory_injection>
              === SEMANTIC SEARCH RESULTS FOR: 'query' ===
              [1] src/memory/memory_scribe.py (Line 45) [Distance: 0.234]
