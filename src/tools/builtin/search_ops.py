@@ -1,6 +1,6 @@
 # Citrine v0.1.5
 # src/tools/builtin/search_ops.py
-# Version: 1
+# Version: 2
 # Purpose: Built-in tools for search operations.
 # Primary: grep, find, semantic_search, sync_semantic_index.
 
@@ -34,7 +34,11 @@ async def codebase_search(
         if action == "path_glob":
             if "*" not in query and "?" not in query:
                 query = f"*{query}*"
-            matches = glob.glob(str(resolved / "**" / query), recursive=True)
+
+            def _glob_io():
+                return glob.glob(str(resolved / "**" / query), recursive=True)
+
+            matches = await asyncio.to_thread(_glob_io)
             if not matches:
                 return "(no files matched)"
             rel_matches = sorted(
@@ -87,7 +91,7 @@ async def sync_semantic_index() -> str:
     name="load_skill",
     description="Load and read the playbook instructions for a specific skill. Unlocks any locked tools associated with that skill.",
 )
-def load_skill(
+async def load_skill(
     skill_name: Annotated[
         str,
         Field(
@@ -100,50 +104,53 @@ def load_skill(
             "[ERROR] No valid execution get_executor() available (missing install_dir)."
         )
 
-    skills_dir = get_executor().install_dir / "skills"
+    def _blocking_io():
+        skills_dir = get_executor().install_dir / "skills"
 
-    # Simple search for the skill directory
-    matches = list(skills_dir.rglob(f"{skill_name}/SKILL.md"))
-    if not matches:
-        # Fallback: check if the exact string matches any SKILL.md parent dir
-        for p in skills_dir.rglob("SKILL.md"):
-            if p.parent.name.lower() == skill_name.lower():
-                matches.append(p)
-                break
+        # Simple search for the skill directory
+        matches = list(skills_dir.rglob(f"{skill_name}/SKILL.md"))
+        if not matches:
+            # Fallback: check if the exact string matches any SKILL.md parent dir
+            for p in skills_dir.rglob("SKILL.md"):
+                if p.parent.name.lower() == skill_name.lower():
+                    matches.append(p)
+                    break
 
-    if not matches:
-        return f"[ERROR] Skill '{skill_name}' not found."
+        if not matches:
+            return f"[ERROR] Skill '{skill_name}' not found."
 
-    skill_file = matches[0]
-    try:
-        content = skill_file.read_text(encoding="utf-8")
-        import re
+        skill_file = matches[0]
+        try:
+            content = skill_file.read_text(encoding="utf-8")
+            import re
 
-        tools_list: list[str] = []
-        match = re.search(r"allowed-tools:\s*(.+)", content)
-        if match:
-            tools_list = re.findall(r"[\w_-]+", match.group(1))
+            tools_list: list[str] = []
+            match = re.search(r"allowed-tools:\s*(.+)", content)
+            if match:
+                tools_list = re.findall(r"[\w_-]+", match.group(1))
 
-        # Unlock tools directly — this is the single authority for runtime tool
-        # unlocking. The registry records these as unlock events, which the agent
-        # loop drains and attaches to the tool's history entry as structured data;
-        # session replay reads that field. The [UNLOCKED_TOOLS: ...] text marker
-        # below is DISPLAY-ONLY (model awareness) — nothing parses it.
-        from src.tools.tool_executor import registry as _registry
-        for tool_name in tools_list:
-            _registry.unlock_tool(tool_name.strip())
+            # Unlock tools directly — this is the single authority for runtime tool
+            # unlocking. The registry records these as unlock events, which the agent
+            # loop drains and attaches to the tool's history entry as structured data;
+            # session replay reads that field. The [UNLOCKED_TOOLS: ...] text marker
+            # below is DISPLAY-ONLY (model awareness) — nothing parses it.
+            from src.tools.tool_executor import registry as _registry
+            for tool_name in tools_list:
+                _registry.unlock_tool(tool_name.strip())
 
-        unlocked_marker = (
-            f"[UNLOCKED_TOOLS: {', '.join(tools_list)}]" if tools_list else "[UNLOCKED_TOOLS: none]"
-        )
+            unlocked_marker = (
+                f"[UNLOCKED_TOOLS: {', '.join(tools_list)}]" if tools_list else "[UNLOCKED_TOOLS: none]"
+            )
 
-        return (
-            f"[SYSTEM SUCCESS] Skill '{skill_name}' loaded!\n"
-            f"{unlocked_marker}\n"
-            f"DO NOT CALL load_skill FOR THIS SKILL AGAIN.\n\n"
-            f"--- {skill_file.relative_to(get_executor().install_dir)} ---\n"
-            f"{content}"
-        )
-    except Exception as e:
-        return f"[ERROR] Could not read skill playbook: {e}"
+            return (
+                f"[SYSTEM SUCCESS] Skill '{skill_name}' loaded!\n"
+                f"{unlocked_marker}\n"
+                f"DO NOT CALL load_skill FOR THIS SKILL AGAIN.\n\n"
+                f"--- {skill_file.relative_to(get_executor().install_dir)} ---\n"
+                f"{content}"
+            )
+        except Exception as e:
+            return f"[ERROR] Could not read skill playbook: {e}"
+
+    return await asyncio.to_thread(_blocking_io)
 

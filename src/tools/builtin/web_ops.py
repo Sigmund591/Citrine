@@ -1,6 +1,6 @@
 # Citrine v0.1.5
 # src/tools/builtin/web_ops.py
-# Version: 1
+# Version: 2
 # Purpose: Built-in tools for web operations.
 # Primary: web_search, fetch_url.
 
@@ -8,33 +8,37 @@ from src.tools.tool_executor import mcp, get_executor
 from pydantic import Field
 from typing import Annotated, Any
 from src.core import llm_utils
+import asyncio
 
 
 from typing import Literal
 
-def _web_search(
+async def _web_search(
     query: str,
     max_results: int = 5,
 ) -> str:
-    try:
-        from ddgs import DDGS
+    def _blocking_io():
+        try:
+            from ddgs import DDGS
 
-        with DDGS() as ddgs:
-            results = [r for r in ddgs.text(query, max_results=max_results)]
-            if not results:
-                return f"No results found for '{query}'."
+            with DDGS() as ddgs:
+                results = [r for r in ddgs.text(query, max_results=max_results)]
+                if not results:
+                    return f"No results found for '{query}'."
 
-            formatted = []
-            for i, r in enumerate(results, 1):
-                formatted.append(
-                    f"{i}. {r.get('title', 'No Title')}\n   URL: {r.get('href', 'No URL')}\n   Snippet: {r.get('body', 'No Snippet')}"
-                )
+                formatted = []
+                for i, r in enumerate(results, 1):
+                    formatted.append(
+                        f"{i}. {r.get('title', 'No Title')}\n   URL: {r.get('href', 'No URL')}\n   Snippet: {r.get('body', 'No Snippet')}"
+                    )
 
-            return "\n\n".join(formatted)
-    except ImportError:
-        return "[ERROR] 'ddgs' library is not installed. Use 'pip install ddgs' to enable this tool."
-    except Exception as e:
-        return f"[ERROR] Web search failed: {e}"
+                return "\n\n".join(formatted)
+        except ImportError:
+            return "[ERROR] 'ddgs' library is not installed. Use 'pip install ddgs' to enable this tool."
+        except Exception as e:
+            return f"[ERROR] Web search failed: {e}"
+
+    return await asyncio.to_thread(_blocking_io)
 
 
 def _fetch_url(
@@ -104,7 +108,6 @@ def _fetch_url(
 async def _fetch_urls(
     urls: list[str],
 ) -> str:
-    import asyncio
 
     async def fetch_single(url: str):
         # Run the synchronous _fetch_url in a background thread
@@ -139,7 +142,7 @@ async def research_op(
     if action == "search":
         if not query:
             return "[ERROR] 'query' is required for search."
-        return _web_search(query, max_results or 5)
+        return await _web_search(query, max_results or 5)
     elif action == "fetch":
         if not urls:
             return "[ERROR] 'urls' list is required for fetch."

@@ -1,6 +1,6 @@
 # Citrine v0.1.5
 # src/tools/builtin/sys_ops.py
-# Version: 1
+# Version: 2
 # Purpose: Built-in tools for system operations.
 # Primary: run_python_snippet, get_env, run_bash_command.
 
@@ -159,31 +159,34 @@ async def run_python_snippet(
 @mcp.tool(
     name="get_env", description="Get all environment variables visible to the sandbox."
 )
-def get_env() -> str:
-    sensitive_keys = [
-        "KEY",
-        "TOKEN",
-        "SECRET",
-        "PASSWORD",
-        "CREDENTIAL",
-        "PASS",
-        "AUTH",
-        "PRIVATE",
-        "BEARER",
-        "SIGNATURE",
-        "SESSION",
-        "COOKIE",
-        "PAT",
-        "DSN",
-        "WEBHOOK",
-    ]
-    env_vars = []
-    for k, v in os.environ.items():
-        if any(s in k.upper() for s in sensitive_keys):
-            env_vars.append(f"{k}=***MASKED***")
-        else:
-            env_vars.append(f"{k}={v}")
-    return "\n".join(env_vars)
+async def get_env() -> str:
+    def _blocking_io():
+        sensitive_keys = [
+            "KEY",
+            "TOKEN",
+            "SECRET",
+            "PASSWORD",
+            "CREDENTIAL",
+            "PASS",
+            "AUTH",
+            "PRIVATE",
+            "BEARER",
+            "SIGNATURE",
+            "SESSION",
+            "COOKIE",
+            "PAT",
+            "DSN",
+            "WEBHOOK",
+        ]
+        env_vars = []
+        for k, v in os.environ.items():
+            if any(s in k.upper() for s in sensitive_keys):
+                env_vars.append(f"{k}=***MASKED***")
+            else:
+                env_vars.append(f"{k}={v}")
+        return "\n".join(env_vars)
+
+    return await asyncio.to_thread(_blocking_io)
 
 
 @mcp.tool(
@@ -238,14 +241,17 @@ async def run_bash_command(
     name="list_workspaces",
     description="Returns a list of all active workspaces the user has been working on.",
 )
-def list_workspaces() -> str:
-    master_index_path = get_executor().install_dir / ".citrine" / "MASTER_INDEX.md"
-    if not master_index_path.exists():
-        return "[INFO] No active workspaces found. You are currently in the first one."
-    try:
-        return master_index_path.read_text(encoding="utf-8")
-    except Exception as e:
-        return f"[ERROR] Could not read workspace registry: {e}"
+async def list_workspaces() -> str:
+    def _blocking_io():
+        master_index_path = get_executor().install_dir / ".citrine" / "MASTER_INDEX.md"
+        if not master_index_path.exists():
+            return "[INFO] No active workspaces found. You are currently in the first one."
+        try:
+            return master_index_path.read_text(encoding="utf-8")
+        except Exception as e:
+            return f"[ERROR] Could not read workspace registry: {e}"
+
+    return await asyncio.to_thread(_blocking_io)
 
 
 @mcp.tool(

@@ -9,6 +9,8 @@ import logging
 import warnings
 from pathlib import Path
 
+_c_error_handler = None
+
 def setup_environment():
     """
     Initializes environment variables, mutes ALSA error logs, suppresses noisy library 

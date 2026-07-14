@@ -56,6 +56,10 @@ class SessionMixin:
     (e.g. from ``on_session_panel_session_selected``).
     """
 
+    session_id: str | None
+    scribe: "MemoryScribe | None"
+    turns_folder: str | None
+
     async def load_session(self: _SessionHost, session_id: str) -> None:
         """Load an existing session from disk and re-render it in the timeline.
 
@@ -123,7 +127,7 @@ class SessionMixin:
                 if role == "system" or role == "notice":
                     continue
 
-                content = str(event.content or "")
+                content = event.content or ""
                 timestamp = event.timestamp
 
                 if role == "user":

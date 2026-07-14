@@ -8,6 +8,7 @@ from src.tools.tool_executor import mcp, get_executor
 from pydantic import Field
 from typing import Annotated, Any, Literal
 import os
+import asyncio
 from src.tools.subprocess_utils import run_async_subprocess
 from pathlib import Path
 from src.core import config as citrine_config
@@ -56,7 +57,7 @@ async def _maybe_commit_memory(resolved_path: Path, action: str):
         pass
 
 
-def _read_file(
+async def _read_file(
     path: Annotated[str, Field(description="Workspace-relative file path to read.")],
     start_line: Annotated[
         int | None,
@@ -69,32 +70,35 @@ def _read_file(
         ),
     ] = None,
 ) -> str:
-    if _is_system_prompt(path):
-        return "[SYSTEM NOTICE] <error>File content is already injected into the system prompt. Redundant read aborted.</error>"
-    resolved = get_executor()._resolve_path(path)
-    if not resolved.is_file():
-        return f"[ERROR] File not found: {path}"
-    try:
-        text = resolved.read_text(encoding="utf-8", errors="replace")
-        lines = text.splitlines(keepends=True)
+    def _blocking_io():
+        if _is_system_prompt(path):
+            return "[SYSTEM NOTICE] <error>File content is already injected into the system prompt. Redundant read aborted.</error>"
+        resolved = get_executor()._resolve_path(path)
+        if not resolved.is_file():
+            return f"[ERROR] File not found: {path}"
+        try:
+            text = resolved.read_text(encoding="utf-8", errors="replace")
+            lines = text.splitlines(keepends=True)
 
-        s_idx = max(0, start_line - 1) if start_line is not None else 0
-        e_idx = end_line if end_line is not None else len(lines)
+            s_idx = max(0, start_line - 1) if start_line is not None else 0
+            e_idx = end_line if end_line is not None else len(lines)
 
-        sliced_lines = lines[s_idx:e_idx]
-        if not sliced_lines:
-            return f"[ERROR] File contains {len(lines)} lines, but requested range {start_line}-{end_line} is invalid or empty."
+            sliced_lines = lines[s_idx:e_idx]
+            if not sliced_lines:
+                return f"[ERROR] File contains {len(lines)} lines, but requested range {start_line}-{end_line} is invalid or empty."
 
-        # Prepend line numbers so the model can orient itself
-        numbered_lines = []
-        for i, line in enumerate(sliced_lines):
-            # Using 4 spaces for line number padding
-            numbered_lines.append(f"{s_idx + i + 1:4d} | {line}")
+            # Prepend line numbers so the model can orient itself
+            numbered_lines = []
+            for i, line in enumerate(sliced_lines):
+                # Using 4 spaces for line number padding
+                numbered_lines.append(f"{s_idx + i + 1:4d} | {line}")
 
-        header = f"--- {path} (Lines {s_idx + 1}-{s_idx + len(sliced_lines)} of {len(lines)}) ---\n"
-        return header + "".join(numbered_lines)
-    except OSError as e:
-        return f"[ERROR] Could not read file: {e}"
+            header = f"--- {path} (Lines {s_idx + 1}-{s_idx + len(sliced_lines)} of {len(lines)}) ---\n"
+            return header + "".join(numbered_lines)
+        except OSError as e:
+            return f"[ERROR] Could not read file: {e}"
+
+    return await asyncio.to_thread(_blocking_io)
 
 
 async def _write_file(
@@ -105,75 +109,85 @@ async def _write_file(
         return "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed by the framework. Manual edits aborted.</error>"
     try:
         resolved = get_executor()._resolve_path(path)
-        resolved.parent.mkdir(parents=True, exist_ok=True)
-        resolved.write_text(content, encoding="utf-8")
+
+        def _blocking_io():
+            resolved.parent.mkdir(parents=True, exist_ok=True)
+            resolved.write_text(content, encoding="utf-8")
+
+        await asyncio.to_thread(_blocking_io)
         await _maybe_commit_memory(resolved, "write")
         return f"[SYSTEM SUCCESS] Successfully wrote to {path}"
     except Exception as e:
         return f"[ERROR] Could not write file: {e}"
 
 
-def _list_dir(
+async def _list_dir(
     path: Annotated[str, Field(description="Workspace-relative directory path.")] = ".",
 ) -> str:
-    resolved = get_executor()._resolve_path(path)
-    if not resolved.is_dir():
-        return f"[ERROR] Directory not found: {path}"
-    try:
-        entries = sorted(
-            (e.name + "/" if e.is_dir() else e.name) for e in os.scandir(resolved)
-        )
-        return "\n".join(entries) if entries else "(empty directory)"
-    except OSError as e:
-        return f"[ERROR] Could not list directory: {e}"
+    def _blocking_io():
+        resolved = get_executor()._resolve_path(path)
+        if not resolved.is_dir():
+            return f"[ERROR] Directory not found: {path}"
+        try:
+            entries = sorted(
+                (e.name + "/" if e.is_dir() else e.name) for e in os.scandir(resolved)
+            )
+            return "\n".join(entries) if entries else "(empty directory)"
+        except OSError as e:
+            return f"[ERROR] Could not list directory: {e}"
+
+    return await asyncio.to_thread(_blocking_io)
 
 
-def _stat_file(
+async def _stat_file(
     path: Annotated[str, Field(description="Workspace-relative file path to stat.")],
 ) -> str:
-    resolved = get_executor()._resolve_path(path)
-    if not resolved.exists():
-        return f"[ERROR] File not found: {path}"
-    try:
-        st = os.stat(resolved)
-        import datetime
+    def _blocking_io():
+        resolved = get_executor()._resolve_path(path)
+        if not resolved.exists():
+            return f"[ERROR] File not found: {path}"
+        try:
+            st = os.stat(resolved)
+            import datetime
 
-        mtime = datetime.datetime.fromtimestamp(st.st_mtime).isoformat()
-        size = st.st_size
-        is_binary = False
-        line_count = 0
+            mtime = datetime.datetime.fromtimestamp(st.st_mtime).isoformat()
+            size = st.st_size
+            is_binary = False
+            line_count = 0
 
-        if resolved.is_file():
-            try:
-                with open(resolved, "rb") as f:
-                    chunk = f.read(1024)
-                    if b"\0" in chunk:
-                        is_binary = True
-            except Exception:
-                pass
-
-            if not is_binary:
+            if resolved.is_file():
                 try:
-                    with open(resolved, "r", encoding="utf-8", errors="ignore") as f:
-                        line_count = sum(1 for _ in f)
+                    with open(resolved, "rb") as f:
+                        chunk = f.read(1024)
+                        if b"\0" in chunk:
+                            is_binary = True
                 except Exception:
                     pass
 
-        info = [
-            f"Path: {path}",
-            "Exists: True",
-            f"Type: {'Directory' if resolved.is_dir() else 'File'}",
-            f"Size: {size} bytes",
-            f"Modified: {mtime}",
-        ]
-        if resolved.is_file():
-            info.append(f"Is Binary: {is_binary}")
-            if not is_binary:
-                info.append(f"Lines: {line_count}")
+                if not is_binary:
+                    try:
+                        with open(resolved, "r", encoding="utf-8", errors="ignore") as f:
+                            line_count = sum(1 for _ in f)
+                    except Exception:
+                        pass
 
-        return "\n".join(info)
-    except Exception as e:
-        return f"[ERROR] stat_file failed: {e}"
+            info = [
+                f"Path: {path}",
+                "Exists: True",
+                f"Type: {'Directory' if resolved.is_dir() else 'File'}",
+                f"Size: {size} bytes",
+                f"Modified: {mtime}",
+            ]
+            if resolved.is_file():
+                info.append(f"Is Binary: {is_binary}")
+                if not is_binary:
+                    info.append(f"Lines: {line_count}")
+
+            return "\n".join(info)
+        except Exception as e:
+            return f"[ERROR] stat_file failed: {e}"
+
+    return await asyncio.to_thread(_blocking_io)
 
 
 @mcp.tool(
@@ -191,15 +205,21 @@ async def patch_file(
         return f"[ERROR] File not found: {path}"
 
     try:
-        content = resolved.read_text(encoding="utf-8")
-        count = content.count(search_string)
-        if count == 0:
-            return "[ERROR] search_string not found in file. Ensure exact matching including whitespace/newlines."
-        if count > 1:
-            return f"[ERROR] search_string found {count} times. Please provide a more unique search block."
+        def _blocking_io():
+            content = resolved.read_text(encoding="utf-8")
+            count = content.count(search_string)
+            if count == 0:
+                return "[ERROR] search_string not found in file. Ensure exact matching including whitespace/newlines."
+            if count > 1:
+                return f"[ERROR] search_string found {count} times. Please provide a more unique search block."
 
-        new_content = content.replace(search_string, replace_string)
-        resolved.write_text(new_content, encoding="utf-8")
+            new_content = content.replace(search_string, replace_string)
+            resolved.write_text(new_content, encoding="utf-8")
+            return None  # Success sentinel
+
+        error = await asyncio.to_thread(_blocking_io)
+        if error is not None:
+            return error
         await _maybe_commit_memory(resolved, "patch")
         return f"[SYSTEM SUCCESS] Successfully patched {path}"
     except Exception as e:
@@ -217,8 +237,12 @@ async def _rename_file(
         new_res = get_executor()._resolve_path(new_path)
         if not old_res.exists():
             return f"[ERROR] Source {old_path} not found."
-        new_res.parent.mkdir(parents=True, exist_ok=True)
-        os.rename(old_res, new_res)
+
+        def _blocking_io():
+            new_res.parent.mkdir(parents=True, exist_ok=True)
+            os.rename(old_res, new_res)
+
+        await asyncio.to_thread(_blocking_io)
         await _maybe_commit_memory(new_res, f"rename from {old_path}")
         return f"[SYSTEM SUCCESS] Successfully renamed {old_path} to {new_path}"
     except Exception as e:
@@ -239,12 +263,16 @@ async def _delete_file(
         resolved = get_executor()._resolve_path(path)
         if not resolved.exists():
             return f"[ERROR] {path} not found."
-        if resolved.is_dir():
-            import shutil
 
-            shutil.rmtree(resolved)
-        else:
-            os.remove(resolved)
+        def _blocking_io():
+            if resolved.is_dir():
+                import shutil
+
+                shutil.rmtree(resolved)
+            else:
+                os.remove(resolved)
+
+        await asyncio.to_thread(_blocking_io)
         await _maybe_commit_memory(resolved, "delete")
         return f"[SYSTEM SUCCESS] Successfully deleted {path}"
     except Exception as e:
@@ -260,7 +288,11 @@ async def _mkdir(
         return "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed by the framework. Manual edits aborted.</error>"
     try:
         resolved = get_executor()._resolve_path(path)
-        resolved.mkdir(parents=True, exist_ok=True)
+
+        def _blocking_io():
+            resolved.mkdir(parents=True, exist_ok=True)
+
+        await asyncio.to_thread(_blocking_io)
         await _maybe_commit_memory(resolved, "mkdir")
         return f"[SYSTEM SUCCESS] Successfully created directory {path}"
     except Exception as e:
@@ -331,37 +363,52 @@ You can include multiple blocks for multiple files.
     # Pass 1: validate ALL blocks across ALL files, building staged content in memory.
     # Nothing is written to disk until every block has matched successfully.
     staged = {}
-    for path, edits in file_edits.items():
-        try:
-            resolved = get_executor()._resolve_path(path)
-            if not resolved.is_file():
-                return f"[ERROR] File not found: {path}. No files were modified."
 
-            content = resolved.read_text(encoding="utf-8")
-            new_content = content
+    def _validate_and_stage():
+        """Read files and validate all edit blocks. Returns (staged_dict, results_list) or error string."""
+        _staged = {}
+        _results = []
+        for path, edits in file_edits.items():
+            try:
+                resolved = get_executor()._resolve_path(path)
+                if not resolved.is_file():
+                    return f"[ERROR] File not found: {path}. No files were modified."
 
-            for search_text, replace_text in edits:
-                # 1. Exact match
-                if search_text in new_content:
-                    count = new_content.count(search_text)
-                    if count > 1:
-                        return f"[ERROR] Ambiguous exact match in {path}. The search block appears {count} times. Provide more context. Aborting."
-                    new_content = new_content.replace(search_text, replace_text)
-                    continue
+                content = resolved.read_text(encoding="utf-8")
+                new_content = content
 
-                else:
-                    return f"[ERROR] Could not match SEARCH block in {path}. Exact match failed. Ensure spacing and indents are perfect. Try smaller blocks, use patch_file, or use read_symbol to get the exact lines first.\nRequested Search:\n{search_text}\n"
+                for search_text, replace_text in edits:
+                    # 1. Exact match
+                    if search_text in new_content:
+                        count = new_content.count(search_text)
+                        if count > 1:
+                            return f"[ERROR] Ambiguous exact match in {path}. The search block appears {count} times. Provide more context. Aborting."
+                        new_content = new_content.replace(search_text, replace_text)
+                        continue
 
-            # All edits for this file matched in memory. Stage for atomic write.
-            staged[resolved] = new_content
-            results.append(f"Validated {len(edits)} edits for {path}.")
+                    else:
+                        return f"[ERROR] Could not match SEARCH block in {path}. Exact match failed. Ensure spacing and indents are perfect. Try smaller blocks, use patch_file, or use read_symbol to get the exact lines first.\nRequested Search:\n{search_text}\n"
 
-        except Exception as e:
-            return f"[ERROR] Failed while validating edits for {path}: {e}. No files were modified."
+                # All edits for this file matched in memory. Stage for atomic write.
+                _staged[resolved] = new_content
+                _results.append(f"Validated {len(edits)} edits for {path}.")
+
+            except Exception as e:
+                return f"[ERROR] Failed while validating edits for {path}: {e}. No files were modified."
+        return (_staged, _results)
+
+    validation = await asyncio.to_thread(_validate_and_stage)
+    if isinstance(validation, str):
+        return validation  # Early error
+    staged, results = validation
 
     # Pass 2: every block validated. Now write atomically.
-    for resolved_path, new_content in staged.items():
-        resolved_path.write_text(new_content, encoding="utf-8")
+    def _write_staged():
+        for resolved_path, new_content in staged.items():
+            resolved_path.write_text(new_content, encoding="utf-8")
+
+    await asyncio.to_thread(_write_staged)
+    for resolved_path in staged:
         await _maybe_commit_memory(resolved_path, "apply_edits")
     results.append(
         f"[SYSTEM SUCCESS] Applied edits across {len(staged)} file(s) atomically."
@@ -382,15 +429,15 @@ async def file_system_op(
     end_line: int | None = None,
 ) -> str:
     if action == "read":
-        return _read_file(path, start_line, end_line)
+        return await _read_file(path, start_line, end_line)
     elif action == "write":
         if content is None:
             return "[ERROR] 'content' is required for 'write' action."
         return await _write_file(path, content)
     elif action == "list":
-        return _list_dir(path)
+        return await _list_dir(path)
     elif action == "stat":
-        return _stat_file(path)
+        return await _stat_file(path)
     elif action == "rename":
         if new_path is None:
             return "[ERROR] 'new_path' is required for 'rename' action."

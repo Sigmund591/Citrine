@@ -120,7 +120,7 @@ class SessionLog:
         """Temporary adapter view for components that still expect the flat list[dict]."""
         v1_list = []
         for e in self.events:
-            v1_msg = {
+            v1_msg: dict[str, Any] = {
                 "role": "user" if e.kind == "notice" else e.kind,
                 "content": e.content,  # In adapter, this might be lacking wrappers, but for now we just map
                 "timestamp": e.timestamp,

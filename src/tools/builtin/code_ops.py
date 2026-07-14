@@ -1,11 +1,12 @@
 # Citrine v0.1.5
 # src/tools/builtin/code_ops.py
-# Version: 1
+# Version: 2
 # Purpose: Built-in tools for code structure analysis and file operations.
 
 from src.tools.tool_executor import mcp, get_executor
 from pydantic import Field
 from typing import Annotated, Any
+import asyncio
 from src.tools.subprocess_utils import run_async_subprocess
 from pathlib import Path
 
@@ -14,49 +15,49 @@ from pathlib import Path
     name="get_project_outline",
     description="Return a structural map of all classes and functions across the Python project.",
 )
-def get_project_outline() -> str:
-    return get_executor().ast_manager.get_project_outline()
+async def get_project_outline() -> str:
+    return await asyncio.to_thread(get_executor().ast_manager.get_project_outline)
 
 
 @mcp.tool(
     name="find_function_references",
     description="Search the codebase for definitions and calls of a specific function.",
 )
-def find_function_references(
+async def find_function_references(
     func_name: Annotated[str, Field(description="Function name to locate.")],
 ) -> str:
-    return get_executor().ast_manager.find_function_references(func_name)
+    return await asyncio.to_thread(get_executor().ast_manager.find_function_references, func_name)
 
 
 @mcp.tool(
     name="find_class_references",
     description="Search the codebase for definitions, inheritance, and instantiations of a specific class.",
 )
-def find_class_references(
+async def find_class_references(
     class_name: Annotated[
         str, Field(description="Class name to locate (definitions and instantiations).")
     ],
 ) -> str:
-    return get_executor().ast_manager.find_class_references(class_name)
+    return await asyncio.to_thread(get_executor().ast_manager.find_class_references, class_name)
 
 
 @mcp.tool(
     name="get_file_outline",
     description="Get the structural outline (classes, functions, methods) of a Python file.",
 )
-def get_file_outline(
+async def get_file_outline(
     path: Annotated[
         str, Field(description="Workspace-relative file path to parse for an AST map.")
     ],
 ) -> str:
-    return get_executor().ast_manager.get_file_outline(path)
+    return await asyncio.to_thread(get_executor().ast_manager.get_file_outline, path)
 
 
 @mcp.tool(
     name="read_symbol",
     description="Read the full source code of a specific class or function.",
 )
-def read_symbol(
+async def read_symbol(
     path: Annotated[str, Field(description="Workspace-relative file path.")],
     symbol_name: Annotated[
         str, Field(description="The exact name of the class or function to read.")
@@ -65,31 +66,31 @@ def read_symbol(
     resolved = get_executor()._resolve_path(path)
     if not resolved.is_file():
         return f"[ERROR] File not found: {path}"
-    return get_executor().ast_manager.read_symbol(str(path), symbol_name)
+    return await asyncio.to_thread(get_executor().ast_manager.read_symbol, str(path), symbol_name)
 
 
 @mcp.tool(
     name="get_imports", description="Get all modules that the target file imports."
 )
-def get_imports(
+async def get_imports(
     path: Annotated[
         str, Field(description="Workspace-relative file path to parse imports for.")
     ],
 ) -> str:
-    return get_executor().ast_manager.get_imports(path)
+    return await asyncio.to_thread(get_executor().ast_manager.get_imports, path)
 
 
 @mcp.tool(
     name="get_imported_by",
     description="Find all files in the workspace that import the target module.",
 )
-def get_imported_by(
+async def get_imported_by(
     module: Annotated[
         str,
         Field(description="The module name to search for (e.g., 'src.core.schemas')."),
     ],
 ) -> str:
-    return get_executor().ast_manager.get_imported_by(module)
+    return await asyncio.to_thread(get_executor().ast_manager.get_imported_by, module)
 
 
 @mcp.tool(
