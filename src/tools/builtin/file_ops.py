@@ -4,7 +4,7 @@
 # Purpose: Built-in tools for file system operations.
 # Primary: read_file, write_file, list_dir, stat_file, patch_file.
 
-from src.tools.tool_executor import mcp, get_executor
+from src.tools.tool_executor import toolbox, get_executor
 from pydantic import Field
 from typing import Annotated, Any, Literal
 import os
@@ -190,7 +190,7 @@ async def _stat_file(
     return await asyncio.to_thread(_blocking_io)
 
 
-@mcp.tool(
+@toolbox.tool(
     name="patch_file", description="Apply a simple string replacement patch to a file."
 )
 async def patch_file(
@@ -299,7 +299,7 @@ async def _mkdir(
         return f"[ERROR] Mkdir failed: {e}"
 
 
-@mcp.tool(
+@toolbox.tool(
     name="apply_edits",
     description="Apply multiple SEARCH/REPLACE blocks across files atomically.",
 )
@@ -416,7 +416,7 @@ You can include multiple blocks for multiple files.
     return "\n".join(results)
 
 
-@mcp.tool(
+@toolbox.tool(
     name="file_system_op",
     description="Perform a standard file system operation.",
 )

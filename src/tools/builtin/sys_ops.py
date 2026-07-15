@@ -4,7 +4,7 @@
 # Purpose: Built-in tools for system operations.
 # Primary: run_python_snippet, get_env, run_bash_command.
 
-from src.tools.tool_executor import mcp, get_executor
+from src.tools.tool_executor import toolbox, get_executor
 from pydantic import Field
 from typing import Annotated, Any
 import os
@@ -95,7 +95,7 @@ async def is_unshare_supported() -> bool:
     return _unshare_supported
 
 
-@mcp.tool(
+@toolbox.tool(
     name="run_python_snippet",
     description="Execute arbitrary Python code in a sandboxed environment.",
 )
@@ -156,7 +156,7 @@ async def run_python_snippet(
                 pass
 
 
-@mcp.tool(
+@toolbox.tool(
     name="get_env", description="Get all environment variables visible to the sandbox."
 )
 async def get_env() -> str:
@@ -189,7 +189,7 @@ async def get_env() -> str:
     return await asyncio.to_thread(_blocking_io)
 
 
-@mcp.tool(
+@toolbox.tool(
     name="run_bash_command",
     description="Execute a bash command in the workspace (e.g., pytest). 30s timeout.",
 )
@@ -237,7 +237,7 @@ async def run_bash_command(
         return f"[ERROR] Execution failed: {e}"
 
 
-@mcp.tool(
+@toolbox.tool(
     name="list_workspaces",
     description="Returns a list of all active workspaces the user has been working on.",
 )
@@ -254,7 +254,7 @@ async def list_workspaces() -> str:
     return await asyncio.to_thread(_blocking_io)
 
 
-@mcp.tool(
+@toolbox.tool(
     name="final_answer",
     description="Deliver your final response to the user exclusively through this tool. Ensure all intended text is submitted here.",
 )

@@ -4,7 +4,7 @@
 # Purpose: Tools for interacting with Citrine's persistent memory and past sessions.
 
 from typing import Annotated
-from src.tools.tool_executor import mcp, get_executor
+from src.tools.tool_executor import toolbox, get_executor
 from pydantic import Field
 from src.core import config as citrine_config
 import json
@@ -12,7 +12,7 @@ import asyncio
 from src.core import llm_utils
 
 
-@mcp.tool(
+@toolbox.tool(
     name="session_manager",
     description="Manage and recall past sessions. Actions: 'list' (see past session IDs), 'read' (read specific session by offset/id), or 'search' (keyword search across past turns).",
 )
@@ -193,7 +193,7 @@ async def session_manager(
         return f"[ERROR] Could not manage session: {e}"
 
 
-@mcp.tool(
+@toolbox.tool(
     name="remember_fact",
     description="Update the user's permanent profile. Do NOT use as an event log or scratchpad. STYLE CONSTRAINT: Write objective facts and preferences only. Do NOT include appraisals, flattering adjectives, or judgments about the user's abilities. Edits instantly save to disk but don't appear in the current session prompt.",
 )
@@ -266,7 +266,7 @@ async def remember_fact(
     return await asyncio.to_thread(_blocking_io)
 
 
-@mcp.tool(
+@toolbox.tool(
     name="update_scratchpad",
     description="Update the live scratchpad to track 'Things I am currently working on this hour'.",
 )

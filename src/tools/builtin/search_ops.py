@@ -4,7 +4,7 @@
 # Purpose: Built-in tools for search operations.
 # Primary: grep, find, semantic_search, sync_semantic_index.
 
-from src.tools.tool_executor import mcp, get_executor
+from src.tools.tool_executor import toolbox, get_executor
 from pydantic import Field
 from typing import Annotated, Literal
 import glob
@@ -13,7 +13,7 @@ from pathlib import Path
 from src.tools.subprocess_utils import run_async_subprocess
 
 
-@mcp.tool(
+@toolbox.tool(
     name="codebase_search",
     description="Search the codebase using path globs, regex patterns, or semantic meaning.",
 )
@@ -73,7 +73,7 @@ async def codebase_search(
         return f"[ERROR] search failed: {e}"
 
 
-@mcp.tool(
+@toolbox.tool(
     name="sync_semantic_index",
     description="Synchronize the semantic search vector index by scanning for modified files and updating embeddings. Do this if semantic_search cannot find recent changes.",
 )
@@ -87,7 +87,7 @@ async def sync_semantic_index() -> str:
 
 
 
-@mcp.tool(
+@toolbox.tool(
     name="load_skill",
     description="Load and read the playbook instructions for a specific skill. Unlocks any locked tools associated with that skill.",
 )

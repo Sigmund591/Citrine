@@ -4,14 +4,14 @@
 # Purpose: Built-in tools for git operations.
 # Primary: git_log, git_blame, git_commit, get_git_status, get_git_diff.
 
-from src.tools.tool_executor import mcp, get_executor
+from src.tools.tool_executor import toolbox, get_executor
 from pydantic import Field
 from typing import Annotated, Any
 from src.tools.subprocess_utils import run_async_subprocess
 from pathlib import Path
 
 
-@mcp.tool(
+@toolbox.tool(
     name="git_log",
     description="Get the commit history for the workspace or a specific file.",
 )
@@ -36,7 +36,7 @@ async def git_log(
         return f"[ERROR] git log failed: {e}"
 
 
-@mcp.tool(
+@toolbox.tool(
     name="git_blame",
     description="Get git blame for a file, showing who changed each line and when.",
 )
@@ -56,7 +56,7 @@ async def git_blame(
         return f"[ERROR] git blame failed: {e}"
 
 
-@mcp.tool(
+@toolbox.tool(
     name="git_commit",
     description="Record changes to the repository with a commit message.",
 )
@@ -75,7 +75,7 @@ async def git_commit(
         return f"[ERROR] git commit failed: {e}"
 
 
-@mcp.tool(
+@toolbox.tool(
     name="get_git_status",
     description="Get the current git status of the workspace (modified, untracked, staged files).",
 )
@@ -91,7 +91,7 @@ async def get_git_status() -> str:
         return f"[ERROR] git status failed: {e}"
 
 
-@mcp.tool(
+@toolbox.tool(
     name="get_git_diff",
     description="Get the git diff for the workspace or a specific file.",
 )

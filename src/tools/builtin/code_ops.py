@@ -3,7 +3,7 @@
 # Version: 2
 # Purpose: Built-in tools for code structure analysis and file operations.
 
-from src.tools.tool_executor import mcp, get_executor
+from src.tools.tool_executor import toolbox, get_executor
 from pydantic import Field
 from typing import Annotated, Any
 import asyncio
@@ -11,7 +11,7 @@ from src.tools.subprocess_utils import run_async_subprocess
 from pathlib import Path
 
 
-@mcp.tool(
+@toolbox.tool(
     name="get_project_outline",
     description="Return a structural map of all classes and functions across the Python project.",
 )
@@ -19,7 +19,7 @@ async def get_project_outline() -> str:
     return await asyncio.to_thread(get_executor().ast_manager.get_project_outline)
 
 
-@mcp.tool(
+@toolbox.tool(
     name="find_function_references",
     description="Search the codebase for definitions and calls of a specific function.",
 )
@@ -29,7 +29,7 @@ async def find_function_references(
     return await asyncio.to_thread(get_executor().ast_manager.find_function_references, func_name)
 
 
-@mcp.tool(
+@toolbox.tool(
     name="find_class_references",
     description="Search the codebase for definitions, inheritance, and instantiations of a specific class.",
 )
@@ -41,7 +41,7 @@ async def find_class_references(
     return await asyncio.to_thread(get_executor().ast_manager.find_class_references, class_name)
 
 
-@mcp.tool(
+@toolbox.tool(
     name="get_file_outline",
     description="Get the structural outline (classes, functions, methods) of a Python file.",
 )
@@ -53,7 +53,7 @@ async def get_file_outline(
     return await asyncio.to_thread(get_executor().ast_manager.get_file_outline, path)
 
 
-@mcp.tool(
+@toolbox.tool(
     name="read_symbol",
     description="Read the full source code of a specific class or function.",
 )
@@ -69,7 +69,7 @@ async def read_symbol(
     return await asyncio.to_thread(get_executor().ast_manager.read_symbol, str(path), symbol_name)
 
 
-@mcp.tool(
+@toolbox.tool(
     name="get_imports", description="Get all modules that the target file imports."
 )
 async def get_imports(
@@ -80,7 +80,7 @@ async def get_imports(
     return await asyncio.to_thread(get_executor().ast_manager.get_imports, path)
 
 
-@mcp.tool(
+@toolbox.tool(
     name="get_imported_by",
     description="Find all files in the workspace that import the target module.",
 )
@@ -93,7 +93,7 @@ async def get_imported_by(
     return await asyncio.to_thread(get_executor().ast_manager.get_imported_by, module)
 
 
-@mcp.tool(
+@toolbox.tool(
     name="type_check_file",
     description="Run ruff and mypy on a specific file to check for syntax and type errors.",
 )

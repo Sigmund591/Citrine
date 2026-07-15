@@ -58,7 +58,7 @@ class CitrineToolBox:
         """Decorator: register a (sync or async) function as a tool."""
 
         def decorator(fn: Callable) -> Callable:
-            fields: dict[str, tuple] = {}
+            fields: dict[str, Any] = {}
             for pname, param in inspect.signature(fn).parameters.items():
                 annotation = (
                     param.annotation
@@ -95,9 +95,9 @@ class CitrineToolBox:
         return str(result)
 
 
-# NOTE: keeps the historical name `mcp` so the `@mcp.tool(...)` registrations
-# across src/tools/builtin/ need no changes.
-mcp = CitrineToolBox("Citrine Core Tools")
+# NOTE: keeps the historical name `toolbox` for the `@toolbox.tool(...)` registrations
+# across src/tools/builtin/.
+toolbox = CitrineToolBox("Citrine Core Tools")
 _global_executor = None
 
 
@@ -169,7 +169,7 @@ class ToolRegistry:
                     "parameters": _clean_schema(getattr(t, "parameters", {}), is_root=True),
                 },
             }
-            for t in mcp.list_tools()
+            for t in toolbox.list_tools()
             if t.name in self.unlocked_tools
         ]
 
@@ -184,7 +184,7 @@ class ToolRegistry:
         try:
             if not isinstance(raw_args, dict):
                 raw_args = {}
-            return await mcp.call_tool(name, raw_args)
+            return await toolbox.call_tool(name, raw_args)
         except Exception as e:
             return f"[ERROR] Execution failed: {e}"
 

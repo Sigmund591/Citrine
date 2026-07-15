@@ -4,7 +4,7 @@
 # Purpose: Built-in tools for web operations.
 # Primary: web_search, fetch_url.
 
-from src.tools.tool_executor import mcp, get_executor
+from src.tools.tool_executor import toolbox, get_executor
 from pydantic import Field
 from typing import Annotated, Any
 from src.core import llm_utils
@@ -129,7 +129,7 @@ async def _fetch_urls(
     return "\n".join(final_output)
 
 
-@mcp.tool(
+@toolbox.tool(
     name="web_search",
     description="Perform a web search to find information.",
 )
@@ -142,7 +142,7 @@ async def web_search(
     return await _web_search(query, max_results)
 
 
-@mcp.tool(
+@toolbox.tool(
     name="read_urls",
     description="Fetch and extract text content from a list of URLs.",
 )
