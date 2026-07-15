@@ -40,6 +40,12 @@ class HistoryInput(TextArea):
     def value(self, val: str) -> None:
         self.text = val
 
+    def render_line(self, y: int):
+        if self.content_size.width == 0:
+            from textual.strip import Strip
+            return Strip([])
+        return super().render_line(y)
+
     async def _on_key(self, event: events.Key) -> None:
         if event.key == "enter":
             event.prevent_default()

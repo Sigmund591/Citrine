@@ -758,6 +758,10 @@ class ReActAgent:
             if isinstance(args, dict):
                 final_text = args.get("content", "")
                 next_steps = args.get("next_steps", [])
+                if isinstance(next_steps, str):
+                    next_steps = [next_steps]
+                elif not isinstance(next_steps, list):
+                    next_steps = []
             else:
                 final_text = str(arguments_raw)
                 next_steps = []
