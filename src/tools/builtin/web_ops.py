@@ -130,21 +130,25 @@ async def _fetch_urls(
 
 
 @mcp.tool(
-    name="research_op",
-    description="Perform a web research operation.",
+    name="web_search",
+    description="Perform a web search to find information.",
 )
-async def research_op(
-    action: Literal["search", "fetch"],
-    query: str | None = None,
-    urls: list[str] | None = None,
-    max_results: int | None = 5,
+async def web_search(
+    query: str,
+    max_results: int = 5,
 ) -> str:
-    if action == "search":
-        if not query:
-            return "[ERROR] 'query' is required for search."
-        return await _web_search(query, max_results or 5)
-    elif action == "fetch":
-        if not urls:
-            return "[ERROR] 'urls' list is required for fetch."
-        return await _fetch_urls(urls)
-    return "[ERROR] Invalid action."
+    if not query:
+        return "[ERROR] 'query' is required for search."
+    return await _web_search(query, max_results)
+
+
+@mcp.tool(
+    name="read_urls",
+    description="Fetch and extract text content from a list of URLs.",
+)
+async def read_urls(
+    urls: list[str],
+) -> str:
+    if not urls:
+        return "[ERROR] 'urls' list is required for fetch."
+    return await _fetch_urls(urls)
