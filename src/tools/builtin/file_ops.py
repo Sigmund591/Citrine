@@ -256,7 +256,7 @@ async def _delete_file(
         return "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed by the framework. Manual edits aborted.</error>"
 
     forbidden_indicators = [".git", ".citrine"]
-    if any(ind in str(path) for ind in forbidden_indicators):
+    if any(ind in path for ind in forbidden_indicators):
         return "[TOOL ERROR] Command blocked by security policy."
 
     try:

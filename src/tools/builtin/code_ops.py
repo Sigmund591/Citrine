@@ -66,7 +66,7 @@ async def read_symbol(
     resolved = get_executor()._resolve_path(path)
     if not resolved.is_file():
         return f"[ERROR] File not found: {path}"
-    return await asyncio.to_thread(get_executor().ast_manager.read_symbol, str(path), symbol_name)
+    return await asyncio.to_thread(get_executor().ast_manager.read_symbol, path, symbol_name)
 
 
 @toolbox.tool(

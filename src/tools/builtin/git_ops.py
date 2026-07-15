@@ -24,7 +24,7 @@ async def git_log(
 ) -> str:
     cmd = ["git", "log", f"-n{n}", "--oneline"]
     if path:
-        cmd.append(str(path))
+        cmd.append(path)
     try:
         returncode, stdout, stderr = await run_async_subprocess(
             cmd, cwd=str(get_executor().workspace_root), timeout=10
@@ -103,7 +103,7 @@ async def get_git_diff(
 ) -> str:
     cmd = ["git", "diff"]
     if path:
-        cmd.append(str(path))
+        cmd.append(path)
     try:
         returncode, stdout, stderr = await run_async_subprocess(
             cmd, cwd=str(get_executor().workspace_root), timeout=10
