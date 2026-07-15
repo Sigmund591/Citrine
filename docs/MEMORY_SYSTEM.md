@@ -115,11 +115,7 @@ Citrine-main/
 
 This is **not** a knowledge store. It's a *routing table* — a lightweight index that tells the agent what knowledge exists and where to find it. This prevents context bloat by letting the agent `read_file` specific knowledge on demand.
 
-Auto-rebuilt by `MemoryScribe.rebuild_memory_index()` every time:
-
-- The system boots
-- The DreamLoop completes
-- The Librarian promotes artifacts
+Auto-rebuilt by `MemoryScribe.rebuild_memory_index()` which is orchestrated by the `IdleDaemon` at the end of the background maintenance cycle (after DreamLoop, Librarian, and Wiki Loop have all finished).
 
 Format:
 
@@ -469,7 +465,6 @@ After the dream completes:
 - `.dreamed` marker is touched in each processed session directory.
 - If the dream produced output: `session_raw.log` is deleted (the knowledge has been extracted).
 - If the dream produced no output: `session_raw.log` is archived as `.bak` (preserving evidence for debugging).
-- `MEMORY.md` is rebuilt to reflect any new staging files.
 
 ### The Librarian
 
@@ -497,7 +492,6 @@ Librarian reads:
                 │
                 └── After all promotions/merges:
                     ├── Replace staging files with pointer stubs
-                    ├── Rebuild MEMORY.md
                     └── Git commit the new artifacts
 ```
 

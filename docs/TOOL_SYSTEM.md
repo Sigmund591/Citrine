@@ -6,7 +6,7 @@
 
 Citrine's tool system is built on two opinionated bets:
 
-1. **Pydantic as the schema engine.** Every tool is a Python function decorated with `@mcp.tool()` (the in-house `CitrineToolBox` registry — the `mcp` name is historical). Pydantic models built from each function's signature handle schema generation, validation, and argument parsing. Citrine never hand-writes JSON Schema.
+1. **Pydantic as the schema engine.** Every tool is a Python function decorated with `@toolbox.tool()` (the in-house `CitrineToolBox` registry). Pydantic models built from each function's signature handle schema generation, validation, and argument parsing. Citrine never hand-writes JSON Schema.
 
 2. **Security by default.** Tools start locked. The agent must explicitly load a skill's playbook before the system unlocks its tools. The default set of always-available tools is deliberately minimal — enough to navigate files and reason, but not enough to do damage.
 
@@ -36,7 +36,7 @@ src/tools/
 ### Dependency Flow
 
 ```text
-@mcp.tool() decorators in builtin/*.py
+@toolbox.tool() decorators in builtin/*.py
     │
     ▼
 CitrineToolBox instance (tool_executor.py)
@@ -45,26 +45,26 @@ CitrineToolBox instance (tool_executor.py)
     │         │
     │         └──► Filters by unlocked_tools set
     │
-    └──► ToolRegistry.dispatch()  → mcp.call_tool() in-process
+    └──► ToolRegistry.dispatch()  → toolbox.call_tool() in-process
 ```
 
 ---
 
 ## The Registry (`tool_executor.py`)
 
-### The FastMCP Singleton
+### The CitrineToolBox Singleton
 
-A single `FastMCP("Citrine Core Tools")` instance is created at module load:
+A single `CitrineToolBox("Citrine Core Tools")` instance is created at module load:
 
 ```python
-mcp = FastMCP("Citrine Core Tools")
+toolbox = CitrineToolBox("Citrine Core Tools")
 ```
 
-Every tool module in `builtin/` imports this instance and decorates functions with `@mcp.tool()`. When `discover_builtin_tools()` runs, it dynamically imports all modules in `src/tools/builtin/`, which triggers the decorators and registers every tool with FastMCP.
+Every tool module in `builtin/` imports this instance and decorates functions with `@toolbox.tool()`. When `discover_builtin_tools()` runs, it dynamically imports all modules in `src/tools/builtin/`, which triggers the decorators and registers every tool with CitrineToolBox.
 
 ### `ToolRegistry`
 
-This is the in-process registry used by the ReAct loop. It wraps the FastMCP instance and adds:
+This is the in-process registry used by the ReAct loop. It wraps the CitrineToolBox instance and adds:
 
 **Tool locking** via `unlocked_tools: set[str]`:
 
@@ -72,15 +72,15 @@ This is the in-process registry used by the ReAct loop. It wraps the FastMCP ins
 DEFAULT_UNLOCKED_TOOLS: frozenset[str] = frozenset({
     "file_system_op", "session_manager", "remember_fact", "update_scratchpad",
     "load_skill", "list_workspaces", "codebase_search", "sync_semantic_index",
-    "get_env", "research_op", "final_answer", "run_python_snippet",
+    "get_env", "web_search", "read_urls", "final_answer", "run_python_snippet",
 })
 ```
 
-Only tools in this set are included in `get_litellm_tools()`. Everything else exists in FastMCP but is invisible to the LLM until explicitly unlocked.
+Only tools in this set are included in `get_litellm_tools()`. Everything else exists in CitrineToolBox but is invisible to the LLM until explicitly unlocked.
 
 **Schema generation** via `get_litellm_tools()`:
 
-Iterates `mcp._tool_manager.list_tools()`, filters by `unlocked_tools`, and transforms each tool's schema into LiteLLM's expected format:
+Iterates `toolbox.list_tools()`, filters by `unlocked_tools`, and transforms each tool's schema into LiteLLM's expected format:
 
 ```python
 {
@@ -97,7 +97,7 @@ The `_clean_schema()` interceptor is a critical component that aggressively mini
 
 **Dispatch** via `dispatch(name, raw_args)`:
 
-Parses JSON arguments, calls `mcp.call_tool(name, args)`, and extracts the text content from FastMCP's response format. All errors are caught and returned as `[ERROR]` strings — dispatch never throws.
+Parses JSON arguments, calls `toolbox.call_tool(name, args)`, and extracts the text content. All errors are caught and returned as `[ERROR]` strings — dispatch never throws.
 
 ### `ToolExecutor`
 
@@ -124,12 +124,12 @@ Tools access the `ToolExecutor` via a module-level `get_executor()` function. Th
 
 ---
 
-## Why FastMCP?
+## Why Not FastMCP?
 
-Citrine uses [FastMCP](https://github.com/modelcontextprotocol/python-sdk) for one reason: **schema generation**. Pydantic `Annotated[str, Field(description=...)]` type hints automatically produce validated JSON Schema. No hand-written schemas that drift out of sync.
+Historically, Citrine used [FastMCP](https://github.com/modelcontextprotocol/python-sdk). However, because Citrine operates entirely in-process, it did not need the Model Context Protocol transport layer. The core value of FastMCP was generating JSON schemas from Python type hints. This has been entirely replaced by a minimal `CitrineToolBox` that leverages `pydantic.create_model()` directly, reducing dependencies while keeping the exact same schema structure.
 
 > [!NOTE]
-> Tool discovery imports each built-in module once so its `@mcp.tool()` decorators register functions on the shared FastMCP instance. `ToolRegistry` then controls visibility independently of registration.
+> Tool discovery imports each built-in module once so its `@toolbox.tool()` decorators register functions on the shared CitrineToolBox instance. `ToolRegistry` then controls visibility independently of registration.
 
 ---
 
@@ -170,14 +170,14 @@ Citrine uses [FastMCP](https://github.com/modelcontextprotocol/python-sdk) for o
 
 #### Web Operations (`web_ops.py`)
 
-- **Swiss Army Knife pattern:** Consolidates web tools (`search`, `fetch`) under `research_op` to reduce schema token bloat.
-- **Parallel fetching:** Fetches up to 5 URLs concurrently via `asyncio.gather()`.
+- **Explicit Tools:** `web_search` and `read_urls` are separated so the model has explicit, easily selectable capabilities rather than struggling with abstract enum flags.
+- **Parallel fetching:** `read_urls` fetches up to 5 URLs concurrently via `asyncio.gather()`.
 - **Trafilatura extraction:** Extracts main content with fallback to regex stripping; binary content is rejected.
 - **Context protection:** Hard truncation at 20,000 characters per URL and a 5MB download limit.
 
 ### Locked Tools (Require Skill Loading)
 
-Tools like Code Intelligence (`code_ops.py`) and Git Operations (`git_ops.py`) exist in FastMCP but are invisible to the LLM until unlocked via the `load_skill` tool. See `src/tools/builtin/` for their explicit capabilities.
+Tools like Code Intelligence (`code_ops.py`) and Git Operations (`git_ops.py`) exist in `CitrineToolBox` but are invisible to the LLM until unlocked via the `load_skill` tool. See `src/tools/builtin/` for their explicit capabilities.
 
 ---
 
@@ -352,10 +352,10 @@ All methods use `iter_ast_trees()` from `file_utils.py`, which yields `(path, tr
 
 1. **Create a new file** in `src/tools/builtin/` or add to an existing one.
 
-2. **Import the FastMCP instance and executor:**
+2. **Import the CitrineToolBox instance and executor:**
 
    ```python
-   from src.tools.tool_executor import mcp, get_executor
+   from src.tools.tool_executor import toolbox, get_executor
    from pydantic import Field
    from typing import Annotated
    ```
@@ -363,7 +363,7 @@ All methods use `iter_ast_trees()` from `file_utils.py`, which yields `(path, tr
 3. **Define the tool with explicit Pydantic annotations:**
 
    ```python
-   @mcp.tool(
+   @toolbox.tool(
        name="my_new_tool",
        description="Clear, concise description of what this tool does.",
    )
