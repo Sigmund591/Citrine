@@ -1,12 +1,16 @@
 # Citrine v0.1.5
 # src/tools/tool_executor.py
-# Version: 1
+# Version: 2
 # Purpose: Executes allowlisted file-system tools via a typed Pydantic registry.
 
+import inspect
 import os
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, Callable
 
-from mcp.server.fastmcp import FastMCP
+from pydantic import create_model
+
 from src.tools.code_intelligence import ASTManager
 from src.tools.tool_allowlist import DEFAULT_UNLOCKED_TOOLS
 
@@ -20,7 +24,80 @@ config = _citrine_config.raw()
 # Tool wrapper + Registry Proxy
 # ---------------------------------------------------------------------------
 
-mcp = FastMCP("Citrine Core Tools")
+
+@dataclass
+class _ToolDef:
+    """A registered tool: callable + pydantic argument model + metadata."""
+
+    name: str
+    description: str
+    fn: Callable
+    args_model: Any  # pydantic model class built from the function signature
+
+    @property
+    def parameters(self) -> dict:
+        return self.args_model.model_json_schema()
+
+
+class CitrineToolBox:
+    """Minimal in-process tool registry: @tool decorator, pydantic argument
+    validation, and JSON schema generation.
+
+    Replaces FastMCP, which was only ever used in-process here — no MCP
+    protocol, transport, or Context features. Pydantic (already a core
+    dependency) generates the same argument schemas FastMCP produced
+    internally; `tests/tool_arrays_dump.json` is the golden file proving the
+    model-visible schemas stayed stable across the swap.
+    """
+
+    def __init__(self, title: str):
+        self.title = title
+        self._tools: dict[str, _ToolDef] = {}
+
+    def tool(self, name: str, description: str = ""):
+        """Decorator: register a (sync or async) function as a tool."""
+
+        def decorator(fn: Callable) -> Callable:
+            fields: dict[str, tuple] = {}
+            for pname, param in inspect.signature(fn).parameters.items():
+                annotation = (
+                    param.annotation
+                    if param.annotation is not inspect.Parameter.empty
+                    else Any
+                )
+                default = (
+                    param.default
+                    if param.default is not inspect.Parameter.empty
+                    else ...
+                )
+                fields[pname] = (annotation, default)
+            args_model = create_model(f"{name}Arguments", **fields)
+            self._tools[name] = _ToolDef(
+                name=name, description=description, fn=fn, args_model=args_model
+            )
+            return fn
+
+        return decorator
+
+    def list_tools(self) -> list[_ToolDef]:
+        return list(self._tools.values())
+
+    async def call_tool(self, name: str, args: dict) -> str:
+        """Validate args against the tool's pydantic model and invoke it."""
+        tool = self._tools.get(name)
+        if tool is None:
+            raise ValueError(f"Unknown tool: {name}")
+        validated = tool.args_model(**(args or {}))
+        kwargs = {k: getattr(validated, k) for k in tool.args_model.model_fields}
+        result = tool.fn(**kwargs)
+        if inspect.isawaitable(result):
+            result = await result
+        return str(result)
+
+
+# NOTE: keeps the historical name `mcp` so the `@mcp.tool(...)` registrations
+# across src/tools/builtin/ need no changes.
+mcp = CitrineToolBox("Citrine Core Tools")
 _global_executor = None
 
 
@@ -31,7 +108,7 @@ def get_executor() -> "ToolExecutor":
 
 
 class ToolRegistry:
-    """In-process FastMCP tool registry.
+    """In-process tool registry over CitrineToolBox.
 
     The `unlocked_tools` set is initialized from DEFAULT_UNLOCKED_TOOLS (the canonical
     allowlist in tool_allowlist.py) and can be expanded at runtime via unlock_tool().
@@ -92,7 +169,7 @@ class ToolRegistry:
                     "parameters": _clean_schema(getattr(t, "parameters", {}), is_root=True),
                 },
             }
-            for t in mcp._tool_manager.list_tools()
+            for t in mcp.list_tools()
             if t.name in self.unlocked_tools
         ]
 
@@ -107,17 +184,7 @@ class ToolRegistry:
         try:
             if not isinstance(raw_args, dict):
                 raw_args = {}
-            res = await mcp.call_tool(name, raw_args)
-
-            # FastMCP returns a list of contents or a tuple
-            if isinstance(res, tuple):
-                content = res[0]
-            else:
-                content = res
-
-            if isinstance(content, list) and len(content) > 0:
-                return getattr(content[0], "text", str(content[0]))
-            return str(content)
+            return await mcp.call_tool(name, raw_args)
         except Exception as e:
             return f"[ERROR] Execution failed: {e}"
 
