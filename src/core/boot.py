@@ -70,7 +70,7 @@ def setup_environment():
     sanitize_loggers()
 
 def sanitize_loggers():
-    """Strips stdout/stderr StreamHandlers from third-party loggers (LiteLLM, FastMCP, etc.)"""
+    """Strips stdout/stderr StreamHandlers from third-party loggers (LiteLLM, etc.)"""
     for name, l in logging.root.manager.loggerDict.items():
         if isinstance(l, logging.Logger):
             l.handlers = [

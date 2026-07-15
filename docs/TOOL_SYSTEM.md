@@ -6,11 +6,11 @@
 
 Citrine's tool system is built on two opinionated bets:
 
-1. **FastMCP as the schema engine.** Every tool is a Python function decorated with `@mcp.tool()`. FastMCP handles schema generation, Pydantic validation, and argument parsing. Citrine never hand-writes JSON Schema.
+1. **Pydantic as the schema engine.** Every tool is a Python function decorated with `@mcp.tool()` (the in-house `CitrineToolBox` registry — the `mcp` name is historical). Pydantic models built from each function's signature handle schema generation, validation, and argument parsing. Citrine never hand-writes JSON Schema.
 
 2. **Security by default.** Tools start locked. The agent must explicitly load a skill's playbook before the system unlocks its tools. The default set of always-available tools is deliberately minimal — enough to navigate files and reason, but not enough to do damage.
 
-All tools run **in-process** through `ToolRegistry`, which exposes FastMCP schemas to the ReAct loop and dispatches calls through the same FastMCP instance. The registry separates the complete set of registered tools from the capability set exposed to the model for the current session.
+All tools run **in-process** through `ToolRegistry`, which exposes the pydantic-generated schemas to the ReAct loop and dispatches calls through the same `CitrineToolBox` instance. The registry separates the complete set of registered tools from the capability set exposed to the model for the current session.
 
 ---
 
@@ -18,7 +18,7 @@ All tools run **in-process** through `ToolRegistry`, which exposes FastMCP schem
 
 ```text
 src/tools/
-├── tool_executor.py        ← FastMCP instance, ToolRegistry, ToolExecutor
+├── tool_executor.py        ← CitrineToolBox instance, ToolRegistry, ToolExecutor
 ├── tool_allowlist.py       ← DEFAULT_UNLOCKED_TOOLS and skill-based unlock logic
 ├── code_intelligence.py    ← ASTManager (Python structural analysis)
 ├── subprocess_utils.py     ← Async subprocess runner with timeouts
@@ -39,7 +39,7 @@ src/tools/
 @mcp.tool() decorators in builtin/*.py
     │
     ▼
-FastMCP instance (tool_executor.py)
+CitrineToolBox instance (tool_executor.py)
     │
     ├──► ToolRegistry.get_litellm_tools()  → JSON Schema for LiteLLM
     │         │
