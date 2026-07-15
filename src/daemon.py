@@ -123,9 +123,12 @@ class IdleDaemon:
 
                 idle_timeout = int(citrine_config.get("memory.dream_idle_timeout", 600))
 
+                self.logger.info(f"DAEMON CHECK: count={count}, last_act={last_activity}, age={age_of_last_turn}, timeout={idle_timeout}")
+
+                self._try_clear_stale_lock()
+
                 # THE DREAM LOOP TRIGGER: 1+ session AND configured seconds of absolute typing silence
                 if count >= 1 and age_of_last_turn > idle_timeout:
-                    self._try_clear_stale_lock()
                     try:
                         with open(self.lock_file, "x") as f:
                             f.write("locked")
