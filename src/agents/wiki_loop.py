@@ -179,14 +179,27 @@ class WorkspaceWikiLoop(BackgroundAgent):
                             f"Wiki pass completed in {elapsed:.1f}s, wrote {len(content)} chars"
                         )
 
-                        # Rebuild MEMORY.md to include the new wiki entry
+                        # Commit the wiki update to git
                         try:
-                            from src.memory.memory_scribe import MemoryScribe
+                            from src.tools.subprocess_utils import run_async_subprocess
 
-                            staging_dirs = citrine_config.get("memory.staging_dirs", ["domain", "tools"])
-                            MemoryScribe.rebuild_memory_index(self.memory_dir, staging_dirs)
+                            await run_async_subprocess(
+                                ["git", "add", "."],
+                                cwd=str(self.memory_dir),
+                                timeout=10,
+                            )
+                            await run_async_subprocess(
+                                [
+                                    "git",
+                                    "commit",
+                                    "-m",
+                                    "WikiLoop: Updated workspace overview",
+                                ],
+                                cwd=str(self.memory_dir),
+                                timeout=10,
+                            )
                         except Exception as e:
-                            self.logger.error(f"Failed to rebuild MEMORY.md after wiki: {e}")
+                            self.logger.error(f"Failed to git commit wiki update: {e}")
 
                         break  # Only process the first valid tool call
                     except Exception as ex:

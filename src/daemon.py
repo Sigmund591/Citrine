@@ -155,6 +155,21 @@ class IdleDaemon:
                                 from src.agents.wiki_loop import WorkspaceWikiLoop
                                 wiki = WorkspaceWikiLoop(self.workspace_root, self.install_dir)
                                 await wiki.run()
+
+                            # Single consolidated MEMORY.md rebuild after all
+                            # background loops have finished writing.
+                            try:
+                                from src.memory.memory_scribe import MemoryScribe
+
+                                staging_dirs = citrine_config.get(
+                                    "memory.staging_dirs", ["domain", "tools"]
+                                )
+                                memory_dir = self.workspace_root / ".citrine" / "memory"
+                                MemoryScribe.rebuild_memory_index(memory_dir, staging_dirs)
+                            except Exception as rebuild_e:
+                                self.logger.error(
+                                    f"DAEMON_REBUILD_ERROR: {rebuild_e}"
+                                )
                         except Exception as e:
                             self.logger.error(f"DAEMON_ERROR: {e}")
                         finally:

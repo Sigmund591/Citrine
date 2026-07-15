@@ -286,13 +286,6 @@ class DreamLoop(BackgroundAgent):
                 except Exception as ex:
                     self.logger.error(f"DREAM_TOOL_ERROR: {ex}")
 
-            # Rebuild index via static method (no throwaway MemoryScribe needed)
-            try:
-                from src.memory.memory_scribe import MemoryScribe
-
-                MemoryScribe.rebuild_memory_index(self.memory_dir, self.configured_dirs)
-            except Exception as e:
-                self.logger.error(f"Failed to rebuild MEMORY.md after dream: {e}")
 
             # Cleanup processed sessions
             for session_dir in session_files:
@@ -519,14 +512,6 @@ class DreamLoop(BackgroundAgent):
                 from src.tools.subprocess_utils import run_async_subprocess
 
                 try:
-                    # Rebuild the semantic router before committing
-                    try:
-                        from src.memory.memory_scribe import MemoryScribe
-
-                        MemoryScribe.rebuild_memory_index(self.memory_dir, self.configured_dirs)
-                    except Exception as ex:
-                        self.logger.error(f"Failed to rebuild index after librarian: {ex}")
-
                     await run_async_subprocess(["git", "add", "."], cwd=str(self.memory_dir))
                     await run_async_subprocess(
                         [
