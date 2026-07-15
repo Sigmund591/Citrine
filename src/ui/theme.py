@@ -103,6 +103,6 @@ def phase_style(phase: str) -> tuple[str, str]:
         return THINKING, "◑"
     if p.startswith("connecting") or p.startswith("loading"):
         return ACCENT_DIM, "◑"
-    if p.startswith("summarizing"):
+    if p.startswith("summarizing") or p.startswith("surveying"):
         return THINKING, "◑"
     return PRIMARY, "◑"
