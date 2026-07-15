@@ -786,7 +786,7 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, SessionMixin, App):
 def main() -> None:
     CitrineOS().run()
 
-    # Forcefully terminate to ensure all background threads (e.g. anyio, sounddevice, KokoroTTS, MCP)
+    # Forcefully terminate to ensure all background threads (e.g. anyio, sounddevice, KokoroTTS)
     # die immediately instead of hanging the process in the background.
     import os
 

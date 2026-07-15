@@ -8,7 +8,7 @@ skills:
 # Citrine: Agentic Rulebook
 
 **Target:** AI Coding Agents (like yourself) modifying the Citrine repository.
-**Framework:** Textual (Async TUI), LiteLLM, FastMCP.
+**Framework:** Textual (Async TUI), LiteLLM.
 </project_identity>
 
 <documentation_pointers>
@@ -21,7 +21,7 @@ Always verify system behavior before making assumptions. If you need deep archit
 - **ReAct Loop & Streaming:** `docs/REACT_LOOP.md` (Read for the execution pipeline, stuck-agent recovery, and UI bridge)
 - **UI Conventions:** `docs/UI_CONVENTIONS.md` (Read before touching any widgets in `src/ui/`)
 - **Memory Architecture:** `docs/MEMORY_SYSTEM.md` (Read for understanding the semantic router and Dream/Librarian lifecycle)
-- **Tool Registry (FastMCP):** `docs/TOOL_SYSTEM.md` (Read before modifying tool definitions or the dispatch pipeline)
+- **Tool Registry (CitrineToolBox):** `docs/TOOL_SYSTEM.md` (Read before modifying tool definitions or the dispatch pipeline)
 - **Kernel & Telemetry:** `docs/KERNEL.md` (Read for LiteLLM adapters and metric emissions)
 - **Configuration Engine:** `docs/CONFIG.md` (Read for runtime config overrides and validation)
 - **TTS Engine:** `docs/TTS_CONVENTIONS.md` (Read for text-to-speech routing)
@@ -34,7 +34,7 @@ Always verify system behavior before making assumptions. If you need deep archit
 
 1. **Incremental Delivery:** Build features incrementally. Write the core logic, test it, and iterate before expanding to multiple files.
 2. **TUI Threading (CRITICAL):** If adding UI features, keep the `textual` async event loop unblocked at all times. Background threads must route UI updates through `src/ui/bridge.py` using `self.ui._invoke()`. Wrap heavy I/O (like file writes) in `asyncio.to_thread`.
-3. **Tool Creation:** All new tools must use the `@mcp.tool()` decorator from `src.tools.tool_executor`. Use explicit Pydantic-compatible type annotations (e.g., `Annotated[str, Field(...)]`) so FastMCP can enforce strict schema validation.
+3. **Tool Creation:** All new tools must use the `@toolbox.tool()` decorator from `src.tools.tool_executor`. Use explicit Pydantic-compatible type annotations (e.g., `Annotated[str, Field(...)]`) so `CitrineToolBox` can enforce strict schema validation.
 </feature_development>
 
 <refactoring_rules>

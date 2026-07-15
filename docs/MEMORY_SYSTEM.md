@@ -57,7 +57,7 @@ The system operates across five levels, balancing immediate context with long-te
 │   └── wiki.md                     ← Workspace wiki generator prompt
 ├── .sys_backup/                    ← Auto-backup of all critical system files
 └── logs/
-    └── mcp_server.log, tui.log, etc.
+    └── tui.log, daemon.log, etc.
 ```
 
 ---
@@ -521,7 +521,7 @@ While the DreamLoop and Librarian consolidate *conversational* memory (what you 
 
 Triggered during idle cycles, it scans `FILE_TREE.md`, `git log`, and key files to synthesize a high-level `workspace_overview.md`. This provides instant orientation on the tech stack for new sessions.
 
-Unlike the Librarian (which outputs multiple conversational insight files), the Wiki Loop maintains exactly one architectural overview file. The Librarian can merge chat-derived architectural insights directly into this file.
+Unlike the Librarian (which outputs multiple conversational insight files), the Wiki Loop maintains exactly one architectural overview file. The Librarian can merge chat-derived architectural insights directly into this file, and the Wiki Loop strictly enforces content preservation rules during its updates to prevent overwriting human or Librarian-merged notes.
 
 ---
 
