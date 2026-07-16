@@ -101,11 +101,11 @@ Parses JSON arguments, calls `toolbox.call_tool(name, args)`, and extracts the t
 
 ### `ToolExecutor`
 
-The `ToolExecutor` class is *not* a tool dispatcher. It's the **workspace context** — the security boundary that tools operate within:
+The `ToolExecutor` class is *not* a tool dispatcher. It's the **workspace context** — the security boundary that tools operate within. It is scoped via `contextvars.ContextVar` rather than a module-level global, enabling test isolation and safe concurrent use:
 
 - `workspace_root`: The resolved project root. All relative paths are resolved against this.
 - `install_dir`: The Citrine installation directory (where `skills/`, `identity.md`, etc. live).
-- `session_id` / `session_dir`: Set per-turn by the ReAct loop, through the single mutation point `bind_session(session_id, session_dir)`. Every caller that (re)points the executor at a session — `main.py` (mount / home reset), `SessionMixin.load_session`, and `ReActAgent.execute_turn` (per-turn `tool_results` subdirectory) — goes through this method rather than assigning the fields directly, so `grep bind_session` is a complete inventory of who changes session state.
+- `session_id`: Set per-session through the single mutation point `bind_session(session_id)`. Every caller that (re)points the executor at a session — `main.py` (mount / home reset) and `SessionMixin.load_session` — goes through this method rather than assigning `session_id` directly, so `grep bind_session` is a complete inventory of who changes session state. Per-turn output folder routing is handled directly in `agent_loop.execute_turn`.
 - `ast_manager`: The `ASTManager` instance for Python structural analysis.
 - `semantic_manager`: The `SemanticSearchManager` for vector-based code search.
 

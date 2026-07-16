@@ -72,7 +72,7 @@ Every user message initiates a **turn**. A turn is the full lifecycle from user 
 
 1. **Turn ID**: A UUID is generated. This is the primary key for telemetry, artifact paths, and session logs.
 
-2. **Session Scoping**: A turn directory is created under `.citrine/sessions/{session_id}/turns/{turn_id}/`. `execute_turn` then calls `tool_executor.bind_session()` to point the executor's `session_dir` at this turn's `tool_results` subdirectory — the single mutation point for that state (see [Tool System](TOOL_SYSTEM.md)).
+2. **Session Scoping**: A turn directory is created under `.citrine/sessions/{session_id}/turns/{turn_id}/`. The turn's `tool_results` subdirectory path is returned as part of `TurnSetup` and assigned to `self.output_folder` in `execute_turn`, routing tool result archival to the correct turn directory.
 
 3. **Tool Scope Reset**: `replay_tool_unlocks()` clears previously discovered tools, then replays them from the `unlocked_tools` field on prior tool events. The field is populated from registry unlock events, rather than text in a tool result, so untrusted output cannot grant capabilities by forging a marker.
 
@@ -337,16 +337,16 @@ The `StreamHandler` manages a state machine with three panel kinds:
 
 ### Thinking Tag Decontamination
 
-Some models (especially those running with `think=True` via Ollama) leak `<think>` tags into their `"agent"` content stream. The stream handler intercepts these:
+Some models (especially those running with `think=True` via Ollama) leak `<think>` tags into their `"agent"` content stream. The `ThinkTagAbsorber` ([`stream_filters.py`](src/agents/stream_filters.py)) intercepts these as a stateful per-stream filter:
 
-- `<think>` in agent text → switches to `"thinking"` kind
-- `</think>` in agent text → switches back to `"agent"` kind
+- `<think>` in agent text → reclassifies to `"thinking"` kind
+- `</think>` in agent text → reclassifies back to `"agent"` kind
 
 A tag holdback buffer prevents partial tags (e.g., `<thi`) from being prematurely emitted to the UI.
 
 ### TTS Integration
 
-During streaming, agent text is buffered for TTS. Code blocks (triple-backtick regions) are tracked with a toggle and replaced with "Code snippet provided." to avoid reading code aloud. At panel transitions and stream end, the TTS buffer is flushed to `tts.speak()`.
+During streaming, agent text is filtered through a `TTSContentFilter` ([`stream_filters.py`](src/agents/stream_filters.py)) that tracks code-fence regions. Code blocks (triple-backtick regions) are replaced with "Code snippet provided." to avoid reading code aloud. At panel transitions and stream end, the TTS buffer is flushed to `tts.speak()`.
 
 ---
 

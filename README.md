@@ -18,7 +18,7 @@
 The name "Citrine" bridges geology, linguistics, and ancient mysticism, with meanings that map directly onto the framework's architecture:
 
 - **The Linguistic Root:** Derived from the Latin *citrus* or French *citron* (lemon), the stone was originally just called "yellow quartz" before being officially named in 1556.
-- **The Metaphysical Gemstone:** Ancient healers believed yellow quartz stimulated mental faculties and acted as an antidote to poison. This parallels `agent_loop.py`, which aggressively sanitizes its context window to filter out bad tool loops—acting as a digital digestive system warding off poisoned context.
+- **The Metaphysical Gemstone:** Ancient healers believed yellow quartz stimulated mental faculties and acted as an antidote to poison. This parallels the context hygiene pipeline (`history.py`, `session_log.py`), which aggressively sanitizes the context window to filter out stale tool outputs and bad tool loops—acting as a digital digestive system warding off poisoned context.
 - **The Alchemical Stage (Citrinitas):** In classical alchemy, the creation of the Philosopher's Stone passes through *Nigredo* (blackness/chaos), *Albedo* (whiteness/purification), *Citrinitas* (yellowness/the dawning of solar light), and *Rubedo* (redness/ultimate wholeness). Citrine represents this dawning of clarity and structured architectural reasoning in chaotic development environments.
 - **The Jungian Integration:** Psychologist Carl Jung mapped *Citrinitas* to the integration of purified insights into conscious life. This perfectly mirrors the system's asynchronous background daemon (`DreamLoop`), which takes raw, chaotic session logs (Nigredo), cleans them (Albedo), and synthesizes them into structured, permanent semantic memory (Citrinitas).
 
@@ -46,7 +46,7 @@ Instead of relying on single-pass stochastic text generation, the agent relies o
 
 ---
 
-- 🛡️ **Native Tooling Engine**: Utilizes LiteLLM's native JSON Schema validation and `role: tool` message structures. The `ToolExecutor` calculates dynamic execution budgets and handles contextual truncation to protect against context window poisoning.
+- 🛡️ **Native Tooling Engine**: Utilizes LiteLLM's native JSON Schema validation and `role: tool` message structures. The `ToolExecutor` is scoped via `contextvars.ContextVar` for test isolation and safe concurrent use. Tool dispatch lifecycle events flow through a `ToolExecutionObserver` protocol, enabling headless runs via `NullToolObserver` without UI mocks.
 
 ---
 
@@ -232,6 +232,13 @@ Controls the DreamLoop, daemon, session management, and user profile.
 ```text
 Citrine/
 ├── .citrine/                                      # Local configuration, memory databases, and logs (generated at runtime)
+│   ├── prompts/                                   # Prompt policy files loaded by prompt_builder.py
+│   │   ├── identity.md                            # Core agent identity and directives
+│   │   ├── success_criteria.md                    # Agent mode success/failure criteria
+│   │   ├── success_criteria_chat.md               # Chat mode success criteria (minimal)
+│   │   ├── mode_chat.md                           # Conversational mode block
+│   │   ├── mode_plan.md                           # Planning mode block
+│   │   └── scratchpad_notice.md                   # Per-session scratchpad instruction
 │   ├── skills.yaml                                # Workspace skill registry — controls which skills Citrine can discover and load
 ├── docs/                                          # Architectural documentation and research
 │   ├── images/                                    # Diagrams and visual aids for docs
@@ -267,20 +274,26 @@ Citrine/
 ├── src/                                           # Source code for Citrine
 │   ├── daemon.py                                  # Idle daemon orchestrating background tasks
 │   ├── agents/                                    # Core agent execution loops
-│   │   ├── agent_loop.py                          # Main ReAct loop for processing user requests
+│   │   ├── agent_loop.py                          # Bounded ReAct iteration loop — stream → parse → dispatch → persist
 │   │   ├── background_agent.py                    # Abstract base class for background agents
 │   │   ├── dream_loop.py                          # Background consolidation daemon for memory
-│   │   ├── history.py                             # Dialogue history management
-│   │   ├── interfaces.py                          # Abstract classes and typings
-│   │   ├── session_log.py                         # Typed session events and LLM request projection
-│   │   ├── streaming.py                           # Token streaming handlers for UI updates
+│   │   ├── history.py                             # Context budget management (two-phase hollow + trim)
+│   │   ├── interfaces.py                          # AgentUIBridge and ToolExecutionObserver protocols
+│   │   ├── session_log.py                         # Typed session events and request projection pipeline
+│   │   ├── session_summarizer.py                  # Exit-time LLM session summarization
+│   │   ├── stagnation.py                          # Hash-based tool-call loop detection
+│   │   ├── stream_filters.py                      # TTSContentFilter and ThinkTagAbsorber for streaming
+│   │   ├── streaming.py                           # Panel lifecycle, chunk batching, and stream routing
+│   │   ├── tool_observer.py                       # UIToolObserver and NullToolObserver implementations
+│   │   ├── turn_bootstrap.py                      # Pre-loop turn setup (dir creation, unlock replay, prompt assembly)
 │   │   └── wiki_loop.py                           # Background worker for summarizing workspace state
 │   ├── core/                                      # Foundation systems and bootstrapping
 │   │   ├── boot.py                                # Application startup sequence
 │   │   ├── commands.py                            # TUI command parsing (/exit, /clear, etc.)
 │   │   ├── config.py                              # YAML configuration loader
 │   │   ├── file_utils.py                          # Filesystem helpers
-│   │   ├── llm_utils.py                           # Token estimation and encoding tools
+│   │   ├── llm_utils.py                           # Token estimation and encoding tools (single source of truth)
+│   │   ├── paths.py                               # Single INSTALL_DIR definition for the project root
 │   │   ├── schemas.py                             # Pydantic schemas for data validation
 │   │   ├── stt_engine.py                          # Speech-to-text recognition system
 │   │   ├── stt_server.py                          # RealtimeSTT daemon process for STT
@@ -290,29 +303,32 @@ Citrine/
 │   │   └── workspace.py                           # Handles reading .citrine/ and workspace boundary
 │   ├── kernel/                                    # Abstracting the LLM Backend
 │   │   ├── kernel_adapter.py                      # Normalizes requests to Ollama/OpenAI/Gemini
-│   │   ├── prompt_builder.py                      # Assembles dynamic system prompts
-│   │   └── tool_parser.py                         # Extracts tool schemas from LLM responses
+│   │   ├── prompt_builder.py                      # Assembles system prompts from .citrine/prompts/ files
+│   │   └── tool_parser.py                         # JSON argument sanitization and XML tool-call extraction
 │   ├── memory/                                    # Persistent context management
 │   │   ├── database.py                            # SQLite wrapper for persistent history
-│   │   ├── memory_scribe.py                       # Handles Librarian promotions and domain updates
+│   │   ├── memory_scribe.py                       # Session filesystem layout, turn writes, and tool result archival
 │   │   └── semantic_search.py                     # Vector indexing and retrieval logic
 │   ├── tools/                                     # Subsystem for executing discrete actions
 │   │   ├── builtin/                               # Standard filesystem and reasoning tools
 │   │   ├── code_intelligence.py                   # Code navigation and inspection tools
 │   │   ├── subprocess_utils.py                    # Helpers for running bash commands
 │   │   ├── tool_allowlist.py                      # Default unlocked tool set (includes list_skills and load_skill at startup)
-│   │   └── tool_executor.py                       # Dispatches and tracks tool execution
+│   │   └── tool_executor.py                       # ContextVar-scoped tool registry, workspace sandbox, and session binding
 │   └── ui/                                        # Textual UI components
 │       ├── bridge.py                              # Thread-safe event bus between UI and Agent
-│       ├── mixins/                                # UI component mixins (bridge, murmur, session)
+│       ├── mixins/                                # UI component mixins (bridge, murmur, session, memory status)
+│       │   └── memory_status_mixin.py             # Owns periodic memory-file polling (agent_panel is a pure renderer)
 │       ├── theme.py                               # Color schemes and styling definition
 │       └── widgets/                               # Individual TUI components (chat, sidebar, etc.)
+│           └── agent_panel.py                     # Pure renderer — receives data via update_memory_status()
 └── tests/                                         # Pytest suite mimicking src structure
     ├── agents/
     ├── core/
     ├── kernel/
     ├── memory/
     ├── tools/
+    │   └── conftest.py                            # ContextVar-aware ToolExecutor test fixture
     └── ui/
 ```
 
