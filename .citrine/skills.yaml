@@ -42,23 +42,15 @@ skills:
     description: "Search arXiv papers by keyword, author, category, or ID."
     path: research/arxiv/SKILL.md
 
-  - name: research-paper-writing
-    description: "Write ML papers for NeurIPS/ICML/ICLR: design to submission."
-    path: research/research-paper-writing/SKILL.md
-
-  - name: polymarket
-    description: "Query Polymarket: markets, prices, orderbooks, history."
-    path: research/polymarket/SKILL.md
-
   - name: llm-wiki
     description: "Karpathy's LLM Wiki: build/query interlinked markdown KB."
     path: research/llm-wiki/SKILL.md
-
-  - name: blogwatcher
-    description: "Monitor blogs and RSS/Atom feeds via blogwatcher-cli tool."
-    path: research/blogwatcher/SKILL.md
 
   # ── Creative ────────────────────────────────────────────────────────
   - name: ascii-art
     description: "ASCII art: pyfiglet, cowsay, boxes, image-to-ascii."
     path: creative/ascii-art/SKILL.md
+
+  - name: humanizer
+    description: "Humanize text: strip AI-isms and add real voice."
+    path: creative/humanizer/SKILL.md
