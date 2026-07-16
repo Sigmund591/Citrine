@@ -8,6 +8,17 @@
 **Framework:** Textual (Async TUI), LiteLLM.
 </project_identity>
 
+<workspace_skills>
+
+## USEFUL SKILLS
+
+To efficiently work in this repository, you should proactively load the following skills using the `load_skill` tool:
+- **`code-intelligence`**: Essential for codebase navigation, structural analysis, and surgical file modifications.
+- **`version-control`**: Essential for interacting with Git (status, diffs, commits).
+- **`terminal-ops`**: Essential for running bash commands and environment operations.
+
+</workspace_skills>
+
 <documentation_pointers>
 
 ## ARCHITECTURE POINTERS
