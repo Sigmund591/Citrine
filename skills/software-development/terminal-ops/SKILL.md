@@ -1,7 +1,7 @@
 ---
 name: terminal-ops
 description: Use when you need to execute arbitrary Python code or bash commands within the secure workspace.
-allowed-tools: run_python_snippet run_bash_command
+allowed-tools: run_python_snippet run_bash_command get_env
 compatibility: ">=gpt-4o, >=claude-3-5-sonnet"
 version: 1.0.0
 author: Citrine Core
