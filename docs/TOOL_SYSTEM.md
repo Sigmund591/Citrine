@@ -71,8 +71,8 @@ This is the in-process registry used by the ReAct loop. It wraps the CitrineTool
 ```python
 DEFAULT_UNLOCKED_TOOLS: frozenset[str] = frozenset({
     "file_system_op", "session_manager", "remember_fact", "update_scratchpad",
-    "load_skill", "list_skills", "list_workspaces", "codebase_search", "sync_semantic_index",
-    "get_env", "web_search", "read_urls", "final_answer", "run_python_snippet",
+    "load_skill", "list_skills", "list_workspaces",
+    "web_search", "read_urls", "final_answer", "run_python_snippet",
 })
 ```
 
@@ -176,7 +176,7 @@ Historically, Citrine used [FastMCP](https://github.com/modelcontextprotocol/pyt
 
 ### Locked Tools (Require Skill Loading)
 
-Tools like Code Intelligence (`code_ops.py`) and Git Operations (`git_ops.py`) exist in `CitrineToolBox` but are invisible to the LLM until unlocked via the `load_skill` tool. See `src/tools/builtin/` for their explicit capabilities.
+Tools like Code Intelligence (`code_ops.py`), Git Operations (`git_ops.py`), Codebase Search (`codebase_search`), and Environment Access (`get_env`) exist in `CitrineToolBox` but are invisible to the LLM until unlocked via the `load_skill` tool. See `src/tools/builtin/` for their explicit capabilities.
 
 ---
 
