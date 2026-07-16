@@ -26,7 +26,7 @@ src/tools/
     ├── __init__.py
     ├── file_ops.py          ← file_system_op, patch_file, apply_edits
     ├── code_ops.py          ← AST tools: outline, references, read_symbol, type_check
-    ├── search_ops.py        ← codebase_search, semantic index, load_skill
+    ├── search_ops.py        ← codebase_search, semantic index, list_skills, load_skill
     ├── memory_ops.py        ← session_manager, remember_fact, update_scratchpad
     ├── sys_ops.py           ← run_python_snippet, run_bash_command, get_env, final_answer, list_workspaces
     ├── git_ops.py           ← git_log, git_blame, git_commit, get_git_status, get_git_diff
@@ -71,7 +71,7 @@ This is the in-process registry used by the ReAct loop. It wraps the CitrineTool
 ```python
 DEFAULT_UNLOCKED_TOOLS: frozenset[str] = frozenset({
     "file_system_op", "session_manager", "remember_fact", "update_scratchpad",
-    "load_skill", "list_workspaces", "codebase_search", "sync_semantic_index",
+    "load_skill", "list_skills", "list_workspaces", "codebase_search", "sync_semantic_index",
     "get_env", "web_search", "read_urls", "final_answer", "run_python_snippet",
 })
 ```
@@ -152,7 +152,6 @@ Historically, Citrine used [FastMCP](https://github.com/modelcontextprotocol/pyt
 - **Strict `Literal` typing:** `codebase_search` uses strict typing (`path_glob`, `regex_pattern`, `semantic`) to programmatically enforce valid choices.
 - **rg over grep:** Auto-detects and prefers `ripgrep` for speed, falling back silently to `grep`.
 - **Path glob auto-wraps:** If the query doesn't contain `*` or `?`, it's wrapped as `*{query}*` for convenience.
-- **Auto-inject YAML frontmatter:** `PromptBuilder` parses `SKILL.md` frontmatter to auto-inject a categorized XML index instead of raw paths.
 
 #### Memory Operations (`memory_ops.py`)
 
@@ -210,7 +209,7 @@ skills/
 
 Every skill has a `SKILL.md` file with:
 
-**YAML frontmatter** (auto-injected at startup):
+**YAML frontmatter** (read by `load_skill` for metadata):
 
 ```yaml
 ---
@@ -232,72 +231,62 @@ metadata:
 allowed-tools: run_bash_command, fetch_urls
 ```
 
-### The Load Flow
+### The Discovery-Load Flow
 
 ```text
+Agent calls list_skills()
+    │
+    ▼
+search_ops.py: list_skills()
+    │
+    ├──► Reads workspace_root/.citrine/skills.yaml
+    └──► Returns: "- **name**: description" for each entry
+         (file paths are internal — never shown to agent)
+
 Agent calls load_skill("arxiv")
     │
     ▼
 search_ops.py: load_skill()
     │
-    ├──► Searches skills/ recursively for "arxiv/SKILL.md"
-    │    (case-insensitive fallback)
+    ├──► Reads workspace_root/.citrine/skills.yaml
+    ├──► Finds matching entry by name (case-insensitive)
+    ├──► Resolves path against install_dir/skills/
+    ├──► Refuses if skill is not registered in manifest
     │
     ├──► Reads SKILL.md content
-    │
     ├──► Parses "allowed-tools:" line
-    │
-        ├──► Calls registry.unlock_tool() for each declared tool
-        └──► Returns the playbook with a display-only `[UNLOCKED_TOOLS: ...]` marker
-              │
-              ▼
-         ReAct loop (agent_loop.py):
-              │
-                ├──► Drains structured registry unlock events
-                ├──► Persists them on the corresponding tool event
-                └──► Replays that field at the next turn
+    ├──► Calls registry.unlock_tool() for each declared tool
+    └──► Returns the playbook with a display-only `[UNLOCKED_TOOLS: ...]` marker
+          │
+          ▼
+     ReAct loop (agent_loop.py):
+          ├──► Drains structured registry unlock events
+          ├──► Persists them on the corresponding tool event
+          └──► Replays that field at the next turn
 ```
 
 > [!IMPORTANT]
 > `load_skill` is the only runtime authority for capability expansion. Reading a `SKILL.md` through a file tool provides instructions but does not unlock its tools. The visible marker exists for model awareness only; replay uses the structured `TurnEvent.unlocked_tools` field.
 
-### Category Descriptions
+### Workspace Skill Registry (`.citrine/skills.yaml`)
 
-`DESCRIPTION.md` files with YAML frontmatter can be placed in category directories:
-
-```yaml
----
-description: "Tools for academic research and paper discovery."
----
-```
-
-These are displayed alongside the category tag in the auto-injected `<available_skills>` block.
-
-### Session Persistence
-
-At the start of each turn, `execute_turn()` clears discovered tools and replays `unlocked_tools` from prior tool events. This means:
-
-- Skills loaded earlier in the session remain available.
-- Skills from previous sessions are NOT available (you must reload them).
-- The set of available tools is always deterministic from the session history.
-
-### Workspace-Level Filtering via `AGENTS.md`
-
-By default, Citrine displays all globally available skills to the agent under the `<available_skills>` prompt block. To scope the agent's context and prevent the listing of irrelevant skills, you can configure a filter using a YAML frontmatter list in `AGENTS.md` at the workspace root:
+Each workspace controls which skills Citrine can discover by maintaining a `.citrine/skills.yaml` manifest. This replaces the old `AGENTS.md` frontmatter `skills:` filter and the runtime `rglob` directory scan:
 
 ```yaml
----
+# .citrine/skills.yaml — Workspace skill registry
 skills:
-  - version-control
-  - code-intelligence
----
+  - name: code-intelligence
+    description: "Codebase navigation and surgical source code modification."
+    path: software-development/code-intelligence/SKILL.md
+
+  - name: version-control
+    description: "Git operations: staging, committing, branching, diffing."
+    path: software-development/version-control/SKILL.md
 ```
 
-When this frontmatter is present:
+`path` is resolved relative to `install_dir/skills/` (where the built-in `SKILL.md` files live). The agent **never sees paths** — only names and descriptions from `list_skills`.
 
-- Only the listed skills are displayed inside the `<available_skills>` block in the prompt.
-- The agent can only discover and run `load_skill` for the playbooks defined in the allowed list.
-- An empty list (`skills: []`) completely hides the `<available_skills>` prompt section, which is ideal for purely non-technical or text-focused workspaces.
+When a workspace has no `skills.yaml`, `list_skills` returns a helpful registration prompt. `load_skill` refuses to load any skill not registered in the manifest, acting as a hard security boundary.
 
 ---
 

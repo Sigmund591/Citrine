@@ -119,9 +119,9 @@ Citrine supports three persistent execution modes, switched via slash command. T
 
 | Command | Alias | Mode | Behavior |
 | :--- | :--- | :--- | :--- |
-| `/agent` | `/a` | **Agent** (default) | Full agentic execution. All tools available. AGENTS.md, FILE_TREE, skills, and scratchpad are injected into the prompt. |
+| `/agent` | `/a` | **Agent** (default) | Full agentic execution. All tools available. AGENTS.md, FILE_TREE, and scratchpad are injected into the prompt. Skills are discovered on-demand via `list_skills` → `load_skill`. |
 | `/plan` | `/p` | **Planning** | Full tool access, but the model is instructed to produce a structured plan as its response rather than immediately executing. |
-| `/chat` | — | **Conversational** | Lightweight mode. Only `final_answer` and `research_op` are available. AGENTS.md, FILE_TREE, skills, scratchpad, and failure conditions are stripped from the prompt to minimize token overhead. |
+| `/chat` | — | **Conversational** | Lightweight mode. Only `final_answer` and `research_op` are available. AGENTS.md, FILE_TREE, scratchpad, and failure conditions are stripped from the prompt to minimize token overhead. |
 
 ## Configuration
 
@@ -232,6 +232,7 @@ Controls the DreamLoop, daemon, session management, and user profile.
 ```text
 Citrine/
 ├── .citrine/                                      # Local configuration, memory databases, and logs (generated at runtime)
+│   ├── skills.yaml                                # Workspace skill registry — controls which skills Citrine can discover and load
 ├── docs/                                          # Architectural documentation and research
 │   ├── images/                                    # Diagrams and visual aids for docs
 │   ├── research/                                  # Theoretical research and background material
@@ -259,7 +260,7 @@ Citrine/
 │   ├── count_doc_tokens.py
 │   ├── run_tui_web.py
 │   └── test_prompt_visibility.py
-├── skills/                                        # Skill playbooks and specialized instructions
+├── skills/                                        # Built-in skill playbooks and specialized instructions
 │   ├── creative/
 │   ├── research/
 │   └── software-development/
@@ -299,7 +300,7 @@ Citrine/
 │   │   ├── builtin/                               # Standard filesystem and reasoning tools
 │   │   ├── code_intelligence.py                   # Code navigation and inspection tools
 │   │   ├── subprocess_utils.py                    # Helpers for running bash commands
-│   │   ├── tool_allowlist.py                      # Security filters for execution
+│   │   ├── tool_allowlist.py                      # Default unlocked tool set (includes list_skills and load_skill at startup)
 │   │   └── tool_executor.py                       # Dispatches and tracks tool execution
 │   └── ui/                                        # Textual UI components
 │       ├── bridge.py                              # Thread-safe event bus between UI and Agent

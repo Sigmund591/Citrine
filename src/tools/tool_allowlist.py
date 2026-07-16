@@ -13,6 +13,7 @@ DEFAULT_UNLOCKED_TOOLS: frozenset[str] = frozenset(
         "remember_fact",
         "update_scratchpad",
         "load_skill",
+        "list_skills",
         "list_workspaces",
         "codebase_search",
         "sync_semantic_index",

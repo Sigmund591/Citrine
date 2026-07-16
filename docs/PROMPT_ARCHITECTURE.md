@@ -56,14 +56,13 @@ Prompt caching is a critical latency and cost optimization. In Citrine, `PromptB
 │ 1. identity.md                    (primacy)     │
 │ 2. <system_file name="AGENTS.md">               │
 │ 3. required_context (additional prompt files)   │
-│ 4. <available_skills>             (metadata)    │
-│ 5. <success_criteria> / <failure_conditions>    │
+│ 4. <success_criteria> / <failure_conditions>    │
 ├─────────────────────────────────────────────────┤
 │ VOLATILE CONTEXT (Cache-Busting, Placed Last)   │
-│ 6. <system_file name="FILE_TREE.md">            │
-│ 7. <system_file name="MEMORY.md">               │
-│ 8. <system_file name="USER.md">                 │
-│ 9. <active_scratchpad>                          │
+│ 5. <system_file name="FILE_TREE.md">            │
+│ 6. <system_file name="MEMORY.md">               │
+│ 7. <system_file name="USER.md">                 │
+│ 8. <active_scratchpad>                          │
 └─────────────────────────────────────────────────┘
 ```
 
@@ -147,7 +146,7 @@ Citrine defines distinct personas to segment complex systems:
 
 ### Execution Flow Components
 
-* **Progressive Disclosure (`SKILL.md`):** Complex guidelines are disclosed as metadata-only entries in `<available_skills>`. The agent explicitly invokes `load_skill` to inject heavy instructions only when needed.
+* **Progressive Disclosure (`SKILL.md`):** Skill capabilities are never passively injected into the system prompt. The agent actively discovers available skills using `list_skills` (returns name + description only, from `.citrine/skills.yaml`) and invokes `load_skill` to inject heavy playbook instructions only when needed. This eliminates the Attention Tax of listing every skill every turn.
 * **Mid-Loop Corrections (`<system_notice>`):** The ReAct loop injects `<system_notice>` tags as `role: "user"` messages at trigger points (e.g., budget exhausted, stranded agent). The `user` role ensures reliable processing.
 * **Compaction Economics (L1×L5 Conflict):** Context compaction is an L5 survival mechanism but invalidates the L1 prefix cache. In continuous loops, compaction frequency is a strict cost/quality tradeoff dependent on the serving stack (RadixAttention vs TTL).
 

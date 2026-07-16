@@ -85,41 +85,104 @@ async def sync_semantic_index() -> str:
 
 
 
+def _read_skills_manifest() -> list[dict] | str:
+    """Read .citrine/skills.yaml from the workspace root.
+
+    Returns a list of skill dicts on success, or an error string on failure.
+    """
+    import yaml
+
+    manifest_path = get_executor().workspace_root / ".citrine" / "skills.yaml"
+    if not manifest_path.exists():
+        return (
+            "[INFO] No skill registry found for this workspace. "
+            "Create `.citrine/skills.yaml` to register skills."
+        )
+    try:
+        raw = manifest_path.read_text(encoding="utf-8")
+        data = yaml.safe_load(raw) or {}
+    except Exception as e:
+        return f"[ERROR] Failed to parse .citrine/skills.yaml: {e}"
+
+    skills = data.get("skills")
+    if not isinstance(skills, list) or len(skills) == 0:
+        return "[INFO] Skill registry is empty. Add entries to `.citrine/skills.yaml`."
+    return skills
+
+
+@toolbox.tool(
+    name="list_skills",
+    description="List available skill playbooks registered for this workspace.",
+)
+async def list_skills() -> str:
+    """Read .citrine/skills.yaml from the workspace and return a formatted skill index."""
+
+    def _blocking_io():
+        result = _read_skills_manifest()
+        if isinstance(result, str):
+            return result
+
+        lines: list[str] = []
+        for entry in result:
+            name = entry.get("name", "")
+            desc = entry.get("description", "")
+            if name:
+                lines.append(f"- **{name}**: {desc}" if desc else f"- **{name}**")
+
+        if not lines:
+            return "[INFO] Skill registry is empty."
+        return "Available skills:\n\n" + "\n".join(lines)
+
+    return await asyncio.to_thread(_blocking_io)
 
 
 @toolbox.tool(
     name="load_skill",
-    description="Load and read the playbook instructions for a specific skill. Unlocks any locked tools associated with that skill.",
+    description="Load and activate a skill playbook by name. Unlocks any tools associated with the skill.",
 )
 async def load_skill(
     skill_name: Annotated[
         str,
         Field(
-            description="The name of the skill playbook to load (e.g., 'git-ops', 'web-search')."
+            description="The name of the skill to load (e.g., 'code-intelligence', 'version-control')."
         ),
     ],
 ) -> str:
     if get_executor() is None or not hasattr(get_executor(), "install_dir"):
         return (
-            "[ERROR] No valid execution get_executor() available (missing install_dir)."
+            "[ERROR] No valid execution context available (missing install_dir)."
         )
 
     def _blocking_io():
-        skills_dir = get_executor().install_dir / "skills"
+        # Resolve skill via the workspace manifest
+        manifest = _read_skills_manifest()
+        if isinstance(manifest, str):
+            return manifest
 
-        # Simple search for the skill directory
-        matches = list(skills_dir.rglob(f"{skill_name}/SKILL.md"))
-        if not matches:
-            # Fallback: check if the exact string matches any SKILL.md parent dir
-            for p in skills_dir.rglob("SKILL.md"):
-                if p.parent.name.lower() == skill_name.lower():
-                    matches.append(p)
-                    break
+        entry = None
+        for s in manifest:
+            if str(s.get("name", "")).lower() == skill_name.lower():
+                entry = s
+                break
 
-        if not matches:
-            return f"[ERROR] Skill '{skill_name}' not found."
+        if entry is None:
+            known = ", ".join(str(s.get("name", "")) for s in manifest if s.get("name"))
+            return (
+                f"[ERROR] Skill '{skill_name}' is not registered in this workspace.\n"
+                f"Registered skills: {known}"
+            )
 
-        skill_file = matches[0]
+        rel_path = entry.get("path", "")
+        if not rel_path:
+            return f"[ERROR] Skill '{skill_name}' has no path in skills.yaml."
+
+        skill_file = get_executor().install_dir / "skills" / rel_path
+        if not skill_file.exists():
+            return (
+                f"[ERROR] Skill file not found at: {rel_path}\n"
+                f"Verify the path in .citrine/skills.yaml is correct."
+            )
+
         try:
             content = skill_file.read_text(encoding="utf-8")
             import re
@@ -146,11 +209,12 @@ async def load_skill(
                 f"[SYSTEM SUCCESS] Skill '{skill_name}' loaded!\n"
                 f"{unlocked_marker}\n"
                 f"DO NOT CALL load_skill FOR THIS SKILL AGAIN.\n\n"
-                f"--- {skill_file.relative_to(get_executor().install_dir)} ---\n"
+                f"--- {rel_path} ---\n"
                 f"{content}"
             )
         except Exception as e:
             return f"[ERROR] Could not read skill playbook: {e}"
 
     return await asyncio.to_thread(_blocking_io)
+
 

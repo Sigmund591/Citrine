@@ -75,7 +75,6 @@ Every user message initiates a **turn**. A turn is the full lifecycle from user 
    | :--- | :---: | :---: | :---: |
    | `identity.md` | ✓ | ✓ | ✓ |
    | `AGENTS.md` | ✓ | ✓ | — |
-   | `<available_skills>` | ✓ | ✓ | — |
    | `<success_criteria>` / `<failure_conditions>` | ✓ (full) | ✓ (full) | ✓ (minimal) |
    | `FILE_TREE.md` | ✓ | ✓ | — |
    | `MEMORY.md` / `USER.md` | ✓ | ✓ | ✓ |

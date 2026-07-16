@@ -1,0 +1,64 @@
+# .citrine/skills.yaml — Workspace skill registry
+# Controls which skills Citrine can discover and load in this workspace.
+# Each entry maps a skill name to a description and a path relative to
+# the Citrine install directory's skills/ folder.
+
+skills:
+  # ── Software Development ────────────────────────────────────────────
+  - name: code-intelligence
+    description: "Codebase structure investigation, symbol navigation, and surgical source code modification."
+    path: software-development/code-intelligence/SKILL.md
+
+  - name: version-control
+    description: "Git operations: staging, committing, branching, diffing, and merge conflict resolution."
+    path: software-development/version-control/SKILL.md
+
+  - name: terminal-ops
+    description: "Execute arbitrary Python code or bash commands within the secure workspace."
+    path: software-development/terminal-ops/SKILL.md
+
+  - name: test-driven-development
+    description: "TDD: enforce RED-GREEN-REFACTOR, tests before code."
+    path: software-development/test-driven-development/SKILL.md
+
+  - name: writing-plans
+    description: "Write implementation plans: bite-sized tasks, paths, code."
+    path: software-development/writing-plans/SKILL.md
+
+  - name: plan
+    description: "Plan mode: write markdown plan, no execution."
+    path: software-development/plan/SKILL.md
+
+  - name: prompt-engineering
+    description: "Prompt Engineering: Affirmative Redirection, Cache-Aware Layout, and Spotlighting."
+    path: software-development/prompt-engineering/SKILL.md
+
+  - name: tts-kokoro
+    description: "Kokoro TTS optimization: text normalization, pronunciation overrides, phoneme tuning, voice config."
+    path: software-development/tts-kokoro/SKILL.md
+
+  # ── Research ────────────────────────────────────────────────────────
+  - name: arxiv
+    description: "Search arXiv papers by keyword, author, category, or ID."
+    path: research/arxiv/SKILL.md
+
+  - name: research-paper-writing
+    description: "Write ML papers for NeurIPS/ICML/ICLR: design to submission."
+    path: research/research-paper-writing/SKILL.md
+
+  - name: polymarket
+    description: "Query Polymarket: markets, prices, orderbooks, history."
+    path: research/polymarket/SKILL.md
+
+  - name: llm-wiki
+    description: "Karpathy's LLM Wiki: build/query interlinked markdown KB."
+    path: research/llm-wiki/SKILL.md
+
+  - name: blogwatcher
+    description: "Monitor blogs and RSS/Atom feeds via blogwatcher-cli tool."
+    path: research/blogwatcher/SKILL.md
+
+  # ── Creative ────────────────────────────────────────────────────────
+  - name: ascii-art
+    description: "ASCII art: pyfiglet, cowsay, boxes, image-to-ascii."
+    path: creative/ascii-art/SKILL.md

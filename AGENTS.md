@@ -1,7 +1,4 @@
 ---
-skills:
-  - version-control
-  - code-intelligence
 ---
 <project_identity>
 

@@ -41,103 +41,6 @@ class PromptBuilder:
         except (OSError, UnicodeDecodeError):
             return ""
 
-    def _build_available_skills_block(self, workspace_root: Path, install_dir: Path) -> str:
-        skills_dir = install_dir / "skills"
-        if not skills_dir.exists():
-            return ""
-
-        # Check AGENTS.md for a skills filter list
-        allowed_skills = None
-        agents_md = workspace_root / "AGENTS.md"
-        if agents_md.exists():
-            try:
-                raw_content = agents_md.read_text(encoding="utf-8")
-                stripped = raw_content.lstrip()
-                if stripped.startswith("---"):
-                    parts = stripped.split("---", 2)
-                    if len(parts) >= 3:
-                        import yaml
-                        meta = yaml.safe_load(parts[1]) or {}
-                        if "skills" in meta and isinstance(meta["skills"], list):
-                            allowed_skills = {str(s).strip().lower() for s in meta["skills"]}
-            except Exception:
-                pass
-
-        category_descriptions = {}
-        for desc_md in skills_dir.glob("**/DESCRIPTION.md"):
-            try:
-                content = desc_md.read_text(encoding="utf-8")
-                stripped = content.lstrip()
-                if stripped.startswith("---"):
-                    parts = stripped.split("---", 2)
-                    if len(parts) >= 3:
-                        import yaml
-                        meta = yaml.safe_load(parts[1]) or {}
-                        cat_desc = meta.get("description")
-                        if cat_desc:
-                            rel = desc_md.relative_to(skills_dir)
-                            cat = "/".join(rel.parts[:-1]) if len(rel.parts) > 1 else "general"
-                            category_descriptions[cat] = str(cat_desc).strip()
-            except Exception:
-                continue
-
-        skills_by_category = {}
-        for skill_md in skills_dir.glob("**/SKILL.md"):
-            try:
-                rel_path = skill_md.relative_to(skills_dir)
-                content = skill_md.read_text(encoding="utf-8")
-                stripped = content.lstrip()
-                meta = {}
-                if stripped.startswith("---"):
-                    parts = stripped.split("---", 2)
-                    if len(parts) >= 3:
-                        import yaml
-                        meta = yaml.safe_load(parts[1]) or {}
-                
-                skill_folder_name = rel_path.parent.name
-                name = str(meta.get("name") or skill_folder_name)
-                
-                # Filter out skills not present in the allowed list
-                if allowed_skills is not None:
-                    if name.lower() not in allowed_skills and skill_folder_name.lower() not in allowed_skills:
-                        continue
-
-                description = str(meta.get("description") or "")
-
-                category_path = str(rel_path.parent.parent) if len(rel_path.parent.parts) > 1 else "general"
-                category_path = category_path.replace("\\", "/")
-
-                skills_by_category.setdefault(category_path, []).append((name, description))
-            except Exception:
-                continue
-
-        if not skills_by_category:
-            return ""
-
-        index_lines = [
-            "<available_skills>",
-            "Review these available playbooks. If a task requires one, unlock it using `load_skill(skill_name)`. Do not guess skill names.\n"
-        ]
-        
-        for category in sorted(skills_by_category.keys()):
-            cat_desc = category_descriptions.get(category, "")
-            tag_name = category.replace(" ", "-").replace("/", "-")
-            
-            if cat_desc:
-                index_lines.append(f'<{tag_name} description="{cat_desc}">')
-            else:
-                index_lines.append(f'<{tag_name}>')
-
-            for name, desc in sorted(skills_by_category[category], key=lambda x: x[0]):
-                if desc:
-                    index_lines.append(f"  - `{name}`: {desc}")
-                else:
-                    index_lines.append(f"  - `{name}`")
-                    
-            index_lines.append(f'</{tag_name}>')
-
-        index_lines.append("</available_skills>\n\n")
-        return "\n".join(index_lines)
 
     def build_master_index_prompt(
         self,
@@ -173,8 +76,6 @@ class PromptBuilder:
                 global_prompts / file_name, tag_name=file_name
             )
 
-        if active_mode != "chat":
-            system_content += self._build_available_skills_block(workspace_root, install_dir)
 
         if active_mode == "chat":
             system_content += (

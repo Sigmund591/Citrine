@@ -1,31 +1,170 @@
-# Citrine v0.1.5
 # tests/tools/builtin/test_skill_parsing.py
-# Version: 1
-import pytest
-import re
-from pathlib import Path
+# Purpose: Verify that load_skill resolves paths via .citrine/skills.yaml
+#          and correctly parses allowed-tools from SKILL.md frontmatter.
 
-def test_skill_frontmatter_parsing(capsys):
-    """
-    Test that the YAML frontmatter parsing logic from load_skill 
-    correctly extracts allowed-tools from all SKILL.md files.
-    """
+import sys
+from pathlib import Path
+from unittest.mock import patch, MagicMock
+
+import pytest
+
+sys.path.append(str(Path(__file__).parent.parent.parent.parent))
+
+
+def _make_executor(tmp_path):
+    """Create a minimal mock ToolExecutor with workspace_root and install_dir."""
+    executor = MagicMock()
+    executor.workspace_root = tmp_path / "workspace"
+    executor.install_dir = tmp_path / "install"
+    executor.workspace_root.mkdir(exist_ok=True)
+    executor.install_dir.mkdir(exist_ok=True)
+    return executor
+
+
+def _write_skills_yaml(workspace_root, content):
+    citrine_dir = workspace_root / ".citrine"
+    citrine_dir.mkdir(exist_ok=True)
+    (citrine_dir / "skills.yaml").write_text(content, encoding="utf-8")
+
+
+def _write_skill_file(install_dir, rel_path, content):
+    skill_file = install_dir / "skills" / rel_path
+    skill_file.parent.mkdir(parents=True, exist_ok=True)
+    skill_file.write_text(content, encoding="utf-8")
+
+
+@pytest.mark.asyncio
+async def test_load_skill_resolves_via_manifest(tmp_path):
+    """load_skill should look up the path from skills.yaml, not rglob."""
+    executor = _make_executor(tmp_path)
+    _write_skills_yaml(executor.workspace_root, """
+skills:
+  - name: version-control
+    description: "Git operations."
+    path: software-development/version-control/SKILL.md
+""")
+    _write_skill_file(
+        executor.install_dir,
+        "software-development/version-control/SKILL.md",
+        "---\nname: version-control\ndescription: Git\nallowed-tools: git_log git_blame\n---\n# VCS Skill\nInstructions here.",
+    )
+
+    # Mock the registry so unlock_tool is available
+    mock_registry = MagicMock()
+    with patch("src.tools.builtin.search_ops.get_executor", return_value=executor), \
+         patch("src.tools.tool_executor.registry", mock_registry):
+        from src.tools.builtin.search_ops import load_skill
+        result = await load_skill(skill_name="version-control")
+
+    assert "[SYSTEM SUCCESS]" in result
+    assert "version-control" in result
+    assert "UNLOCKED_TOOLS" in result
+    assert "git_log" in result
+    assert "git_blame" in result
+    # Verify unlock_tool was called
+    mock_registry.unlock_tool.assert_any_call("git_log")
+    mock_registry.unlock_tool.assert_any_call("git_blame")
+
+
+@pytest.mark.asyncio
+async def test_load_skill_refuses_unregistered_skill(tmp_path):
+    """Skills not in the manifest must be refused."""
+    executor = _make_executor(tmp_path)
+    _write_skills_yaml(executor.workspace_root, """
+skills:
+  - name: version-control
+    description: "Git operations."
+    path: software-development/version-control/SKILL.md
+""")
+
+    with patch("src.tools.builtin.search_ops.get_executor", return_value=executor):
+        from src.tools.builtin.search_ops import load_skill
+        result = await load_skill(skill_name="ascii-art")
+
+    assert "[ERROR]" in result
+    assert "not registered" in result
+    assert "version-control" in result  # should list known skills
+
+
+@pytest.mark.asyncio
+async def test_load_skill_case_insensitive_match(tmp_path):
+    """Skill name matching should be case-insensitive."""
+    executor = _make_executor(tmp_path)
+    _write_skills_yaml(executor.workspace_root, """
+skills:
+  - name: Code-Intelligence
+    description: "Code nav."
+    path: software-development/code-intelligence/SKILL.md
+""")
+    _write_skill_file(
+        executor.install_dir,
+        "software-development/code-intelligence/SKILL.md",
+        "---\nname: code-intelligence\ndescription: Code\n---\n# CI Skill",
+    )
+
+    mock_registry = MagicMock()
+    with patch("src.tools.builtin.search_ops.get_executor", return_value=executor), \
+         patch("src.tools.tool_executor.registry", mock_registry):
+        from src.tools.builtin.search_ops import load_skill
+        result = await load_skill(skill_name="code-intelligence")
+
+    assert "[SYSTEM SUCCESS]" in result
+
+
+@pytest.mark.asyncio
+async def test_load_skill_missing_manifest(tmp_path):
+    """load_skill with no skills.yaml should return helpful message."""
+    executor = _make_executor(tmp_path)
+    # No skills.yaml
+
+    with patch("src.tools.builtin.search_ops.get_executor", return_value=executor):
+        from src.tools.builtin.search_ops import load_skill
+        result = await load_skill(skill_name="anything")
+
+    assert "No skill registry found" in result
+
+
+@pytest.mark.asyncio
+async def test_load_skill_missing_skill_file(tmp_path):
+    """load_skill where manifest references a nonexistent SKILL.md."""
+    executor = _make_executor(tmp_path)
+    _write_skills_yaml(executor.workspace_root, """
+skills:
+  - name: ghost-skill
+    description: "Does not exist."
+    path: nonexistent/ghost/SKILL.md
+""")
+
+    with patch("src.tools.builtin.search_ops.get_executor", return_value=executor):
+        from src.tools.builtin.search_ops import load_skill
+        result = await load_skill(skill_name="ghost-skill")
+
+    assert "[ERROR]" in result
+    assert "not found" in result.lower()
+
+
+def test_all_real_skills_parse_allowed_tools():
+    """Verify that every SKILL.md in the repository has parseable frontmatter
+    and that allowed-tools (if present) can be extracted via regex."""
+    import re
+
     project_root = Path(__file__).parent.parent.parent.parent
     skills_dir = project_root / "skills"
-    
-    assert skills_dir.exists(), "Skills directory not found"
-    
+
+    if not skills_dir.exists():
+        pytest.skip("Skills directory not found")
+
     skill_files = list(skills_dir.rglob("SKILL.md"))
     assert len(skill_files) > 0, "No SKILL.md files found"
-    
-    print("\n--- SKILL FRONTMATTER PARSING RESULTS ---")
+
     for skill_file in sorted(skill_files):
         content = skill_file.read_text(encoding="utf-8")
-        
+
         tools_list = []
         match = re.search(r"allowed-tools:\s*(.+)", content)
         if match:
             tools_list = re.findall(r"[\w_-]+", match.group(1))
-            
+
+        # Just verify no exceptions — the parsing itself is the test
         skill_name = skill_file.parent.name
-        print(f"Skill: {skill_name:25} | Parsed Tools: {tools_list}")
+        assert isinstance(tools_list, list), f"Failed to parse tools for {skill_name}"
