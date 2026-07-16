@@ -5,7 +5,8 @@ import pytest
 import hashlib
 from unittest.mock import Mock, AsyncMock
 
-from src.agents.agent_loop import ReActAgent, TurnBudget, _sig
+from src.agents.agent_loop import ReActAgent, TurnBudget
+from src.agents.stagnation import _sig
 
 def test_thought_failure_unreachable():
     """Bug 1: Proves thought_failure logic is unreachable."""

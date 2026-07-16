@@ -22,6 +22,13 @@ def test_prompt_visibility_pipeline(tmp_path: Path):
     prompts_dir = install_dir / ".citrine" / "prompts"
     prompts_dir.mkdir(parents=True)
     (prompts_dir / "identity.md").write_text("Mock Identity", encoding="utf-8")
+    (prompts_dir / "success_criteria.md").write_text(
+        "<success_criteria>\nMock criteria.\n</success_criteria>", encoding="utf-8"
+    )
+    (prompts_dir / "scratchpad_notice.md").write_text(
+        "<system_notice>\nUse the `update_scratchpad` tool. Session: [session_id]\n</system_notice>",
+        encoding="utf-8",
+    )
     
     citrine_local = workspace_root / ".citrine"
     citrine_local.mkdir(parents=True)
@@ -38,15 +45,6 @@ def test_prompt_visibility_pipeline(tmp_path: Path):
         required_context=[],
         session_id="test_session_123",
         active_mode="agent"
-    )
-    
-    # Manually append the scratchpad notice that agent_loop.py adds
-    prompt += (
-        "\n\n<system_notice>\n"
-        f"You have a live scratchpad at `.citrine/sessions/test_session_123/scratchpad.md`. "
-        "Use the `update_scratchpad` tool to update this scratchpad "
-        "as a running list of 'Things I am currently working on this hour'.\n"
-        "</system_notice>"
     )
     
     # Assert structural elements in Master Index

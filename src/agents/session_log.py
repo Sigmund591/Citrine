@@ -1,8 +1,23 @@
 # Citrine v0.1.5
 # src/agents/session_log.py
-# Version: 1
-# Purpose: Owns typed turn events, session migration, and context projection.
+# Version: 2
+# Purpose: Typed turn-event storage and context projection pipeline.
 # Primary: SessionLog, TurnEvent
+#
+# Owns:
+#   - TurnEvent dataclass and the append/query API for session history.
+#   - to_request() projection pipeline: _project_to_messages → _stamp_metadata
+#     → _auto_frame_large_payloads → manage_context_budget → _cleanup.
+#   - Metadata stamping ([Metadata: Time=... | Turn=N] prefixes).
+#   - Auto-framing large user payloads as <context_document> blocks.
+#   - v1 adapter for legacy session migration (to_v1_adapter).
+#   - Disk serialization/deserialization (to_disk / from_disk).
+#
+# Does NOT own:
+#   - The context budget algorithm itself (history.py: manage_context_budget).
+#   - Token estimation (llm_utils.estimate_tokens — single source of truth).
+#   - Session directory layout or file paths (memory_scribe.py).
+#   - Appending events — callers (agent_loop.py) decide *when* to append.
 
 from dataclasses import dataclass, field, asdict
 from typing import Any, Literal
@@ -158,43 +173,88 @@ class SessionLog:
         Absorbs metadata stamping, tool-result wrapping, context budgeting,
         and auto-framing. Does NOT mutate the underlying events.
 
+        Runs as an ordered pipeline of small steps (each testable/readable in
+        isolation) rather than one method doing everything inline:
+          1. `_project_to_messages`   — schema projection only (one message
+             per event, tagged with a transient `_kind` for the later steps).
+          2. `_stamp_metadata`        — `[Metadata: ...]` prefixes + the
+             `<tool_result>` wrapper for user/tool messages.
+          3. `_auto_frame_large_payloads` — wraps oversized user messages in
+             `<context_document>`. Must run AFTER stamping (frames the fully
+             stamped content) and populates `_tokens` so the budget pass
+             below doesn't need to re-estimate it.
+          4. Insert the system message BEFORE trimming so its (large) token
+             count is charged against the context budget.
+          5. `manage_context_budget` — the SOLE trimming pass (hollows old
+             tool results / drops old turns). Callers must not re-trim, and
+             anything appended afterwards (ephemeral notices, semantic
+             injection) must be small relative to reserve_tokens.
+          6. `_cleanup_internal_fields` — strips the transient `_kind` /
+             `_tokens` keys before the payload leaves this method.
+
         Args:
             payload_token_threshold: user messages estimated above this many
                 tokens get Auto-Framed as a <context_document>. Wired to
                 config `agent.payload_token_threshold`.
         """
         from src.agents.history import manage_context_budget
-        from src.core.llm_utils import estimate_tokens as _estimate_tokens_str
 
-        payload = []
+        payload = self._project_to_messages()
+        self._stamp_metadata(payload)
+        self._auto_frame_large_payloads(payload, payload_token_threshold)
+
+        if system_content:
+            payload.insert(0, {"role": "system", "content": system_content})
+
+        manage_context_budget(payload, context_window, reserve_tokens)
+
+        self._cleanup_internal_fields(payload)
+
+        return payload
+
+    def _project_to_messages(self) -> list[dict]:
+        """Convert each TurnEvent into its base Litellm message dict.
+
+        One message per event, same order, no metadata stamping and no
+        auto-framing yet. Each message is tagged with a transient `_kind`
+        field (and `_timestamp`/`_turn` for user/tool messages) so the later
+        pipeline steps know which events are stampable without re-deriving
+        that from the projected `role` (both "user"-kind and "notice"-kind
+        events project to role "user", but only "user" gets a stamp).
+        """
+        payload: list[dict[str, Any]] = []
         for e in self.events:
             msg: dict[str, Any]
             if e.kind == "notice":
-                content = f"<system_notice>\n{e.content}\n</system_notice>"
-                msg = {"role": "user", "content": content}
+                msg = {
+                    "role": "user",
+                    "content": f"<system_notice>\n{e.content}\n</system_notice>",
+                    "_kind": "notice",
+                }
             elif e.kind == "user":
-                content = f"[Metadata: Time={e.timestamp} | Turn={e.turn}]\n{e.content}"
-                msg = {"role": "user", "content": content}
-
-                # Auto-Framing for large payloads
-                tokens = _estimate_tokens_str(content) + 50
-                if tokens > payload_token_threshold and "<context_document" not in content:
-                    content = f"<context_document>\n{content}\n</context_document>\n\n<system_notice>\nThe user has provided a large data payload above. Please analyze the document and fulfill any instructions provided within the text.\n</system_notice>"
-                    msg["content"] = content
-                    msg["_tokens"] = _estimate_tokens_str(content) + 50
-                else:
-                    msg["_tokens"] = tokens
-
+                msg = {
+                    "role": "user",
+                    "content": e.content,
+                    "_kind": "user",
+                    "_timestamp": e.timestamp,
+                    "_turn": e.turn,
+                }
             elif e.kind == "assistant":
-                msg = {"role": "assistant", "content": e.content.strip() if e.content else ""}
+                msg = {
+                    "role": "assistant",
+                    "content": e.content.strip() if e.content else "",
+                    "_kind": "assistant",
+                }
                 if e.tool_calls:
                     msg["tool_calls"] = e.tool_calls
             elif e.kind == "tool":
-                content = (
-                    f"[Metadata: Time={e.timestamp} | Turn={e.turn}]\n"
-                    f"<tool_result>\n{e.content}\n</tool_result>"
-                )
-                msg = {"role": "tool", "content": content}
+                msg = {
+                    "role": "tool",
+                    "content": e.content,
+                    "_kind": "tool",
+                    "_timestamp": e.timestamp,
+                    "_turn": e.turn,
+                }
                 if e.name:
                     msg["name"] = e.name
                 if e.tool_call_id:
@@ -204,20 +264,53 @@ class SessionLog:
 
             payload.append(msg)
 
-        # Insert the system message BEFORE trimming so its (large) token count
-        # is charged against the context budget. manage_context_budget pins the
-        # system message and the first user message, so neither is ever dropped.
-        if system_content:
-            payload.insert(0, {"role": "system", "content": system_content})
+        return payload
 
-        # Single trimming pass (hollows old tool results / drops old turns).
-        # This is the ONLY place trimming runs — callers must not re-trim, and
-        # anything appended to the returned list afterwards (ephemeral notices,
-        # semantic injection) must be small relative to reserve_tokens.
-        manage_context_budget(payload, context_window, reserve_tokens)
+    def _stamp_metadata(self, payload: list[dict]) -> None:
+        """Prefix user/tool message content with a `[Metadata: ...]` stamp and
+        wrap tool content in `<tool_result>` tags. Mutates in place; consumes
+        (pops) the transient `_timestamp`/`_turn` fields. Notice and assistant
+        messages carry no stamp and are left untouched."""
+        for msg in payload:
+            kind = msg.get("_kind")
+            if kind == "user":
+                msg["content"] = (
+                    f"[Metadata: Time={msg.pop('_timestamp')} | Turn={msg.pop('_turn')}]\n{msg['content']}"
+                )
+            elif kind == "tool":
+                msg["content"] = (
+                    f"[Metadata: Time={msg.pop('_timestamp')} | Turn={msg.pop('_turn')}]\n"
+                    f"<tool_result>\n{msg['content']}\n</tool_result>"
+                )
 
-        # Cleanup internal _tokens field
+    def _auto_frame_large_payloads(self, payload: list[dict], payload_token_threshold: int) -> None:
+        """Wrap oversized `user`-kind messages in a `<context_document>` block.
+
+        Must run AFTER `_stamp_metadata` (frames the fully-stamped content)
+        and BEFORE `manage_context_budget` (the `_tokens` estimate set here
+        feeds directly into that budget pass, which reuses cached `_tokens`
+        instead of re-estimating)."""
+        from src.core.llm_utils import estimate_tokens as _estimate_tokens_str
+
+        for msg in payload:
+            if msg.get("_kind") != "user":
+                continue
+            content = msg["content"]
+            tokens = _estimate_tokens_str(content) + 50
+            if tokens > payload_token_threshold and "<context_document" not in content:
+                content = (
+                    f"<context_document>\n{content}\n</context_document>\n\n"
+                    "<system_notice>\nThe user has provided a large data payload above. "
+                    "Please analyze the document and fulfill any instructions provided within the text.\n</system_notice>"
+                )
+                msg["content"] = content
+                msg["_tokens"] = _estimate_tokens_str(content) + 50
+            else:
+                msg["_tokens"] = tokens
+
+    def _cleanup_internal_fields(self, payload: list[dict]) -> None:
+        """Strip transient pipeline-only keys before the payload is returned."""
         for msg in payload:
             msg.pop("_tokens", None)
+            msg.pop("_kind", None)
 
-        return payload

@@ -49,6 +49,9 @@ def test_prompt_still_includes_identity_and_agents_md(tmp_path):
     prompts_dir = install_dir / ".citrine" / "prompts"
     prompts_dir.mkdir(parents=True)
     (prompts_dir / "identity.md").write_text("You are Citrine.", encoding="utf-8")
+    (prompts_dir / "success_criteria.md").write_text(
+        "<success_criteria>\nMock criteria.\n</success_criteria>", encoding="utf-8"
+    )
 
     agents_md = workspace_root / "AGENTS.md"
     agents_md.write_text("---\n---\nWorkspace rules here", encoding="utf-8")

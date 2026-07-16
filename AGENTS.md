@@ -128,4 +128,23 @@ These rules codify anti-patterns that were identified and resolved. Do not reint
 
 - **Delete dead code entirely.** If a function has no callers, remove it completely since Git preserves history. Ensure the codebase remains clean of commented-out code blocks or "currently disabled" features.
 
+### Module Boundaries (Separation of Concerns)
+
+Every core module has a purpose header with explicit `# Owns:` and `# Does NOT own:` boundary markers. **Read the header before modifying a file.** These are the authoritative contracts:
+
+- **agent_loop.py** — Owns the ReAct iteration cycle. Does NOT own turn setup (`turn_bootstrap.py`), stagnation detection (`stagnation.py`), JSON argument sanitization (`tool_parser.py`), stream content filtering (`stream_filters.py`), or prompt policy text (`.citrine/prompts/` files).
+- **turn_bootstrap.py** — Owns pre-loop per-turn setup: directory creation, tool-unlock replay, semantic injection, prompt assembly. Does NOT own the iteration loop or session state binding.
+- **stagnation.py** — Owns the hash-based loop detection algorithm. Does NOT own tool dispatch, session log appends, or UI notification.
+- **stream_filters.py** — Owns `TTSContentFilter` (code-fence tracking) and `ThinkTagAbsorber` (inline `<think>` reclassification). Does NOT own panel lifecycle, raw log buffers, or full-text TTS cleanup (`tts_parser.py`).
+- **streaming.py** — Owns panel lifecycle and chunk batching. Does NOT own content filtering (delegates to `stream_filters.py`).
+- **session_log.py** — Owns typed event storage and the `to_request()` projection pipeline (`_project → _stamp → _auto_frame → trim → _cleanup`). Does NOT own the trimming algorithm itself (`history.py`).
+- **prompt_builder.py** — Owns loading prompt files and fallback constants. Does NOT own prompt text authoring — edit `.citrine/prompts/*.md` files, not Python code.
+- **tool_parser.py** — Owns all tool-call input validation: `sanitize_json_arguments()` for JSON and `extract_xml_tools()` for XML. Does NOT own tool dispatch.
+- **tool_executor.py** — Owns the tool registry and workspace sandbox. Session state mutations go through `bind_session()` exclusively — never assign `session_id` or `session_dir` directly.
+- **memory_scribe.py** — Owns session filesystem layout, turn writes, and tool result archival (`archive_if_large`). Does NOT own session log events or context trimming.
+- **main.py** — Owns TUI lifecycle, wiring, and session transitions. Does NOT own agent logic, prompt assembly, or LLM request construction. Exit summarization is delegated to `session_summarizer.py`.
+- **session_summarizer.py** — Owns the exit-time LLM summarization pipeline. Does NOT own writing the summary file or UI updates.
+
+**Rule:** If you need logic that a module's header says it "does NOT own," put it in the module that *does* own it — or create a new module with its own boundary header. Do not inline cross-concern logic to avoid adding a dependency.
+
 </architecture_guardrails>

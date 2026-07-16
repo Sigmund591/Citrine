@@ -1,11 +1,26 @@
 # Citrine v0.1.5
 # src/memory/memory_scribe.py
-# Version: 3
-# Purpose: Writes structured session data (turns and artifacts) to the session directory.
-# Primary: MemoryScribe class managing session paths and file operations.
+# Version: 4
+# Purpose: Session filesystem layout and structured data persistence.
+# Primary: MemoryScribe
+#
+# Owns:
+#   - Session directory structure (.citrine/sessions/<id>/turns/turn_*/).
+#   - Turn context creation (create_turn_context → directory + metadata).
+#   - Writing turn data to disk (write_turn, log_raw_request/response).
+#   - Tool result archival (archive_if_large — truncate + save full output).
+#   - Artifact file writes (write_artifact).
+#   - Session chronology retrieval (get_session_chronology).
+#
+# Does NOT own:
+#   - Session log event storage or projection (session_log.py).
+#   - Context budget or trimming (history.py).
+#   - Agent loop iteration or tool dispatch (agent_loop.py).
+#   - Session state binding on ToolExecutor (callers use bind_session).
 
 import asyncio
 import os
+import uuid
 from pathlib import Path
 from datetime import datetime
 from typing import Optional, Any, TYPE_CHECKING
@@ -213,6 +228,32 @@ class MemoryScribe:
             import logging
 
             logging.getLogger(__name__).error(f"Failed to log turn to FTS: {e}")
+
+    async def archive_if_large(
+        self, tool_name: str, result: str, output_folder: str, max_chars: int
+    ) -> str:
+        """Archive an oversized tool result to disk, returning a truncated stand-in.
+
+        Mirrors the tool-result cap policy (Layer 1 of the context hygiene
+        pipeline, see docs/REACT_LOOP.md): results over `max_chars` are saved
+        in full as an artifact under `tool_results/` (a sibling of
+        `output_folder`, the turn's Artifacts dir) and replaced with a
+        truncated excerpt plus a pointer to the saved file. Results at or
+        under the limit are returned unchanged.
+        """
+        if len(result) <= max_chars:
+            return result
+
+        safe_name = f"tool_out_{tool_name}_{uuid.uuid4().hex[:8]}.txt"
+        tool_results_path = str(Path(output_folder).parent / "tool_results")
+        out_path = await self.write_artifact(safe_name, result, tool_results_path)
+
+        compact = llm_utils.truncate_output(result, max_chars=max_chars)
+        return (
+            compact
+            + f"\n<system_notice>OUTPUT TOO LARGE: The full output ({len(result)} chars) was saved to "
+            f"{out_path}. Do not re-run the same command. Instead, use grep/search tools, or read specific line ranges.</system_notice>\n"
+        )
 
     async def write_artifact(
         self, safe_name: str, content: str, output_folder: str

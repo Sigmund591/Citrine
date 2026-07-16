@@ -90,8 +90,7 @@ class SessionMixin:
         self.turns_folder = str(self.scribe.turns_dir)
         tool_executor = getattr(self, "tool_executor", None)
         if tool_executor is not None:
-            tool_executor.session_id = self.session_id
-            tool_executor.session_dir = self.scribe.session_dir
+            tool_executor.bind_session(self.session_id)
         agent = getattr(self, "agent", None)
         if agent:
             agent.scribe = self.scribe

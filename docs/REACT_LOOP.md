@@ -18,13 +18,17 @@ The ReAct system spans several files:
 
 | File | Responsibility |
 | --- | --- |
-| [`agent_loop.py`](src/agents/agent_loop.py) | The `ReActAgent` class: turn setup, the main loop, tool dispatch, budget enforcement, stuck-agent recovery. Uses `DispatchResult` / `TurnContext` dataclasses for structured state flow. |
+| [`agent_loop.py`](src/agents/agent_loop.py) | The `ReActAgent` class: turn setup delegation, the main loop, tool dispatch, budget enforcement, stuck-agent recovery. Uses `DispatchResult` / `TurnContext` dataclasses for structured state flow. |
+| [`turn_bootstrap.py`](src/agents/turn_bootstrap.py) | `bootstrap_turn()`: turn directory creation, tool-unlock replay (`replay_tool_unlocks()`), system prompt assembly, and semantic auto-injection — everything `execute_turn` needs before the loop can start. |
+| [`stagnation.py`](src/agents/stagnation.py) | `StagnationDetector`: signature-hash based repeat-call loop detection, one stateful instance per turn. |
 | [`interfaces.py`](src/agents/interfaces.py) | Defines `AgentUIBridge` protocol establishing the formal typing boundary between the agent and the TUI |
 | [`session_log.py`](src/agents/session_log.py) | Owns typed turn events, v1 session migration, and projection into an LLM-compatible request without mutating stored history. |
 | [`history.py`](src/agents/history.py) | Context hygiene: unified `manage_context_budget()` (two-phase hollowing + trimming), history append |
 | [`llm_utils.py`](src/core/llm_utils.py) | Canonical `estimate_tokens()` function (all callers route here), plus `truncate_output()` / `truncate_head()` |
 | [`streaming.py`](src/agents/streaming.py) | `StreamHandler`: real-time streaming, thinking/agent panel management, TTS routing |
-| [`tool_parser.py`](src/kernel/tool_parser.py) | Regex-based XML tool-call extraction from raw text output |
+| [`stream_filters.py`](src/agents/stream_filters.py) | `TTSContentFilter` (code-fence-aware TTS text filtering) and `ThinkTagAbsorber` (inline `<think>` tag reclassification), both stateful per-stream. |
+| [`tool_parser.py`](src/kernel/tool_parser.py) | Regex-based XML tool-call extraction from raw text output, plus `sanitize_json_arguments()` for tool-call argument validation. |
+| [`session_summarizer.py`](src/agents/session_summarizer.py) | `summarize_session()`: the exit-time LLM summarization pipeline used by `main.py`. |
 | [`schemas.py`](src/core/schemas.py) | `KernelRequest` / `KernelResponse`: Pydantic-validated payloads for all LLM communication |
 
 ### Dependency Flow
@@ -33,7 +37,10 @@ The ReAct system spans several files:
 User Message
     │
     ▼
-execute_turn()          ◄── Turn setup, session scoping, semantic injection
+execute_turn()          ◄── Delegates setup to bootstrap_turn()
+    │
+    ├──► bootstrap_turn()                 ◄── Turn dir creation, tool-unlock replay,
+    │                                          system prompt assembly, semantic injection
     │
     ▼
 run_loop()              ◄── The bounded ReAct loop (max N iterations)
@@ -48,7 +55,7 @@ run_loop()              ◄── The bounded ReAct loop (max N iterations)
     │
     ├──► Tool dispatch (registry.dispatch)
     │
-    ├──► Loop detection (_sig + result hashing)
+    ├──► Loop detection (StagnationDetector)
     │
     └──► Stuck-agent recovery (_handle_stuck_agent)
 ```
@@ -59,13 +66,15 @@ run_loop()              ◄── The bounded ReAct loop (max N iterations)
 
 Every user message initiates a **turn**. A turn is the full lifecycle from user input to final agent response. Here is exactly what happens, in order:
 
-### Phase 1: Turn Setup (`execute_turn`)
+### Phase 1: Turn Setup (`execute_turn` + `bootstrap_turn`)
+
+`execute_turn` delegates all pre-loop setup to `bootstrap_turn()` ([`turn_bootstrap.py`](src/agents/turn_bootstrap.py)), which returns a `TurnSetup` (turn_id, turn_dir, tool_results_dir, system_content, injected_memory). Here is exactly what happens, in order:
 
 1. **Turn ID**: A UUID is generated. This is the primary key for telemetry, artifact paths, and session logs.
 
-2. **Session Scoping**: A turn directory is created under `.citrine/sessions/{session_id}/turns/{turn_id}/`. The tool executor's `session_dir` and `output_folder` are pointed here.
+2. **Session Scoping**: A turn directory is created under `.citrine/sessions/{session_id}/turns/{turn_id}/`. `execute_turn` then calls `tool_executor.bind_session()` to point the executor's `session_dir` at this turn's `tool_results` subdirectory — the single mutation point for that state (see [Tool System](TOOL_SYSTEM.md)).
 
-3. **Tool Scope Reset**: Previously discovered tools are cleared, then replayed from the `unlocked_tools` field on prior tool events. The field is populated from registry unlock events, rather than text in a tool result, so untrusted output cannot grant capabilities by forging a marker.
+3. **Tool Scope Reset**: `replay_tool_unlocks()` clears previously discovered tools, then replays them from the `unlocked_tools` field on prior tool events. The field is populated from registry unlock events, rather than text in a tool result, so untrusted output cannot grant capabilities by forging a marker.
 
 4. **Raw Logging**: The user's goal is appended to `session_raw.log` with a timestamp header.
 
@@ -78,7 +87,10 @@ Every user message initiates a **turn**. A turn is the full lifecycle from user 
    | `<success_criteria>` / `<failure_conditions>` | ✓ (full) | ✓ (full) | ✓ (minimal) |
    | `FILE_TREE.md` | ✓ | ✓ | — |
    | `MEMORY.md` / `USER.md` | ✓ | ✓ | ✓ |
-   | Scratchpad notice | ✓ | ✓ | — |
+   | Scratchpad notice + `<active_scratchpad>` | ✓ | ✓ | — |
+   | `<mode>` block (`mode_chat.md` / `mode_plan.md`) | — | ✓ | ✓ |
+
+   All of these prompt fragments live under `.citrine/prompts/` (see [Prompt Architecture](PROMPT_ARCHITECTURE.md)) and are optional except `<success_criteria>`, which falls back to a hard-coded default if its file is missing — the `final_answer` terminal-contract instruction must always reach the model.
 
 6. **Semantic Auto-Injection (Level 3 Memory)**: If the user's message is longer than 5 characters and a `SemanticSearchManager` is available:
    - The top-K most relevant memory chunks are retrieved.
@@ -87,9 +99,9 @@ Every user message initiates a **turn**. A turn is the full lifecycle from user 
 
 ### Phase 2: The Loop (`run_loop`)
 
-If not in `/chat` mode, the scratchpad notice is appended to the system content. A `<mode>` XML block is then injected for `/plan` or `/chat` modes to declare intent to the model. `SessionLog.to_request()` builds the initial request payload from durable turn events.
+`run_loop` receives the fully-assembled `system_content` from `bootstrap_turn` and does not append any further prompt content itself — it only runs the ReAct loop. `SessionLog.to_request()` builds the initial request payload from durable turn events.
 
-The loop runs for up to `turn_max_iterations` iterations (default: 20). In `/chat` mode, the `KernelRequest` `tools` field is restricted to `{final_answer, web_search, read_urls}` on every iteration regardless of budget state — this is enforced architecturally, not via prompt text. Budget state is tracked by a single `TurnBudget` object, which encapsulates soft limit, hard limit (2× soft), max iterations, tools_used, and stranded_count.
+The loop runs for up to `turn_max_iterations` iterations (default: 20). In `/chat` mode, the `KernelRequest` `tools` field is restricted to `{final_answer, web_search, read_urls}` on every iteration regardless of budget state — this is enforced architecturally, not via prompt text. Budget state is tracked by a single `TurnBudget` object, which encapsulates soft limit, hard limit (2× soft), max iterations, tools_used, and stranded_count. A `StagnationDetector` instance (see below) tracks repeat-call loop detection for the turn's lifetime.
 
 ### Phase 3: Finalization
 
@@ -198,13 +210,13 @@ If the model returned tool calls and the budget isn't blown:
 
 5. **Directory tree rendering**: If the tool was `file_system_op` with action `list`, the result is rendered as a visual tree in the UI.
 
-6. **Tool-result cap**: Results larger than `agent.max_tool_result_chars` are truncated before they enter the session log. The complete result is saved under the turn's `tool_results/` directory and the truncated result includes its path. Note: `file_system_op` with action `read` handles its own smart "Top & Tail" truncation natively and is guaranteed to stay under this limit, bypassing the generic fallback while preserving context.
+6. **Tool-result cap**: Results larger than `agent.max_tool_result_chars` are truncated before they enter the session log via `MemoryScribe.archive_if_large()`. The complete result is saved under the turn's `tool_results/` directory and the truncated result includes its path. Note: `file_system_op` with action `read` handles its own smart "Top & Tail" truncation natively and is guaranteed to stay under this limit, bypassing the generic fallback while preserving context.
 
 7. **Message assembly**: The tool result is wrapped in `<tool_result>` tags and appended to `request_messages` with the matching `tool_call_id`.
 
 ### 5. Loop Detection
 
-After processing all tool calls in an iteration, the loop compares the current iteration's *signature set* against the previous iteration's.
+After processing all tool calls in an iteration, a per-turn `StagnationDetector` ([`stagnation.py`](src/agents/stagnation.py)) compares the current iteration's *signature set* against the previous iteration's. Each tool call records its signature via `record_call()`; `check_iteration()` runs once after all calls in the iteration finish.
 
 A signature is: `SHA1(tool_name + sorted_args_json) + "|" + SHA1(tool_result)`
 
@@ -266,7 +278,7 @@ Context management is arguably the most opinionated part of the system. The phil
 
 | Layer | Mechanism | When |
 | --- | --- | --- |
-| **Layer 1: Tool output truncation** | `_truncate_and_save_tool_result()` in `agent_loop.py` | Proactively, on every tool call before its result enters the message list |
+| **Layer 1: Tool output truncation** | `MemoryScribe.archive_if_large()` | Proactively, on every tool call before its result enters the message list |
 | **Layer 2: Context budget management** | `manage_context_budget()` in `history.py` | Every iteration, before generation. Phase 1 hollows old tool results; Phase 2 drops oldest messages if still over budget. |
 
 All token estimation flows through a single canonical function: `estimate_tokens()` in `llm_utils.py`, which uses a consistent `len(text) // 4` heuristic. This ensures budget decisions are coherent across all layers.

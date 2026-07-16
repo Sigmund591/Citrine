@@ -1,6 +1,20 @@
 # Citrine v0.1.5
 # src/agents/streaming.py
-# Purpose: Encapsulates streaming from the kernel, parsing reasoning tags, and updating the UI via callbacks.
+# Purpose: Stream lifecycle manager — consumes kernel chunks and routes them
+#          to UI panels with batched flushing.
+#
+# Owns:
+#   - Panel open/close/finalize lifecycle (kind transitions).
+#   - Chunk batching with configurable flush intervals.
+#   - Raw log buffer assembly (raw_buffer_list for debug/telemetry).
+#   - Dispatching TTS buffer to the on_tts_speak callback on kind switch.
+#   - Live token-rate telemetry updates during the stream.
+#
+# Does NOT own:
+#   - TTS content filtering (stream_filters.py: TTSContentFilter).
+#   - Inline <think> tag reclassification (stream_filters.py: ThinkTagAbsorber).
+#   - Tool-call extraction from text (tool_parser.py).
+#   - Agent loop iteration or tool dispatch (agent_loop.py).
 
 import time
 from typing import Optional, Any, Callable
@@ -8,6 +22,7 @@ import asyncio
 
 from src.core.schemas import KernelRequest
 from src.kernel.kernel_adapter import KernelAdapter
+from src.agents.stream_filters import TTSContentFilter, ThinkTagAbsorber
 
 
 class StreamHandler:
@@ -58,7 +73,7 @@ class StreamHandler:
         last_flush = start_time
         pending_text: str = ""
         pending_kind: Optional[str] = None
-        in_code_block = False
+        tts_filter = TTSContentFilter()
         tts_buffer = ""
 
         def open_panel(kind: str) -> None:
@@ -84,7 +99,7 @@ class StreamHandler:
         def dispatch_event(kind: str, text: str) -> None:
             """Route a (kind, text) event from the parser to the UI, batching chunks."""
             nonlocal current_kind, pending_text, pending_kind, last_flush
-            nonlocal in_code_block, tts_buffer
+            nonlocal tts_buffer
             if not text:
                 return
 
@@ -120,16 +135,7 @@ class StreamHandler:
                 agent_list.append(text)
 
                 # Toggle code block tracking so she doesn't read Python aloud.
-                # Count fence markers to handle chunks with multiple ``` correctly.
-                fence_count = text.count("```")
-                if fence_count > 0:
-                    for _ in range(fence_count):
-                        if not in_code_block:
-                            tts_buffer += " Code snippet provided. "
-                        in_code_block = not in_code_block
-
-                if not in_code_block and "```" not in text:
-                    tts_buffer += text
+                tts_buffer += tts_filter.filter(text)
 
             if kind not in ("hidden", "tool_call"):
                 pending_text += text
@@ -140,8 +146,7 @@ class StreamHandler:
         current_kind = None
         api_current_kind = None
         pending_kind = None
-        force_thinking = False
-        tag_holdback = ""
+        think_absorber = ThinkTagAbsorber()
 
         try:
             async for chunk in self.kernel.generate_stream(request):
@@ -171,28 +176,7 @@ class StreamHandler:
                     api_current_kind = api_kind
 
                     # UI Presentation logic
-                    ui_kind = api_kind
-                    if ui_kind == "agent":
-                        text_to_process = tag_holdback + text
-                        tag_holdback = ""
-                        
-                        if "<" in text_to_process:
-                            last_open = text_to_process.rfind("<")
-                            if ">" not in text_to_process[last_open:] and len(text_to_process) - last_open < 10:
-                                tag_holdback = text_to_process[last_open:]
-                                text_to_process = text_to_process[:last_open]
-
-                        if "<think>" in text_to_process:
-                            force_thinking = True
-                            text_to_process = text_to_process.replace("<think>", "").lstrip()
-                        if "</think>" in text_to_process:
-                            force_thinking = False
-                            text_to_process = text_to_process.replace("</think>", "").strip()
-                            
-                        if force_thinking:
-                            ui_kind = "thinking"
-                            
-                        text = text_to_process
+                    ui_kind, text = think_absorber.process(api_kind, text)
 
                     dispatch_event(ui_kind, text)
                 else:

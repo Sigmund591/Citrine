@@ -1,7 +1,22 @@
 # Citrine v0.1.5
 # src/kernel/prompt_builder.py
-# Version: 1
-# Purpose: Builds the master system index by layering identity, context, and protocol prompts.
+# Version: 2
+# Purpose: Assembles the master system prompt from .citrine/prompts/ files.
+#
+# Owns:
+#   - Loading and caching prompt files (identity, AGENTS.md, success criteria,
+#     mode blocks, scratchpad notice, FILE_TREE, MEMORY, USER.md).
+#   - YAML frontmatter stripping from loaded files.
+#   - Hardcoded fallback constants (_DEFAULT_SUCCESS_CRITERIA*) used ONLY
+#     when the corresponding .md file is missing.
+#   - Active scratchpad content injection (reads live scratchpad.md).
+#   - [session_id] placeholder replacement in loaded templates.
+#
+# Does NOT own:
+#   - Prompt text authoring — edit .citrine/prompts/*.md files, not Python.
+#   - Semantic memory injection (turn_bootstrap.py appends RAG results).
+#   - Context budget / trimming (session_log.py → history.py).
+#   - Agent behavioral policy enforcement (the model follows the prompts).
 
 import os
 from pathlib import Path
@@ -9,6 +24,39 @@ from typing import Optional
 
 
 class PromptBuilder:
+    # Terminal-contract safety net (see tests/kernel/test_terminal_contract.py
+    # and AGENTS.md "Terminal Contracts & Think Channels"): the final_answer
+    # instruction MUST reach the model even if an operator's
+    # `.citrine/prompts/success_criteria*.md` is missing or misconfigured.
+    # These mirror the default `.citrine/prompts/success_criteria*.md` files
+    # and are used ONLY as a fallback when those files can't be read — editing
+    # the files still overrides this without a code change.
+    _DEFAULT_SUCCESS_CRITERIA = (
+        "<success_criteria>\n"
+        "- The user's prompt is fully satisfied.\n"
+        "- You have used `final_answer` to output the final answer. Ensure your response is fully extracted from your internal thought process and delivered via this tool.\n"
+        "- Claims about the state of this workspace require tool evidence.\n"
+        "- You review the injected `MEMORY.md` before starting tasks to locate relevant context.\n"
+        "- You respect the 15-tool soft limit by planning efficient tool batches.\n"
+        "- **Retry Policy:** Retry failing commands twice with modified arguments, then change strategy. Ask for clarification only if the entire strategy space is exhausted. Make best-effort educated guesses for ambiguous configurations rather than asking endless questions.\n"
+        "</success_criteria>\n\n"
+        "<failure_conditions>\n"
+        "You have FAILED the current instruction if you exhibit any of the following behaviors:\n"
+        "- **Over-exploration:** You continue exploring files after the user's prompt is already satisfied.\n"
+        "- **Context Bloat:** You fetch entire directories of files at once instead of reading specifically what you need.\n"
+        "- **Text rendering abuse:** You use `run_python_snippet` or `run_bash_command` to render text to the user instead of responding directly.\n"
+        "- **Guessing File Contents:** You guess the contents of a file or directory without running a tool against the repo.\n"
+        "- **Ignoring Rules:** You ignore the explicit constraints set in `AGENTS.md`.\n"
+        "</failure_conditions>\n\n"
+    )
+    _DEFAULT_SUCCESS_CRITERIA_CHAT = (
+        "<success_criteria>\n"
+        "- Respond helpfully and directly to the user's message.\n"
+        "- Use `final_answer` to deliver your answer.\n"
+        "- Use `research_op` only when the user explicitly asks for web information.\n"
+        "</success_criteria>\n\n"
+    )
+
     def __init__(self):
         self._file_cache: dict[str, tuple[float, str]] = {}
 
@@ -76,37 +124,13 @@ class PromptBuilder:
                 global_prompts / file_name, tag_name=file_name
             )
 
-
-        if active_mode == "chat":
-            system_content += (
-                "<success_criteria>\n"
-                "- Respond helpfully and directly to the user's message.\n"
-                "- Use `final_answer` to deliver your answer.\n"
-                "- Use `research_op` only when the user explicitly asks for web information.\n"
-                "</success_criteria>\n\n"
+        criteria_file = "success_criteria_chat.md" if active_mode == "chat" else "success_criteria.md"
+        criteria_content = self._read_optional(global_prompts / criteria_file)
+        if not criteria_content:
+            criteria_content = (
+                self._DEFAULT_SUCCESS_CRITERIA_CHAT if active_mode == "chat" else self._DEFAULT_SUCCESS_CRITERIA
             )
-        else:
-            system_content += (
-                """<success_criteria>
-- The user's prompt is fully satisfied.
-- You have used `final_answer` to output the final answer. Ensure your response is fully extracted from your internal thought process and delivered via this tool.
-- Claims about the state of this workspace require tool evidence.
-- You review the injected `MEMORY.md` before starting tasks to locate relevant context.
-- You respect the 15-tool soft limit by planning efficient tool batches.
-- **Retry Policy:** Retry failing commands twice with modified arguments, then change strategy. Ask for clarification only if the entire strategy space is exhausted. Make best-effort educated guesses for ambiguous configurations rather than asking endless questions.
-</success_criteria>
-
-<failure_conditions>
-You have FAILED the current instruction if you exhibit any of the following behaviors:
-- **Over-exploration:** You continue exploring files after the user's prompt is already satisfied.
-- **Context Bloat:** You fetch entire directories of files at once instead of reading specifically what you need.
-- **Text rendering abuse:** You use `run_python_snippet` or `run_bash_command` to render text to the user instead of responding directly.
-- **Guessing File Contents:** You guess the contents of a file or directory without running a tool against the repo.
-- **Ignoring Rules:** You ignore the explicit constraints set in `AGENTS.md`.
-</failure_conditions>
-
-"""
-            )
+        system_content += criteria_content
 
         # 3. Volatile Context (Cache-Aware) - frequently changing state goes LAST
         if active_mode != "chat":
@@ -127,5 +151,14 @@ You have FAILED the current instruction if you exhibit any of the following beha
             ).strip()
             if scratchpad_content:
                 system_content += f"<active_scratchpad>\n{scratchpad_content}\n</active_scratchpad>\n\n"
+
+            scratchpad_notice = self._read_optional(global_prompts / "scratchpad_notice.md").strip()
+            if scratchpad_notice:
+                system_content += "\n\n" + scratchpad_notice.replace("[session_id]", session_id)
+
+        if active_mode in ("chat", "plan"):
+            mode_block = self._read_optional(global_prompts / f"mode_{active_mode}.md").strip()
+            if mode_block:
+                system_content += "\n\n" + mode_block
 
         return system_content

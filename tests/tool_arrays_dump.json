@@ -2,38 +2,6 @@
   {
     "type": "function",
     "function": {
-      "name": "codebase_search",
-      "description": "Search the codebase using path globs, regex patterns, or semantic meaning.",
-      "parameters": {
-        "properties": {
-          "action": {
-            "enum": [
-              "path_glob",
-              "regex_pattern",
-              "semantic"
-            ],
-            "type": "string"
-          },
-          "query": {
-            "type": "string"
-          },
-          "directory": {
-            "type": "string"
-          },
-          "top_k": {
-            "type": "integer"
-          }
-        },
-        "required": [
-          "action",
-          "query"
-        ]
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
       "name": "file_system_op",
       "description": "Perform a standard file system operation.",
       "parameters": {
@@ -101,8 +69,8 @@
   {
     "type": "function",
     "function": {
-      "name": "get_env",
-      "description": "Get all environment variables visible to the sandbox.",
+      "name": "list_skills",
+      "description": "List available skill playbooks registered for this workspace.",
       "parameters": {
         "properties": {}
       }
@@ -122,16 +90,36 @@
     "type": "function",
     "function": {
       "name": "load_skill",
-      "description": "Load and read the playbook instructions for a specific skill. Unlocks any locked tools associated with that skill.",
+      "description": "Load and activate a skill playbook by name. Unlocks any tools associated with the skill.",
       "parameters": {
         "properties": {
           "skill_name": {
-            "description": "The name of the skill playbook to load (e.g., 'git-ops', 'web-search').",
+            "description": "The name of the skill to load (e.g., 'code-intelligence', 'version-control').",
             "type": "string"
           }
         },
         "required": [
           "skill_name"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "read_urls",
+      "description": "Fetch and extract text content from a list of URLs.",
+      "parameters": {
+        "properties": {
+          "urls": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "urls"
         ]
       }
     }
@@ -154,39 +142,6 @@
           "old_text": {
             "description": "Substring matching the old entry (required for replace/remove).",
             "type": "string"
-          }
-        },
-        "required": [
-          "action"
-        ]
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "research_op",
-      "description": "Perform a web research operation.",
-      "parameters": {
-        "properties": {
-          "action": {
-            "enum": [
-              "search",
-              "fetch"
-            ],
-            "type": "string"
-          },
-          "query": {
-            "type": "string"
-          },
-          "urls": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "max_results": {
-            "type": "integer"
           }
         },
         "required": [
@@ -247,16 +202,6 @@
   {
     "type": "function",
     "function": {
-      "name": "sync_semantic_index",
-      "description": "Synchronize the semantic search vector index by scanning for modified files and updating embeddings. Do this if semantic_search cannot find recent changes.",
-      "parameters": {
-        "properties": {}
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
       "name": "update_scratchpad",
       "description": "Update the live scratchpad to track 'Things I am currently working on this hour'.",
       "parameters": {
@@ -268,6 +213,26 @@
         },
         "required": [
           "content"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "web_search",
+      "description": "Perform a web search to find information.",
+      "parameters": {
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "max_results": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "query"
         ]
       }
     }

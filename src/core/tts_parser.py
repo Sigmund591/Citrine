@@ -1,6 +1,6 @@
 # Citrine v0.1.5
 # src/core/tts_parser.py
-# Version: 3
+# Version: 4
 # Purpose: Comprehensive text normalization and pronunciation override pipeline for Kokoro TTS.
 # Handles: numbers, currencies, abbreviations, URLs, emails, emojis, markdown,
 #           Roman numerals, pronunciation dictionary with Kokoro bracket notation support,
@@ -12,6 +12,8 @@ import yaml
 import logging
 from pathlib import Path
 from typing import Optional
+
+from src.core.paths import INSTALL_DIR
 
 logger = logging.getLogger("citrine.tts_parser")
 
@@ -26,8 +28,7 @@ def get_pronunciations() -> dict:
     """Loads the pronunciations.yaml file, caching it unless it has been modified."""
     global _PRONUNCIATION_CACHE, _COMPILED_PATTERNS, _LAST_MODIFIED_TIME
 
-    workspace_root = Path(__file__).resolve().parents[2]
-    config_path = workspace_root / ".citrine" / "pronunciations.yaml"
+    config_path = INSTALL_DIR / ".citrine" / "pronunciations.yaml"
 
     if not config_path.exists():
         return {}

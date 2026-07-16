@@ -1,20 +1,17 @@
 # Citrine v0.1.5
 # src/ui/widgets/agent_panel.py
-# Version: 3
+# Version: 4
 # Purpose: Sidebar showing live agent state with improved visual hierarchy,
 #          tool budget progress bar, and cleaner recent tools display.
-#          v3: Added section icons, better spacing, and visual polish.
+#          v4: Converted from polling I/O actor to pure renderer.
+#          I/O (filesystem reads) moved to MemoryStatusMixin in the app shell.
 
 from textual.app import ComposeResult
 from textual.containers import Vertical, Grid, Horizontal
 from textual.reactive import reactive
 from textual.widgets import Label, ProgressBar, Rule
 from rich.markup import escape
-from pathlib import Path
-from textual import work
 from src.ui import theme
-
-WORKSPACE_ROOT = Path(__file__).resolve().parents[3]
 
 
 class AgentStatePanel(Vertical):
@@ -94,38 +91,16 @@ class AgentStatePanel(Vertical):
         self._last_index_mtime = 0.0
         self._last_user_mtime = 0.0
         self._last_turns_mtime = 0.0
-        self.refresh_memory_status()
-        self.set_interval(3.0, self.refresh_memory_status)
 
-    @work(thread=True)
-    def refresh_memory_status(self) -> None:
-        memory_dir = WORKSPACE_ROOT / ".citrine" / "memory"
+    def update_memory_status(self, index_lines: int, user_lines: int, dream_lock: bool) -> None:
+        """Push updated memory stats into the panel's reactive properties.
 
-        def _count_lines(path):
-            with open(path, "r", encoding="utf-8") as f:
-                return sum(1 for _ in f)
-
-        idx_path = memory_dir / "MEMORY.md"
-        try:
-            mtime = idx_path.stat().st_mtime
-            if mtime > self._last_index_mtime:
-                self.index_lines = _count_lines(idx_path)
-                self._last_index_mtime = mtime
-        except OSError:
-            self.index_lines = 0
-            self._last_index_mtime = 0.0
-
-        usr_path = memory_dir / "USER.md"
-        try:
-            mtime = usr_path.stat().st_mtime
-            if mtime > self._last_user_mtime:
-                self.user_lines = _count_lines(usr_path)
-                self._last_user_mtime = mtime
-        except OSError:
-            self.user_lines = 0
-            self._last_user_mtime = 0.0
-
-        self.dream_lock = (memory_dir / ".dream_lock").exists()
+        Called by MemoryStatusMixin (in the app shell) on a 3-second interval.
+        The widget itself never performs filesystem I/O — it is a pure renderer.
+        """
+        self.index_lines = index_lines
+        self.user_lines = user_lines
+        self.dream_lock = dream_lock
 
     def watch_turn_count(self, turn: int) -> None:
         self.query_one("#panel-turn", Label).update(f"{turn:02d}")

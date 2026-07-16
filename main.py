@@ -1,7 +1,25 @@
 # Citrine v0.1.5
 # main.py
-# Version: 1
+# Version: 2
 # Purpose: Textual TUI entry point — thin orchestration layer.
+#
+# Owns:
+#   - Textual App lifecycle (on_mount, compose, CSS, keybindings).
+#   - Wiring: kernel, tool_executor, agent, scribe, daemon instantiation.
+#   - Session lifecycle transitions (on_mount, action_home, /home command).
+#     All session state mutations go through tool_executor.bind_session().
+#   - Slash command dispatch table and input routing.
+#   - Exit handler delegates to session_summarizer.summarize_session().
+#
+# Does NOT own:
+#   - Agent logic or ReAct loop (agent_loop.py).
+#   - Prompt assembly (prompt_builder.py + .citrine/prompts/ files).
+#   - LLM request construction (agent_loop, session_summarizer, background agents).
+#   - Tool dispatch or tool-call parsing (tool_executor.py, tool_parser.py).
+#   - Session log storage or projection (session_log.py).
+#
+# Keep under ~800 LOC. Extract self-contained features (50+ lines) into
+# mixins under src/ui/mixins/ (see AGENTS.md "Main.py Discipline").
 
 import warnings
 from pathlib import Path
@@ -45,6 +63,7 @@ from src.ui.widgets.status_bar import StatusBar
 from src.ui.widgets.banner import create_banner_widget
 from src.ui.bridge import UIBridgeMixin
 from src.ui.mixins.murmur_mixin import MurmurMixin
+from src.ui.mixins.memory_status_mixin import MemoryStatusMixin
 from src.ui.mixins.session_mixin import SessionMixin
 from src.ui.widgets.slash_hints import SlashHints
 from src.ui.widgets.messages import ThinkingMessage
@@ -62,7 +81,7 @@ WORKSPACE_ROOT = Path.cwd().resolve()
 # ─── The App ─────────────────────────────────────────────────────────────────
 
 
-class CitrineOS(UIBridgeMixin, MurmurMixin, SessionMixin, App):
+class CitrineOS(UIBridgeMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, App):
     CSS_PATH = "citrine.tcss"
 
     BINDINGS = [
@@ -169,6 +188,9 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, SessionMixin, App):
         self._slash_hints = self.query_one("#slash-hints", SlashHints)
         self._slash_hints.display = False
 
+        # Start memory status polling (MemoryStatusMixin)
+        self._start_memory_status_polling(CITRINE_INSTALL_DIR)
+
         # Eager Session Initialization
         self.session_id = datetime.now().strftime("%Y%m%d_%H%M%S")
         self.scribe = MemoryScribe(WORKSPACE_ROOT, self.session_id)
@@ -177,8 +199,7 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, SessionMixin, App):
         self.turns_folder = str(self.scribe.turns_dir)
 
         # Attach active session context to the tool executor
-        self.tool_executor.session_id = self.session_id
-        self.tool_executor.session_dir = self.scribe.session_dir
+        self.tool_executor.bind_session(self.session_id)
 
         # Use the in-process tool registry directly
         from src.tools.tool_executor import registry
@@ -393,8 +414,7 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, SessionMixin, App):
         await self.scribe.initialize()
         self.turns_folder = str(self.scribe.turns_dir)
         
-        self.tool_executor.session_id = self.session_id
-        self.tool_executor.session_dir = self.scribe.session_dir
+        self.tool_executor.bind_session(self.session_id)
         if self.agent:
             self.agent.scribe = self.scribe
             
@@ -484,47 +504,22 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, SessionMixin, App):
                 return
 
             if self.scribe is not None:
-                from src.core.schemas import KernelRequest
+                from src.agents.session_summarizer import summarize_session
 
-                history_text = self.scribe.get_session_chronology()
-                if not history_text or history_text == "No turns recorded.":
-                    if self.session_log.events:
-                        history_text = self.scribe._format_chat_history(
-                            self.session_log.to_v1_adapter()
-                        )
-                    else:
-                        history_text = "No history available."
-
-                # Safeguard: truncate characters if history is excessively large
-                exit_max_chars = int(citrine_config.get("memory.exit_summary_max_chars", 60000))
-                if len(history_text) > exit_max_chars:
-                    history_text = (
-                        "... (earlier turns omitted) ...\n" + history_text[-exit_max_chars:]
-                    )
-
-                prompt = "Summarize the key events, goals, and findings from this session into a concise scratchpad log. Output ONLY the markdown text for the scratchpad."
-
-                request = KernelRequest(
-                    messages=[
-                        {"role": "system", "content": prompt},
-                        {"role": "user", "content": history_text},
-                    ],
-                    model=self.agent.citrine_model
+                model = (
+                    self.agent.citrine_model
                     if self.agent
-                    else self.kernel.config.get("citrine_model", "gpt-4o"),
-                    max_output_tokens=2000,
-                    context_window=16384,
-                    temperature=0.3,
+                    else self.kernel.config.get("citrine_model", "gpt-4o")
                 )
+                exit_max_chars = int(citrine_config.get("memory.exit_summary_max_chars", 60000))
 
-                response = await self.kernel.generate(request)
-                summary_text = (
-                    response.text.strip() if response and response.text else ""
+                summary_text = await summarize_session(
+                    self.kernel,
+                    self.scribe,
+                    self.session_log,
+                    model=model,
+                    max_chars=exit_max_chars,
                 )
-
-                # Fallback: if generation returns empty or fails, write raw chronology to prevent 0-byte file
-                if not summary_text:
-                    summary_text = f"# Session Summary\n\n(Warning: Summary generation returned an empty response. Falling back to the raw chronology below.)\n\n{history_text}"
 
                 scratchpad_file = self.scribe.session_dir / "session_summary.md"
                 scratchpad_file.parent.mkdir(parents=True, exist_ok=True)

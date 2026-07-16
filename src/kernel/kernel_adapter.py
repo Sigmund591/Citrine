@@ -1,19 +1,10 @@
 # Citrine v0.1.5
 # src/kernel/kernel_adapter.py
-# Version: 2
+# Version: 3
 # Purpose: Sends validated generation requests to the configured local model backend.
 # Primary: KernelAdapter - Loads kernel config and normalizes responses into KernelResponse using LiteLLM.
 
-from pathlib import Path
-
 import litellm
-
-WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
-
-if __package__ in (None, ""):
-    import sys
-
-    sys.path.insert(0, str(WORKSPACE_ROOT))
 
 from src.core.schemas import KernelRequest, KernelResponse  # type: ignore # noqa: E402
 from src.core import config as citrine_config

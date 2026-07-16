@@ -1,6 +1,6 @@
 # Citrine v0.1.5
 # src/core/config.py
-# Version: 2
+# Version: 3
 # Purpose: Singleton config loader for .citrine/config.yaml. Decoupled from KernelAdapter.
 #          Auto-generates config.yaml from config.default.yaml on first run.
 
@@ -10,10 +10,11 @@ import yaml
 from pathlib import Path
 from typing import Any
 
+from src.core.paths import INSTALL_DIR
+
 logger = logging.getLogger(__name__)
 
-_WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
-_CITRINE_DIR = _WORKSPACE_ROOT / ".citrine"
+_CITRINE_DIR = INSTALL_DIR / ".citrine"
 _CONFIG_PATH = _CITRINE_DIR / "config.yaml"
 _DEFAULT_CONFIG_PATH = _CITRINE_DIR / "config.default.yaml"
 _cache: dict | None = None

@@ -1,15 +1,33 @@
 # Citrine v0.1.5
 # src/agents/agent_loop.py
-# Version: 3
-# Purpose: Bounded ReAct loop with Pydantic-validated tools, hash-based loop
-#          detection, tool-result clearing, and streaming for terminal iterations.
+# Version: 5
+# Purpose: Bounded ReAct execution loop — iterates LLM ↔ tool dispatch until
+#          the model calls `final_answer` or the budget is exhausted.
+#
+# Owns:
+#   - The iteration cycle (stream → parse → dispatch → persist → repeat).
+#   - Budget enforcement (TurnBudget), stuck-agent recovery, and iteration
+#     message preparation (soft/hard limit notices).
+#   - Delegating per-tool results to MemoryScribe for archival.
+#   - Composing _handle_final_answer as three sub-steps:
+#     parse → persist (protocol invariant) → present (UI + TTS).
+#
+# Does NOT own:
+#   - Turn setup (turn_bootstrap.py): directory creation, tool-unlock replay,
+#     semantic memory injection, and system prompt assembly.
+#   - Stagnation detection (stagnation.py): hashing, signature windows,
+#     repeat-count thresholds.
+#   - JSON argument sanitization (tool_parser.py): validating tool_call args.
+#   - Stream content filtering (stream_filters.py): TTS fence tracking,
+#     inline <think> tag reclassification.
+#   - Prompt policy text: loaded from .citrine/prompts/ files by
+#     prompt_builder.py — no hardcoded prompt literals live here.
+#   - Session state lifecycle: callers bind sessions via
+#     tool_executor.bind_session(), not raw field mutation.
 
-import hashlib
 import json
-import uuid
 import re
 
-import time
 import asyncio
 from datetime import datetime
 from typing import Any, Optional
@@ -17,7 +35,6 @@ import litellm
 
 from pathlib import Path
 
-WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
 from src.kernel.kernel_adapter import KernelAdapter  # noqa: E402
 from src.core.schemas import KernelRequest  # noqa: E402
 from src.core.telemetry import TelemetryEmitter  # noqa: E402
@@ -28,10 +45,13 @@ from src.memory.memory_scribe import MemoryScribe  # noqa: E402
 
 from src.agents.streaming import StreamHandler  # noqa: E402
 from src.agents.session_log import SessionLog
+from src.agents.turn_bootstrap import bootstrap_turn  # noqa: E402
+from src.agents.stagnation import StagnationDetector  # noqa: E402
+from src.kernel.tool_parser import sanitize_json_arguments  # noqa: E402
 
 
-
-from src.agents.interfaces import AgentUIBridge  # noqa: E402
+from src.agents.interfaces import AgentUIBridge, ToolExecutionObserver  # noqa: E402
+from src.agents.tool_observer import UIToolObserver  # noqa: E402
 from dataclasses import dataclass, field
 
 @dataclass
@@ -85,8 +105,6 @@ class DispatchResult:
     is_final_answer: bool = False
     budget_blown: bool = False
     any_errors: bool = False
-    repeat_count: int = 0
-    recent_sigs: list[list[str]] = field(default_factory=list)
 
 @dataclass
 class TurnContext:
@@ -95,25 +113,9 @@ class TurnContext:
     iteration: int = 0
     timestamp: str = ""
     current_turn: int = 0
-    recent_sigs: list[list[str]] = field(default_factory=list)
-    repeat_count: int = 0
     turn_id: str = ""
     telemetry: TelemetryEmitter | None = None
-
-import copy
-
-
-def _sig(name: str, args: Any) -> str:
-    """Stable hash of (tool_name, args) for repeat-call detection."""
-    if isinstance(args, str):
-        try:
-            args = json.loads(args) if args else {}
-        except json.JSONDecodeError:
-            args = {"_raw": args}
-    if not isinstance(args, dict):
-        args = {"_value": str(args)}
-    payload = f"{name}|{json.dumps(args, sort_keys=True, default=str)}"
-    return hashlib.sha1(payload.encode()).hexdigest()
+    stagnation: StagnationDetector = field(default_factory=StagnationDetector)
 
 
 class ReActAgent:
@@ -124,11 +126,16 @@ class ReActAgent:
         scribe: MemoryScribe,
         tool_registry: Any = None,
         output_folder: str = "output",
+        observer: Optional[ToolExecutionObserver] = None,
     ):
         self.kernel = kernel
         self.ui = ui
         self.scribe = scribe
         self.output_folder = output_folder
+        # Lazily default to UIToolObserver wrapping self.ui so the production
+        # path is unchanged, but callers can inject NullToolObserver or a
+        # custom observer for headless / eval runs.
+        self.observer: ToolExecutionObserver = observer if observer is not None else UIToolObserver(ui)
 
         if tool_registry is None:
             tool_registry = registry
@@ -195,73 +202,45 @@ class ReActAgent:
         install_dir: Path,
         active_mode: str = "agent",
     ) -> None:
-        turn_id = str(uuid.uuid4())
-
-        turn_dir = self.scribe.create_turn_context(turn_id)
-        tool_executor.session_dir = turn_dir / "tool_results"
-        self.output_folder = str(turn_dir / "Artifacts")
-
-        # Session tool scope: Clear previous tools, then re-unlock any from the current session history
-        if hasattr(self.tool_registry, "clear_discovered_tools"):
-            self.tool_registry.clear_discovered_tools()
-
-        # Replay unlocks from the structured `unlocked_tools` field only — never
-        # from text markers, which any content flowing through a tool result
-        # could forge. (Sessions saved before this field existed simply require
-        # load_skill to be called again.)
-        for event in session_log.events:
-            if event.kind == "tool":
-                for t_name in event.unlocked_tools or []:
-                    if hasattr(self.tool_registry, "unlock_tool"):
-                        self.tool_registry.unlock_tool(str(t_name))
-        # Discard replay unlock events so they aren't misattributed to this
-        # turn's first live tool call.
-        if hasattr(self.tool_registry, "drain_unlock_events"):
-            self.tool_registry.drain_unlock_events()
-
-        telemetry = TelemetryEmitter(turn_id, str(turn_dir))
-
         last = session_log.events[-1] if session_log.events else None
         user_goal = str(last.content) if last else "Chat"
-        telemetry.emit("TURN_START", user_goal=user_goal, mode="execution")
 
-        await self.scribe.log_raw_request(user_goal, turn_count)
-
-        system_content = prompt_builder.build_master_index_prompt(
-            workspace_root,
-            install_dir,
-            required_context=[],
+        setup = await bootstrap_turn(
+            self.scribe,
+            self.tool_registry,
+            session_log,
+            prompt_builder,
+            tool_executor.semantic_manager,
+            user_goal,
+            workspace_root=workspace_root,
+            install_dir=install_dir,
             session_id=self.scribe.session_id,
             active_mode=active_mode,
+            semantic_top_k=self.semantic_auto_inject_top_k,
+            ui=self.ui,
         )
-        # Level 3: Semantic Auto-Injection
-        injected_memory = False
-        if len(user_goal) > 5 and tool_executor.semantic_manager is not None:
-            self.ui.update_status(state="Searching Memory...")
-            semantic_results = await tool_executor.semantic_manager.search(
-                user_goal, top_k=self.semantic_auto_inject_top_k
-            )
-            if not semantic_results.startswith(
-                "Error"
-            ) and not semantic_results.startswith("No semantic results"):
-                system_content += f"\n\n<semantic_memory_injection>\n{semantic_results}\n</semantic_memory_injection>"
-                injected_memory = True
 
-        self.ui.set_turn(turn_id, "")
+        self.output_folder = str(setup.turn_dir / "Artifacts")
+
+        telemetry = TelemetryEmitter(setup.turn_id, str(setup.turn_dir))
+        telemetry.emit("TURN_START", user_goal=user_goal, mode="execution")
+        await self.scribe.log_raw_request(user_goal, turn_count)
+
+        self.ui.set_turn(setup.turn_id, "")
 
         await self.run_loop(
-            turn_id,
-            turn_dir,
+            setup.turn_id,
+            setup.turn_dir,
             user_goal,
             telemetry,
             session_log,
-            system_content,
-            injected_memory=injected_memory,
+            setup.system_content,
+            injected_memory=setup.injected_memory,
             active_mode=active_mode,
         )
 
         # Finalize turn (single write at turn end instead of per-tool-call)
-        await self.scribe.write_turn(turn_dir, turn_id, user_goal, session_log)
+        await self.scribe.write_turn(setup.turn_dir, setup.turn_id, user_goal, session_log)
         telemetry.emit("TURN_END")
 
 
@@ -348,47 +327,17 @@ class ReActAgent:
         """ReAct-style tool-aware chat agent loop."""
         telemetry.emit("AGENT_LOOP_START")
 
-        if active_mode != "chat":
-            system_content += (
-                "\n\n<system_notice>\n"
-                f"You have a live scratchpad at `.citrine/sessions/{self.scribe.session_id}/scratchpad.md`. "
-                "Use the `update_scratchpad` tool to update this scratchpad "
-                "as a running list of 'Things I am currently working on this hour'.\n"
-                "</system_notice>"
-            )
-
-        _MODE_BLOCKS: dict[str, str] = {
-            "chat": (
-                "<mode>\n"
-                "CONVERSATIONAL: You are in a lightweight chat mode. "
-                "Only `final_answer` and `research_op` are available. "
-                "Deliver your answer with the `final_answer` tool. "
-                "Use `research_op` only when the user explicitly asks for web information.\n"
-                "</mode>"
-            ),
-            "plan": (
-                "<mode>\n"
-                "PLANNING: Prioritize producing a detailed, structured step-by-step plan "
-                "as your final_answer. Gather only the minimum context needed to plan "
-                "accurately. Do not execute — plan.\n"
-                "</mode>"
-            ),
-        }
-        if active_mode in _MODE_BLOCKS:
-            system_content += "\n\n" + _MODE_BLOCKS[active_mode]
-
         budget = TurnBudget(
             soft_limit=self.turn_tool_budget,
             hard_limit=self.turn_hard_tool_budget,
             max_iterations=self.turn_max_iterations,
         )
-        recent_sigs: list[list[str]] = []
-        repeat_count = 0
 
         ctx = TurnContext(
             budget=budget,
             turn_id=turn_id,
             telemetry=telemetry,
+            stagnation=StagnationDetector(threshold=self.repeat_intercept_threshold),
         )
 
         self.ui.update_tool_budget(budget.tools_used, budget.soft_limit)
@@ -464,14 +413,10 @@ class ReActAgent:
                     ctx.iteration = iteration
                     ctx.timestamp = timestamp
                     ctx.current_turn = current_turn
-                    ctx.repeat_count = repeat_count
-                    ctx.recent_sigs = recent_sigs
 
                     result = await self._dispatch_tool_calls(
                         ctx, session_log, tool_calls, clean_text, budget, timestamp, current_turn, turn_id
                     )
-                    repeat_count = result.repeat_count
-                    recent_sigs = result.recent_sigs
 
                     if result.is_final_answer or result.budget_blown:
                         break
@@ -565,25 +510,10 @@ class ReActAgent:
         timestamp: str, current_turn: int, turn_id: str
     ) -> DispatchResult:
         iteration = ctx.iteration
-        recent_sigs = ctx.recent_sigs
-        repeat_count = ctx.repeat_count
         telemetry = ctx.telemetry
-        
-        sanitized_tool_calls = []
-        for tc in tool_calls:
-            tc_copy = copy.deepcopy(tc)
-            args_str = "{}"
-            try:
-                args_str = tc_copy.get("function", {}).get("arguments", "{}")
-                if not isinstance(args_str, str):
-                    args_str = json.dumps(args_str)
-                json.loads(args_str)
-            except json.JSONDecodeError:
-                if "function" in tc_copy:
-                    tc_copy["_citrine_error"] = f"[TOOL ERROR] arguments were not valid JSON: {args_str[:200]}"
-                    tc_copy["function"]["arguments"] = "{}"
-            sanitized_tool_calls.append(tc_copy)
-        tool_calls = sanitized_tool_calls
+        stagnation = ctx.stagnation
+
+        tool_calls = sanitize_json_arguments(tool_calls)
 
         # Always persist the assistant message that triggered tool calls.
         session_log.append(
@@ -597,7 +527,6 @@ class ReActAgent:
         any_errors = False
         is_final_answer = False
         budget_blown = False
-        current_turn_sigs: list[str] = []
 
         for tc in tool_calls:
             if budget.is_exhausted(iteration):
@@ -615,7 +544,6 @@ class ReActAgent:
                 self._handle_tool_ui_error(tc, tool_name, "JSON Parse", tool_result, budget.tools_used, budget.soft_limit)
                 any_errors = True
                 budget.use_tool()
-                repeat_count = 0
                 self._append_tool_error(session_log, tc, tool_name, tool_result, timestamp, current_turn)
                 continue
                 
@@ -624,7 +552,6 @@ class ReActAgent:
                 self._handle_tool_ui_error(tc, "system_parser", "Syntax", tool_result, budget.tools_used, budget.soft_limit)
                 any_errors = True
                 budget.use_tool()
-                repeat_count = 0
                 self._append_tool_error(session_log, tc, "system_parser", tool_result, timestamp, current_turn)
                 continue
 
@@ -638,94 +565,88 @@ class ReActAgent:
                 is_final_answer = True
                 break
 
-            sig = _sig(tool_name, arguments_raw)
-            target = self._resolve_target(arguments_raw)
-
-            self.ui.update_status(state=f"Executing {tool_name}")
-            self.ui.create_streaming_terminal(tc.get("id", ""), tool_name, target)
-            start_ts = time.monotonic()
-            
-            tool_result = self.tool_registry.dispatch(tool_name, arguments_raw)  # type: ignore
-            if asyncio.iscoroutine(tool_result):
-                tool_result = await tool_result
-            
-            display_text = str(tool_result)
-            if tool_name == "update_scratchpad" and "[SYSTEM SUCCESS]" in display_text:
-                try:
-                    args_for_target = json.loads(arguments_raw) if isinstance(arguments_raw, str) else arguments_raw
-                    if isinstance(args_for_target, dict) and "content" in args_for_target:
-                        display_text += f"\n\n--- Scratchpad Content ---\n{args_for_target['content']}"
-                except Exception:
-                    pass
-
-            self.ui.stream_to_terminal(tc.get("id", ""), display_text)
-            duration_ms = int((time.monotonic() - start_ts) * 1000)
-
-            is_error = tool_result.startswith("[TOOL ERROR]") or tool_result.startswith("[ERROR]")
-            status = "error" if is_error else "success"
-
-            normalized_result = re.sub(r'\d+', '', tool_result)
-            result_hash = hashlib.sha1(normalized_result.encode("utf-8", errors="ignore")).hexdigest()
-            current_turn_sigs.append(f"{sig}|{result_hash}")
+            result_compact, unlocked_now, is_error, target = await self._execute_single_tool_call(
+                tc, tool_name, arguments_raw, budget, stagnation, telemetry, turn_id
+            )
 
             if is_error:
                 any_errors = True
-            budget.use_tool()
 
-            # Collect tools this call unlocked (load_skill calls unlock_tool
-            # at execution time) so they land on the history entry as data.
-            unlocked_now: list[str] = []
-            if hasattr(self.tool_registry, "drain_unlock_events"):
-                unlocked_now = self.tool_registry.drain_unlock_events()
-            for t_name in unlocked_now:
-                self.ui.warn(f"Skill Unlocked Tool: {t_name}")
-
-            self.ui.print_tool_call(
-                tool_name, target, status
-            )
-            self.ui.update_tool_budget(budget.tools_used, budget.soft_limit)
-
-            self._handle_special_tool_ui(tool_name, target, status, tool_result, arguments_raw, turn_id)
-
-            if telemetry:
-                telemetry.emit("CHAT_TOOL_CALL", tool_name=tool_name, target=target, status=status, output_char_count=len(tool_result))
-
-            tool_result_compact = await self._truncate_and_save_tool_result(tool_name, tool_result)
-            session_log.append("tool", tool_result_compact, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"),
+            session_log.append("tool", result_compact, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"),
                 unlocked_tools=unlocked_now or None,
             )
 
         if not is_final_answer and not budget_blown:
-            if current_turn_sigs in recent_sigs and current_turn_sigs:
-                repeat_count += 1
-            else:
-                repeat_count = 0
-                
-            recent_sigs.append(current_turn_sigs)
-            if len(recent_sigs) > 4:
-                recent_sigs.pop(0)
-
             # Intercept must fire regardless of whether the sig window is full yet —
             # a loop that starts on iteration 2 deserves the same warning as one on
             # iteration 6.
-            if repeat_count >= self.repeat_intercept_threshold:
+            warning = stagnation.check_iteration()
+            if warning:
                 self.ui.warn("Stagnant multi-tool loop detected.")
-                err_msg = (
-                    "STAGNANT LOOP DETECTED: You executed the exact same sequence of tools "
-                    f"{repeat_count + 1} times consecutively, and the outputs were IDENTICAL every time. "
-                    "If you are polling for a change, the state has not changed. If you made a typo, you failed to correct it. "
-                    "Do not repeat this action again immediately. Rethink your approach."
-                )
-                session_log.append("notice", err_msg, timestamp, current_turn)
-                repeat_count = 0
+                session_log.append("notice", warning, timestamp, current_turn)
 
         return DispatchResult(
             is_final_answer=is_final_answer,
             budget_blown=budget_blown,
             any_errors=any_errors,
-            repeat_count=repeat_count,
-            recent_sigs=recent_sigs,
         )
+
+    async def _execute_single_tool_call(
+        self, tc: dict, tool_name: str, arguments_raw: Any, budget: TurnBudget,
+        stagnation: StagnationDetector, telemetry: TelemetryEmitter | None, turn_id: str,
+    ) -> tuple[str, list[str], bool, str]:
+        """Dispatch one non-final_answer tool call end-to-end.
+
+        Registry dispatch, observer lifecycle callbacks, unlock draining, special-
+        tool UI (skill/tree), telemetry, stagnation recording, and result
+        archival. Returns (result_compact, unlocked_now, is_error, target).
+        """
+        target = self._resolve_target(arguments_raw)
+
+        # Notify observer: tool is starting (UI creates the streaming terminal)
+        self.observer.on_tool_start(tc.get("id", ""), tool_name, target)
+
+        tool_result = self.tool_registry.dispatch(tool_name, arguments_raw)  # type: ignore
+        if asyncio.iscoroutine(tool_result):
+            tool_result = await tool_result
+
+        display_text = str(tool_result)
+        if tool_name == "update_scratchpad" and "[SYSTEM SUCCESS]" in display_text:
+            try:
+                args_for_target = json.loads(arguments_raw) if isinstance(arguments_raw, str) else arguments_raw
+                if isinstance(args_for_target, dict) and "content" in args_for_target:
+                    display_text += f"\n\n--- Scratchpad Content ---\n{args_for_target['content']}"
+            except Exception:
+                pass
+
+        is_error = tool_result.startswith("[TOOL ERROR]") or tool_result.startswith("[ERROR]")
+        status = "error" if is_error else "success"
+
+        stagnation.record_call(tool_name, arguments_raw, tool_result)
+        budget.use_tool()
+
+        # Collect tools this call unlocked (load_skill calls unlock_tool
+        # at execution time) so they land on the history entry as data.
+        unlocked_now: list[str] = []
+        if hasattr(self.tool_registry, "drain_unlock_events"):
+            unlocked_now = self.tool_registry.drain_unlock_events()
+
+        # Notify observer: tool completed, budget updated, tools unlocked
+        self.observer.on_tool_complete(tc.get("id", ""), tool_name, target, status, display_text)
+        self.observer.on_tool_budget_update(budget.tools_used, budget.soft_limit)
+        for t_name in unlocked_now:
+            self.observer.on_tool_unlock(t_name)
+
+        self._handle_special_tool_ui(tool_name, target, status, tool_result, arguments_raw, turn_id)
+
+        if telemetry:
+            telemetry.emit("CHAT_TOOL_CALL", tool_name=tool_name, target=target, status=status, output_char_count=len(tool_result))
+
+        result_compact = await self.scribe.archive_if_large(
+            tool_name, tool_result, self.output_folder, self.max_tool_result_chars_base
+        )
+
+        return result_compact, unlocked_now, is_error, target
 
     def _handle_tool_ui_error(self, tc: dict, tool_name: str, target: str, result: str, tools_used: int, active_tool_budget: int):
         self.ui.create_streaming_terminal(tc.get("id", ""), tool_name, target)
@@ -752,7 +673,8 @@ class ReActAgent:
         except Exception:
             pass
 
-    def _handle_final_answer(self, arguments_raw: Any, session_log: 'SessionLog', timestamp: str, current_turn: int, tool_call_id: str | None = None):
+    def _parse_final_answer_args(self, arguments_raw: Any) -> tuple[str, list[str]]:
+        """Extract (final_text, next_steps) from the final_answer tool call's arguments."""
         try:
             args = json.loads(arguments_raw) if isinstance(arguments_raw, str) else arguments_raw
             if isinstance(args, dict):
@@ -768,22 +690,34 @@ class ReActAgent:
         except Exception:
             final_text = str(arguments_raw)
             next_steps = []
+        return final_text, next_steps
 
-        # Persist the answer. Without these two events the final text never
-        # reaches the session log: restore/copy-last/dream-chronology all lose
-        # the response, and the assistant's final_answer tool_call dangles with
-        # no role:tool reply on every subsequent request (protocol violation).
+    def _persist_final_answer(self, session_log: 'SessionLog', final_text: str, timestamp: str, current_turn: int, tool_call_id: str | None) -> None:
+        """Append the protocol-required session log events for a final_answer call.
+
+        Without these two events the final text never reaches the session log:
+        restore/copy-last/dream-chronology all lose the response, and the
+        assistant's final_answer tool_call dangles with no role:tool reply on
+        every subsequent request (protocol violation).
+        """
         session_log.append(
             "tool", "Final answer delivered to the user.", timestamp, current_turn,
             name="final_answer", tool_call_id=tool_call_id,
         )
         session_log.append("assistant", final_text, timestamp, current_turn)
 
+    def _present_final_answer(self, final_text: str, next_steps: list[str]) -> None:
+        """UI rendering and TTS for a final_answer — no protocol/history side effects."""
         self.ui.end_work_group()
         self.ui.mount_agent_response(final_text, title=self.citrine_model, next_steps=next_steps, fake_stream_chunk_size=self.final_answer_chunk_size)
         # final_answer text is never streamed as agent-kind chunks, so the
         # stream handler's TTS path cannot voice it — this call is the only one.
         self._speak(final_text)
+
+    def _handle_final_answer(self, arguments_raw: Any, session_log: 'SessionLog', timestamp: str, current_turn: int, tool_call_id: str | None = None):
+        final_text, next_steps = self._parse_final_answer_args(arguments_raw)
+        self._persist_final_answer(session_log, final_text, timestamp, current_turn, tool_call_id)
+        self._present_final_answer(final_text, next_steps)
 
     def _resolve_target(self, arguments_raw: Any) -> str:
         try:
@@ -807,33 +741,45 @@ class ReActAgent:
             pass
         return ""
 
+    @staticmethod
+    def _detect_skill_name(tool_name: str, target_clean: str) -> Optional[str]:
+        """Return the skill name a tool call unlocked, or None if it didn't.
+
+        Tools always return plain strings (see docs/TOOL_SYSTEM.md), so this
+        cannot read a structured field from the result — it infers the skill
+        from the call site: `load_skill`'s own argument, or the `SKILL.md`
+        path a `file_system_op` read targeted.
+        """
+        if tool_name == "load_skill":
+            return target_clean
+        if (
+            tool_name == "file_system_op"
+            and "skills/" in target_clean.replace("\\", "/")
+            and target_clean.endswith("SKILL.md")
+        ):
+            parts = target_clean.replace("\\", "/").split("/")
+            return parts[-2] if len(parts) >= 2 else "Unknown"
+        return None
+
+    @staticmethod
+    def _should_render_tree(tool_name: str, arguments_raw: Any, status: str) -> bool:
+        """True when a tool result should be rendered as a directory tree."""
+        return (
+            tool_name == "file_system_op"
+            and status == "success"
+            and '"action": "list"' in str(arguments_raw)
+        )
+
     def _handle_special_tool_ui(self, tool_name: str, target: str, status: str, tool_result: str, arguments_raw: Any, turn_id: str):
         target_clean = re.sub(r"\s*\(Lines.*?\)$", "", target)
-        if (tool_name == "file_system_op" and "skills/" in target_clean.replace("\\", "/") and target_clean.endswith("SKILL.md")) or tool_name == "load_skill":
-            if status == "success":
-                try:
-                    if tool_name == "load_skill":
-                        skill_name = target_clean
-                    else:
-                        parts = target_clean.replace("\\", "/").split("/")
-                        skill_name = parts[-2] if len(parts) >= 2 else "Unknown"
 
+        if status == "success":
+            skill_name = self._detect_skill_name(tool_name, target_clean)
+            if skill_name is not None:
+                try:
                     self.ui.set_turn(turn_id, skill_name.replace("-", " ").replace("_", " ").title())
                 except Exception:
                     pass
 
-        if tool_name == "file_system_op" and '"action": "list"' in str(arguments_raw) and status == "success":
+        if self._should_render_tree(tool_name, arguments_raw, status):
             self.ui.print_directory_tree(target, tool_result)
-
-    async def _truncate_and_save_tool_result(self, tool_name: str, tool_result: str) -> str:
-        max_chars = self.max_tool_result_chars_base
-        
-        if len(tool_result) > max_chars:
-            safe_name = f"tool_out_{tool_name}_{uuid.uuid4().hex[:8]}.txt"
-            tool_results_path = str(Path(self.output_folder).parent / "tool_results")
-            out_path = await self.scribe.write_artifact(safe_name, tool_result, tool_results_path)
-
-            compact = llm_utils.truncate_output(tool_result, max_chars=max_chars)
-            return compact + f"\n<system_notice>OUTPUT TOO LARGE: The full output ({len(tool_result)} chars) was saved to {out_path}. Do not re-run the same command. Instead, use grep/search tools, or read specific line ranges.</system_notice>\n"
-        
-        return tool_result

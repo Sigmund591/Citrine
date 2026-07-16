@@ -1,12 +1,49 @@
 # Citrine v0.1.5
 # src/kernel/tool_parser.py
-# Purpose: Extract tool calls wrapped in Hermes/Mythos-style XML tags and clean response text.
+# Purpose: Tool-call input validation and extraction.
+#
+# Owns:
+#   - sanitize_json_arguments(): validates tool_call argument JSON, marks
+#     malformed calls with _citrine_error, deep-copies to avoid mutation.
+#   - extract_xml_tools(): extracts Hermes/Mythos-style XML-wrapped tool
+#     calls from agent text and thinking text (model quirk workaround).
+#
+# Does NOT own:
+#   - Tool dispatch or execution (agent_loop.py → tool_executor.py).
+#   - Streaming or chunk parsing (streaming.py, stream_filters.py).
+#   - Tool schema definitions (src/tools/builtin/ + CitrineToolBox).
 
+import copy
 import re
 import json
 import uuid
 import xml.etree.ElementTree as ET
 from typing import Optional, Tuple, List, Any
+
+
+def sanitize_json_arguments(tool_calls: List[dict]) -> List[dict]:
+    """Validate each tool call's `function.arguments` as parseable JSON.
+
+    Malformed arguments are replaced with `"{}"` and the call is marked with
+    `_citrine_error` so the dispatch loop can surface a clear error instead of
+    crashing litellm on the next request. Returns a deep-copied list — the
+    input tool_calls are never mutated.
+    """
+    sanitized = []
+    for tc in tool_calls:
+        tc_copy = copy.deepcopy(tc)
+        args_str = "{}"
+        try:
+            args_str = tc_copy.get("function", {}).get("arguments", "{}")
+            if not isinstance(args_str, str):
+                args_str = json.dumps(args_str)
+            json.loads(args_str)
+        except json.JSONDecodeError:
+            if "function" in tc_copy:
+                tc_copy["_citrine_error"] = f"[TOOL ERROR] arguments were not valid JSON: {args_str[:200]}"
+                tc_copy["function"]["arguments"] = "{}"
+        sanitized.append(tc_copy)
+    return sanitized
 
 def extract_xml_tools(
     agent_text: str,
