@@ -1,4 +1,4 @@
-# A Local-First, Terminal-Based Autonomous Agent Environment (v0.1.5 / Unit 668)
+# A Local-First, Terminal-Based Autonomous Agent Environment (v0.2.0 / Unit 668)
 
 ```text  
    █████████   ███   █████               ███                     

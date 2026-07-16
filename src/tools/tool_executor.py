@@ -1,4 +1,4 @@
-# Citrine v0.1.5
+# Citrine v0.2.0
 # src/tools/tool_executor.py
 # Version: 4
 # Purpose: Workspace-confined tool registry and execution context.

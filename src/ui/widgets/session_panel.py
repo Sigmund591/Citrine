@@ -1,4 +1,4 @@
-# Citrine v0.1.5
+# Citrine v0.2.0
 # src/ui/widgets/session_panel.py
 # Version: 3
 # Purpose: Session panel with active session indicator, relative timestamps,

@@ -1,4 +1,4 @@
-# Citrine v0.1.5
+# Citrine v0.2.0
 # src/ui/mixins/session_mixin.py
 # Version: 3
 # Purpose: Session loading logic extracted from CitrineOS to keep the god

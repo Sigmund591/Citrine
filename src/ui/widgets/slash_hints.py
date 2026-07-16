@@ -1,4 +1,4 @@
-# Citrine v0.1.5
+# Citrine v0.2.0
 # src/ui/widgets/slash_hints.py
 # Version: 2
 # Purpose: Dropdown showing matching slash commands as the user types.

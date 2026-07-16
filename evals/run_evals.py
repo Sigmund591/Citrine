@@ -1,4 +1,4 @@
-# Citrine v0.1.5
+# Citrine v0.2.0
 # evals/run_evals.py
 # Version: 1
 # Purpose: Test harness for running agent evaluations and tracing execution.

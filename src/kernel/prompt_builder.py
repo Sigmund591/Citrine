@@ -1,4 +1,4 @@
-# Citrine v0.1.5
+# Citrine v0.2.0
 # src/kernel/prompt_builder.py
 # Version: 2
 # Purpose: Assembles the master system prompt from .citrine/prompts/ files.

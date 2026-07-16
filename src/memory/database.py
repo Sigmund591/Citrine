@@ -1,4 +1,4 @@
-# Citrine v0.1.5
+# Citrine v0.2.0
 # src/memory/database.py
 # Version: 1
 # Purpose: Manages SQLite database for persistent memory and file indexing, including FTS5 for search and vector storage.

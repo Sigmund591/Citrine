@@ -1,4 +1,4 @@
-# Citrine v0.1.5
+# Citrine v0.2.0
 # tests/tools/builtin/test_sys_ops.py
 # Version: 1
 import pytest

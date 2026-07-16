@@ -1,4 +1,4 @@
-# Citrine v0.1.5
+# Citrine v0.2.0
 # src/agents/session_summarizer.py
 # Purpose: Exit-time session summarization via LLM.
 #

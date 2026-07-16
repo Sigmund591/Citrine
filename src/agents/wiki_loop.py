@@ -1,4 +1,4 @@
-# Citrine v0.1.5
+# Citrine v0.2.0
 # src/agents/wiki_loop.py
 # Version: 2
 # Purpose: Generates a workspace wiki from codebase analysis (not session logs).

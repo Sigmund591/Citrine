@@ -1,4 +1,4 @@
-# Citrine v0.1.5
+# Citrine v0.2.0
 # tests/test_daemon_logic.py
 # Version: 1
 import time

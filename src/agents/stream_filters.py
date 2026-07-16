@@ -1,4 +1,4 @@
-# Citrine v0.1.5
+# Citrine v0.2.0
 # src/agents/stream_filters.py
 # Purpose: Stateful per-stream chunk filters for the streaming pipeline.
 #

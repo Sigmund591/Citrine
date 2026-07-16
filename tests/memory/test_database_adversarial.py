@@ -1,4 +1,4 @@
-# Citrine v0.1.5
+# Citrine v0.2.0
 # tests/memory/test_database_adversarial.py
 # Version: 1
 import pytest

@@ -1,4 +1,4 @@
-# Citrine v0.1.5
+# Citrine v0.2.0
 # src/ui/mixins/murmur_mixin.py
 # Version: 1
 # Purpose: Ambient murmur UI logic extracted from CitrineOS to keep the god
