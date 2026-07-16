@@ -56,7 +56,7 @@ class StreamHandler:
         chunks_seen = 0
         start_time = time.monotonic()
         last_flush = start_time
-        pending_text = ""
+        pending_text: str = ""
         pending_kind: Optional[str] = None
         in_code_block = False
         tts_buffer = ""
@@ -244,7 +244,8 @@ class StreamHandler:
             else:
                 raise
 
-        tool_calls = telemetry_data.pop("tool_calls", None) if telemetry_data else None
+        raw_tc = telemetry_data.pop("tool_calls", None) if telemetry_data else None
+        tool_calls: list | None = raw_tc if isinstance(raw_tc, list) else None
         if current_kind == "thinking":
             raw_buffer_list.append("\n</think>\n")
         raw_buffer = "".join(raw_buffer_list)

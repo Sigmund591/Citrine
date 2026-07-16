@@ -789,14 +789,17 @@ class ReActAgent:
         try:
             args = json.loads(arguments_raw) if isinstance(arguments_raw, str) else arguments_raw
             if isinstance(args, dict):
+                target = ""
                 if "path" in args:
                     target = str(args["path"])
                     s_line, e_line = args.get("start_line"), args.get("end_line")
                     if s_line is not None or e_line is not None:
                         target += f" (Lines {s_line or '?'}→{e_line or '?'})"
-                    return target
+                    elif args.get("action") == "read":
+                        target += " (Entire File)"
+                else:
+                    target = str(args.get("directory") or args.get("skill_name") or args.get("pattern") or args.get("func_name") or args.get("query") or "")
                 
-                target = str(args.get("directory") or args.get("skill_name") or args.get("pattern") or args.get("func_name") or args.get("query") or "")
                 if "action" in args:
                     target = f"{args['action']} {target}".strip()
                 return target
@@ -806,7 +809,7 @@ class ReActAgent:
 
     def _handle_special_tool_ui(self, tool_name: str, target: str, status: str, tool_result: str, arguments_raw: Any, turn_id: str):
         target_clean = re.sub(r"\s*\(Lines.*?\)$", "", target)
-        if (tool_name in ("read_file", "file_system_op") and "skills/" in target_clean.replace("\\", "/") and target_clean.endswith("SKILL.md")) or tool_name == "load_skill":
+        if (tool_name == "file_system_op" and "skills/" in target_clean.replace("\\", "/") and target_clean.endswith("SKILL.md")) or tool_name == "load_skill":
             if status == "success":
                 try:
                     if tool_name == "load_skill":
@@ -819,13 +822,13 @@ class ReActAgent:
                 except Exception:
                     pass
 
-        if (tool_name == "list_dir" or (tool_name == "file_system_op" and '"action": "list"' in str(arguments_raw))) and status == "success":
+        if tool_name == "file_system_op" and '"action": "list"' in str(arguments_raw) and status == "success":
             self.ui.print_directory_tree(target, tool_result)
 
     async def _truncate_and_save_tool_result(self, tool_name: str, tool_result: str) -> str:
         max_chars = self.max_tool_result_chars_base
         
-        if len(tool_result) > max_chars and tool_name not in ("read_file", "file_system_op"):
+        if len(tool_result) > max_chars:
             safe_name = f"tool_out_{tool_name}_{uuid.uuid4().hex[:8]}.txt"
             tool_results_path = str(Path(self.output_folder).parent / "tool_results")
             out_path = await self.scribe.write_artifact(safe_name, tool_result, tool_results_path)

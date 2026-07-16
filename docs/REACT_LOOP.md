@@ -196,9 +196,9 @@ If the model returned tool calls and the budget isn't blown:
 
 4. **Skill state**: `load_skill` changes the registry directly. The dispatch path drains its structured unlock events and persists them on the resulting tool event for replay in later turns.
 
-5. **Directory tree rendering**: If the tool was `list_dir` or `file_system_op` with action `list`, the result is rendered as a visual tree in the UI.
+5. **Directory tree rendering**: If the tool was `file_system_op` with action `list`, the result is rendered as a visual tree in the UI.
 
-6. **Tool-result cap**: Results larger than `agent.max_tool_result_chars` are truncated before they enter the session log, except for `read_file` and `file_system_op` results. The complete result is saved under the turn's `tool_results/` directory and the truncated result includes its path.
+6. **Tool-result cap**: Results larger than `agent.max_tool_result_chars` are truncated before they enter the session log. The complete result is saved under the turn's `tool_results/` directory and the truncated result includes its path. Note: `file_system_op` with action `read` handles its own smart "Top & Tail" truncation natively and is guaranteed to stay under this limit, bypassing the generic fallback while preserving context.
 
 7. **Message assembly**: The tool result is wrapped in `<tool_result>` tags and appended to `request_messages` with the matching `tool_call_id`.
 

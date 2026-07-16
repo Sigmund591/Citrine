@@ -142,7 +142,7 @@ Historically, Citrine used [FastMCP](https://github.com/modelcontextprotocol/pyt
 #### File Operations (`file_ops.py`)
 
 - **Single multiplexed tool:** `file_system_op` uses Python's `Literal` enum (`Literal["read", "write", ...]`) instead of natural language descriptions. This guarantees the LLM cannot hallucinate invalid actions, saves tokens, and centralizes file system ops.
-- **Line numbers added:** `read_file` adds line numbers so the model can orient itself for edits.
+- **Smart Context Truncation:** `file_system_op` (when reading) uses a budget-aware "Top & Tail" approach. It ensures large files don't exceed `agent.max_tool_result_chars` by extracting the top ~45%, the bottom ~45%, and injecting an actionable `[TRUNCATED]` stub so the agent can query the missing middle. It also prepends line numbers so the model can orient itself for edits.
 - **System prompt files read-blocked:** `identity.md`, `FILE_TREE.md`, etc., return an error explaining the content is already in the system prompt.
 - **Atomic two-pass writes:** `apply_edits` validates all SEARCH blocks before any writes occur, preventing partial edits.
 - **Git-versioned memory commits:** Any write/patch/delete to files under `.citrine/memory/` triggers an automatic `git add . && git commit`.
