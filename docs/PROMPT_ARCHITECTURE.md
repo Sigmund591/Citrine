@@ -84,6 +84,7 @@ The layer where structural text choices are engineered.
   * *Strong:* "Record exclusively long-term traits."
 * **Instruction-Density Budgeting:** Avoid hitting empirical saturation regions where instruction-following degrades nonlinearly (reasoning models exhibit threshold decay). We call this the **Attention Tax**.
 * **State-Based Framing:** Isolating logic into specific bounds (e.g., `<success_criteria>` and `<failure_conditions>`), separating task logic from boundary enforcement.
+* **Hyper-Dense Prefix Lists:** Internal markdown headers (`##`, `###`) inside XML tag boundaries are strictly forbidden. Instructions are compressed into dense, prefix-labeled bullet points (e.g., `- Context Management:`). This eliminates narrative bleed and maximizes token density.
 * **Structural Markup:** Using distinct markup boundaries (XML for Anthropic, Markdown for open-weight) to separate instructions from untrusted text spans.
 
 ---
@@ -125,11 +126,10 @@ Citrine defines distinct personas to segment complex systems:
    * **Structure**:
 
      ```text
-     <core_directives>       ← The single most important rule: evidentiary integrity
-     <memory_architecture>   ← How to navigate the memory system
-     <system_workflow>       ← Skill discovery and tool constraints
-     <success_criteria>      ← Affirmative success conditions
-     <failure_conditions>    ← State-based boundary constraints
+     <role>                  ← Identity, objective, and environment definition
+     <core_directives>       ← The single most important rules: evidentiary integrity and clinical tone
+     <memory_architecture>   ← How to navigate persistent storage and session tracking
+     <system_workflow>       ← Execution limits, tool ingestion, and terminal response protocols
      ```
 
 2. **The Dreamer — `dream.md`**
