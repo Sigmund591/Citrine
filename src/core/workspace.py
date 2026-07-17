@@ -2,6 +2,15 @@
 # src/core/workspace.py
 # Version: 1
 # Purpose: Manages non-UI filesystem operations including critical file backups, local indexing, and master registry.
+#
+# Owns:
+#   - Creation of the `.citrine/` backbone directory.
+#   - The `FILE_TREE.md` generation algorithm (and inclusion/exclusion rules).
+#   - Copying default prompt configurations into the workspace.
+#
+# Does NOT own:
+#   - Session states or active turn directories.
+#   - TUI mounting or styling.
 
 import logging
 import shutil

@@ -13,6 +13,7 @@
 ## USEFUL SKILLS
 
 To efficiently work in this repository, you should proactively load the following skills using the `load_skill` tool:
+
 - **`code-intelligence`**: Essential for codebase navigation, structural analysis, and surgical file modifications.
 - **`version-control`**: Essential for interacting with Git (status, diffs, commits).
 - **`terminal-ops`**: Essential for running bash commands and environment operations.
@@ -147,7 +148,7 @@ Every core module has a purpose header with explicit `# Owns:` and `# Does NOT o
 
 ### Tool Sandboxing & Paths
 
-- **File System Operations:** Do not manually sanitize paths (e.g., stripping bash escapes or converting to relative). `file_system_op` and `ToolExecutor` automatically handle bash-escaped spaces (`\ `), convert absolute paths into workspace-relative paths, and strip redundant workspace folder names. Do not hallucinate nested workspace folders.
+- **File System Operations:** Do not manually sanitize paths (e.g., stripping bash escapes or converting to relative). `file_system_op` and `ToolExecutor` automatically handle bash-escaped spaces (`\`), convert absolute paths into workspace-relative paths, and strip redundant workspace folder names. Do not hallucinate nested workspace folders.
 
 ### Workspace Indexing
 

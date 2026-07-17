@@ -54,7 +54,8 @@ async def test_librarian_result_partial_promotion(tmp_path):
                 "args": {
                     "destination": "domain",
                     "filename": "new_artifact.md",
-                    "content": "new content"
+                    "content": "new content",
+                    "source_staging_files": ["domain/file1.md"]
                 }
             }
         ]
@@ -71,12 +72,12 @@ async def test_librarian_result_partial_promotion(tmp_path):
     assert len(result.created_artifacts) == 1
     assert result.created_artifacts[0].name == "new_artifact.md"
 
-def test_daemon_idle_maintenance_callback():
+def test_daemon_idle_status_callback():
     events = []
     def mock_cb(event):
         events.append(event)
         
-    daemon = IdleDaemon(maintenance_callback=mock_cb)
+    daemon = IdleDaemon(status_callback=mock_cb)
     # The actual execution of the daemon is complex to unit test synchronously without mocking asyncio.sleep
     # We just ensure the callback is set correctly.
-    assert daemon._maintenance_callback is not None
+    assert daemon._status_callback is not None

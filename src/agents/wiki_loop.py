@@ -3,6 +3,14 @@
 # Version: 2
 # Purpose: Generates a workspace wiki from codebase analysis (not session logs).
 #          Inherits shared scaffolding from BackgroundAgent.
+#
+# Owns:
+#   - Scanning the repository (ASTs, markdown, file trees).
+#   - Synthesizing global repository context into `workspace_overview.md`.
+#
+# Does NOT own:
+#   - Reading conversational session logs (handled by DreamLoop).
+#   - Daemon sleep and trigger orchestration (daemon.py).
 
 import shutil
 import time

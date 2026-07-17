@@ -2,6 +2,16 @@
 # src/memory/database.py
 # Version: 1
 # Purpose: Manages SQLite database for persistent memory and file indexing, including FTS5 for search and vector storage.
+#
+# Owns:
+#   - SQLite connection lifecycle and aiosqlite pools.
+#   - Table schemas (FTS5, vector tables).
+#   - Raw SQL execution and transaction blocks.
+#
+# Does NOT own:
+#   - Business logic for which files get indexed.
+#   - Embedding generation (semantic_search.py).
+#   - The actual memory markdown layouts (memory_scribe.py).
 
 import aiosqlite
 import sqlite_vec

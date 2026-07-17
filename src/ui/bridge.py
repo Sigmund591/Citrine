@@ -2,6 +2,14 @@
 # src/ui/bridge.py
 # Version: 1
 # Purpose: UI Bridge Mixin to handle UI orchestration updates off the main thread.
+#
+# Owns:
+#   - Thread-safe updates to the Textual UI.
+#   - `self.ui._invoke()` execution routing from background threads.
+#
+# Does NOT own:
+#   - The actual visual layout or styling of widgets (agent_panel, etc.).
+#   - Agent reasoning or tool execution.
 
 import time
 import threading

@@ -3,6 +3,15 @@
 # Version: 2
 # Purpose: Runs the Dream Loop and Librarian daemon in a background thread.
 #          Inherits shared scaffolding from BackgroundAgent.
+#
+# Owns:
+#   - Reading raw session logs and synthesizing them into staging memories.
+#   - The Librarian routine: promoting staging files into permanent domain artifacts.
+#   - Writing markdown pointer stubs for promoted files.
+#
+# Does NOT own:
+#   - Daemon orchestration, sleep loops, or idle timeouts (daemon.py).
+#   - Session directory layouts or `.dreamed` state flags (memory_scribe.py).
 
 from dataclasses import dataclass, field
 import itertools
@@ -336,7 +345,22 @@ class DreamLoop(BackgroundAgent):
         except Exception as e:
             self.logger.error(f"DREAM_ERROR: {e}")
             result.failed_sessions.extend(session_files)
-            
+
+        # ── Session state cleanup (owns session lifecycle flags) ──────────
+        for session_dir in result.successful_sessions:
+            try:
+                scribe = MemoryScribe(self.workspace_root, session_dir.name)
+                scribe.mark_session_dreamed()
+            except Exception as ex:
+                self.logger.error(f"DREAM_MARK_ERROR ({session_dir.name}): {ex}")
+
+        for session_dir in itertools.chain(result.empty_sessions, result.failed_sessions):
+            try:
+                scribe = MemoryScribe(self.workspace_root, session_dir.name)
+                scribe.increment_dream_retries()
+            except Exception as ex:
+                self.logger.error(f"DREAM_RETRY_ERROR ({session_dir.name}): {ex}")
+
         return result
 
     # ── Librarian pass ────────────────────────────────────────────────────────
@@ -555,7 +579,18 @@ class DreamLoop(BackgroundAgent):
                     self.logger.error(f"LIBRARIAN_TOOL_ERROR: {ex}")
 
             if extracted_any:
-                
+                # Replace promoted staging files with pointer stubs
+                for staging_file in result.promoted_files:
+                    topic = staging_file.stem.replace("_", " ").title()
+                    pointer = (
+                        f"# {topic} Knowledge\n"
+                        f"This domain has been promoted to a permanent artifact.\n"
+                    )
+                    try:
+                        staging_file.write_text(pointer, encoding="utf-8")
+                    except OSError:
+                        pass
+
                 # Commit the new semantic memories
                 from src.tools.subprocess_utils import run_async_subprocess
 

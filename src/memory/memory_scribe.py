@@ -6,6 +6,7 @@
 #
 # Owns:
 #   - Session directory structure (.citrine/sessions/<id>/turns/turn_*/).
+#   - Session state flags (.dreamed, .failed, .dream_retries).
 #   - Turn context creation (create_turn_context → directory + metadata).
 #   - Writing turn data to disk (write_turn, log_raw_request/response).
 #   - Tool result archival (archive_if_large — truncate + save full output).
@@ -340,6 +341,53 @@ class MemoryScribe:
                 )
 
         return "\n".join(digest_parts)
+
+    # ── Session state flags ─────────────────────────────────────────────────
+
+    def mark_session_dreamed(self) -> None:
+        """Touch .dreamed and remove the disposable raw log.
+
+        Called by DreamLoop after a successful dream pass to mark the session
+        as consolidated so the daemon won't re-process it.
+        """
+        try:
+            (self.session_dir / ".dreamed").touch()
+            raw_log = self.session_dir / "session_raw.log"
+            if raw_log.exists():
+                raw_log.unlink()
+        except OSError:
+            import logging
+            logging.getLogger(__name__).warning(
+                f"Failed to mark session {self.session_id} as dreamed"
+            )
+
+    def increment_dream_retries(self, max_retries: int = 3) -> None:
+        """Bump the retry counter; touch .failed when the limit is reached.
+
+        Called by DreamLoop for sessions that produced empty or failed dream
+        results. After *max_retries* attempts the session is permanently
+        marked as failed so the daemon stops retrying.
+        """
+        retry_file = self.session_dir / ".dream_retries"
+        retries = 0
+        if retry_file.exists():
+            try:
+                retries = int(retry_file.read_text(encoding="utf-8").strip())
+            except ValueError:
+                pass
+        retries += 1
+        try:
+            if retries >= max_retries:
+                (self.session_dir / ".failed").touch()
+                if retry_file.exists():
+                    retry_file.unlink()
+            else:
+                retry_file.write_text(str(retries), encoding="utf-8")
+        except OSError:
+            import logging
+            logging.getLogger(__name__).warning(
+                f"Failed to update dream retries for session {self.session_id}"
+            )
 
     async def log_raw_request(self, user_goal: str, turn_count: int) -> None:
         """Appends the user request to session_raw.log in a background thread."""

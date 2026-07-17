@@ -2,6 +2,14 @@
 # src/daemon.py
 # Version: 2
 # Purpose: Runs the Dream Loop and Librarian daemon in a background thread.
+#
+# Owns:
+#   - Polling interval orchestration for background tasks.
+#   - Timeout and trigger logic for the Wiki Loop and Dream Loop.
+#
+# Does NOT own:
+#   - Filesystem I/O or directory state mutations (handled by MemoryScribe).
+#   - Artifact synthesis or file stub generation (handled by DreamLoop/Librarian).
 
 import asyncio
 import logging
@@ -148,62 +156,10 @@ class IdleDaemon:
                                     self._status_callback("Dreaming")
                                 loop = DreamLoop(self.workspace_root, self.install_dir)
                                 dream_result = await loop.run(sessions)
-                                
-                                # Cleanup ONLY successful sessions
-                                for session_dir in dream_result.successful_sessions:
-                                    try:
-                                        (session_dir / ".dreamed").touch()
-                                        raw_log = session_dir / "session_raw.log"
-                                        if raw_log.exists():
-                                            raw_log.unlink()
-                                    except OSError:
-                                        pass
-
-                                def handle_retry(session_dir):
-                                    retry_file = session_dir / ".dream_retries"
-                                    retries = 0
-                                    if retry_file.exists():
-                                        try:
-                                            retries = int(retry_file.read_text(encoding="utf-8").strip())
-                                        except ValueError:
-                                            pass
-                                    retries += 1
-                                    if retries >= 3:
-                                        try:
-                                            (session_dir / ".failed").touch()
-                                            if retry_file.exists():
-                                                retry_file.unlink()
-                                        except OSError:
-                                            pass
-                                    else:
-                                        try:
-                                            retry_file.write_text(str(retries), encoding="utf-8")
-                                        except OSError:
-                                            pass
-
-                                for session_dir in dream_result.empty_sessions:
-                                    handle_retry(session_dir)
-
-                                for session_dir in dream_result.failed_sessions:
-                                    handle_retry(session_dir)
 
                                 candidates = loop.get_promotion_candidates()
-                                librarian_result = None
                                 if candidates:
-                                    librarian_result = await loop.run_librarian(candidates)
-                                    
-                                    # Replace successfully promoted staging files with pointers
-                                    if librarian_result and librarian_result.promoted_files:
-                                        for staging_file in librarian_result.promoted_files:
-                                            topic = staging_file.stem
-                                            pointer = (
-                                                f"# {topic.replace('_', ' ').title()} Knowledge\n"
-                                                f"This domain has been promoted to a permanent artifact.\n"
-                                            )
-                                            try:
-                                                staging_file.write_text(pointer, encoding="utf-8")
-                                            except OSError:
-                                                pass
+                                    await loop.run_librarian(candidates)
 
                             # Workspace Wiki pass (runs after dream, before unlock)
                             wiki_enabled = citrine_config.get("memory.wiki_enabled", True)

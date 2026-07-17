@@ -2,6 +2,15 @@
 # src/memory/semantic_search.py
 # Version: 1
 # Purpose: Provides zero-dependency vector semantic search over the codebase.
+#
+# Owns:
+#   - AST-based code chunking and markdown splitting.
+#   - Generating vector embeddings via the Kernel.
+#   - Executing similarity searches against the vector database.
+#
+# Does NOT own:
+#   - SQLite connection internals (database.py).
+#   - Automatically injecting context into ReAct turns (agent_loop.py).
 
 import ast
 import asyncio
