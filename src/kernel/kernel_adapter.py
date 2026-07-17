@@ -97,6 +97,15 @@ class KernelAdapter:
                 kwargs["model"] = f"openrouter/{model_name}"
             if "api_base" in kwargs:
                 del kwargs["api_base"]
+                
+            # OpenRouter requires an explicit flag to return reasoning tokens
+            # for toggleable models (like Claude 3.7).
+            if self.config.get("enable_model_thinking", False) and getattr(request, "think", None) is not False:
+                extra_body = kwargs.get("extra_body")
+                if not isinstance(extra_body, dict):
+                    extra_body = {}
+                    kwargs["extra_body"] = extra_body
+                extra_body["include_reasoning"] = True
 
         elif self.backend == "openai":
             kwargs["api_base"] = self.base_url
@@ -263,7 +272,7 @@ class KernelAdapter:
 
                 thinking_chunk = getattr(delta, "reasoning_content", None) or getattr(
                     delta, "thinking", None
-                )
+                ) or getattr(delta, "reasoning", None)
                 if thinking_chunk:
                     yield ("thinking", thinking_chunk)
 

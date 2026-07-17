@@ -678,7 +678,7 @@ class ReActAgent:
         try:
             args = json.loads(arguments_raw) if isinstance(arguments_raw, str) else arguments_raw
             if isinstance(args, dict):
-                final_text = args.get("content", "")
+                final_text = args.get("content") or args.get("answer") or args.get("response") or args.get("text") or ""
                 next_steps = args.get("next_steps", [])
                 if isinstance(next_steps, str):
                     next_steps = [next_steps]
