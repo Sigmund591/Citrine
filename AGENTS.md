@@ -133,7 +133,8 @@ These rules codify anti-patterns that were identified and resolved. Do not reint
 
 Every core module has a purpose header with explicit `# Owns:` and `# Does NOT own:` boundary markers. **Read the header before modifying a file.** These are the authoritative contracts:
 
-- **agent_loop.py** — Owns the ReAct iteration cycle. Does NOT own turn setup (`turn_bootstrap.py`), stagnation detection (`stagnation.py`), JSON argument sanitization (`tool_parser.py`), stream content filtering (`stream_filters.py`), or prompt policy text (`.citrine/prompts/` files).
+- **agent_loop.py** — Owns the ReAct iteration cycle. Does NOT own turn setup (`turn_bootstrap.py`), stagnation detection (`stagnation.py`), JSON argument sanitization (`tool_parser.py`), stream content filtering (`stream_filters.py`), prompt policy text (`.citrine/prompts/` files), UI orchestration (work group lifecycle, response mounting — handled by `bridge.py` via `prepare_turn`/`present_turn_response`), or special-tool UI rendering (skill labels, directory trees — handled by `tool_observer.py`).
+- **tool_observer.py** — Owns `UIToolObserver` (production) and `NullToolObserver` (headless). Handles special-tool UI rendering: skill name detection, directory tree rendering, and error terminal creation. Does NOT own tool dispatch (`agent_loop.py`), protocol definitions (`interfaces.py`), or widget implementations (`src/ui/`).
 - **turn_bootstrap.py** — Owns pre-loop per-turn setup: directory creation, tool-unlock replay, semantic injection, prompt assembly. Does NOT own the iteration loop or session state binding.
 - **stagnation.py** — Owns the hash-based loop detection algorithm. Does NOT own tool dispatch, session log appends, or UI notification.
 - **stream_filters.py** — Owns `TTSContentFilter` (code-fence tracking) and `ThinkTagAbsorber` (inline `<think>` reclassification). Does NOT own panel lifecycle, raw log buffers, or full-text TTS cleanup (`tts_parser.py`).
@@ -145,6 +146,9 @@ Every core module has a purpose header with explicit `# Owns:` and `# Does NOT o
 - **memory_scribe.py** — Owns session filesystem layout, turn writes, and tool result archival (`archive_if_large`). Does NOT own session log events or context trimming.
 - **main.py** — Owns TUI lifecycle, wiring, and session transitions. Does NOT own agent logic, prompt assembly, or LLM request construction. Exit summarization is delegated to `session_summarizer.py`.
 - **session_summarizer.py** — Owns the exit-time LLM summarization pipeline. Does NOT own writing the summary file or UI updates.
+- **bridge.py** — Owns thread-safe UI updates via `_invoke()`, work group lifecycle (private `_begin/_end_work_group`), and turn presentation logic (`prepare_turn`/`present_turn_response`). The agent calls semantic methods; the bridge decides how to render. Does NOT own widget implementations (`src/ui/widgets/`), agent logic, or tool execution.
+- **messages.py** — Owns all chat timeline widgets (`UserMessage`, `AgentMessage`, `ThinkingMessage`, `SystemMessage`, `TurnHeader`, `ToolTerminalWidget`), and the streaming lifecycle (`append_chunk`/`_flush`/`finalize_stream`). Does NOT own work group container (`work_group.py`) or bridge orchestration (`bridge.py`).
+- **work_group.py** — Owns the `WorkGroup` collapsible container: expand/collapse state, tool counting, `finalize()`, and `strip_last_agent_message()`. Does NOT own work group lifecycle (bridge.py manages open/close) or child widget types.
 
 ### Tool Sandboxing & Paths
 
