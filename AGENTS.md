@@ -145,6 +145,14 @@ Every core module has a purpose header with explicit `# Owns:` and `# Does NOT o
 - **main.py** — Owns TUI lifecycle, wiring, and session transitions. Does NOT own agent logic, prompt assembly, or LLM request construction. Exit summarization is delegated to `session_summarizer.py`.
 - **session_summarizer.py** — Owns the exit-time LLM summarization pipeline. Does NOT own writing the summary file or UI updates.
 
+### Tool Sandboxing & Paths
+
+- **File System Operations:** Do not manually sanitize paths (e.g., stripping bash escapes or converting to relative). `file_system_op` and `ToolExecutor` automatically handle bash-escaped spaces (`\ `), convert absolute paths into workspace-relative paths, and strip redundant workspace folder names. Do not hallucinate nested workspace folders.
+
+### Workspace Indexing
+
+- **`FILE_TREE.md`:** This file automatically excludes `AGENTS.md` to prevent duplicate system instructions from confusing the context window.
+
 **Rule:** If you need logic that a module's header says it "does NOT own," put it in the module that *does* own it — or create a new module with its own boundary header. Do not inline cross-concern logic to avoid adding a dependency.
 
 </architecture_guardrails>
