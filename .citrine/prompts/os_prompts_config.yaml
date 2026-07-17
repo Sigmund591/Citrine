@@ -21,12 +21,12 @@ success_criteria_chat: |
   <success_criteria>
   - Respond helpfully and directly to the user's message.
   - Use `final_answer` to deliver your answer.
-  - Use `research_op` only when the user explicitly asks for web information.
+  - Use `web_search` only when the user explicitly asks for web information.
   </success_criteria>
 
 mode_chat: |
   <mode>
-  CONVERSATIONAL: You are in a lightweight chat mode. Only `final_answer` and `research_op` are available. Deliver your answer with the `final_answer` tool. Use `research_op` only when the user explicitly asks for web information.
+  CONVERSATIONAL: You are in a lightweight chat mode. Only `final_answer` and `web_search` are available. Deliver your answer with the `final_answer` tool. Use `web_search` only when the user explicitly asks for web information.
   </mode>
 
 mode_plan: |
