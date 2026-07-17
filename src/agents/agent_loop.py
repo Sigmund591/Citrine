@@ -204,6 +204,7 @@ class ReActAgent:
     ) -> None:
         last = session_log.events[-1] if session_log.events else None
         user_goal = last.content if last else "Chat"
+        self._last_spoken = ""
 
         setup = await bootstrap_turn(
             self.scribe,
@@ -667,9 +668,20 @@ class ReActAgent:
         try:
             from src.audio.tts_engine import tts
             from src.audio.tts_parser import clean_for_tts
+            import difflib
+            
             clean_text = clean_for_tts(text)
-            if clean_text:
-                tts.speak(clean_text)
+            if not clean_text:
+                return
+                
+            # Prevent double-speaking if the model leaks the final answer text 
+            # into the plain-text stream before copying it to the tool args.
+            last = getattr(self, "_last_spoken", "")
+            if last and difflib.SequenceMatcher(None, clean_text, last).ratio() > 0.8:
+                return
+                
+            self._last_spoken = clean_text
+            tts.speak(clean_text)
         except Exception:
             pass
 
