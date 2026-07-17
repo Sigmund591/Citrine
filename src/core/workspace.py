@@ -52,7 +52,7 @@ class WorkspaceManager:
                             _sync_path(backup_path, target_path, is_backup=False)
                         except Exception as e:
                             logger.error(f"Failed to restore {item}: {e}")
-                    elif backup_path.is_dir():
+                    elif backup_path.is_dir() and item == "memory":
                         # Merge missing files if the directory exists (e.g. if daemon recreated memory/ before us)
                         for f in backup_path.rglob("*"):
                             if f.is_file():
