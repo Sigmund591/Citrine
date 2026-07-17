@@ -99,13 +99,10 @@ class KernelAdapter:
                 del kwargs["api_base"]
                 
             # OpenRouter requires an explicit flag to return reasoning tokens
-            # for toggleable models (like Claude 3.7).
-            if self.config.get("enable_model_thinking", False) and getattr(request, "think", None) is not False:
-                extra_body = kwargs.get("extra_body")
-                if not isinstance(extra_body, dict):
-                    extra_body = {}
-                    kwargs["extra_body"] = extra_body
-                extra_body["include_reasoning"] = True
+            # for toggleable models (like Claude 3.7). Uses LiteLLM's native
+            # kwarg — it handles the provider-specific body injection internally.
+            if self.config.get("enable_model_thinking", False) and request.enable_thinking:
+                kwargs["include_reasoning"] = True
 
         elif self.backend == "openai":
             kwargs["api_base"] = self.base_url

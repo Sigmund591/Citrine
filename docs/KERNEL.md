@@ -185,9 +185,16 @@ elif self.backend == "openrouter":
         kwargs["model"] = f"openrouter/{model_name}"
     if "api_base" in kwargs:
         del kwargs["api_base"]
+
+    # Reasoning tokens — only when the model is thinking-capable
+    # AND the request hasn't forced thinking off (stranded recovery).
+    if self.config.get("enable_model_thinking", False) and request.enable_thinking:
+        kwargs["include_reasoning"] = True
 ```
 
 LiteLLM natively routes `openrouter/*` models using `OPENROUTER_API_KEY` from the environment. The adapter auto-prefixes the model name with `openrouter/` if the user didn't include it, so `citrine_model: tencent/hy3:free` in config becomes `openrouter/tencent/hy3:free` at request time. Like Gemini, `api_base` is stripped since LiteLLM handles endpoint routing internally.
+
+**Reasoning tokens:** When `enable_model_thinking` is `true` in config and the request hasn't explicitly disabled thinking (e.g., stranded-agent recovery), the adapter passes `include_reasoning=True` as a top-level LiteLLM kwarg. LiteLLM handles the provider-specific body injection internally and normalizes the response into `reasoning_content` on deltas.
 
 **Environment setup:** Set `OPENROUTER_API_KEY` in `.env` — the key is loaded at boot via `python-dotenv`.
 
