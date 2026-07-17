@@ -20,8 +20,8 @@
 
 import os
 from pathlib import Path
-from typing import Optional
-
+from typing import Optional, Any
+import yaml
 
 class PromptBuilder:
     # Terminal-contract safety net (see tests/kernel/test_terminal_contract.py
@@ -58,7 +58,23 @@ class PromptBuilder:
     )
 
     def __init__(self):
-        self._file_cache: dict[str, tuple[float, str]] = {}
+        self._file_cache: dict[str, tuple[float, Any]] = {}
+
+    def _read_config(self, path: Path) -> dict:
+        """Reads a yaml config file, caching the parsed dictionary."""
+        try:
+            mtime = os.path.getmtime(path)
+            cache_key = str(path) + "_yaml"
+            cached = self._file_cache.get(cache_key)
+            if cached and cached[0] == mtime:
+                return cached[1]
+            
+            content = path.read_text(encoding="utf-8")
+            parsed = yaml.safe_load(content) or {}
+            self._file_cache[cache_key] = (mtime, parsed)
+            return parsed
+        except (OSError, UnicodeDecodeError, yaml.YAMLError):
+            return {}
 
     def _strip_frontmatter(self, content: str) -> str:
         stripped = content.lstrip()
@@ -124,9 +140,13 @@ class PromptBuilder:
                 global_prompts / file_name, tag_name=file_name
             )
 
-        criteria_file = "success_criteria_chat.md" if active_mode == "chat" else "success_criteria.md"
-        criteria_content = self._read_optional(global_prompts / criteria_file)
-        if not criteria_content:
+        config = self._read_config(global_prompts / "os_prompts_config.yaml")
+
+        criteria_key = "success_criteria_chat" if active_mode == "chat" else "success_criteria"
+        criteria_content = config.get(criteria_key)
+        if criteria_content:
+            criteria_content += "\n\n"
+        else:
             criteria_content = (
                 self._DEFAULT_SUCCESS_CRITERIA_CHAT if active_mode == "chat" else self._DEFAULT_SUCCESS_CRITERIA
             )
@@ -152,12 +172,12 @@ class PromptBuilder:
             if scratchpad_content:
                 system_content += f"<active_scratchpad>\n{scratchpad_content}\n</active_scratchpad>\n\n"
 
-            scratchpad_notice = self._read_optional(global_prompts / "scratchpad_notice.md").strip()
+            scratchpad_notice = config.get("scratchpad_notice", "").strip()
             if scratchpad_notice:
                 system_content += "\n\n" + scratchpad_notice.replace("[session_id]", session_id)
 
         if active_mode in ("chat", "plan"):
-            mode_block = self._read_optional(global_prompts / f"mode_{active_mode}.md").strip()
+            mode_block = config.get(f"mode_{active_mode}", "").strip()
             if mode_block:
                 system_content += "\n\n" + mode_block
 

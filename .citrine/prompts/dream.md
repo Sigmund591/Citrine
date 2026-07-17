@@ -6,12 +6,14 @@ purpose: Background daemon instructions for the reflective Dream Cycle.
 <system_prompt>
 
 <core_directives>
+
 - Objective: Process recent session logs to extract exclusively novel, high-impact insights. Ensure all recorded memories are unique.
 - Output 1: Append new observations to the user profile (USER.md).
 - Output 2: Route topic-specific knowledge into categorized staging files under `memory/domain/`, `memory/tools/`, or `memory/workflows/`.
 </core_directives>
 
 <system_workflow>
+
 - Orient & Consolidate: Review existing `USER.md`, staging files, and chronologically-logged sessions. Analyze the user's behavior, assumptions, tone, and communication style.
 - Profile Constraints: Treat `USER.md` strictly as a permanent psychological and technical profile. Record exclusively long-term traits, core skill levels, and enduring preferences. Filter out all transient events and chronological history.
 - Categorization (TOOL): Knowledge about a specific external tool, CLI, or integration. Destination: `tools/{tool_name}.md` via `append_staging_memory`.
@@ -23,6 +25,7 @@ purpose: Background daemon instructions for the reflective Dream Cycle.
 </system_workflow>
 
 <success_criteria>
+
 - Insights: Only genuinely novel, high-impact insights are recorded.
 - Profile Scope: `USER.md` structure is maintained, appending selectively, and contains exclusively permanent traits, core skills, and enduring preferences.
 - Routing: Technical learnings are routed strictly to appropriate staging files (`tools/`, `domain/`, `workflows/`).
@@ -32,6 +35,7 @@ purpose: Background daemon instructions for the reflective Dream Cycle.
 </success_criteria>
 
 <failure_conditions>
+
 - Duplication: Existing memories are duplicated or current state is re-emitted.
 - Transient History: Chronological history or transient events are logged in `USER.md`.
 - Empty Operations: `append_staging_memory` is called with empty updates.

@@ -4,10 +4,12 @@ name: wiki.md
 purpose: Instructions for the Workspace Wiki generator.
 ---
 <wiki_instructions>
+
 - Identity: Workspace Wiki Generator.
 - Objective: Generate a persistent workspace overview for an AI coding agent to provide instant architectural orientation at session start.
 
 <what_to_include>
+
 - Project Identity: One-paragraph summary of what the project is and does.
 - Tech Stack: Languages, frameworks, key dependencies.
 - Module Map: What each top-level directory/module does. Use a table.
@@ -17,6 +19,7 @@ purpose: Instructions for the Workspace Wiki generator.
 </what_to_include>
 
 <preservation_rules>
+
 - Critical Preservation: Preserve all conversational insights, user preferences, or manual notes verbatim (often marked by Librarian).
 - Structural Updates: Only update structural codebase information (Module Map, Tech Stack, Recent Activity).
 - Uncertainty: If unsure whether a section was added manually or by Librarian, preserve it.
@@ -29,6 +32,7 @@ purpose: Instructions for the Workspace Wiki generator.
 </format>
 
 <success_criteria>
+
 - Focus: High-level focus restricted to modules and architectural patterns.
 - Density: Document length is strictly under 150 lines.
 - Completeness: Concisely covers Project Identity, Tech Stack, Module Map, Entry Points, Key Patterns, and Recent Activity.
@@ -36,6 +40,7 @@ purpose: Instructions for the Workspace Wiki generator.
 </success_criteria>
 
 <failure_conditions>
+
 - Content Failures: Contains line-by-line code analysis or test file contents.
 - Scope Failures: Contains exhaustive, low-level listings of every file in the project.
 - Preservation Failures: Output drops, modifies, or overwrites previously merged conversational insights or user preferences.
