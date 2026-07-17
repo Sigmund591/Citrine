@@ -75,10 +75,28 @@ Instead of relying on single-pass stochastic text generation, the agent relies o
 > The system requires **Python 3.11+**.
 
 1. Ensure Python 3.11+ is installed.
-2. Install [Ollama](https://ollama.ai) locally and ensure it's running. You must pull the required embedding model:
+2. **Option A: Local (Ollama)** — Install [Ollama](https://ollama.ai) locally and ensure it's running. Pull the required embedding model:
 
    ```bash
    ollama pull nomic-embed-text:latest
+   ```
+
+   **Option B: Cloud (OpenRouter / Gemini)** — Create a `.env` file in the project root with your API key:
+
+   ```env
+   # OpenRouter (https://openrouter.ai/keys)
+   OPENROUTER_API_KEY=sk-or-v1-your-key-here
+
+   # Or Google Gemini
+   # GOOGLE_API_KEY=your-key-here
+   ```
+
+   Then set the backend in `.citrine/config.yaml`:
+
+   ```yaml
+   kernel:
+     backend: openrouter           # or: gemini, ollama (default), openai
+     citrine_model: tencent/hy3:free   # any OpenRouter model slug
    ```
 
 3. Install system dependencies for Audio (TTS & STT):
@@ -133,7 +151,7 @@ Controls the LLM transport layer, model selection, and generation parameters.
 
 | Key | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `backend` | `str` | `ollama` | LLM provider (ollama, gemini, openai) |
+| `backend` | `str` | `ollama` | LLM provider (`ollama`, `gemini`, `openai`, `openrouter`) |
 | `base_url` | `str` | `http://127.0.0.1:11434` | Backend API URL |
 | `citrine_model` | `str` | `qwen3.5_9b_citrine:latest` | Target model for main chat agent |
 | `model_embedding` | `str` | `nomic-embed-text:latest` | Target model for semantic embeddings |
@@ -301,7 +319,7 @@ Citrine/
 │   │   ├── telemetry.py                           # Metrics and performance tracking
 │   │   └── workspace.py                           # Handles reading .citrine/ and workspace boundary
 │   ├── kernel/                                    # Abstracting the LLM Backend
-│   │   ├── kernel_adapter.py                      # Normalizes requests to Ollama/OpenAI/Gemini
+│   │   ├── kernel_adapter.py                      # Normalizes requests to Ollama/OpenAI/Gemini/OpenRouter
 │   │   ├── prompt_builder.py                      # Assembles system prompts from .citrine/prompts/ files
 │   │   └── tool_parser.py                         # JSON argument sanitization and XML tool-call extraction
 │   ├── memory/                                    # Persistent context management

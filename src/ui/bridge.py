@@ -90,12 +90,20 @@ class UIBridgeMixin(BaseClass):
             self._throttled_scroll(force=True)
         self._invoke(_do)
 
-    def end_work_group(self) -> None:
-        """Finalize and collapse the current WorkGroup."""
+    def end_work_group(self, strip_last_response: bool = True) -> None:
+        """Finalize and collapse the current WorkGroup.
+        
+        Args:
+            strip_last_response: If True, removes the last AgentMessage from
+                the group (the one that duplicates mount_agent_response on the
+                timeline). Set to False for the final_answer path where all
+                AgentMessages inside the group are intermediate narration.
+        """
         def _do():
             wg = getattr(self, "_active_work_group", None)
             if wg is not None:
-                wg.strip_agent_messages()
+                if strip_last_response:
+                    wg.strip_last_agent_message()
                 wg.finalize()
             self._active_work_group = None
         self._invoke(_do)

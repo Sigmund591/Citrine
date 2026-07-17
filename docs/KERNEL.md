@@ -176,15 +176,32 @@ elif self.backend == "gemini":
 
 Gemini uses LiteLLM's built-in routing (API key from environment). The adapter only strips `api_base` since Gemini doesn't use custom base URLs.
 
+#### OpenRouter Backend
+
+```python
+elif self.backend == "openrouter":
+    model_name = request.model
+    if not model_name.startswith("openrouter/"):
+        kwargs["model"] = f"openrouter/{model_name}"
+    if "api_base" in kwargs:
+        del kwargs["api_base"]
+```
+
+LiteLLM natively routes `openrouter/*` models using `OPENROUTER_API_KEY` from the environment. The adapter auto-prefixes the model name with `openrouter/` if the user didn't include it, so `citrine_model: tencent/hy3:free` in config becomes `openrouter/tencent/hy3:free` at request time. Like Gemini, `api_base` is stripped since LiteLLM handles endpoint routing internally.
+
+**Environment setup:** Set `OPENROUTER_API_KEY` in `.env` — the key is loaded at boot via `python-dotenv`.
+
+**Model slugs:** Use the short OpenRouter slug directly (e.g., `deepseek/deepseek-v4-flash`, `tencent/hy3:free`). The `:free` and `:floor` suffixes pass through to OpenRouter's API.
+
 #### OpenAI Backend
 
 ```python
 elif self.backend == "openai":
     kwargs["api_base"] = self.base_url
-    kwargs["api_key"] = "dummy"
+    kwargs["api_key"] = os.environ.get("OPENAI_API_KEY", "dummy")
 ```
 
-For OpenAI-compatible endpoints (vLLM, LocalAI, etc.). The `api_key` is set to `"dummy"` since local servers typically don't require authentication but LiteLLM expects the parameter.
+For OpenAI-compatible endpoints (vLLM, LocalAI, etc.). The adapter reads `OPENAI_API_KEY` from the environment when available (e.g., for the real OpenAI API), falling back to `"dummy"` for local servers that don't require authentication.
 
 ### Common kwargs (All Backends)
 
@@ -406,6 +423,6 @@ async for chunk in self.kernel.generate_stream(request):
 
 The `StreamHandler` knows the stream is done when it sees the dict. No sentinel values, no separate callbacks, no out-of-band channels.
 
-### Why `api_key = "dummy"` for OpenAI backend
+### Why `api_key` defaults to `"dummy"` for OpenAI backend
 
-Local OpenAI-compatible servers (vLLM, LocalAI, llama.cpp server) typically don't require authentication, but LiteLLM's OpenAI provider validates that `api_key` is present. Setting it to `"dummy"` satisfies the validation without requiring the user to configure a fake key in their environment.
+Local OpenAI-compatible servers (vLLM, LocalAI, llama.cpp server) typically don't require authentication, but LiteLLM's OpenAI provider validates that `api_key` is present. The adapter reads `OPENAI_API_KEY` from the environment when available, falling back to `"dummy"` for local servers. This covers both real OpenAI API usage and unauthenticated local deployments without configuration friction.

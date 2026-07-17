@@ -1,17 +1,19 @@
 # Citrine v0.2.0
 # src/kernel/kernel_adapter.py
 # Version: 3
-# Purpose: Sends validated generation requests to the configured local model backend.
+# Purpose: Sends validated generation requests to the configured model backend.
 # Primary: KernelAdapter - Loads kernel config and normalizes responses into KernelResponse using LiteLLM.
 #
 # Owns:
-#   - Normalizing backend API differences (Ollama vs Gemini vs OpenAI).
+#   - Normalizing backend API differences (Ollama vs Gemini vs OpenAI vs OpenRouter).
 #   - Wrapping LiteLLM stream iteration and exception translation.
 #
 # Does NOT own:
 #   - System prompt assembly (prompt_builder.py).
 #   - Context trimming or token budget enforcement (history.py).
 #   - Extracting tool calls from JSON/XML (tool_parser.py).
+
+import os
 
 import litellm
 
@@ -86,9 +88,21 @@ class KernelAdapter:
             if "api_base" in kwargs:
                 del kwargs["api_base"]
 
+        elif self.backend == "openrouter":
+            # LiteLLM natively routes openrouter/* models using
+            # OPENROUTER_API_KEY from the environment. Auto-prefix
+            # the model name if the user didn't include it.
+            model_name = request.model
+            if not model_name.startswith("openrouter/"):
+                kwargs["model"] = f"openrouter/{model_name}"
+            if "api_base" in kwargs:
+                del kwargs["api_base"]
+
         elif self.backend == "openai":
             kwargs["api_base"] = self.base_url
-            kwargs["api_key"] = "dummy"
+            # Use a real key from the environment when available (e.g. OpenAI API),
+            # fall back to "dummy" for local servers that don't need auth.
+            kwargs["api_key"] = os.environ.get("OPENAI_API_KEY", "dummy")
 
         return kwargs, request.messages
 

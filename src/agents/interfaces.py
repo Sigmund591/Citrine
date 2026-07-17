@@ -44,7 +44,7 @@ class AgentUIBridge(Protocol):
     def begin_work_group(self, turn_number: int = 0) -> None:
         ...
 
-    def end_work_group(self) -> None:
+    def end_work_group(self, strip_last_response: bool = True) -> None:
         ...
 
     def print_simple_telemetry(self, telemetry: dict) -> None:

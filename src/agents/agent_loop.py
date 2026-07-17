@@ -203,7 +203,7 @@ class ReActAgent:
         active_mode: str = "agent",
     ) -> None:
         last = session_log.events[-1] if session_log.events else None
-        user_goal = str(last.content) if last else "Chat"
+        user_goal = last.content if last else "Chat"
 
         setup = await bootstrap_turn(
             self.scribe,
@@ -708,7 +708,7 @@ class ReActAgent:
 
     def _present_final_answer(self, final_text: str, next_steps: list[str]) -> None:
         """UI rendering and TTS for a final_answer — no protocol/history side effects."""
-        self.ui.end_work_group()
+        self.ui.end_work_group(strip_last_response=False)
         self.ui.mount_agent_response(final_text, title=self.citrine_model, next_steps=next_steps, fake_stream_chunk_size=self.final_answer_chunk_size)
         # final_answer text is never streamed as agent-kind chunks, so the
         # stream handler's TTS path cannot voice it — this call is the only one.
