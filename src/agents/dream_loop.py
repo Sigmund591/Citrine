@@ -4,6 +4,7 @@
 # Purpose: Runs the Dream Loop and Librarian daemon in a background thread.
 #          Inherits shared scaffolding from BackgroundAgent.
 
+from dataclasses import dataclass, field
 import itertools
 import shutil
 from datetime import datetime
@@ -11,6 +12,18 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from src.agents.background_agent import BackgroundAgent
+
+@dataclass
+class DreamResult:
+    successful_sessions: list[Path] = field(default_factory=list)
+    failed_sessions: list[Path] = field(default_factory=list)
+    empty_sessions: list[Path] = field(default_factory=list)
+    files_written: list[Path] = field(default_factory=list)
+
+@dataclass
+class LibrarianResult:
+    promoted_files: list[Path] = field(default_factory=list)
+    created_artifacts: list[Path] = field(default_factory=list)
 
 
 class DreamLoop(BackgroundAgent):
@@ -43,9 +56,10 @@ class DreamLoop(BackgroundAgent):
 
     # ── Dream pass ────────────────────────────────────────────────────────────
 
-    async def run(self, session_files: list[Path]) -> None:
+    async def run(self, session_files: list[Path]) -> DreamResult:
+        result = DreamResult()
         if not session_files:
-            return
+            return result
 
         # Step 1: Orient (Read the Index & User Profile)
         index_content = ""
@@ -130,9 +144,14 @@ class DreamLoop(BackgroundAgent):
                             "content": {
                                 "type": "string",
                                 "description": "The full updated markdown content for USER.md",
+                            },
+                            "source_session_ids": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                                "description": "The session IDs that provided this knowledge",
                             }
                         },
-                        "required": ["content"],
+                        "required": ["content", "source_session_ids"],
                     },
                 },
             },
@@ -147,9 +166,14 @@ class DreamLoop(BackgroundAgent):
                             "content": {
                                 "type": "string",
                                 "description": "The new markdown content to append to USER.md",
+                            },
+                            "source_session_ids": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                                "description": "The session IDs that provided this knowledge",
                             }
                         },
-                        "required": ["content"],
+                        "required": ["content", "source_session_ids"],
                     },
                 },
             },
@@ -169,8 +193,13 @@ class DreamLoop(BackgroundAgent):
                                 "type": "string",
                                 "description": "The new knowledge to append",
                             },
+                            "source_session_ids": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                                "description": "The session IDs that provided this knowledge",
+                            }
                         },
-                        "required": ["path", "content"],
+                        "required": ["path", "content", "source_session_ids"],
                     },
                 },
             },
@@ -194,8 +223,13 @@ class DreamLoop(BackgroundAgent):
                                 "type": "string",
                                 "description": "The full rewritten markdown content for the file",
                             },
+                            "source_session_ids": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                                "description": "The session IDs that provided this knowledge",
+                            }
                         },
-                        "required": ["path", "content"],
+                        "required": ["path", "content", "source_session_ids"],
                     },
                 },
             },
@@ -208,11 +242,17 @@ class DreamLoop(BackgroundAgent):
                 temperature=self.dreamer_temperature,
             )
 
-            produced_output = False
             for tc in tool_calls:
                 try:
                     name = tc["name"]
                     args = tc["args"]
+
+                    # Track source sessions
+                    source_session_ids = args.get("source_session_ids", [])
+                    for sid in source_session_ids:
+                        for s_file in session_files:
+                            if s_file.name == sid and s_file not in result.successful_sessions:
+                                result.successful_sessions.append(s_file)
 
                     if name in ("update_user_profile", "append_user_profile"):
                         content = args.get("content", "")
@@ -236,7 +276,8 @@ class DreamLoop(BackgroundAgent):
                                 else ""
                             )
                             target_file.write_text(existing + content.strip(), encoding="utf-8")
-                        produced_output = True
+                        if target_file not in result.files_written:
+                            result.files_written.append(target_file)
 
                     elif name == "append_staging_memory":
                         rel_path = args.get("path", "")
@@ -257,7 +298,8 @@ class DreamLoop(BackgroundAgent):
                             else ""
                         )
                         target.write_text(existing + content.strip(), encoding="utf-8")
-                        produced_output = True
+                        if target not in result.files_written:
+                            result.files_written.append(target)
 
                     elif name == "update_staging_memory":
                         rel_path = args.get("path", "")
@@ -281,31 +323,21 @@ class DreamLoop(BackgroundAgent):
                         # Backup before overwrite
                         shutil.copy2(target, target.with_suffix(".md.bak"))
                         target.write_text(content.strip(), encoding="utf-8")
-                        produced_output = True
+                        if target not in result.files_written:
+                            result.files_written.append(target)
 
                 except Exception as ex:
                     self.logger.error(f"DREAM_TOOL_ERROR: {ex}")
 
-
-            # Cleanup processed sessions
-            for session_dir in session_files:
-                try:
-                    (session_dir / ".dreamed").touch()
-                    raw_log = session_dir / "session_raw.log"
-                    if raw_log.exists():
-                        if produced_output:
-                            raw_log.unlink()
-                        else:
-                            # Archive rather than destroy — dream produced no output
-                            raw_log.rename(raw_log.with_suffix(".log.bak"))
-                            self.logger.warning(
-                                f"Dream produced no output for {session_dir.name}; raw log archived as .bak"
-                            )
-                except OSError:
-                    pass
+            for s_file in session_files:
+                if s_file not in result.successful_sessions:
+                    result.empty_sessions.append(s_file)
 
         except Exception as e:
             self.logger.error(f"DREAM_ERROR: {e}")
+            result.failed_sessions.extend(session_files)
+            
+        return result
 
     # ── Librarian pass ────────────────────────────────────────────────────────
 
@@ -325,11 +357,12 @@ class DreamLoop(BackgroundAgent):
                     pass
         return candidates
 
-    async def run_librarian(self, flagged: list[Path]) -> None:
+    async def run_librarian(self, flagged: list[Path]) -> LibrarianResult:
         """Synthesise flagged staging files into permanent grimoire or skills artifacts in a batch."""
+        result = LibrarianResult()
         librarian_prompt_file = self.prompts_dir / "librarian.md"
         if not librarian_prompt_file.exists() or not flagged:
-            return
+            return result
         librarian_system = librarian_prompt_file.read_text(encoding="utf-8")
 
         batch_content = ""
@@ -341,7 +374,7 @@ class DreamLoop(BackgroundAgent):
                 pass
 
         if not batch_content:
-            return
+            return result
 
         # Read existing permanent artifacts so the Librarian can merge rather than duplicate
         existing_artifacts = ""
@@ -398,8 +431,13 @@ class DreamLoop(BackgroundAgent):
                                 "type": "string",
                                 "description": "The synthesized markdown content.",
                             },
+                            "source_staging_files": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                                "description": "The relative paths of the staging files synthesized",
+                            },
                         },
-                        "required": ["destination", "filename", "content"],
+                        "required": ["destination", "filename", "content", "source_staging_files"],
                     },
                 },
             },
@@ -422,8 +460,13 @@ class DreamLoop(BackgroundAgent):
                                 "type": "string",
                                 "description": "The full merged/rewritten content for the artifact",
                             },
+                            "source_staging_files": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                                "description": "The relative paths of the staging files synthesized",
+                            },
                         },
-                        "required": ["path", "content"],
+                        "required": ["path", "content", "source_staging_files"],
                     },
                 },
             },
@@ -463,14 +506,22 @@ class DreamLoop(BackgroundAgent):
                             target_path = target_dir / f"{stem}_v2{suffix}"
 
                         # Add frontmatter with provenance metadata
+                        source_files = args.get("source_staging_files", [])
                         frontmatter = (
                             f"---\n"
                             f"promoted: {datetime.now().isoformat()}\n"
-                            f"source_staging: {[str(sf.relative_to(self.memory_dir)) for sf in flagged]}\n"
+                            f"source_staging: {source_files}\n"
                             f"---\n\n"
                         )
                         target_path.write_text(frontmatter + artifact_content, encoding="utf-8")
                         extracted_any = True
+                        if target_path not in result.created_artifacts:
+                            result.created_artifacts.append(target_path)
+                            
+                        for sf in source_files:
+                            path_obj = (self.memory_dir / sf).resolve()
+                            if path_obj in flagged and path_obj not in result.promoted_files:
+                                result.promoted_files.append(path_obj)
 
                     elif name == "merge_into_artifact":
                         rel_path = args.get("path", "")
@@ -491,23 +542,20 @@ class DreamLoop(BackgroundAgent):
                             merged = f"---\nlast_merged: {datetime.now().isoformat()}\n---\n\n{merged}"
                         target.write_text(merged, encoding="utf-8")
                         extracted_any = True
+                        if target not in result.created_artifacts:
+                            result.created_artifacts.append(target)
+                            
+                        source_files = args.get("source_staging_files", [])
+                        for sf in source_files:
+                            path_obj = (self.memory_dir / sf).resolve()
+                            if path_obj in flagged and path_obj not in result.promoted_files:
+                                result.promoted_files.append(path_obj)
 
                 except Exception as ex:
                     self.logger.error(f"LIBRARIAN_TOOL_ERROR: {ex}")
 
-            # Replace all flagged staging files with pointers if we extracted artifacts
             if extracted_any:
-                for staging_file in flagged:
-                    topic = staging_file.stem
-                    pointer = (
-                        f"# {topic.replace('_', ' ').title()} Knowledge\n"
-                        f"This domain has been promoted to a permanent artifact.\n"
-                    )
-                    try:
-                        staging_file.write_text(pointer, encoding="utf-8")
-                    except OSError:
-                        pass
-
+                
                 # Commit the new semantic memories
                 from src.tools.subprocess_utils import run_async_subprocess
 
@@ -527,3 +575,5 @@ class DreamLoop(BackgroundAgent):
 
         except Exception as e:
             self.logger.error(f"LIBRARIAN_BATCH_ERROR: {e}")
+
+        return result

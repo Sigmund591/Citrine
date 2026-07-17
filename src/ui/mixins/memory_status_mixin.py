@@ -22,11 +22,15 @@ from textual import work
 
 if TYPE_CHECKING:
     from pathlib import Path
+    from textual.app import App
+    BaseClass = App
+else:
+    BaseClass = object
 
 logger = logging.getLogger("citrine.memory_status")
 
 
-class MemoryStatusMixin:
+class MemoryStatusMixin(BaseClass):
     """Mixin that owns the periodic memory-status filesystem polling.
 
     Reads MEMORY.md, USER.md, and .dream_lock from disk every 3 seconds
@@ -40,12 +44,13 @@ class MemoryStatusMixin:
         class CitrineOS(UIBridgeMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, App): ...
     """
 
-    def _start_memory_status_polling(self, install_dir: "Path") -> None:
+    def _start_memory_status_polling(self, workspace_root: "Path", install_dir: "Path") -> None:
         """Start the 3-second memory-status polling timer.
 
         Must be called from on_mount after the panel widget is available.
         Accepts install_dir so this mixin has no direct import from main.py.
         """
+        self._memory_status_workspace_root = workspace_root
         self._memory_status_install_dir = install_dir
         self._memory_last_index_mtime = 0.0
         self._memory_last_user_mtime = 0.0
@@ -53,21 +58,25 @@ class MemoryStatusMixin:
         self._poll_memory_status()
         self.set_interval(3.0, self._poll_memory_status)
 
+
     @work(thread=True)
     def _poll_memory_status(self) -> None:
         """Worker: reads memory files from disk and pushes data to the panel."""
         try:
+            workspace_root = getattr(self, "_memory_status_workspace_root", None)
             install_dir = getattr(self, "_memory_status_install_dir", None)
-            if install_dir is None:
+            if install_dir is None or workspace_root is None:
                 return
-            memory_dir = install_dir / ".citrine" / "memory"
+            
+            workspace_memory_dir = workspace_root / ".citrine" / "memory"
+            install_memory_dir = install_dir / ".citrine" / "memory"
 
             def _count_lines(path: "Path") -> int:
                 with open(path, "r", encoding="utf-8") as f:
                     return sum(1 for _ in f)
 
             index_lines = 0
-            idx_path = memory_dir / "MEMORY.md"
+            idx_path = workspace_memory_dir / "MEMORY.md"
             try:
                 import os
                 mtime = os.path.getmtime(idx_path)
@@ -82,7 +91,7 @@ class MemoryStatusMixin:
                 self._memory_last_index_mtime = 0.0
 
             user_lines = 0
-            usr_path = memory_dir / "USER.md"
+            usr_path = install_memory_dir / "USER.md"
             try:
                 import os
                 mtime = os.path.getmtime(usr_path)
@@ -95,7 +104,7 @@ class MemoryStatusMixin:
             except OSError:
                 self._memory_last_user_mtime = 0.0
 
-            dream_lock = (memory_dir / ".dream_lock").exists()
+            dream_lock = (workspace_memory_dir / ".dream_lock").exists()
 
             # Push into the panel widget from the Textual thread
             panel = getattr(self, "_panel", None)

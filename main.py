@@ -189,7 +189,7 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, App
         self._slash_hints.display = False
 
         # Start memory status polling (MemoryStatusMixin)
-        self._start_memory_status_polling(CITRINE_INSTALL_DIR)
+        self._start_memory_status_polling(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
 
         # Eager Session Initialization
         self.session_id = datetime.now().strftime("%Y%m%d_%H%M%S")

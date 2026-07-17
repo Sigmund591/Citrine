@@ -92,7 +92,9 @@ class WorkspaceManager:
                 filtered = [
                     item
                     for item in items
-                    if item.name not in ignore_dirs and not item.name.startswith(".")
+                    if item.name not in ignore_dirs 
+                    and not item.name.startswith(".")
+                    and item.name.lower() != "agents.md"
                 ]
             except PermissionError:
                 return

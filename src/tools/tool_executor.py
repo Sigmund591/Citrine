@@ -273,6 +273,26 @@ class ToolExecutor:
     def _resolve_path(self, rel_path: str) -> Path:
         if not rel_path:
             raise ValueError("Path argument must not be empty.")
+            
+        # 1. Strip bash-escaped spaces (common LLM hallucination)
+        rel_path = rel_path.replace(r"\ ", " ")
+        
+        # 2. Fix stray spaces around directory separators (e.g. "Folder / File.md")
+        rel_path = rel_path.replace(" / ", "/")
+        
+        try:
+            p = Path(rel_path)
+            # 3. If it's an absolute path inside the workspace, make it relative
+            if p.is_absolute() and p.is_relative_to(self.workspace_root):
+                rel_path = str(p.relative_to(self.workspace_root))
+        except ValueError:
+            pass
+
+        # 4. If the agent redundantly included the workspace folder name at the start
+        workspace_name = self.workspace_root.name
+        if rel_path.startswith(f"{workspace_name}/"):
+            rel_path = rel_path[len(workspace_name) + 1:]
+
         resolved = (self.workspace_root / rel_path).resolve()
         if not resolved.is_relative_to(self.workspace_root):
             raise ValueError(

@@ -28,7 +28,6 @@ class AgentStatePanel(Vertical):
     turn_tool_count = reactive(0)
     turn_tool_errors = reactive(0)
     dream_lock = reactive(False)
-
     def compose(self) -> ComposeResult:
         # ── AGENT ────────────────────────────────────────
         with Vertical(classes="sidebar-section"):

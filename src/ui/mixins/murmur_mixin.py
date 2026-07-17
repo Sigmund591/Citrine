@@ -106,5 +106,3 @@ class MurmurMixin:
                 config_tts = citrine_config.get("murmurs.tts", False)
                 if config_tts:
                     tts.speak(clean_text)
-
-                self._last_activity_time = time.time()

@@ -65,7 +65,7 @@ class IdleDaemon:
         for p in workspace_dir.iterdir():
             if not p.is_dir():
                 continue
-            if not (p / ".dreamed").exists() and (p / "turns").exists():
+            if not (p / ".dreamed").exists() and not (p / ".failed").exists() and (p / "turns").exists():
                 sessions.append(p)
         return sessions
 
@@ -108,7 +108,10 @@ class IdleDaemon:
                 sessions = self.get_unconsolidated_sessions()
                 count = len(sessions)
 
-                if count == 0:
+                wiki_enabled = citrine_config.get("memory.wiki_enabled", True)
+                wiki_missing = wiki_enabled and not (self.memory_dir / "domain" / "workspace_overview.md").exists()
+
+                if count == 0 and not wiki_missing:
                     continue
 
                 current_time = time.time()
@@ -127,8 +130,10 @@ class IdleDaemon:
 
                 self._try_clear_stale_lock()
 
-                # THE DREAM LOOP TRIGGER: 1+ session AND configured seconds of absolute typing silence
-                if count >= 1 and age_of_last_turn > idle_timeout:
+                # THE DAEMON TRIGGER: 
+                # 1. We have un-dreamed sessions AND the idle timeout has elapsed
+                # 2. OR the workspace wiki is completely missing (run immediately)
+                if (count >= 1 and age_of_last_turn > idle_timeout) or wiki_missing:
                     try:
                         with open(self.lock_file, "x") as f:
                             f.write("locked")
@@ -138,14 +143,67 @@ class IdleDaemon:
 
                     if locked:
                         try:
-                            if self._status_callback:
-                                self._status_callback("Dreaming")
-                            loop = DreamLoop(self.workspace_root, self.install_dir)
-                            await loop.run(sessions)
+                            if count >= 1:
+                                if self._status_callback:
+                                    self._status_callback("Dreaming")
+                                loop = DreamLoop(self.workspace_root, self.install_dir)
+                                dream_result = await loop.run(sessions)
+                                
+                                # Cleanup ONLY successful sessions
+                                for session_dir in dream_result.successful_sessions:
+                                    try:
+                                        (session_dir / ".dreamed").touch()
+                                        raw_log = session_dir / "session_raw.log"
+                                        if raw_log.exists():
+                                            raw_log.unlink()
+                                    except OSError:
+                                        pass
 
-                            candidates = loop.get_promotion_candidates()
-                            if candidates:
-                                await loop.run_librarian(candidates)
+                                def handle_retry(session_dir):
+                                    retry_file = session_dir / ".dream_retries"
+                                    retries = 0
+                                    if retry_file.exists():
+                                        try:
+                                            retries = int(retry_file.read_text(encoding="utf-8").strip())
+                                        except ValueError:
+                                            pass
+                                    retries += 1
+                                    if retries >= 3:
+                                        try:
+                                            (session_dir / ".failed").touch()
+                                            if retry_file.exists():
+                                                retry_file.unlink()
+                                        except OSError:
+                                            pass
+                                    else:
+                                        try:
+                                            retry_file.write_text(str(retries), encoding="utf-8")
+                                        except OSError:
+                                            pass
+
+                                for session_dir in dream_result.empty_sessions:
+                                    handle_retry(session_dir)
+
+                                for session_dir in dream_result.failed_sessions:
+                                    handle_retry(session_dir)
+
+                                candidates = loop.get_promotion_candidates()
+                                librarian_result = None
+                                if candidates:
+                                    librarian_result = await loop.run_librarian(candidates)
+                                    
+                                    # Replace successfully promoted staging files with pointers
+                                    if librarian_result and librarian_result.promoted_files:
+                                        for staging_file in librarian_result.promoted_files:
+                                            topic = staging_file.stem
+                                            pointer = (
+                                                f"# {topic.replace('_', ' ').title()} Knowledge\n"
+                                                f"This domain has been promoted to a permanent artifact.\n"
+                                            )
+                                            try:
+                                                staging_file.write_text(pointer, encoding="utf-8")
+                                            except OSError:
+                                                pass
 
                             # Workspace Wiki pass (runs after dream, before unlock)
                             wiki_enabled = citrine_config.get("memory.wiki_enabled", True)
