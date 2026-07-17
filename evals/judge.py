@@ -1,49 +1,53 @@
 # Citrine v0.2.0
 # evals/judge.py
-# Version: 1
-# Purpose: Evaluates agent execution traces against rubrics using LLM-as-a-judge.
+# Version: 2
+# Purpose: Deterministic trace evaluator using trace_analyzer.
+# Replaces the disabled LLM-as-judge with structured trace analysis.
 
 import json
-import asyncio
-import litellm
-import sys
+from evals.trace_analyzer import parse_trace, score_eval, extract_file_tree_root
 
-async def evaluate_trace(task, rubric, expected_artifacts, trace_text, artifacts_found):
-    prompt = f"""You are an LLM-as-a-judge evaluating an AI agent's performance on a task.
-    
-Task: {task}
-Rubric: {rubric}
-Expected Artifacts: {expected_artifacts}
-Found Artifacts: {artifacts_found}
 
-Agent Execution Trace:
-{trace_text}
+async def evaluate_trace(
+    task_id: str,
+    task_prompt: str,
+    rubric: dict,
+    expected_artifacts: list[str],
+    trace_text: str,
+    artifacts_found: list[str],
+    workspace_name: str = "",
+    file_tree_root: str = "",
+) -> dict:
+    """Evaluate an agent trace deterministically using trace_analyzer.
 
-Evaluate whether the agent successfully completed the task according to the rubric.
-Respond with a valid JSON object containing exactly two keys:
-- "score": A float between 0.0 (total failure) and 1.0 (perfect success).
-- "reasoning": A brief string explaining the score.
-"""
+    Args:
+        task_id: Eval identifier (e.g., 'eval_tree_01').
+        task_prompt: The task the agent was given.
+        rubric: Structured rubric dict with scoring criteria.
+        expected_artifacts: List of files that should exist post-run.
+        trace_text: Raw MockUI trace text.
+        artifacts_found: List of expected files that actually exist.
+        workspace_name: Name of the workspace folder (for path confusion checks).
 
-    # Disabled API call so the AI agent (Antigravity) can judge manually
-    print(f"\n--- TRACE FOR {task} ---")
-    print(trace_text)
-    print("--------------------------\n")
-    return {"score": "pending", "reasoning": "Output trace generated for AI Agent to manually evaluate."}
+    Returns:
+        dict with score (0.0–1.0), reasoning, and diagnostic data.
+    """
+    parsed = parse_trace(trace_text)
+    result = score_eval(task_id, rubric, parsed, artifacts_found, workspace_name, file_tree_root)
+    result["task_id"] = task_id
+    result["task"] = task_prompt
+    return result
+
 
 if __name__ == "__main__":
-    if len(sys.argv) < 5:
-        print("Usage: python judge.py <task> <rubric> <expected_artifacts> <trace_file> <artifacts_found>")
+    import sys
+    if len(sys.argv) < 2:
+        print("Usage: python judge.py <trace_file>")
         sys.exit(1)
-        
-    task = sys.argv[1]
-    rubric = sys.argv[2]
-    expected_artifacts = sys.argv[3]
-    trace_file = sys.argv[4]
-    artifacts_found = sys.argv[5]
-    
-    with open(trace_file, 'r') as f:
+
+    trace_file = sys.argv[1]
+    with open(trace_file, "r") as f:
         trace_text = f.read()
-        
-    result = asyncio.run(evaluate_trace(task, rubric, expected_artifacts, trace_text, artifacts_found))
-    print(json.dumps(result))
+
+    parsed = parse_trace(trace_text)
+    print(json.dumps(parsed, indent=2))

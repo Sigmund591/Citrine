@@ -37,3 +37,5 @@ docs/research/archived/
 Plan.md
 *.diff
 /archived/*
+/evals/results/*
+/evals/traces/* 

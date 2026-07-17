@@ -3,7 +3,7 @@
 # Version: 1
 import json
 import pytest
-from src.tools.tool_executor import registry, discover_builtin_tools
+from src.tools.tool_executor import registry, discover_builtin_tools, toolbox
 
 def test_litellm_tools_schema():
     # Load all builtin tools
@@ -11,8 +11,8 @@ def test_litellm_tools_schema():
     
     # Let's unlock all tools that the proxy natively knows about to simulate what the LLM sees
     # The _LegacyRegistryProxy has a set of `unlocked_tools`. Let's just unlock them all.
-    for tool_name in list(registry.unlocked_tools):
-        registry.unlock_tool(tool_name)
+    for tool in toolbox.list_tools():
+        registry.unlock_tool(tool.name)
         
     litellm_tools = registry.get_litellm_tools()
     
@@ -42,8 +42,8 @@ def test_tool_friction_points():
     Friction point 2: If parameters lack schemas, tools fail validation.
     """
     discover_builtin_tools()
-    for tool_name in list(registry.unlocked_tools):
-        registry.unlock_tool(tool_name)
+    for tool in toolbox.list_tools():
+        registry.unlock_tool(tool.name)
     
     litellm_tools = registry.get_litellm_tools()
     

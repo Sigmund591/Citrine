@@ -29,6 +29,27 @@ def _is_system_prompt(path: str | Path) -> bool:
     return any(f in path_str for f in INJECTED_PROMPT_FILES)
 
 
+def _path_hint(path: str) -> str:
+    """Generate a hint when a path looks like it has a redundant prefix.
+
+    Models often prepend the FILE_TREE root label (e.g., 'my-project/src/main.py'
+    instead of 'src/main.py'). When the first segment of the path doesn't exist
+    as a real directory, suggest the path without that segment.
+    """
+    if "/" not in path or path.startswith("."):
+        return ""
+    first_segment = path.split("/", 1)[0]
+    rest = path.split("/", 1)[1]
+    try:
+        executor = get_executor()
+        first_resolved = (executor.workspace_root / first_segment).resolve()
+        if not first_resolved.exists():
+            return f" Hint: paths are relative to the workspace root. Try '{rest}' instead of '{path}'."
+    except Exception:
+        pass
+    return ""
+
+
 async def _maybe_commit_memory(resolved_path: Path, action: str):
     """If the operation modified the semantic memory repository, create an atomic commit.
 
@@ -76,7 +97,8 @@ async def _read_file(
             return "[SYSTEM NOTICE] <error>File content is already injected into the system prompt. Redundant read aborted.</error>"
         resolved = get_executor()._resolve_path(path)
         if not resolved.is_file():
-            return f"[ERROR] File not found: {path}"
+            hint = _path_hint(path)
+            return f"[ERROR] File not found: {path}.{hint}"
         try:
             text = resolved.read_text(encoding="utf-8", errors="replace")
             lines = text.splitlines(keepends=True)
@@ -167,7 +189,8 @@ async def _list_dir(
     def _blocking_io():
         resolved = get_executor()._resolve_path(path)
         if not resolved.is_dir():
-            return f"[ERROR] Directory not found: {path}"
+            hint = _path_hint(path)
+            return f"[ERROR] Directory not found: {path}.{hint}"
         try:
             entries = sorted(
                 (e.name + "/" if e.is_dir() else e.name) for e in os.scandir(resolved)
@@ -185,7 +208,8 @@ async def _stat_file(
     def _blocking_io():
         resolved = get_executor()._resolve_path(path)
         if not resolved.exists():
-            return f"[ERROR] File not found: {path}"
+            hint = _path_hint(path)
+            return f"[ERROR] File not found: {path}.{hint}"
         try:
             st = os.stat(resolved)
             import datetime
@@ -229,41 +253,6 @@ async def _stat_file(
 
     return await asyncio.to_thread(_blocking_io)
 
-
-@toolbox.tool(
-    name="patch_file", description="Apply a simple string replacement patch to a file."
-)
-async def patch_file(
-    path: str,
-    search_string: str,
-    replace_string: str,
-) -> str:
-    if _is_system_prompt(path):
-        return "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed by the framework. Manual edits aborted.</error>"
-    resolved = get_executor()._resolve_path(path)
-    if not resolved.is_file():
-        return f"[ERROR] File not found: {path}"
-
-    try:
-        def _blocking_io():
-            content = resolved.read_text(encoding="utf-8")
-            count = content.count(search_string)
-            if count == 0:
-                return "[ERROR] search_string not found in file. Ensure exact matching including whitespace/newlines."
-            if count > 1:
-                return f"[ERROR] search_string found {count} times. Please provide a more unique search block."
-
-            new_content = content.replace(search_string, replace_string)
-            resolved.write_text(new_content, encoding="utf-8")
-            return None  # Success sentinel
-
-        error = await asyncio.to_thread(_blocking_io)
-        if error is not None:
-            return error
-        await _maybe_commit_memory(resolved, "patch")
-        return f"[SYSTEM SUCCESS] Successfully patched {path}"
-    except Exception as e:
-        return f"[ERROR] Could not patch file: {e}"
 
 
 async def _rename_file(
@@ -339,129 +328,13 @@ async def _mkdir(
         return f"[ERROR] Mkdir failed: {e}"
 
 
-@toolbox.tool(
-    name="apply_edits",
-    description="Apply multiple SEARCH/REPLACE blocks across files atomically.",
-)
-async def apply_edits(
-    edit_blocks: Annotated[
-        str,
-        Field(
-            description="""The edits to apply, formatted exactly as:
-path/to/file.py
-<<<<<<< SEARCH
-exact text to find
-=======
-text to replace with
->>>>>>> REPLACE
-
-You can include multiple blocks for multiple files.
-"""
-        ),
-    ],
-) -> str:
-    if _is_system_prompt(edit_blocks):
-        return "[SYSTEM NOTICE] <error>System prompts are locked and cannot be edited manually.</error>"
-    import re
-    # Parse SEARCH/REPLACE blocks.
-    # Format is:
-    # path/to/file.py
-    # <<<<<<< SEARCH
-    # text
-    # =======
-    # text
-    # >>>>>>> REPLACE
-
-    # Strip markdown fences
-    edit_blocks = re.sub(r"^```\w*\n|^```$", "", edit_blocks, flags=re.MULTILINE)
-
-    block_pattern = re.compile(
-        r"^([^<\n]+?)\s*\n+<<<<<<< SEARCH\n(.*?)=======\n(.*?)>>>>>>> REPLACE",
-        re.MULTILINE | re.DOTALL,
-    )
-
-    matches = block_pattern.findall(edit_blocks)
-    if not matches:
-        return "[ERROR] No valid SEARCH/REPLACE blocks found. Ensure you follow the exact formatting."
-
-    file_edits = {}
-    for match in matches:
-        path = match[0].strip()
-        search_text = match[1]
-        replace_text = match[2]
-        # Strip a single trailing newline from search/replace if present to handle block formatting quirks
-        if search_text.endswith("\n"):
-            search_text = search_text[:-1]
-        if replace_text.endswith("\n"):
-            replace_text = replace_text[:-1]
-
-        if path not in file_edits:
-            file_edits[path] = []
-        file_edits[path].append((search_text, replace_text))
-
-    results = []
-    # Pass 1: validate ALL blocks across ALL files, building staged content in memory.
-    # Nothing is written to disk until every block has matched successfully.
-    staged = {}
-
-    def _validate_and_stage():
-        """Read files and validate all edit blocks. Returns (staged_dict, results_list) or error string."""
-        _staged = {}
-        _results = []
-        for path, edits in file_edits.items():
-            try:
-                resolved = get_executor()._resolve_path(path)
-                if not resolved.is_file():
-                    return f"[ERROR] File not found: {path}. No files were modified."
-
-                content = resolved.read_text(encoding="utf-8")
-                new_content = content
-
-                for search_text, replace_text in edits:
-                    # 1. Exact match
-                    if search_text in new_content:
-                        count = new_content.count(search_text)
-                        if count > 1:
-                            return f"[ERROR] Ambiguous exact match in {path}. The search block appears {count} times. Provide more context. Aborting."
-                        new_content = new_content.replace(search_text, replace_text)
-                        continue
-
-                    else:
-                        return f"[ERROR] Could not match SEARCH block in {path}. Exact match failed. Ensure spacing and indents are perfect. Try smaller blocks, use patch_file, or use read_symbol to get the exact lines first.\nRequested Search:\n{search_text}\n"
-
-                # All edits for this file matched in memory. Stage for atomic write.
-                _staged[resolved] = new_content
-                _results.append(f"Validated {len(edits)} edits for {path}.")
-
-            except Exception as e:
-                return f"[ERROR] Failed while validating edits for {path}: {e}. No files were modified."
-        return (_staged, _results)
-
-    validation = await asyncio.to_thread(_validate_and_stage)
-    if isinstance(validation, str):
-        return validation  # Early error
-    staged, results = validation
-
-    # Pass 2: every block validated. Now write atomically.
-    def _write_staged():
-        for resolved_path, new_content in staged.items():
-            resolved_path.write_text(new_content, encoding="utf-8")
-
-    await asyncio.to_thread(_write_staged)
-    for resolved_path in staged:
-        await _maybe_commit_memory(resolved_path, "apply_edits")
-    results.append(
-        f"[SYSTEM SUCCESS] Applied edits across {len(staged)} file(s) atomically."
-    )
-    return "\n".join(results)
-
 
 @toolbox.tool(
     name="file_system_op",
-    description="Perform a standard file system operation.",
+    description="Perform a file system operation. All paths are WORKSPACE-RELATIVE (e.g., 'src/main.py', not '/home/user/project/src/main.py'). Actions: read (view file contents), write (create/overwrite file), edit (search-and-replace strings in an existing file — requires 'content' formatted as one or more '<<<<<<< SEARCH\n[exact text to find]\n=======\n[text to replace with]\n>>>>>>> REPLACE' blocks), list (directory contents), stat (file metadata), rename, delete, mkdir.",
 )
 async def file_system_op(
-    action: Literal["read", "write", "list", "stat", "rename", "delete", "mkdir"],
+    action: Literal["read", "write", "edit", "list", "stat", "rename", "delete", "mkdir"],
     path: str,
     content: str | None = None,
     new_path: str | None = None,
@@ -474,6 +347,51 @@ async def file_system_op(
         if content is None:
             return "[ERROR] 'content' is required for 'write' action."
         return await _write_file(path, content)
+    elif action == "edit":
+        if content is None:
+            return "[ERROR] 'content' is required for 'edit' action."
+        import re
+        content_clean = re.sub(r"^```\w*\n|^```$", "", content, flags=re.MULTILINE)
+        block_pattern = re.compile(
+            r"<<<<<<< SEARCH\n(.*?)=======\n(.*?)>>>>>>> REPLACE",
+            re.MULTILINE | re.DOTALL,
+        )
+        matches = block_pattern.findall(content_clean)
+        if not matches:
+            return "[ERROR] No valid SEARCH/REPLACE blocks found. Ensure you follow the exact formatting:\n<<<<<<< SEARCH\n[exact string]\n=======\n[replacement string]\n>>>>>>> REPLACE"
+            
+        if _is_system_prompt(path):
+            return "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed by the framework. Manual edits aborted.</error>"
+            
+        resolved = get_executor()._resolve_path(path)
+        if not resolved.is_file():
+            hint = _path_hint(path)
+            return f"[ERROR] File not found: {path}.{hint}"
+
+        def _blocking_edit():
+            file_content = resolved.read_text(encoding="utf-8")
+            new_content = file_content
+            for search_text, replace_text in matches:
+                if search_text.endswith("\n"):
+                    search_text = search_text[:-1]
+                if replace_text.endswith("\n"):
+                    replace_text = replace_text[:-1]
+                
+                if search_text in new_content:
+                    count = new_content.count(search_text)
+                    if count > 1:
+                        return f"[ERROR] Ambiguous exact match. The search block appears {count} times. Provide more context. Aborting."
+                    new_content = new_content.replace(search_text, replace_text)
+                else:
+                    return f"[ERROR] Could not match SEARCH block. Exact match failed. Ensure spacing and indents are perfect.\nRequested Search:\n{search_text}\n"
+            resolved.write_text(new_content, encoding="utf-8")
+            return None
+            
+        err = await asyncio.to_thread(_blocking_edit)
+        if err: return err
+        await _maybe_commit_memory(resolved, "edit")
+        return f"[SYSTEM SUCCESS] Applied {len(matches)} edit(s) to {path}"
+        
     elif action == "list":
         return await _list_dir(path)
     elif action == "stat":

@@ -29,7 +29,7 @@ src/tools/
     ├── search_ops.py        ← codebase_search, semantic index, list_skills, load_skill
     ├── memory_ops.py        ← session_manager, remember_fact, update_scratchpad
     ├── sys_ops.py           ← run_python_snippet, run_bash_command, get_env, final_answer, list_workspaces
-    ├── git_ops.py           ← git_log, git_blame, git_commit, get_git_status, get_git_diff
+    ├── git_ops.py           ← git_op
     └── web_ops.py           ← web_search, read_urls
 ```
 

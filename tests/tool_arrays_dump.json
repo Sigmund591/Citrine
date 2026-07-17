@@ -2,14 +2,47 @@
   {
     "type": "function",
     "function": {
+      "name": "codebase_search",
+      "description": "Search the codebase using path globs, regex patterns, or semantic meaning. All paths are WORKSPACE-RELATIVE.",
+      "parameters": {
+        "properties": {
+          "action": {
+            "enum": [
+              "path_glob",
+              "regex_pattern",
+              "semantic"
+            ],
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "directory": {
+            "type": "string"
+          },
+          "top_k": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action",
+          "query"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
       "name": "file_system_op",
-      "description": "Perform a standard file system operation.",
+      "description": "Perform a file system operation. All paths are WORKSPACE-RELATIVE (e.g., 'src/main.py', not '/home/user/project/src/main.py'). Actions: read (view file contents), write (create/overwrite file), edit (search-and-replace strings in an existing file \u2014 requires 'content' formatted as one or more '<<<<<<< SEARCH\n[exact text to find]\n=======\n[text to replace with]\n>>>>>>> REPLACE' blocks), list (directory contents), stat (file metadata), rename, delete, mkdir.",
       "parameters": {
         "properties": {
           "action": {
             "enum": [
               "read",
               "write",
+              "edit",
               "list",
               "stat",
               "rename",
@@ -69,8 +102,154 @@
   {
     "type": "function",
     "function": {
+      "name": "find_class_references",
+      "description": "Search the codebase for definitions, inheritance, and instantiations of a specific class.",
+      "parameters": {
+        "properties": {
+          "class_name": {
+            "description": "Class name to locate (definitions and instantiations).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "class_name"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "find_function_references",
+      "description": "Search the codebase for definitions and calls of a specific function.",
+      "parameters": {
+        "properties": {
+          "func_name": {
+            "description": "Function name to locate.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "func_name"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "get_env",
+      "description": "Get all environment variables visible to the sandbox.",
+      "parameters": {
+        "properties": {}
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "get_file_outline",
+      "description": "Get the structural outline (classes, functions, methods) of a Python file.",
+      "parameters": {
+        "properties": {
+          "path": {
+            "description": "Workspace-relative file path to parse for an AST map.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "get_imported_by",
+      "description": "Find all files in the workspace that import the target module.",
+      "parameters": {
+        "properties": {
+          "module": {
+            "description": "The module name to search for (e.g., 'src.core.schemas').",
+            "type": "string"
+          }
+        },
+        "required": [
+          "module"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "get_imports",
+      "description": "Get all modules that the target file imports.",
+      "parameters": {
+        "properties": {
+          "path": {
+            "description": "Workspace-relative file path to parse imports for.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "get_project_outline",
+      "description": "Return a structural map of all classes and functions across the Python project.",
+      "parameters": {
+        "properties": {}
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "git_op",
+      "description": "Perform a git operation. All paths are WORKSPACE-RELATIVE (e.g., 'src/main.py'). Actions: log (commit history), blame (who changed each line), commit (record changes), status (working tree state), diff (file differences).",
+      "parameters": {
+        "properties": {
+          "action": {
+            "enum": [
+              "log",
+              "blame",
+              "commit",
+              "status",
+              "diff"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "Workspace-relative file path (for log, blame, or diff)."
+          },
+          "message": {
+            "type": "string",
+            "description": "Commit message (required for 'commit' action)."
+          },
+          "n": {
+            "description": "Number of commits to show (for 'log').",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
       "name": "list_skills",
-      "description": "List available skill playbooks registered for this workspace.",
+      "description": "List available skills that unlock additional tools (e.g., version control, code analysis). Call this before working on existing files to discover tools like git_op.",
       "parameters": {
         "properties": {}
       }
@@ -90,7 +269,7 @@
     "type": "function",
     "function": {
       "name": "load_skill",
-      "description": "Load and activate a skill playbook by name. Unlocks any tools associated with the skill.",
+      "description": "Load a skill by name to unlock its tools. Example: load_skill('code-intelligence') unlocks advanced code analysis tools.",
       "parameters": {
         "properties": {
           "skill_name": {
@@ -100,6 +279,29 @@
         },
         "required": [
           "skill_name"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "read_symbol",
+      "description": "Read the full source code of a specific class or function.",
+      "parameters": {
+        "properties": {
+          "path": {
+            "description": "Workspace-relative file path.",
+            "type": "string"
+          },
+          "symbol_name": {
+            "description": "The exact name of the class or function to read.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "symbol_name"
         ]
       }
     }
@@ -153,6 +355,24 @@
   {
     "type": "function",
     "function": {
+      "name": "run_bash_command",
+      "description": "Execute a bash command in the workspace (e.g., pytest). 30s timeout.",
+      "parameters": {
+        "properties": {
+          "command": {
+            "description": "The bash command to run (e.g., 'pytest', 'npm run build').",
+            "type": "string"
+          }
+        },
+        "required": [
+          "command"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
       "name": "run_python_snippet",
       "description": "Execute arbitrary Python code in a sandboxed environment.",
       "parameters": {
@@ -196,6 +416,34 @@
             "type": "string"
           }
         }
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "sync_semantic_index",
+      "description": "Synchronize the semantic search vector index by scanning for modified files and updating embeddings. Do this if semantic_search cannot find recent changes.",
+      "parameters": {
+        "properties": {}
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "type_check_file",
+      "description": "Run ruff and mypy on a specific file to check for syntax and type errors.",
+      "parameters": {
+        "properties": {
+          "path": {
+            "description": "Workspace-relative path to a Python file to run mypy and ruff on.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ]
       }
     }
   },

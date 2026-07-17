@@ -1,115 +1,88 @@
 # Citrine v0.2.0
 # src/tools/builtin/git_ops.py
-# Version: 1
+# Version: 2
 # Purpose: Built-in tools for git operations.
-# Primary: git_log, git_blame, git_commit, get_git_status, get_git_diff.
+# Primary: git_op
 
 from src.tools.tool_executor import toolbox, get_executor
 from pydantic import Field
-from typing import Annotated, Any
+from typing import Annotated, Literal
 from src.tools.subprocess_utils import run_async_subprocess
-from pathlib import Path
+from src.tools.builtin.file_ops import _path_hint
 
 
 @toolbox.tool(
-    name="git_log",
-    description="Get the commit history for the workspace or a specific file.",
+    name="git_op",
+    description="Perform a git operation. All paths are WORKSPACE-RELATIVE (e.g., 'src/main.py'). Actions: log (commit history), blame (who changed each line), commit (record changes), status (working tree state), diff (file differences).",
 )
-async def git_log(
+async def git_op(
+    action: Literal["log", "blame", "commit", "status", "diff"],
     path: Annotated[
         str | None,
-        Field(description="Optional relative path to get log for a specific file."),
+        Field(description="Workspace-relative file path (for log, blame, or diff)."),
     ] = None,
-    n: Annotated[int, Field(description="Number of commits to show.")] = 10,
+    message: Annotated[
+        str | None,
+        Field(description="Commit message (required for 'commit' action)."),
+    ] = None,
+    n: Annotated[int, Field(description="Number of commits to show (for 'log').")] = 10,
 ) -> str:
-    cmd = ["git", "log", f"-n{n}", "--oneline"]
+    resolved_str = None
     if path:
-        cmd.append(path)
-    try:
-        returncode, stdout, stderr = await run_async_subprocess(
-            cmd, cwd=str(get_executor().workspace_root), timeout=10
-        )
-        if returncode != 0:
-            return f"[ERROR] git log failed: {stderr}"
-        return stdout or "No commits."
-    except Exception as e:
-        return f"[ERROR] git log failed: {e}"
+        resolved = get_executor()._resolve_path(path)
+        # For blame, the file must exist in the working tree.
+        # For log/diff, it might be a deleted file or a path spec, so we don't strictly enforce .exists() but we can still check it to provide hints if it fails later.
+        if action == "blame" and not resolved.exists():
+            hint = _path_hint(path)
+            return f"[ERROR] File not found: {path}.{hint}"
+        resolved_str = str(resolved)
+    else:
+        resolved_str = str(get_executor().workspace_root)
 
+    cmd = []
+    
+    if action == "log":
+        cmd = ["git", "log", f"-n{n}", "--oneline"]
+        if path:
+            cmd.append(resolved_str)
+            
+    elif action == "blame":
+        if not path:
+            return "[ERROR] 'path' is required for 'blame' action."
+        cmd = ["git", "blame", resolved_str]
+        
+    elif action == "commit":
+        if not message:
+            return "[ERROR] 'message' is required for 'commit' action."
+        cmd = ["git", "commit", "-m", message]
+        
+    elif action == "status":
+        cmd = ["git", "status", "-s"]
+        
+    elif action == "diff":
+        cmd = ["git", "diff"]
+        if path:
+            cmd.append(resolved_str)
 
-@toolbox.tool(
-    name="git_blame",
-    description="Get git blame for a file, showing who changed each line and when.",
-)
-async def git_blame(
-    path: Annotated[str, Field(description="Workspace-relative file path to blame.")],
-) -> str:
-    resolved = get_executor()._resolve_path(path)
-    cmd = ["git", "blame", str(resolved)]
     try:
         returncode, stdout, stderr = await run_async_subprocess(
             cmd, cwd=str(get_executor().workspace_root), timeout=20
         )
         if returncode != 0:
-            return f"[ERROR] git blame failed: {stderr}"
-        return stdout or "No blame info."
+            hint = _path_hint(path) if path else ""
+            error_msg = stderr.strip() if stderr else stdout.strip()
+            return f"[ERROR] git {action} failed: {error_msg}.{hint}"
+            
+        if action == "status":
+            return stdout or "Working tree clean."
+        elif action == "diff":
+            return stdout or "No differences."
+        elif action == "log":
+            return stdout or "No commits."
+        elif action == "blame":
+            return stdout or "No blame info."
+        elif action == "commit":
+            return stdout or "Committed."
+            
     except Exception as e:
-        return f"[ERROR] git blame failed: {e}"
-
-
-@toolbox.tool(
-    name="git_commit",
-    description="Record changes to the repository with a commit message.",
-)
-async def git_commit(
-    message: Annotated[str, Field(description="Commit message.")],
-) -> str:
-    cmd = ["git", "commit", "-m", message]
-    try:
-        returncode, stdout, stderr = await run_async_subprocess(
-            cmd, cwd=str(get_executor().workspace_root), timeout=10
-        )
-        if returncode != 0:
-            return f"[ERROR] git commit failed: {stderr}"
-        return stdout or "Committed."
-    except Exception as e:
-        return f"[ERROR] git commit failed: {e}"
-
-
-@toolbox.tool(
-    name="get_git_status",
-    description="Get the current git status of the workspace (modified, untracked, staged files).",
-)
-async def get_git_status() -> str:
-    try:
-        returncode, stdout, stderr = await run_async_subprocess(
-            ["git", "status", "-s"], cwd=str(get_executor().workspace_root), timeout=5
-        )
-        if returncode != 0:
-            return f"[ERROR] git status failed: {stderr}"
-        return stdout or "Working tree clean."
-    except Exception as e:
-        return f"[ERROR] git status failed: {e}"
-
-
-@toolbox.tool(
-    name="get_git_diff",
-    description="Get the git diff for the workspace or a specific file.",
-)
-async def get_git_diff(
-    path: Annotated[
-        str | None,
-        Field(description="Optional relative path to get diff for a specific file."),
-    ] = None,
-) -> str:
-    cmd = ["git", "diff"]
-    if path:
-        cmd.append(path)
-    try:
-        returncode, stdout, stderr = await run_async_subprocess(
-            cmd, cwd=str(get_executor().workspace_root), timeout=10
-        )
-        if returncode != 0:
-            return f"[ERROR] git diff failed: {stderr}"
-        return stdout or "No differences."
-    except Exception as e:
-        return f"[ERROR] git diff failed: {e}"
+        return f"[ERROR] git {action} failed: {e}"

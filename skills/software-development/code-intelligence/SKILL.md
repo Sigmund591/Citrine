@@ -1,7 +1,7 @@
 ---
 name: code-intelligence
 description: Use when investigating codebase structure, mapping out files, reading code symbols, or modifying source code.
-allowed-tools: get_project_outline find_function_references find_class_references get_file_outline get_imports get_imported_by read_symbol patch_file apply_edits type_check_file file_system_op run_bash_command codebase_search sync_semantic_index
+allowed-tools: get_project_outline find_function_references find_class_references get_file_outline get_imports get_imported_by read_symbol type_check_file file_system_op run_bash_command codebase_search sync_semantic_index
 compatibility: ">=gpt-4o, >=claude-3-5-sonnet"
 version: 1.0.0
 author: Citrine Core
@@ -67,7 +67,7 @@ Do not use this skill for:
 - You have mapped file classes and functions using `get_file_outline` before reading their contents.
 - You have mapped dependencies using `get_imports` and `get_imported_by` prior to making architectural changes.
 - You have pulled exact function and class definitions dynamically using `read_symbol`.
-- You have made surgical, targeted edits using `patch_file` or `replace_file_content`.
+- You have made surgical, targeted edits using `file_system_op` (action="edit").
 - You have captured directory structures efficiently using `codebase_search` (action="path_glob") in a single step.
 </success_criteria>
 
@@ -76,5 +76,5 @@ Do not use this skill for:
 - You blindly executed `file_system_op` (action="read") on a large file without mapping its outline first.
 - You read arbitrary file line ranges instead of pulling specific symbols.
 - You recursively spammed `file_system_op` (action="list") to map the project tree.
-- You rewrote an entire file instead of using surgical patches.
+- You rewrote an entire file instead of using surgical edits.
 </failure_conditions>

@@ -89,7 +89,13 @@ class WorkspaceManager:
         ignore_dirs = set(citrine_config.get("workspace.ignore_dirs", default_ignores))
         max_depth = int(citrine_config.get("workspace.tree_max_depth", 4))
 
-        lines = ["# LOCAL PROJECT FILE TREE\n", "```text", f"{self.root.name}/"]
+        lines = [
+            "# LOCAL PROJECT FILE TREE",
+            f"Workspace root: `{self.root.name}/`",
+            "All paths below are relative to the workspace root (use `./` or bare relative paths with tools).\n",
+            "```text",
+            "./",
+        ]
 
         def _scan(directory: Path, depth: int = 1):
             if depth > max_depth:

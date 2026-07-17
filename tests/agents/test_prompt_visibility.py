@@ -22,11 +22,9 @@ def test_prompt_visibility_pipeline(tmp_path: Path):
     prompts_dir = install_dir / ".citrine" / "prompts"
     prompts_dir.mkdir(parents=True)
     (prompts_dir / "identity.md").write_text("Mock Identity", encoding="utf-8")
-    (prompts_dir / "success_criteria.md").write_text(
-        "<success_criteria>\nMock criteria.\n</success_criteria>", encoding="utf-8"
-    )
-    (prompts_dir / "scratchpad_notice.md").write_text(
-        "<system_notice>\nUse the `update_scratchpad` tool. Session: [session_id]\n</system_notice>",
+    (prompts_dir / "os_prompts_config.yaml").write_text(
+        "success_criteria: |-\n  <success_criteria>\n  Mock criteria.\n  </success_criteria>\n"
+        "scratchpad_notice: |-\n  <system_notice>\n  Use the `update_scratchpad` tool. Session: [session_id]\n  </system_notice>",
         encoding="utf-8",
     )
     

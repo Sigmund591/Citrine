@@ -11,11 +11,12 @@ import glob
 import asyncio
 from pathlib import Path
 from src.tools.subprocess_utils import run_async_subprocess
+from src.tools.builtin.file_ops import _path_hint
 
 
 @toolbox.tool(
     name="codebase_search",
-    description="Search the codebase using path globs, regex patterns, or semantic meaning.",
+    description="Search the codebase using path globs, regex patterns, or semantic meaning. All paths are WORKSPACE-RELATIVE.",
 )
 async def codebase_search(
     action: Literal["path_glob", "regex_pattern", "semantic"],
@@ -28,7 +29,8 @@ async def codebase_search(
         
     resolved = get_executor()._resolve_path(directory or ".")
     if not resolved.exists():
-        return f"[ERROR] Directory not found: {directory}"
+        hint = _path_hint(directory) if directory else ""
+        return f"[ERROR] Directory not found: {directory}.{hint}"
         
     try:
         if action == "path_glob":
@@ -112,7 +114,7 @@ def _read_skills_manifest() -> list[dict] | str:
 
 @toolbox.tool(
     name="list_skills",
-    description="List available skill playbooks registered for this workspace.",
+    description="List available skills that unlock additional tools (e.g., version control, code analysis). Call this before working on existing files to discover tools like git_op.",
 )
 async def list_skills() -> str:
     """Read .citrine/skills.yaml from the workspace and return a formatted skill index."""
@@ -138,7 +140,7 @@ async def list_skills() -> str:
 
 @toolbox.tool(
     name="load_skill",
-    description="Load and activate a skill playbook by name. Unlocks any tools associated with the skill.",
+    description="Load a skill by name to unlock its tools. Example: load_skill('code-intelligence') unlocks advanced code analysis tools.",
 )
 async def load_skill(
     skill_name: Annotated[
