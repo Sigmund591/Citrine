@@ -3,6 +3,16 @@
 # Version: 2
 # Purpose: Centralized design tokens for the Textual TUI and Rich markup.
 #          All color values live here — widgets and TCSS reference these tokens.
+#
+# Owns:
+#   - Raw palette constants (Tokyo Night–inspired).
+#   - Semantic role aliases (PRIMARY, ACCENT, SUCCESS, etc.).
+#   - Semantic icon constants (ICON_SUCCESS, ICON_TOOL, etc.).
+#   - status_color() and phase_style() helpers.
+#
+# Does NOT own:
+#   - TCSS stylesheet (citrine.tcss).
+#   - Widget composition or layout.
 
 # ─── Raw Palette (Tokyo Night–inspired, refined) ───────────────────────────
 _DEEP = "#13111c"          # Deepest background — darker for contrast

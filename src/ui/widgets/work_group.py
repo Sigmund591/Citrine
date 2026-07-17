@@ -5,6 +5,17 @@
 #          (thinking, tool calls, system messages) between a user prompt and
 #          the final agent response. Allows the user to collapse the entire
 #          block into a single summary line.
+#
+# Owns:
+#   - WorkGroup widget: expand/collapse state, tool count tracking, finalize.
+#   - _WorkGroupHeader: click-isolated header that toggles expansion.
+#   - mount_work_widget(): adding children to the content container.
+#   - strip_last_agent_message(): removing duplicate streaming panel.
+#
+# Does NOT own:
+#   - Work group lifecycle (bridge.py manages open/close via prepare_turn
+#     and present_turn_response).
+#   - Child widget types (messages.py, tool terminals).
 
 import time
 from textual.app import ComposeResult

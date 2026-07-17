@@ -3,6 +3,14 @@
 # Version: 2
 # Purpose: Dropdown showing matching slash commands as the user types.
 #          Improved visual styling with consistent theme tokens.
+#
+# Owns:
+#   - SlashHints widget: fuzzy-match dropdown for slash commands.
+#   - Command filtering and highlight rendering.
+#
+# Does NOT own:
+#   - Slash command definitions or dispatch (main.py / agent_loop.py).
+#   - Prompt bar layout.
 
 from textual.binding import Binding
 from textual.reactive import reactive

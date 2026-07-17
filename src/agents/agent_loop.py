@@ -1,6 +1,6 @@
 # Citrine v0.2.0
 # src/agents/agent_loop.py
-# Version: 5
+# Version: 6
 # Purpose: Bounded ReAct execution loop — iterates LLM ↔ tool dispatch until
 #          the model calls `final_answer` or the budget is exhausted.
 #
@@ -9,8 +9,9 @@
 #   - Budget enforcement (TurnBudget), stuck-agent recovery, and iteration
 #     message preparation (soft/hard limit notices).
 #   - Delegating per-tool results to MemoryScribe for archival.
-#   - Composing _handle_final_answer as three sub-steps:
-#     parse → persist (protocol invariant) → present (UI + TTS).
+#   - Composing _handle_final_answer as two sub-steps:
+#     parse → persist (protocol invariant). Presentation is delegated
+#     to the bridge via present_turn_response().
 #
 # Does NOT own:
 #   - Turn setup (turn_bootstrap.py): directory creation, tool-unlock replay,
@@ -22,12 +23,14 @@
 #     inline <think> tag reclassification.
 #   - Prompt policy text: loaded from .citrine/prompts/ files by
 #     prompt_builder.py — no hardcoded prompt literals live here.
+#   - UI orchestration: work group lifecycle, response mounting, and
+#     scroll are handled by the bridge (present_turn_response/prepare_turn).
+#   - Special-tool UI rendering (skill labels, directory trees): owned
+#     by ToolExecutionObserver (tool_observer.py).
 #   - Session state lifecycle: callers bind sessions via
 #     tool_executor.bind_session(), not raw field mutation.
 
 import json
-import re
-
 import asyncio
 from datetime import datetime
 from typing import Any, Optional
@@ -159,7 +162,8 @@ class ReActAgent:
 
         # Agent loop tunables from config.yaml -> agent:
         self.max_thinking_chars = int(config.get("agent.max_thinking_chars", 8000))
-        self.final_answer_chunk_size = int(config.get("agent.final_answer_chunk_size", 30))
+        # NOTE: final_answer_chunk_size config removed in v6 — fake streaming
+        # was replaced by instant rendering with CSS fade-in.
         self.max_tool_result_chars_base = int(config.get("agent.max_tool_result_chars", 12000))
         self.semantic_auto_inject_top_k = int(config.get("agent.semantic_auto_inject_top_k", 3))
         self.payload_token_threshold = int(config.get("agent.payload_token_threshold", 2000))
@@ -342,7 +346,7 @@ class ReActAgent:
         )
 
         self.ui.update_tool_budget(budget.tools_used, budget.soft_limit)
-        self.ui.begin_work_group(turn_number=0)
+        self.ui.prepare_turn(turn_number=0)
 
         if injected_memory:
             self.ui.info("🧠 Citrine recalled relevant memories based on your prompt.")
@@ -458,14 +462,15 @@ class ReActAgent:
                         session_log.append(um["role"], um.get("content", ""), timestamp, current_turn)
                     continue
 
-                self.ui.end_work_group()
                 if clean_text.strip():
-                    self.ui.mount_agent_response(clean_text, title=self.citrine_model)
+                    self.ui.present_turn_response(clean_text, title=self.citrine_model)
 
                 session_log.append("assistant", clean_text, timestamp, current_turn)
                 break
 
         except Exception as e:
+            # Crash recovery: ensure work group closes even on unhandled exceptions.
+            # Uses the backward-compatible public alias on the bridge.
             self.ui.end_work_group()
             self.ui.error(f"Chat Error: {e}")
             telemetry.emit("AGENT_LOOP_ERROR", error=str(e))
@@ -542,7 +547,7 @@ class ReActAgent:
             if tc.get("_citrine_error"):
                 tool_name = tc.get("function", {}).get("name", "unknown")
                 tool_result = tc["_citrine_error"]
-                self._handle_tool_ui_error(tc, tool_name, "JSON Parse", tool_result, budget.tools_used, budget.soft_limit)
+                self.observer.on_tool_error(tc.get("id", ""), tool_name, "JSON Parse", tool_result, budget.tools_used, budget.soft_limit)
                 any_errors = True
                 budget.use_tool()
                 self._append_tool_error(session_log, tc, tool_name, tool_result, timestamp, current_turn)
@@ -550,7 +555,7 @@ class ReActAgent:
                 
             if tc.get("type") == "error":
                 tool_result = f"[TOOL ERROR] {tc.get('error')}"
-                self._handle_tool_ui_error(tc, "system_parser", "Syntax", tool_result, budget.tools_used, budget.soft_limit)
+                self.observer.on_tool_error(tc.get("id", ""), "system_parser", "Syntax", tool_result, budget.tools_used, budget.soft_limit)
                 any_errors = True
                 budget.use_tool()
                 self._append_tool_error(session_log, tc, "system_parser", tool_result, timestamp, current_turn)
@@ -638,7 +643,7 @@ class ReActAgent:
         for t_name in unlocked_now:
             self.observer.on_tool_unlock(t_name)
 
-        self._handle_special_tool_ui(tool_name, target, status, tool_result, arguments_raw, turn_id)
+        self.observer.on_special_ui(tool_name, target, status, tool_result, arguments_raw, turn_id)
 
         if telemetry:
             telemetry.emit("CHAT_TOOL_CALL", tool_name=tool_name, target=target, status=status, output_char_count=len(tool_result))
@@ -648,12 +653,6 @@ class ReActAgent:
         )
 
         return result_compact, unlocked_now, is_error, target
-
-    def _handle_tool_ui_error(self, tc: dict, tool_name: str, target: str, result: str, tools_used: int, active_tool_budget: int):
-        self.ui.create_streaming_terminal(tc.get("id", ""), tool_name, target)
-        self.ui.stream_to_terminal(tc.get("id", ""), result)
-        self.ui.print_tool_call(tool_name, target, "error")
-        self.ui.update_tool_budget(tools_used + 1, active_tool_budget)
 
     def _append_tool_error(self, session_log: 'SessionLog', tc: dict, tool_name: str, result: str, timestamp: str, current_turn: int):
         session_log.append("tool", result, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"))
@@ -719,9 +718,12 @@ class ReActAgent:
         session_log.append("assistant", final_text, timestamp, current_turn)
 
     def _present_final_answer(self, final_text: str, next_steps: list[str]) -> None:
-        """UI rendering and TTS for a final_answer — no protocol/history side effects."""
-        self.ui.end_work_group(strip_last_response=False)
-        self.ui.mount_agent_response(final_text, title=self.citrine_model, next_steps=next_steps, fake_stream_chunk_size=self.final_answer_chunk_size)
+        """UI rendering and TTS for a final_answer — no protocol/history side effects.
+
+        Delegates all presentation to the bridge via present_turn_response().
+        The bridge handles work group closing, response mounting, and scrolling.
+        """
+        self.ui.present_turn_response(final_text, title=self.citrine_model, next_steps=next_steps)
         # final_answer text is never streamed as agent-kind chunks, so the
         # stream handler's TTS path cannot voice it — this call is the only one.
         self._speak(final_text)
@@ -753,45 +755,6 @@ class ReActAgent:
             pass
         return ""
 
-    @staticmethod
-    def _detect_skill_name(tool_name: str, target_clean: str) -> Optional[str]:
-        """Return the skill name a tool call unlocked, or None if it didn't.
-
-        Tools always return plain strings (see docs/TOOL_SYSTEM.md), so this
-        cannot read a structured field from the result — it infers the skill
-        from the call site: `load_skill`'s own argument, or the `SKILL.md`
-        path a `file_system_op` read targeted.
-        """
-        if tool_name == "load_skill":
-            return target_clean
-        if (
-            tool_name == "file_system_op"
-            and "skills/" in target_clean.replace("\\", "/")
-            and target_clean.endswith("SKILL.md")
-        ):
-            parts = target_clean.replace("\\", "/").split("/")
-            return parts[-2] if len(parts) >= 2 else "Unknown"
-        return None
-
-    @staticmethod
-    def _should_render_tree(tool_name: str, arguments_raw: Any, status: str) -> bool:
-        """True when a tool result should be rendered as a directory tree."""
-        return (
-            tool_name == "file_system_op"
-            and status == "success"
-            and '"action": "list"' in str(arguments_raw)
-        )
-
-    def _handle_special_tool_ui(self, tool_name: str, target: str, status: str, tool_result: str, arguments_raw: Any, turn_id: str):
-        target_clean = re.sub(r"\s*\(Lines.*?\)$", "", target)
-
-        if status == "success":
-            skill_name = self._detect_skill_name(tool_name, target_clean)
-            if skill_name is not None:
-                try:
-                    self.ui.set_turn(turn_id, skill_name.replace("-", " ").replace("_", " ").title())
-                except Exception:
-                    pass
-
-        if self._should_render_tree(tool_name, arguments_raw, status):
-            self.ui.print_directory_tree(target, tool_result)
+    # NOTE: _detect_skill_name, _should_render_tree, and _handle_special_tool_ui
+    # were moved to UIToolObserver (src/agents/tool_observer.py) in v6.
+    # The observer owns all special-tool UI rendering now.

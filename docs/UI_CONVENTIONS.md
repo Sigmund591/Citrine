@@ -41,7 +41,11 @@ This document captures the current User Interface (UI) conventions and patterns 
 
 - **Markdown Streams**: For agent messages that stream in, use the `append_chunk()` and `_flush()` pattern. Combine this with Textual's `set_interval` to debounce UI writes.
 - **Memory Efficiency**: Never repeatedly concatenate large strings directly onto a reactive `content` property for massive streams, as this causes $O(n^2)$ memory bloat. Instead, accumulate chunks in a background buffer and flush them efficiently to a hidden property (like `_final_content`), re-rendering only when necessary.
-- **Fake Streaming (CRITICAL)**: When "fake streaming" a large block of text (like the `final_answer` payload) to simulate network generation, do **NOT** use a synchronous Textual `set_interval` timer (e.g., ticking every 15ms). Tight timers flood the async event loop and freeze the UI. Instead, use an asynchronous background worker (`@work`) that pushes chunks and yields control via `await asyncio.sleep()`.
+- **Two Rendering Modes**: `AgentMessage` supports exactly two rendering modes:
+  1. **Streaming mode** — created empty, fed chunks via `append_chunk()` during live generation, then sealed with `finalize_stream()`.
+  2. **Pre-rendered mode** — created with full `content` upfront. The entire text is written to Markdown in one flush, with a CSS opacity fade-in (0 → 1 over 300ms) for a smooth entrance.
+  Both modes produce visually identical final output.
+- **No Fake Streaming**: The character-based `_run_fake_stream` has been removed. The `fake_stream_chunk_size` parameter no longer exists. Pre-rendered content renders instantly with a fade-in animation instead of dripping characters, which eliminates mid-tag rendering artifacts.
 - **Finalization**: Always call a `finalize_stream()` method when the stream finishes to ensure the timer is stopped and any pending chunks are flushed to the screen asynchronously using `run_worker()`.
 
 ## 6. History Input & The "Prompt Bar"
@@ -55,11 +59,12 @@ This document captures the current User Interface (UI) conventions and patterns 
 
 - **Purpose**: Groups all intermediate work widgets (thinking blocks, tool terminals, system messages, directory trees) between a user prompt and the final agent response into a single collapsible section.
 - **Location**: `src/ui/widgets/work_group.py`.
-- **Lifecycle**:
-  1. `ui.begin_work_group()` is called at the start of each ReAct loop iteration (in `agent_loop.py`).
-  2. All intermediate widgets are mounted inside the group via `ui._mount_to_work_group_or_timeline()`.
-  3. `ui.end_work_group()` is called before the final response, collapsing the group.
-  4. The final response is mounted directly on the timeline via `ui.mount_agent_response()`.
+- **Lifecycle** (managed by `UIBridgeMixin`, not the agent layer):
+  1. `bridge.prepare_turn()` is called by the agent to signal a new turn. This internally calls `_begin_work_group()` to create the container.
+  2. All intermediate widgets are mounted inside the group via `bridge._mount_to_work_group_or_timeline()`.
+  3. `bridge.present_turn_response()` is called by the agent with the final content. This internally calls `_end_work_group()` to collapse the group and `_mount_agent_response()` to place the response on the timeline.
+  4. The agent never calls `begin_work_group` or `end_work_group` directly — these are private to the bridge (with public aliases only for crash recovery).
+- **SoC Principle**: The agent emits *what happened* (prepare, present). The bridge decides *how* to render it (work groups, collapse, mount, scroll).
 - **Tool Streaming**: To smooth visual transitions, when the LLM is generating a tool call, the raw JSON arguments are streamed directly into the WorkGroup visually. The stream handler (`streaming.py`) wraps these chunks in a Markdown ````json` code block so the user can watch the model construct the tool call before the `ToolTerminalWidget` executes it.
 - **Click Isolation (CRITICAL)**: The `WorkGroup` uses a dedicated `_WorkGroupHeader(Horizontal)` sub-widget with `event.stop()` in its `on_click` handler. This prevents click events on child widgets (e.g., `ThinkingMessage` chevrons, `ToolTerminalWidget` collapsibles) from bubbling up and accidentally toggling the work group. **Never add a bare `on_click` to `WorkGroup` itself** — always route clicks through `_WorkGroupHeader`.
 - **CSS Classes**: `work-group-header`, `work-group-chevron`, `work-group-summary`, `work-group-content`.
@@ -134,9 +139,9 @@ WorkGroup (collapsible)
 AgentMessage (final response, mounted via mount_agent_response)
 ```
 
-- **Inside the WorkGroup**: All streaming panels (`thinking` and intermediate `agent` text), tool terminals, system messages, and directory trees are mounted inside the active `WorkGroup` via `_mount_to_work_group_or_timeline()`.
-- **Outside the WorkGroup**: The final agent response is mounted directly on the timeline after `end_work_group()` is called. The `mount_agent_response()` bridge method creates a pre-rendered `AgentMessage` (no streaming animation) to avoid flash-then-restream artifacts.
-- **Error Recovery**: If the agent loop throws an exception, `end_work_group()` is called in the exception handler to prevent a dangling open work group.
+- **Inside the WorkGroup**: All streaming panels (`thinking` and intermediate `agent` text), tool terminals, system messages, and directory trees are mounted inside the active `WorkGroup` via `bridge._mount_to_work_group_or_timeline()`.
+- **Outside the WorkGroup**: The final agent response is mounted directly on the timeline after the bridge internally calls `_end_work_group()` during `present_turn_response()`. The bridge creates a pre-rendered `AgentMessage` (with CSS fade-in) to avoid flash-then-restream artifacts.
+- **Error Recovery**: If the agent loop throws an exception, `end_work_group()` is called in the exception handler (via the backward-compatible public alias) to prevent a dangling open work group.
 
 ## 14. Interactive Next Steps
 

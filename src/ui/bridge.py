@@ -1,11 +1,15 @@
 # Citrine v0.2.0
 # src/ui/bridge.py
-# Version: 1
+# Version: 2
 # Purpose: UI Bridge Mixin to handle UI orchestration updates off the main thread.
 #
 # Owns:
 #   - Thread-safe updates to the Textual UI.
 #   - `self.ui._invoke()` execution routing from background threads.
+#   - Work group lifecycle (open, close, collapse) — managed internally,
+#     not exposed to the agent layer.
+#   - Turn presentation logic: how to render a final response after
+#     closing intermediate work containers.
 #
 # Does NOT own:
 #   - The actual visual layout or styling of widgets (agent_panel, etc.).
@@ -80,7 +84,9 @@ class UIBridgeMixin(BaseClass):
                 self._timeline.scroll_end(animate=False)
             self._last_scroll_time = now
 
-    def begin_work_group(self, turn_number: int = 0) -> None:
+    # ── Work group lifecycle (private — agent layer uses prepare_turn / present_turn_response) ──
+
+    def _begin_work_group(self, turn_number: int = 0) -> None:
         """Open a new collapsible WorkGroup for the current turn's intermediate work."""
         def _do():
             wg = WorkGroup(turn_number=turn_number)
@@ -90,13 +96,13 @@ class UIBridgeMixin(BaseClass):
             self._throttled_scroll(force=True)
         self._invoke(_do)
 
-    def end_work_group(self, strip_last_response: bool = True) -> None:
+    def _end_work_group(self, strip_last_response: bool = True) -> None:
         """Finalize and collapse the current WorkGroup.
         
         Args:
             strip_last_response: If True, removes the last AgentMessage from
-                the group (the one that duplicates mount_agent_response on the
-                timeline). Set to False for the final_answer path where all
+                the group (the one that duplicates the timeline response).
+                Set to False for the final_answer path where all
                 AgentMessages inside the group are intermediate narration.
         """
         def _do():
@@ -108,10 +114,10 @@ class UIBridgeMixin(BaseClass):
             self._active_work_group = None
         self._invoke(_do)
 
-    def mount_agent_response(self, content: str, title: str = "Agent", next_steps: list[str] | None = None, fake_stream_chunk_size: int = 0) -> None:
+    def _mount_agent_response(self, content: str, title: str = "Agent", next_steps: list[str] | None = None) -> None:
         """Mount a fully-rendered AgentMessage directly on the timeline.
         
-        Used after end_work_group() to place the final response outside the
+        Used after _end_work_group() to place the final response outside the
         collapsed group without the flash-then-restream visual artifact.
         """
         def _do():
@@ -132,11 +138,59 @@ class UIBridgeMixin(BaseClass):
                 
             setattr(self, "_pending_next_steps", pending_steps)
 
-            msg = AgentMessage(content=content, title=title, style="cyan", next_steps=next_steps, fake_stream_chunk_size=fake_stream_chunk_size)
+            msg = AgentMessage(content=content, title=title, style="cyan", next_steps=next_steps)
             if getattr(self, "_timeline", None):
                 self._timeline.mount(msg)
             self._throttled_scroll(force=True)
         self._invoke(_do)
+
+    # ── Semantic turn lifecycle (public API for the agent layer) ──────────
+
+    def prepare_turn(self, turn_number: int = 0) -> None:
+        """Signal the start of a new turn's work phase.
+
+        Opens the work group container for intermediate widgets.
+        """
+        self._begin_work_group(turn_number=turn_number)
+
+    def present_turn_response(self, content: str, title: str = "Agent", next_steps: list[str] | None = None) -> None:
+        """Signal the end of a turn with a final response to display.
+
+        Handles all presentation concerns:
+        1. Closes the active work group (strips duplicate streaming panel).
+        2. Mounts the response widget on the timeline.
+        3. Scrolls to bottom.
+
+        The agent provides *what* to display; this method decides *how*.
+        """
+        # Determine whether to strip the last AgentMessage from the group.
+        # If the response came via final_answer, all AgentMessages inside
+        # the group are intermediate narration — don't strip.
+        # If the response came via plain-text fallback, the streaming panel
+        # duplicates the content — strip the duplicate.
+        has_active_stream = getattr(self, "_active_stream", None) is not None
+        self._end_work_group(strip_last_response=has_active_stream)
+        self._mount_agent_response(content, title=title, next_steps=next_steps)
+
+    # ── Backward-compatible public aliases (for direct callers like error handling) ──
+
+    def begin_work_group(self, turn_number: int = 0) -> None:
+        """Public alias — used by exception handlers in agent_loop that need
+        to close work groups on crash recovery."""
+        self._begin_work_group(turn_number=turn_number)
+
+    def end_work_group(self, strip_last_response: bool = True) -> None:
+        """Public alias — used by exception handlers in agent_loop that need
+        to close work groups on crash recovery."""
+        self._end_work_group(strip_last_response=strip_last_response)
+
+    def mount_agent_response(self, content: str, title: str = "Agent", next_steps: list[str] | None = None, fake_stream_chunk_size: int = 0) -> None:
+        """Backward-compatible alias — routes to _mount_agent_response.
+        
+        The fake_stream_chunk_size parameter is accepted but ignored; the
+        AgentMessage widget now uses a CSS fade-in for pre-rendered content.
+        """
+        self._mount_agent_response(content, title=title, next_steps=next_steps)
 
     def _mount_to_work_group_or_timeline(self, widget) -> None:
         """Mount a widget inside the active WorkGroup if one exists, otherwise into the timeline."""
@@ -200,7 +254,7 @@ class UIBridgeMixin(BaseClass):
             else:
                 self._active_stream = AgentMessage(title=title, style=style)
             # All streaming panels route through the work group if one is active.
-            # When end_work_group() is called before the final response,
+            # When _end_work_group() is called before the final response,
             # _active_work_group becomes None and this falls through to the timeline.
             self._mount_to_work_group_or_timeline(self._active_stream)
             self._throttled_scroll(force=True)

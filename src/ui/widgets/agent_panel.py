@@ -5,6 +5,16 @@
 #          tool budget progress bar, and cleaner recent tools display.
 #          v4: Converted from polling I/O actor to pure renderer.
 #          I/O (filesystem reads) moved to MemoryStatusMixin in the app shell.
+#
+# Owns:
+#   - AgentStatePanel widget: layout, reactive properties, and watch methods
+#     for turn count, skill label, memory stats, recent tools, tool budget.
+#   - Visual rendering of all sidebar sections (Agent, Context, Tools).
+#
+# Does NOT own:
+#   - Filesystem I/O for memory stats (MemoryStatusMixin pushes data here).
+#   - Agent logic or session state.
+#   - Theme tokens (imports from theme.py).
 
 from textual.app import ComposeResult
 from textual.containers import Vertical, Grid, Horizontal

@@ -1,12 +1,22 @@
 # Citrine v0.2.0
 # src/ui/widgets/messages.py
-# Version: 3
+# Version: 4
 # Purpose: Custom Textual widgets for the chat timeline — user, agent,
 #          thinking, system messages, turn headers, and tool terminals.
-#          v3: Stronger turn separators, tool terminal status badges,
-#          improved system message visual weight, better thinking collapse.
+#          v4: Unified rendering — removed fake streaming, two clean modes
+#          (live streaming vs. pre-rendered with fade-in).
+#
+# Owns:
+#   - UserMessage, AgentMessage, ThinkingMessage, SystemMessage widgets.
+#   - TurnHeader separator widget.
+#   - ToolCallMessage (expandable tool result) and ToolTerminalWidget.
+#   - Streaming lifecycle: append_chunk(), _flush(), finalize_stream().
+#
+# Does NOT own:
+#   - Work group container (work_group.py).
+#   - Bridge orchestration or mounting decisions (bridge.py).
+#   - Theme tokens (imports from theme.py).
 
-from textual import work
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Vertical, Horizontal
@@ -48,45 +58,43 @@ class UserMessage(Vertical):
 
 
 class AgentMessage(Vertical):
+    """Agent response widget with two rendering modes:
+
+    1. **Streaming mode** — created empty, fed chunks via ``append_chunk()``
+       during live generation, then sealed with ``finalize_stream()``.
+    2. **Pre-rendered mode** — created with full ``content`` upfront.
+       The entire text is written to Markdown in one flush for instant,
+       artifact-free rendering identical to session restore.
+
+    The TUI bridge decides which mode to use; the agent layer never
+    specifies rendering details.
+    """
+
     _FLUSH_MS = 100
 
     def __init__(
-        self, content: str = "", title: str = "Agent", style: str = "cyan", next_steps: list[str] | None = None, fake_stream_chunk_size: int = 0, **kwargs
+        self, content: str = "", title: str = "Agent", style: str = "cyan", next_steps: list[str] | None = None, **kwargs
     ):
         super().__init__(**kwargs)
-        self.fake_stream_chunk_size = fake_stream_chunk_size
         self._initial_content = content
         self.title = title
         self.border_style_class = style
         self.next_steps = next_steps or []
         self._is_finalized = False
-        
+        self._is_prerendered = bool(content)
+
         self._chunks = [content] if content else []
-        if content and fake_stream_chunk_size > 0:
-            self._pending_writes = []
-        else:
-            self._pending_writes = [content] if content else []
-            
+        self._pending_writes = [content] if content else []
         self._final_content = content
 
     def on_mount(self) -> None:
         self._stream = Markdown.get_stream(self._markdown)
         self._timer = self.set_interval(self._FLUSH_MS / 1000, self._flush)
-        
-        if self.fake_stream_chunk_size > 0 and self._initial_content:
-            self._run_fake_stream()
 
-    @work
-    async def _run_fake_stream(self) -> None:
-        import asyncio
-        index = 0
-        while index < len(self._initial_content):
-            if self._is_finalized:
-                break
-            chunk = self._initial_content[index : index + self.fake_stream_chunk_size]
-            index += self.fake_stream_chunk_size
-            self._pending_writes.append(chunk)
-            await asyncio.sleep(0.015)
+        # Pre-rendered content: apply a fade-in entrance animation.
+        if self._is_prerendered:
+            self.styles.opacity = 0.0
+            self.styles.animate("opacity", 1.0, duration=0.3)
 
     def append_chunk(self, chunk: str) -> None:
         self._chunks.append(chunk)

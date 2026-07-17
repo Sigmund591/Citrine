@@ -4,6 +4,15 @@
 # Purpose: Session panel with active session indicator, relative timestamps,
 #          improved click handling, and empty state design.
 #          v3: Better hover affordances, new-session indicator, optimized refresh.
+#
+# Owns:
+#   - SessionPanel widget: session list rendering, click-to-load dispatch.
+#   - SessionItem widget: individual session row with hover/active states.
+#   - SessionSelected message (posted to app on click).
+#
+# Does NOT own:
+#   - Session loading logic (SessionMixin in the app shell).
+#   - Memory scribe or filesystem layout.
 
 from datetime import datetime
 from pathlib import Path

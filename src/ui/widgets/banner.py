@@ -3,6 +3,14 @@
 # Version: 4
 # Purpose: Compact, elegant boot dashboard with keyboard shortcut reference.
 #          v4: Refined info display, better visual balance, cleaner tool/skill listing.
+#
+# Owns:
+#   - WelcomeBanner widget: ASCII art, system info, keybind grid.
+#   - Dashboard layout (left/right columns, section headers).
+#
+# Does NOT own:
+#   - Runtime agent state (that's AgentStatePanel).
+#   - Theme tokens (imports from theme.py).
 
 import os
 from textual.app import ComposeResult

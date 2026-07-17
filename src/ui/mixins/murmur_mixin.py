@@ -4,6 +4,14 @@
 # Purpose: Ambient murmur UI logic extracted from CitrineOS to keep the god
 #          class smaller and this self-contained feature independently testable.
 #
+# Owns:
+#   - Murmur timer lifecycle (start, stop, interval randomization).
+#   - Murmur text rendering to the status bar.
+#
+# Does NOT own:
+#   - StatusBar widget (status_bar.py).
+#   - Agent state or session management.
+#
 # Usage:
 #   class CitrineOS(UIBridgeMixin, MurmurMixin, App):
 #       ...

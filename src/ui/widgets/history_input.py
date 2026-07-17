@@ -1,7 +1,15 @@
 # Citrine v0.2.0
-# src/widgets/history_input.py
+# src/ui/widgets/history_input.py
 # Version: 1
 # Purpose: Input widget with persistent file-backed history navigation.
+#
+# Owns:
+#   - HistoryInput widget: TextArea subclass with up/down arrow history.
+#   - File-backed history persistence (load/save to disk).
+#
+# Does NOT own:
+#   - Prompt bar layout (composed by main.py).
+#   - Agent dispatch or session management.
 
 from pathlib import Path
 from textual.binding import Binding

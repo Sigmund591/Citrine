@@ -24,34 +24,60 @@ from src.kernel.prompt_builder import PromptBuilder
 discover_builtin_tools()
 
 class MockUI:
+    """Headless UI stub that satisfies the AgentUIBridge protocol.
+    
+    Every protocol method is explicitly defined so Pyright can verify
+    conformance without __getattr__ interference.
+    """
     def __init__(self):
         self.trace = []
-        
-    def _invoke(self, func, *args, **kwargs):
-        pass
-        
-    def __getattr__(self, name):
-        def dummy(*args, **kwargs):
-            pass
-        return dummy
-        
-    def mount_agent_response(self, text, *args, **kwargs):
-        self.trace.append(f"AI RESPONSE: {text}")
-        print(f"AI RESPONSE: {text}")
 
-    def stream_to_terminal(self, tid, text):
-        self.trace.append(f"TOOL RESULT [{tid}]: {text}")
-        print(f"TOOL RESULT [{tid}]: {text}")
-        
-    def create_streaming_terminal(self, tid, tool_name, target):
-        self.trace.append(f"TOOL CALL [{tid}]: {tool_name} on {target}")
-        print(f"TOOL CALL [{tid}]: {tool_name} on {target}")
-        
-    def print_tool_call(self, *args, **kwargs):
-        pass
-        
-    def finish_turn(self):
-        pass
+    # ── Notifications ────────────────────────────────────────────────────
+    def info(self, msg: str) -> None: pass
+    def warn(self, msg: str) -> None: pass
+    def error(self, msg: str) -> None: pass
+
+    # ── Status ───────────────────────────────────────────────────────────
+    def update_status(self, state=None, tps=None, ctx_pct=None) -> None: pass
+    def set_turn(self, turn_id: str, skill: str) -> None: pass
+    def update_tool_budget(self, used: int, total: int) -> None: pass
+
+    # ── Turn lifecycle ───────────────────────────────────────────────────
+    def prepare_turn(self, turn_number: int = 0) -> None: pass
+
+    def present_turn_response(self, content: str, title: str = "Agent", next_steps=None) -> None:
+        self.trace.append(f"AI RESPONSE: {content}")
+        print(f"AI RESPONSE: {content}")
+
+    # ── Crash recovery ───────────────────────────────────────────────────
+    def end_work_group(self, strip_last_response: bool = True) -> None: pass
+
+    # ── Backward-compatible alias ────────────────────────────────────────
+    def mount_agent_response(self, content: str, title: str = "Agent", next_steps=None, fake_stream_chunk_size: int = 0) -> None:
+        self.trace.append(f"AI RESPONSE: {content}")
+        print(f"AI RESPONSE: {content}")
+
+    # ── Telemetry ────────────────────────────────────────────────────────
+    def print_simple_telemetry(self, telemetry: dict) -> None: pass
+
+    # ── Tool terminals ───────────────────────────────────────────────────
+    def create_streaming_terminal(self, tool_call_id: str, tool_name: str, target: str) -> None:
+        self.trace.append(f"TOOL CALL [{tool_call_id}]: {tool_name} on {target}")
+        print(f"TOOL CALL [{tool_call_id}]: {tool_name} on {target}")
+
+    def stream_to_terminal(self, tool_call_id: str, text: str) -> None:
+        self.trace.append(f"TOOL RESULT [{tool_call_id}]: {text}")
+        print(f"TOOL RESULT [{tool_call_id}]: {text}")
+
+    def print_tool_call(self, tool_name: str, target: str, status: str = "success") -> None: pass
+
+    # ── Directory tree ───────────────────────────────────────────────────
+    def print_directory_tree(self, path: str, content: str) -> None: pass
+
+    # ── Streaming panels ─────────────────────────────────────────────────
+    def stream_begin(self, title: str, kind: str = "agent", style: str = "accent") -> None: pass
+    def stream_chunk(self, chunk: str) -> None: pass
+    def stream_finalize(self) -> None: pass
 
 class MockScribe:
     def __init__(self, workspace_root):
