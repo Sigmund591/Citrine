@@ -39,7 +39,7 @@ from src.kernel.kernel_adapter import KernelAdapter  # noqa: E402
 from src.core.schemas import KernelRequest  # noqa: E402
 from src.core.telemetry import TelemetryEmitter  # noqa: E402
 from src.tools.tool_executor import registry  # noqa: E402
-from src.core import llm_utils  # noqa: E402
+from src.utils import llm_utils  # noqa: E402
 from src.core import config  # noqa: E402
 from src.memory.memory_scribe import MemoryScribe  # noqa: E402
 
@@ -665,8 +665,8 @@ class ReActAgent:
         as tool-call arguments, which the stream handler never voices).
         """
         try:
-            from src.core.tts_engine import tts
-            from src.core.tts_parser import clean_for_tts
+            from src.audio.tts_engine import tts
+            from src.audio.tts_parser import clean_for_tts
             clean_text = clean_for_tts(text)
             if clean_text:
                 tts.speak(clean_text)

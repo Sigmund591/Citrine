@@ -14,7 +14,7 @@
 #   self._last_activity_time  float (updated by input handlers)
 #   self.ui_bridge      UIBridgeMixin instance (usually self)
 #   citrine_config      The src.core.config module
-#   tts                 The src.core.tts_engine.tts singleton
+#   tts                 The src.audio.tts_engine.tts singleton
 
 from __future__ import annotations
 
@@ -101,7 +101,7 @@ class MurmurMixin:
                     ui_bridge._throttled_scroll(force=True)
 
                 from src.core import config as citrine_config  # noqa: F811
-                from src.core.tts_engine import tts
+                from src.audio.tts_engine import tts
 
                 config_tts = citrine_config.get("murmurs.tts", False)
                 if config_tts:

@@ -18,7 +18,7 @@ from pathlib import Path
 
 from src.agents.background_agent import BackgroundAgent
 from src.core import config as citrine_config
-from src.core import llm_utils
+from src.utils import llm_utils
 
 
 class WorkspaceWikiLoop(BackgroundAgent):

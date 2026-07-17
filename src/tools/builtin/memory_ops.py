@@ -9,7 +9,7 @@ from pydantic import Field
 from src.core import config as citrine_config
 import json
 import asyncio
-from src.core import llm_utils
+from src.utils import llm_utils
 
 
 @toolbox.tool(

@@ -20,7 +20,7 @@
 
 from typing import Any, Optional
 
-from src.core.llm_utils import estimate_tokens as _estimate_tokens_str
+from src.utils.llm_utils import estimate_tokens as _estimate_tokens_str
 
 
 def estimate_tokens(msg: dict) -> int:

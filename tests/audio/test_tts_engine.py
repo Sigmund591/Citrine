@@ -18,7 +18,7 @@ sys.modules["numpy"] = mock_np
 sys.modules["sounddevice"] = mock_sd
 sys.modules["kokoro"] = mock_kokoro
 
-from src.core.tts_engine import KokoroTTS
+from src.audio.tts_engine import KokoroTTS
 
 
 @pytest.fixture
@@ -53,7 +53,7 @@ def test_speak_disabled(clean_tts):
     assert clean_tts._initialized is False
 
 
-@patch("src.core.tts_parser.sanitize_text")
+@patch("src.audio.tts_parser.sanitize_text")
 def test_speak_enqueues_correctly(mock_sanitize, clean_tts):
     """Verify clean text is split on double newlines and enqueued."""
     mock_sanitize.return_value = "Hello world\n\nThis is paragraph two."

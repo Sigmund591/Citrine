@@ -7,7 +7,7 @@ import builtins
 from pathlib import Path
 from unittest.mock import patch, mock_open
 
-from src.core.tts_parser import (
+from src.audio.tts_parser import (
     sanitize_text,
     clean_for_tts,
     get_pronunciations,
@@ -158,7 +158,7 @@ Kokoro: "[Kokoro/kˈOkəɹO/]"
 daemon: "[daemon/dˈeɪmən/]"
 newword: newerword
 """
-    from src.core import tts_parser
+    from src.audio import tts_parser
     
     # Save original globals
     orig_cache = tts_parser._PRONUNCIATION_CACHE

@@ -51,7 +51,7 @@ from rich.text import Text
 from src.ui import theme
 
 from src.daemon import IdleDaemon
-from src.core.tts_engine import tts
+from src.audio.tts_engine import tts
 from src.kernel.kernel_adapter import KernelAdapter
 from src.memory.memory_scribe import MemoryScribe
 from src.kernel.prompt_builder import PromptBuilder
@@ -233,14 +233,14 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, App
     async def on_unmount(self) -> None:
         # 1. Kill the STT and TTS engines first
         try:
-            from src.core.stt_engine import get_stt
+            from src.audio.stt_engine import get_stt
 
             get_stt().shutdown()
         except Exception as e:
             logger.error(f"Failed to cleanly shutdown STT: {e}")
 
         try:
-            from src.core.tts_engine import tts
+            from src.audio.tts_engine import tts
 
             tts.shutdown()
         except Exception as e:
@@ -590,7 +590,7 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, App
             return
 
         if event.button.id == "stt-toggle":
-            from src.core.stt_engine import get_stt
+            from src.audio.stt_engine import get_stt
             import logging
 
             log = logging.getLogger("citrine.stt_debug")

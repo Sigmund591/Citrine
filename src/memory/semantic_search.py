@@ -17,9 +17,9 @@ import asyncio
 import logging
 from pathlib import Path
 from typing import List, Dict, Any
-from src.core.file_utils import iter_workspace_files, safe_parse_ast
+from src.utils.file_utils import iter_workspace_files, safe_parse_ast
 from src.memory.database import DatabaseManager
-from src.core import llm_utils
+from src.utils import llm_utils
 
 import litellm
 from src.core import config as citrine_config

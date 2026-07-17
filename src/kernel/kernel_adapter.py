@@ -17,7 +17,7 @@ import litellm
 
 from src.core.schemas import KernelRequest, KernelResponse  # type: ignore # noqa: E402
 from src.core import config as citrine_config
-from src.core.llm_utils import estimate_tokens
+from src.utils.llm_utils import estimate_tokens
 
 
 class KernelAdapter:

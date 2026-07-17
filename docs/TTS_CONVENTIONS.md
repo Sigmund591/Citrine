@@ -245,7 +245,7 @@ When extending the pipeline:
 4. Test the full pipeline:
 
    ```bash
-   python -c "from src.core.tts_parser import sanitize_text; print(sanitize_text('input with YOUR NEW PATTERN'))"
+   python -c "from src.audio.tts_parser import sanitize_text; print(sanitize_text('input with YOUR NEW PATTERN'))"
    ```
 
 ---
@@ -383,7 +383,7 @@ The first thing `action_abort` does is call `tts.interrupt()`. This ensures audi
 ### Exit: `_shutdown_hook()`
 
 ```python
-from src.core.tts_engine import tts
+from src.audio.tts_engine import tts
 tts.shutdown()
 ```
 

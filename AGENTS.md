@@ -96,7 +96,7 @@ These rules codify anti-patterns that were identified and resolved. Do not reint
 
 ### Token Estimation
 
-- **Single source of truth:** All per-message token estimation MUST go through `src/core/llm_utils.estimate_tokens()`. Route all per-message token estimation exclusively through this utility instead of importing `tiktoken`, calling `litellm.token_counter()` for per-message estimates, or inlining your own `len // N` heuristic. The one exception is `kernel_adapter.py`, which uses `litellm.token_counter(messages=...)` for full-payload telemetry.
+- **Single source of truth:** All per-message token estimation MUST go through `src/utils/llm_utils.estimate_tokens()`. Route all per-message token estimation exclusively through this utility instead of importing `tiktoken`, calling `litellm.token_counter()` for per-message estimates, or inlining your own `len // N` heuristic. The one exception is `kernel_adapter.py`, which uses `litellm.token_counter(messages=...)` for full-payload telemetry.
 
 ### Context Management
 

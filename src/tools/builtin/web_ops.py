@@ -7,7 +7,7 @@
 from src.tools.tool_executor import toolbox, get_executor
 from pydantic import Field
 from typing import Annotated, Any
-from src.core import llm_utils
+from src.utils import llm_utils
 import asyncio
 
 

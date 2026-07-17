@@ -118,7 +118,7 @@ class KokoroTTS:
         self._interrupt_event.clear()
 
         # Run through the unified text normalization pipeline
-        from src.core.tts_parser import sanitize_text
+        from src.audio.tts_parser import sanitize_text
         safe_text = sanitize_text(text)
 
         if not safe_text.strip():

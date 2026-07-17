@@ -6,7 +6,7 @@
 
 import ast
 from pathlib import Path
-from src.core.file_utils import iter_ast_trees
+from src.utils.file_utils import iter_ast_trees
 
 
 class ASTManager:

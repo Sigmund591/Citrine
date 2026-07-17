@@ -212,7 +212,7 @@ Called before every generate/generate_stream to compute:
 
 1. **`limit`** (context window): Tries `request.context_window` first, then `litellm.get_max_tokens(model)`, then hardcoded fallbacks (8192 for Qwen models, 4096 otherwise).
 
-2. **`current_tokens`** (input token count): Delegates exclusively to `estimate_tokens(str(messages))` from `src.core.llm_utils`.
+2. **`current_tokens`** (input token count): Delegates exclusively to `estimate_tokens(str(messages))` from `src.utils.llm_utils`.
 
 > [!IMPORTANT]
 > All token estimation routing must go through `llm_utils.estimate_tokens()` as the single source of truth. The kernel no longer attempts to use `litellm.token_counter()` for per-message estimates, as it often fails silently for local models and caused discrepancies between budget projection and telemetry.

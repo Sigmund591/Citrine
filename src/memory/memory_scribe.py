@@ -26,7 +26,7 @@ from pathlib import Path
 from datetime import datetime
 from typing import Optional, Any, TYPE_CHECKING
 from src.memory.database import DatabaseManager
-from src.core import llm_utils
+from src.utils import llm_utils
 
 if TYPE_CHECKING:
     from src.agents.session_log import SessionLog

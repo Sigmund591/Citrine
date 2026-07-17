@@ -101,7 +101,7 @@ When adding a new category of text normalization:
    - Semantic extraction (URLs, emails, hashtags) must happen BEFORE markdown stripping.
    - Symbol expansion must happen BEFORE unsafe char stripping.
    - Pronunciation dictionary must be the LAST content transformation (before whitespace normalization).
-4. Add tests. Run: `python -c "from src.core.tts_parser import sanitize_text; print(sanitize_text('YOUR TEST INPUT'))"`.
+4. Add tests. Run: `python -c "from src.audio.tts_parser import sanitize_text; print(sanitize_text('YOUR TEST INPUT'))"`.
 
 ### Common Pitfalls
 
@@ -136,7 +136,7 @@ When a word is mispronounced:
 2. **Choose strategy**:
    - **Respelling** (easy): Write the word phonetically in English. Test by saying your respelling aloud — if it sounds right to you, Kokoro will likely handle it.
    - **IPA bracket notation** (precise): Use `[Word/IPA/]` syntax. This bypasses Misaki's G2P entirely and sends phonemes directly to the model.
-3. **Test**: Run `python -c "from src.core.tts_parser import sanitize_text; print(sanitize_text('sentence with THE WORD'))"` to verify the replacement.
+3. **Test**: Run `python -c "from src.audio.tts_parser import sanitize_text; print(sanitize_text('sentence with THE WORD'))"` to verify the replacement.
 4. **Check for false positives**: Ensure the word boundary regex doesn't match unintended substrings. Acronyms and very short words (2-3 chars) are high risk.
 
 ### Phonetic Analysis Framework
@@ -255,7 +255,7 @@ device: "cuda"  # Requires: pip install torch with CUDA support
 
 ### Problem: Word Mispronounced
 
-1. Test in isolation: `python -c "from src.core.tts_parser import sanitize_text; print(sanitize_text('the problematic word'))"`.
+1. Test in isolation: `python -c "from src.audio.tts_parser import sanitize_text; print(sanitize_text('the problematic word'))"`.
 2. If the sanitized output looks correct but speech is wrong → add a pronunciation override to `pronunciations.yaml`.
 3. If the sanitized output is mangled → the normalization pipeline has a bug. Check stage ordering.
 
@@ -287,4 +287,4 @@ device: "cuda"  # Requires: pip install torch with CUDA support
 - [ ] Voice configuration loads from config.yaml correctly.
 - [ ] Audio chunks stream incrementally (not concatenated before playback).
 - [ ] CPU thread count balanced with UI responsiveness.
-- [ ] All changes tested: `python -c "from src.core.tts_parser import sanitize_text; print(sanitize_text('test text'))"`.
+- [ ] All changes tested: `python -c "from src.audio.tts_parser import sanitize_text; print(sanitize_text('test text'))"`.

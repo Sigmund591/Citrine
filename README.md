@@ -287,19 +287,18 @@ Citrine/
 │   │   ├── tool_observer.py                       # UIToolObserver and NullToolObserver implementations
 │   │   ├── turn_bootstrap.py                      # Pre-loop turn setup (dir creation, unlock replay, prompt assembly)
 │   │   └── wiki_loop.py                           # Background worker for summarizing workspace state
+│   ├── audio/                                     # Speech synthesis and recognition
+│   │   ├── stt_engine.py                          # Speech-to-text recognition system
+│   │   ├── stt_server.py                          # RealtimeSTT daemon process for STT
+│   │   ├── tts_engine.py                          # Text-to-speech synthesis
+│   │   └── tts_parser.py                          # Chunks text intelligently for TTS streaming
 │   ├── core/                                      # Foundation systems and bootstrapping
 │   │   ├── boot.py                                # Application startup sequence
 │   │   ├── commands.py                            # TUI command parsing (/exit, /clear, etc.)
 │   │   ├── config.py                              # YAML configuration loader
-│   │   ├── file_utils.py                          # Filesystem helpers
-│   │   ├── llm_utils.py                           # Token estimation and encoding tools (single source of truth)
 │   │   ├── paths.py                               # Single INSTALL_DIR definition for the project root
 │   │   ├── schemas.py                             # Pydantic schemas for data validation
-│   │   ├── stt_engine.py                          # Speech-to-text recognition system
-│   │   ├── stt_server.py                          # RealtimeSTT daemon process for STT
 │   │   ├── telemetry.py                           # Metrics and performance tracking
-│   │   ├── tts_engine.py                          # Text-to-speech synthesis
-│   │   ├── tts_parser.py                          # Chunks text intelligently for TTS streaming
 │   │   └── workspace.py                           # Handles reading .citrine/ and workspace boundary
 │   ├── kernel/                                    # Abstracting the LLM Backend
 │   │   ├── kernel_adapter.py                      # Normalizes requests to Ollama/OpenAI/Gemini
@@ -315,21 +314,26 @@ Citrine/
 │   │   ├── subprocess_utils.py                    # Helpers for running bash commands
 │   │   ├── tool_allowlist.py                      # Default unlocked tool set (includes list_skills and load_skill at startup)
 │   │   └── tool_executor.py                       # ContextVar-scoped tool registry, workspace sandbox, and session binding
-│   └── ui/                                        # Textual UI components
-│       ├── bridge.py                              # Thread-safe event bus between UI and Agent
-│       ├── mixins/                                # UI component mixins (bridge, murmur, session, memory status)
-│       │   └── memory_status_mixin.py             # Owns periodic memory-file polling (agent_panel is a pure renderer)
-│       ├── theme.py                               # Color schemes and styling definition
-│       └── widgets/                               # Individual TUI components (chat, sidebar, etc.)
-│           └── agent_panel.py                     # Pure renderer — receives data via update_memory_status()
+│   ├── ui/                                        # Textual UI components
+│   │   ├── bridge.py                              # Thread-safe event bus between UI and Agent
+│   │   ├── mixins/                                # UI component mixins (bridge, murmur, session, memory status)
+│   │   │   └── memory_status_mixin.py             # Owns periodic memory-file polling (agent_panel is a pure renderer)
+│   │   ├── theme.py                               # Color schemes and styling definition
+│   │   └── widgets/                               # Individual TUI components (chat, sidebar, etc.)
+│   │       └── agent_panel.py                     # Pure renderer — receives data via update_memory_status()
+│   └── utils/                                     # Cross-cutting utilities
+│       ├── file_utils.py                          # Filesystem helpers
+│       └── llm_utils.py                           # Token estimation and encoding tools (single source of truth)
 └── tests/                                         # Pytest suite mimicking src structure
     ├── agents/
+    ├── audio/
     ├── core/
     ├── kernel/
     ├── memory/
     ├── tools/
     │   └── conftest.py                            # ContextVar-aware ToolExecutor test fixture
-    └── ui/
+    ├── ui/
+    └── utils/
 ```
 
 ## Architecture & Documentation

@@ -290,7 +290,7 @@ class SessionLog:
         and BEFORE `manage_context_budget` (the `_tokens` estimate set here
         feeds directly into that budget pass, which reuses cached `_tokens`
         instead of re-estimating)."""
-        from src.core.llm_utils import estimate_tokens as _estimate_tokens_str
+        from src.utils.llm_utils import estimate_tokens as _estimate_tokens_str
 
         for msg in payload:
             if msg.get("_kind") != "user":
