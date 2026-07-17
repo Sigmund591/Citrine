@@ -5,6 +5,8 @@
 #          (DreamLoop, WorkspaceWikiLoop). Centralises KernelAdapter setup,
 #          tool-call parsing, and safety guards so each subclass only needs to
 #          define its own prompt assembly, tool schemas, and output handlers.
+# Owns: Shared KernelAdapter setup and tool-call extraction for background agents.
+# Does NOT own: Active ReAct agent loops, prompt assembly, or concrete tool schemas.
 
 import json
 import logging
