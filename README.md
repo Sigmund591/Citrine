@@ -139,7 +139,7 @@ Citrine supports three persistent execution modes, switched via slash command. T
 | :--- | :--- | :--- | :--- |
 | `/agent` | `/a` | **Agent** (default) | Full agentic execution. All tools available. AGENTS.md, FILE_TREE, and scratchpad are injected into the prompt. Skills are discovered on-demand via `list_skills` → `load_skill`. |
 | `/plan` | `/p` | **Planning** | Full tool access, but the model is instructed to produce a structured plan as its response rather than immediately executing. |
-| `/chat` | — | **Conversational** | Lightweight mode. Only `final_answer` and `research_op` are available. AGENTS.md, FILE_TREE, scratchpad, and failure conditions are stripped from the prompt to minimize token overhead. |
+| `/chat` | — | **Conversational** | Lightweight mode. Only `final_answer` and `web_search` are available. AGENTS.md, FILE_TREE, scratchpad, and failure conditions are stripped from the prompt to minimize token overhead. |
 
 ## Configuration
 

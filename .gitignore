@@ -36,3 +36,4 @@ profile_runner.py
 docs/research/archived/
 Plan.md
 *.diff
+/archived/*

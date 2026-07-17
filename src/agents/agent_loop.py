@@ -306,10 +306,10 @@ class ReActAgent:
 
         return assistant_msg, user_msgs
 
-    _CHAT_MODE_TOOLS: frozenset[str] = frozenset({"final_answer", "research_op"})
+    _CHAT_MODE_TOOLS: frozenset[str] = frozenset({"final_answer", "web_search"})
 
     def _get_chat_mode_tools(self) -> list[dict] | None:
-        """Return the restricted tool schema for chat mode: only final_answer + research_op."""
+        """Return the restricted tool schema for chat mode: only final_answer + web_search."""
         all_tools = self.tool_registry.get_litellm_tools()
         filtered = [
             t for t in all_tools

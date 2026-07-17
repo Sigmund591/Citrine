@@ -53,7 +53,7 @@ class PromptBuilder:
         "<success_criteria>\n"
         "- Respond helpfully and directly to the user's message.\n"
         "- Use `final_answer` to deliver your answer.\n"
-        "- Use `research_op` only when the user explicitly asks for web information.\n"
+        "- Use `web_search` only when the user explicitly asks for web information.\n"
         "</success_criteria>\n\n"
     )
 

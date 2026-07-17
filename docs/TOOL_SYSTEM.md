@@ -30,7 +30,7 @@ src/tools/
     ├── memory_ops.py        ← session_manager, remember_fact, update_scratchpad
     ├── sys_ops.py           ← run_python_snippet, run_bash_command, get_env, final_answer, list_workspaces
     ├── git_ops.py           ← git_log, git_blame, git_commit, get_git_status, get_git_diff
-    └── web_ops.py           ← research_op
+    └── web_ops.py           ← web_search, read_urls
 ```
 
 ### Dependency Flow
