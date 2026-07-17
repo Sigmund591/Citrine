@@ -6,6 +6,7 @@
 #          v3: Stronger turn separators, tool terminal status badges,
 #          improved system message visual weight, better thinking collapse.
 
+from textual import work
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Vertical, Horizontal
@@ -73,17 +74,19 @@ class AgentMessage(Vertical):
         self._timer = self.set_interval(self._FLUSH_MS / 1000, self._flush)
         
         if self.fake_stream_chunk_size > 0 and self._initial_content:
-            self._fake_stream_index = 0
-            self._fake_stream_timer = self.set_interval(0.015, self._tick_fake_stream)
+            self._run_fake_stream()
 
-    def _tick_fake_stream(self) -> None:
-        if self._fake_stream_index >= len(self._initial_content):
-            self._fake_stream_timer.stop()
-            return
-            
-        chunk = self._initial_content[self._fake_stream_index : self._fake_stream_index + self.fake_stream_chunk_size]
-        self._fake_stream_index += self.fake_stream_chunk_size
-        self._pending_writes.append(chunk)
+    @work
+    async def _run_fake_stream(self) -> None:
+        import asyncio
+        index = 0
+        while index < len(self._initial_content):
+            if self._is_finalized:
+                break
+            chunk = self._initial_content[index : index + self.fake_stream_chunk_size]
+            index += self.fake_stream_chunk_size
+            self._pending_writes.append(chunk)
+            await asyncio.sleep(0.015)
 
     def append_chunk(self, chunk: str) -> None:
         self._chunks.append(chunk)

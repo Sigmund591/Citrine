@@ -41,6 +41,7 @@ This document captures the current User Interface (UI) conventions and patterns 
 
 - **Markdown Streams**: For agent messages that stream in, use the `append_chunk()` and `_flush()` pattern. Combine this with Textual's `set_interval` to debounce UI writes.
 - **Memory Efficiency**: Never repeatedly concatenate large strings directly onto a reactive `content` property for massive streams, as this causes $O(n^2)$ memory bloat. Instead, accumulate chunks in a background buffer and flush them efficiently to a hidden property (like `_final_content`), re-rendering only when necessary.
+- **Fake Streaming (CRITICAL)**: When "fake streaming" a large block of text (like the `final_answer` payload) to simulate network generation, do **NOT** use a synchronous Textual `set_interval` timer (e.g., ticking every 15ms). Tight timers flood the async event loop and freeze the UI. Instead, use an asynchronous background worker (`@work`) that pushes chunks and yields control via `await asyncio.sleep()`.
 - **Finalization**: Always call a `finalize_stream()` method when the stream finishes to ensure the timer is stopped and any pending chunks are flushed to the screen asynchronously using `run_worker()`.
 
 ## 6. History Input & The "Prompt Bar"
@@ -59,6 +60,7 @@ This document captures the current User Interface (UI) conventions and patterns 
   2. All intermediate widgets are mounted inside the group via `ui._mount_to_work_group_or_timeline()`.
   3. `ui.end_work_group()` is called before the final response, collapsing the group.
   4. The final response is mounted directly on the timeline via `ui.mount_agent_response()`.
+- **Tool Streaming**: To smooth visual transitions, when the LLM is generating a tool call, the raw JSON arguments are streamed directly into the WorkGroup visually. The stream handler (`streaming.py`) wraps these chunks in a Markdown ````json` code block so the user can watch the model construct the tool call before the `ToolTerminalWidget` executes it.
 - **Click Isolation (CRITICAL)**: The `WorkGroup` uses a dedicated `_WorkGroupHeader(Horizontal)` sub-widget with `event.stop()` in its `on_click` handler. This prevents click events on child widgets (e.g., `ThinkingMessage` chevrons, `ToolTerminalWidget` collapsibles) from bubbling up and accidentally toggling the work group. **Never add a bare `on_click` to `WorkGroup` itself** — always route clicks through `_WorkGroupHeader`.
 - **CSS Classes**: `work-group-header`, `work-group-chevron`, `work-group-summary`, `work-group-content`.
 - **Initialization**: `_active_work_group` is initialized to `None` in `CitrineOS.__init__()` and reset on `/clear`.
@@ -123,6 +125,7 @@ WorkGroup (collapsible)
 ├── _WorkGroupHeader (chevron + summary)
 └── _content (Vertical)
     ├── ThinkingMessage (collapsible)
+    ├── AgentMessage (tool call JSON streaming blocks)
     ├── ToolTerminalWidget (collapsible, with status badge)
     ├── AgentMessage (intermediate narration)
     ├── SystemMessage

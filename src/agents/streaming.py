@@ -116,11 +116,17 @@ class StreamHandler:
                         self.on_tts_speak(tts_buffer)
                         tts_buffer = ""
 
+                    if current_kind == "tool_call":
+                        pending_text += "\n```"
+                        flush_pending()
+
                     if current_kind is not None and current_kind != "hidden":
                         self.on_stream_finalize()
 
                     if kind != "hidden":
                         open_panel(kind)
+                        if kind == "tool_call":
+                            pending_text = "```json\n"
                     else:
                         self.on_status_change("Formatting Tool Call...", None)
 
@@ -137,7 +143,7 @@ class StreamHandler:
                 # Toggle code block tracking so she doesn't read Python aloud.
                 tts_buffer += tts_filter.filter(text)
 
-            if kind not in ("hidden", "tool_call"):
+            if kind != "hidden":
                 pending_text += text
                 now = time.monotonic()
                 if (now - last_flush) * 1000 >= self.stream_flush_ms:
