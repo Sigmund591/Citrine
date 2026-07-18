@@ -34,7 +34,6 @@ Always verify system behavior before making assumptions. If you need deep archit
 - **Kernel & Telemetry:** `docs/KERNEL.md` (Read for LiteLLM adapters and metric emissions)
 - **Configuration Engine:** `docs/CONFIG.md` (Read for runtime config overrides and validation)
 - **TTS Engine:** `docs/TTS_CONVENTIONS.md` (Read for text-to-speech routing)
-- **Wiki Generator:** `docs/MEMORY_SYSTEM.md` (Read for the startup workspace summarization workflow)
 </documentation_pointers>
 
 <feature_development>
@@ -42,8 +41,7 @@ Always verify system behavior before making assumptions. If you need deep archit
 ## ADDING NEW FEATURES
 
 1. **Incremental Delivery:** Build features incrementally. Write the core logic, test it, and iterate before expanding to multiple files.
-2. **TUI Threading (CRITICAL):** If adding UI features, keep the `textual` async event loop unblocked at all times. Background threads must route UI updates through `src/ui/bridge.py` using `self.ui._invoke()`. Wrap heavy I/O (like file writes) in `asyncio.to_thread`.
-3. **Tool Creation:** All new tools must use the `@toolbox.tool()` decorator from `src.tools.tool_executor`. Use explicit Pydantic-compatible type annotations (e.g., `Annotated[str, Field(...)]`) so `CitrineToolBox` can enforce strict schema validation.
+2. **Tool Creation:** All new tools must use the `@toolbox.tool()` decorator from `src.tools.tool_executor`. Use explicit Pydantic-compatible type annotations (e.g., `Annotated[str, Field(...)]`) so `CitrineToolBox` can enforce strict schema validation.
 </feature_development>
 
 <refactoring_rules>
@@ -69,7 +67,7 @@ Always verify system behavior before making assumptions. If you need deep archit
 When modifying the core `ReActAgent` loop, `PromptMiddleware`, or the system prompts, you must verify that the underlying LLM can still successfully follow tool schemas without context collapse.
 
 1. **Harness:** Use the test harness at `evals/run_evals.py` to test models against real tasks.
-2. **Execution:** Run the harness with a supported model: `PYTHONPATH=. .venv/bin/python evals/run_evals.py qwen35_9b_citrine:latest` (or `gemma4_12b_citrine:latest`, `ornith_9b_citrine:latest`).
+2. **Execution:** Run the harness with a supported model: `PYTHONPATH=. .venv/bin/python evals/run_evals.py <model_name>`
 3. **Mock Constraints:** The test harness utilizes a `MockUI` and `MockScribe`. Keep their synchronous stub methods strictly synchronous, as `agent_loop.py` often calls them synchronously, which will silently swallow coroutines and result in an empty test trace.
 </testing_protocol>
 
@@ -119,7 +117,7 @@ These rules codify anti-patterns that were identified and resolved. Do not reint
 ### Main.py Discipline
 
 - **Extract, don't expand:** `main.py` (`CitrineOS`) should stay under ~800 LOC. If adding a self-contained feature (50+ lines), extract it into a mixin under `src/ui/mixins/` and add it to the `CitrineOS` MRO. Existing mixins: `UIBridgeMixin`, `MurmurMixin`, `SessionMixin`.
-- **No blocking in the event loop:** Keep Textual's async event loop fully unblocked at all times. Background work goes through `@work(thread=True)` or `asyncio.to_thread()`.
+- **No blocking in the event loop (CRITICAL):** Keep Textual's async event loop fully unblocked at all times. Background threads must route UI updates through `src/ui/bridge.py` using `self.ui._invoke()`. Wrap heavy I/O (like file writes) in `asyncio.to_thread()` or `@work(thread=True)`.
 
 ### History Management
 
@@ -133,22 +131,24 @@ These rules codify anti-patterns that were identified and resolved. Do not reint
 
 Every core module has a purpose header with explicit `# Owns:` and `# Does NOT own:` boundary markers. **Read the header before modifying a file.** These are the authoritative contracts:
 
-- **agent_loop.py** — Owns the ReAct iteration cycle. Does NOT own turn setup (`turn_bootstrap.py`), stagnation detection (`stagnation.py`), JSON argument sanitization (`tool_parser.py`), stream content filtering (`stream_filters.py`), prompt policy text (`.citrine/prompts/` files), UI orchestration (work group lifecycle, response mounting — handled by `bridge.py` via `prepare_turn`/`present_turn_response`), or special-tool UI rendering (skill labels, directory trees — handled by `tool_observer.py`).
-- **tool_observer.py** — Owns `UIToolObserver` (production) and `NullToolObserver` (headless). Handles special-tool UI rendering: skill name detection, directory tree rendering, and error terminal creation. Does NOT own tool dispatch (`agent_loop.py`), protocol definitions (`interfaces.py`), or widget implementations (`src/ui/`).
-- **turn_bootstrap.py** — Owns pre-loop per-turn setup: directory creation, tool-unlock replay, semantic injection, prompt assembly. Does NOT own the iteration loop or session state binding.
-- **stagnation.py** — Owns the hash-based loop detection algorithm. Does NOT own tool dispatch, session log appends, or UI notification.
-- **stream_filters.py** — Owns `TTSContentFilter` (code-fence tracking) and `ThinkTagAbsorber` (inline `<think>` reclassification). Does NOT own panel lifecycle, raw log buffers, or full-text TTS cleanup (`tts_parser.py`).
-- **streaming.py** — Owns panel lifecycle and chunk batching. Does NOT own content filtering (delegates to `stream_filters.py`).
-- **session_log.py** — Owns typed event storage and the `to_request()` projection pipeline (`_project → _stamp → _auto_frame → trim → _cleanup`). Does NOT own the trimming algorithm itself (`history.py`).
-- **prompt_builder.py** — Owns loading prompt files and fallback constants. Does NOT own prompt text authoring — edit `.citrine/prompts/*.md` files, not Python code.
-- **tool_parser.py** — Owns all tool-call input validation: `sanitize_json_arguments()` for JSON and `extract_xml_tools()` for XML. Does NOT own tool dispatch.
-- **tool_executor.py** — Owns the tool registry and workspace sandbox. Session state mutations go through `bind_session()` exclusively — never assign `session_id` or `session_dir` directly.
-- **memory_scribe.py** — Owns session filesystem layout, turn writes, and tool result archival (`archive_if_large`). Does NOT own session log events or context trimming.
-- **main.py** — Owns TUI lifecycle, wiring, and session transitions. Does NOT own agent logic, prompt assembly, or LLM request construction. Exit summarization is delegated to `session_summarizer.py`.
-- **session_summarizer.py** — Owns the exit-time LLM summarization pipeline. Does NOT own writing the summary file or UI updates.
-- **bridge.py** — Owns thread-safe UI updates via `_invoke()`, work group lifecycle (private `_begin/_end_work_group`), and turn presentation logic (`prepare_turn`/`present_turn_response`). The agent calls semantic methods; the bridge decides how to render. Does NOT own widget implementations (`src/ui/widgets/`), agent logic, or tool execution.
-- **messages.py** — Owns all chat timeline widgets (`UserMessage`, `AgentMessage`, `ThinkingMessage`, `SystemMessage`, `TurnHeader`, `ToolTerminalWidget`), and the streaming lifecycle (`append_chunk`/`_flush`/`finalize_stream`). Does NOT own work group container (`work_group.py`) or bridge orchestration (`bridge.py`).
-- **work_group.py** — Owns the `WorkGroup` collapsible container: expand/collapse state, tool counting, `finalize()`, and `strip_last_agent_message()`. Does NOT own work group lifecycle (bridge.py manages open/close) or child widget types.
+| Module | Owns | Does NOT Own |
+|---|---|---|
+| **agent_loop.py** | ReAct iteration cycle | turn setup, stagnation detection, JSON argument sanitization, stream filtering, UI orchestration |
+| **tool_observer.py** | `UIToolObserver` & `NullToolObserver`, special-tool UI rendering | tool dispatch, protocol definitions, widget implementations |
+| **turn_bootstrap.py** | Pre-loop setup (dir creation, tool replay, prompt assembly) | iteration loop, session state binding |
+| **stagnation.py** | Hash-based loop detection | tool dispatch, log appends, UI notification |
+| **stream_filters.py** | `TTSContentFilter`, `ThinkTagAbsorber` | panel lifecycle, raw buffers, full-text TTS cleanup |
+| **streaming.py** | Panel lifecycle, chunk batching | content filtering |
+| **session_log.py** | Typed event storage, `to_request()` projection pipeline | trimming algorithm itself |
+| **prompt_builder.py** | Loading prompt files and fallback constants | prompt text authoring |
+| **tool_parser.py** | Tool-call input validation (`sanitize_json_arguments`, `extract_xml_tools`) | tool dispatch |
+| **tool_executor.py** | Tool registry, workspace sandbox | Direct session mutations |
+| **memory_scribe.py** | Session filesystem layout, turn writes, tool result archival | session log events, context trimming |
+| **main.py** | TUI lifecycle, wiring, session transitions | agent logic, prompt assembly, request construction, exit summarization |
+| **session_summarizer.py**| Exit-time LLM summarization pipeline | writing summary file, UI updates |
+| **bridge.py** | Thread-safe UI updates, work group lifecycle, turn presentation | widget implementations, agent logic, tool execution |
+| **messages.py** | Chat timeline widgets, streaming lifecycle | work group container, bridge orchestration |
+| **work_group.py** | Collapsible container (expand/collapse, tool counting) | work group lifecycle, child widget types |
 
 ### Tool Sandboxing & Paths
 
