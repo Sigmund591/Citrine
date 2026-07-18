@@ -23,6 +23,8 @@ dependencies = [
     "ollama>=0.5.0",             # Optional Ollama integration
     "ddgs>=9.14.0",              # Web search
     "mcp>=1.28.1",
+    "fastapi>=0.100.0",          # Required at runtime by litellm's MCP response handler
+    "orjson>=3.11.9",
 ]
 
 [project.optional-dependencies]
