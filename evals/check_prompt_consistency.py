@@ -15,7 +15,7 @@ from src.kernel.prompt_builder import PromptBuilder
 import litellm
 
 async def check_consistency(model_name: str):
-    print(f"[*] Assembling L0 prompt...")
+    print("[*] Assembling L0 prompt...")
     workspace_root = Path(os.getcwd())
     install_dir = workspace_root
     

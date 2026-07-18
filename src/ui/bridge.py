@@ -43,7 +43,6 @@ from src.ui.widgets.messages import (
 from src.ui.widgets.work_group import WorkGroup
 
 
-from src.agents.interfaces import AgentUIBridge
 
 
 class UIBridgeMixin(BaseClass):

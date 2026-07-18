@@ -4,14 +4,11 @@
 # Purpose: Built-in tools for web operations.
 # Primary: web_search, fetch_url.
 
-from src.tools.tool_executor import toolbox, get_executor
-from pydantic import Field
-from typing import Annotated, Any
+from src.tools.tool_executor import toolbox
 from src.utils import llm_utils
 import asyncio
 
 
-from typing import Literal
 
 async def _web_search(
     query: str,

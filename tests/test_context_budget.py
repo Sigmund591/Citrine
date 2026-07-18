@@ -9,7 +9,6 @@
 #   - load_skill tool gets a different stub
 #   - Token monotonicity
 
-import pytest
 from src.agents.history import manage_context_budget, estimate_tokens
 
 

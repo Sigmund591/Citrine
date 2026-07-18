@@ -7,7 +7,6 @@
 import shutil
 import logging
 import yaml
-from pathlib import Path
 from typing import Any
 
 from src.core.paths import INSTALL_DIR

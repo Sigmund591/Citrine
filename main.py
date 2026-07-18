@@ -21,7 +21,6 @@
 # Keep under ~800 LOC. Extract self-contained features (50+ lines) into
 # mixins under src/ui/mixins/ (see AGENTS.md "Main.py Discipline").
 
-import warnings
 from pathlib import Path
 from typing import Any
 from datetime import datetime
@@ -45,8 +44,6 @@ from textual.widgets import Footer, TextArea, Button, Label
 from textual import work
 
 import time
-import random
-import re
 from rich.text import Text
 from src.ui import theme
 
@@ -66,7 +63,6 @@ from src.ui.mixins.murmur_mixin import MurmurMixin
 from src.ui.mixins.memory_status_mixin import MemoryStatusMixin
 from src.ui.mixins.session_mixin import SessionMixin
 from src.ui.widgets.slash_hints import SlashHints
-from src.ui.widgets.messages import ThinkingMessage
 from src.ui.widgets.session_panel import SessionPanel
 from src.core import config as citrine_config
 
@@ -791,7 +787,6 @@ def main() -> None:
 
     # Forcefully terminate to ensure all background threads (e.g. anyio, sounddevice, KokoroTTS)
     # die immediately instead of hanging the process in the background.
-    import os
 
     os._exit(0)
 

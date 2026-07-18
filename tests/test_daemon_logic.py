@@ -2,7 +2,6 @@
 # tests/test_daemon_logic.py
 # Version: 1
 import time
-from pathlib import Path
 from src.daemon import IdleDaemon
 
 def test_daemon_logic(tmp_path):

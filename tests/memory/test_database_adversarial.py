@@ -4,7 +4,6 @@
 import pytest
 import asyncio
 from unittest.mock import patch, MagicMock, AsyncMock
-from pathlib import Path
 from src.memory.database import DatabaseManager
 
 @pytest.fixture

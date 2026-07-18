@@ -3,10 +3,7 @@
 # Version: 1
 # Purpose: Dynamic provider that loads tools from an external MCP server via stdio.
 
-import json
 import asyncio
-import contextlib
-from typing import Any
 
 from mcp.client.stdio import stdio_client, StdioServerParameters
 from mcp.client.session import ClientSession
@@ -89,7 +86,7 @@ class MCPProvider(ToolProvider):
                     output.append(f"[Non-text content: {content.type}]")
                     
             if result.isError:
-                return f"[MCP ERROR] " + "\n".join(output)
+                return "[MCP ERROR] " + "\n".join(output)
             return "\n".join(output)
             
         except Exception as e:

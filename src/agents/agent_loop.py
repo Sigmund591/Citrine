@@ -34,7 +34,6 @@ import json
 import asyncio
 from datetime import datetime
 from typing import Any, Optional
-import litellm
 
 from pathlib import Path
 

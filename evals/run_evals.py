@@ -6,7 +6,6 @@
 
 import asyncio
 import json
-import os
 import sys
 import tempfile
 from pathlib import Path
@@ -171,7 +170,7 @@ async def run_task(task_obj: dict, model_name: str | None = None) -> dict:
         if seed_files:
             print(f"  Seeded {len(seed_files)} files")
         if seed_file_tree:
-            print(f"  FILE_TREE.md injected")
+            print("  FILE_TREE.md injected")
 
         # Setup harness
         ui = MockUI()

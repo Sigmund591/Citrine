@@ -40,7 +40,7 @@ async def run_all():
 
     # Comparison summary
     print(f"\n\n{'='*70}")
-    print(f"CROSS-MODEL COMPARISON")
+    print("CROSS-MODEL COMPARISON")
     print(f"{'='*70}\n")
 
     # Header

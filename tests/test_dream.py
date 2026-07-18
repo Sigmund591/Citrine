@@ -2,7 +2,6 @@
 # tests/test_dream.py
 # Version: 1
 import asyncio
-from pathlib import Path
 import sys
 
 from src.daemon import IdleDaemon

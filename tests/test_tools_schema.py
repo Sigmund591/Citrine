@@ -2,7 +2,6 @@
 # tests/test_tools_schema.py
 # Version: 1
 import json
-import pytest
 from src.tools.tool_executor import registry, discover_builtin_tools, toolbox
 
 def test_litellm_tools_schema():

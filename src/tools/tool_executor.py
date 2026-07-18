@@ -27,7 +27,6 @@
 # provider architecture and MCP integration are complete.
 
 import inspect
-import os
 import contextvars
 from dataclasses import dataclass
 from pathlib import Path

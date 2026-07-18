@@ -17,7 +17,7 @@ import aiosqlite
 import sqlite_vec
 import struct
 from pathlib import Path
-from typing import List, Optional
+from typing import List
 import contextlib
 import logging
 

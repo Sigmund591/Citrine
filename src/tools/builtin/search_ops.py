@@ -6,12 +6,8 @@
 
 from src.tools.tool_executor import toolbox, get_executor
 from pydantic import Field
-from typing import Annotated, Literal
-import glob
+from typing import Annotated
 import asyncio
-from pathlib import Path
-from src.tools.subprocess_utils import run_async_subprocess
-from src.tools.builtin.file_ops import _path_hint
 
 
 @toolbox.tool(

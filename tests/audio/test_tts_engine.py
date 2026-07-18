@@ -3,8 +3,6 @@
 # Version: 1
 import pytest
 import sys
-import queue
-import threading
 from unittest.mock import MagicMock, patch
 
 # Mock heavy modules before any imports happen in the test

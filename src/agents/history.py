@@ -20,7 +20,6 @@
 #     functions to eliminate the litellm.utils dependency, the O(n²) re-count,
 #     and the two-threshold confusion (they were only 500 tokens apart).
 
-from typing import Any, Optional
 
 from src.utils.llm_utils import estimate_tokens as _estimate_tokens_str
 

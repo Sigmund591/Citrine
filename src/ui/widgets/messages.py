@@ -22,7 +22,6 @@ from textual.binding import Binding
 from textual.containers import Vertical, Horizontal
 from textual.widgets import Static, Markdown, Label, Collapsible, RichLog, Button, Rule
 from textual.reactive import reactive
-from rich.text import Text
 import time
 from src.ui import theme
 

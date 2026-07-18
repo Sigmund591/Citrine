@@ -6,7 +6,6 @@
 # schema compliance, and error recovery from MockUI trace logs.
 
 import re
-from typing import Any
 
 
 def parse_trace(trace_text: str) -> dict:

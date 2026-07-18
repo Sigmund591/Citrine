@@ -10,8 +10,6 @@ import re
 import os
 import yaml
 import logging
-from pathlib import Path
-from typing import Optional
 
 from src.core.paths import INSTALL_DIR
 

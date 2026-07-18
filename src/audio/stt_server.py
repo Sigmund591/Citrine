@@ -6,7 +6,6 @@
 import sys
 import json
 import os
-import traceback
 import logging
 
 os.environ["REALTIME_STT_NO_LOGS"] = "1"

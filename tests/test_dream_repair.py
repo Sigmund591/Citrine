@@ -1,6 +1,4 @@
 import pytest
-import asyncio
-from pathlib import Path
 from src.agents.dream_loop import DreamLoop, DreamResult, LibrarianResult
 from src.daemon import IdleDaemon
 

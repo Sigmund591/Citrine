@@ -18,7 +18,7 @@ import re
 import json
 import uuid
 import xml.etree.ElementTree as ET
-from typing import Optional, Tuple, List, Any
+from typing import Optional, Tuple, List
 
 
 def sanitize_json_arguments(tool_calls: List[dict]) -> List[dict]:

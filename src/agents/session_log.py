@@ -19,7 +19,7 @@
 #   - Session directory layout or file paths (memory_scribe.py).
 #   - Appending events — callers (agent_loop.py) decide *when* to append.
 
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, asdict
 from typing import Any, Literal
 from pathlib import Path
 import json

@@ -17,7 +17,6 @@ from dataclasses import dataclass, field
 import itertools
 import shutil
 from datetime import datetime
-from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from src.agents.background_agent import BackgroundAgent

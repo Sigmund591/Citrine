@@ -8,7 +8,6 @@
 #     using contextvars.copy_context() isolation so each test sees its
 #     own executor without polluting the module-level state.
 
-import contextvars
 import pytest
 from pathlib import Path
 from unittest.mock import MagicMock

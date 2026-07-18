@@ -17,9 +17,9 @@
 #   - Theme tokens (imports from theme.py).
 
 from textual.app import ComposeResult
-from textual.containers import Vertical, Grid, Horizontal
+from textual.containers import Vertical, Grid
 from textual.reactive import reactive
-from textual.widgets import Label, ProgressBar, Rule
+from textual.widgets import Label, ProgressBar
 from rich.markup import escape
 from src.ui import theme
 

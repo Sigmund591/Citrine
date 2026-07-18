@@ -2,9 +2,8 @@
 # tests/ui/test_bridge_adversarial.py
 # Version: 1
 import pytest
-import asyncio
 import threading
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock
 from src.ui.bridge import UIBridgeMixin
 
 class MockApp(UIBridgeMixin):

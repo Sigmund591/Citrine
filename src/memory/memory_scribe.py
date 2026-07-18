@@ -24,7 +24,7 @@ import os
 import uuid
 from pathlib import Path
 from datetime import datetime
-from typing import Optional, Any, TYPE_CHECKING
+from typing import Optional, TYPE_CHECKING
 from src.memory.database import DatabaseManager
 from src.utils import llm_utils
 
