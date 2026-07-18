@@ -151,13 +151,13 @@ Use Citrine tools to understand the project:
 
 ```python
 # Understand project structure
-codebase_search(action="path_glob", query="*.py", directory="src/")
+run_bash_command(command="find src/ -name '*.py'")
 
 # Look at similar features
-codebase_search(action="regex_pattern", query="similar_pattern", directory="src/")
+run_bash_command(command="grep -rn 'similar_pattern' src/")
 
 # Check existing tests
-codebase_search(action="path_glob", query="*.py", directory="tests/")
+run_bash_command(command="find tests/ -name '*.py'")
 
 # Read key files
 get_file_outline("src/app.py")

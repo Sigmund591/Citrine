@@ -15,7 +15,7 @@ The system operates across five levels, balancing immediate context with long-te
 | **0** | System Prompt Injection | Per-turn | `PromptBuilder` injects `identity.md`, `FILE_TREE.md`, `MEMORY.md`, `USER.md`, `AGENTS.md`, scratchpad | Rebuilt every turn |
 | **0.5** | Workspace Wiki | Per-dream-cycle | `WorkspaceWikiLoop` scans codebase and generates `domain/workspace_overview.md` | Updated when idle daemon fires |
 | **1** | Session Timeline | Per-session | `MemoryScribe` writes turns to disk + SQLite FTS5 | Session directory |
-| **2** | Instant Memory | Cross-session | `remember_fact` tool edits `USER.md`; `update_scratchpad` writes to live pad | `USER.md` + scratchpad.md |
+| **2** | Instant Memory | Cross-session | `update_user_profile` tool edits `USER.md`; `update_scratchpad` writes to live pad | `USER.md` + scratchpad.md |
 | **3** | Semantic Auto-Injection | Per-turn | `SemanticSearchManager` embeds the query and injects top-K memory chunks | sqlite-vec virtual table |
 | **4** | Dream Loop Consolidation | Background | `DreamLoop` + `IdleDaemon` synthesize raw sessions into permanent domain knowledge | `.citrine/memory/{domain,tools,workflows}/` |
 
@@ -153,7 +153,7 @@ Use the update_scratchpad tool to update this scratchpad as a running list
 of 'Things I am currently working on this hour'.
 ```
 
-The scratchpad's content is injected into the system prompt via `<active_scratchpad>` tags. It persists across turns within a session and is visible when recalling past sessions via `session_manager`.
+The scratchpad's content is injected into the system prompt via `<active_scratchpad>` tags. It persists across turns within a session and is visible when recalling past sessions via `query_past_sessions`.
 
 ### File Caching
 
@@ -210,7 +210,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS turns_fts USING fts5(
 );
 ```
 
-The `session_manager` tool's `search` action queries this table with ranked snippet extraction:
+The `query_past_sessions` tool's `search` action queries this table with ranked snippet extraction:
 
 ```sql
 SELECT turn_id, timestamp, snippet(turns_fts, -1, '[', ']', '...', 64) as snippet
@@ -238,7 +238,7 @@ This is the format consumed by the DreamLoop for consolidation. Responses are ca
 
 Two tools give the agent the ability to write durable state that survives session boundaries:
 
-### `remember_fact` → `USER.md`
+### `update_user_profile` → `USER.md`
 
 The persistent user profile. This is the agent's "dossier" on the user — preferences, working style, project context, etc.
 
@@ -254,7 +254,7 @@ The persistent user profile. This is the agent's "dossier" on the user — prefe
 
 ### `update_scratchpad` → `scratchpad.md`
 
-A full-overwrite tool for the session's live to-do list. Unlike `remember_fact` (which is line-based), this replaces the entire scratchpad content. Used to track "Things I am currently working on this hour."
+A full-overwrite tool for the session's live to-do list. Unlike `update_user_profile` (which is line-based), this replaces the entire scratchpad content. Used to track "Things I am currently working on this hour."
 
 **Location**: `.citrine/sessions/{session_id}/scratchpad.md`.
 
@@ -557,7 +557,7 @@ DreamLoop: Consolidated staging memories to permanent domain artifacts
 
 ---
 
-## The `session_manager` Tool
+## The `query_past_sessions` Tool
 
 The agent's primary interface for recalling past work:
 

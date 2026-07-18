@@ -23,7 +23,8 @@
 #
 # TODO(refactor): ToolExecutor is a god-object — see Workstream H in the
 # separation-of-concerns plan. A holistic split into WorkspaceContext /
-# SessionContext / service accessors is deferred pending MCP integration.
+# SessionContext / service accessors should be performed now that the ToolRegistry
+# provider architecture and MCP integration are complete.
 
 import inspect
 import os
@@ -36,6 +37,7 @@ from pydantic import create_model
 
 from src.tools.code_intelligence import ASTManager
 from src.tools.tool_allowlist import DEFAULT_UNLOCKED_TOOLS
+from src.tools.providers.base import ToolProvider, ProviderToolDef
 
 # Configuration — delegate to the centralized config loader which handles
 # auto-generation of config.yaml from config.default.yaml on first run.
@@ -66,11 +68,8 @@ class CitrineToolBox:
     """Minimal in-process tool registry: @tool decorator, pydantic argument
     validation, and JSON schema generation.
 
-    Replaces FastMCP, which was only ever used in-process here — no MCP
-    protocol, transport, or Context features. Pydantic (already a core
-    dependency) generates the same argument schemas FastMCP produced
-    internally; `tests/tool_arrays_dump.json` is the golden file proving the
-    model-visible schemas stayed stable across the swap.
+    This handles native python implementations of tools. It is wrapped by
+    NativeProvider to sit alongside external MCP servers in the ToolRegistry.
     """
 
     def __init__(self, title: str):
@@ -135,8 +134,28 @@ def get_executor() -> "ToolExecutor":
         raise RuntimeError("ToolExecutor not initialized")
 
 
+class NativeProvider(ToolProvider):
+    """Provider that wraps CitrineToolBox for natively implemented tools."""
+    
+    def __init__(self, toolbox: CitrineToolBox):
+        self.toolbox = toolbox
+        
+    def list_tools(self) -> list[ProviderToolDef]:
+        return [
+            ProviderToolDef(
+                name=t.name,
+                description=t.description,
+                parameters=t.parameters
+            )
+            for t in self.toolbox.list_tools()
+        ]
+        
+    async def execute(self, name: str, args: dict) -> str:
+        return await self.toolbox.call_tool(name, args)
+
+
 class ToolRegistry:
-    """In-process tool registry over CitrineToolBox.
+    """In-process tool registry over multiple ToolProviders.
 
     The `unlocked_tools` set is initialized from DEFAULT_UNLOCKED_TOOLS (the canonical
     allowlist in tool_allowlist.py) and can be expanded at runtime via unlock_tool().
@@ -149,6 +168,42 @@ class ToolRegistry:
         # The agent loop drains this after each dispatch to attach unlocks to
         # the tool's history entry as structured data (no text-marker parsing).
         self._unlock_events: list[str] = []
+        
+        self.providers: list[ToolProvider] = []
+        self._initialized = False
+        
+    def register_provider(self, provider: ToolProvider):
+        """Register a new tool provider."""
+        self.providers.append(provider)
+
+    async def initialize(self) -> None:
+        """Initialize all providers and dynamically load MCP servers from config."""
+        if self._initialized:
+            return
+            
+        from src.core import config as citrine_config
+        from src.tools.providers.mcp_provider import MCPProvider
+        
+        mcp_servers = citrine_config.get("mcp.servers", [])
+        for server in mcp_servers:
+            name = server.get("name")
+            command = server.get("command")
+            args = server.get("args", [])
+            if name and command:
+                self.register_provider(MCPProvider(name, command, args))
+                
+        # Initialize all registered providers
+        import asyncio
+        await asyncio.gather(*(p.initialize() for p in self.providers))
+        self._initialized = True
+
+    async def shutdown(self) -> None:
+        """Shutdown all providers."""
+        if not self._initialized:
+            return
+        import asyncio
+        await asyncio.gather(*(p.shutdown() for p in self.providers))
+        self._initialized = False
 
     def unlock_tool(self, name: str):
         if name not in self.unlocked_tools:
@@ -188,18 +243,19 @@ class ToolRegistry:
                     cleaned[k] = v
             return cleaned
 
-        return [
-            {
-                "type": "function",
-                "function": {
-                    "name": t.name,
-                    "description": t.description or "",
-                    "parameters": _clean_schema(getattr(t, "parameters", {}), is_root=True),
-                },
-            }
-            for t in toolbox.list_tools()
-            if t.name in self.unlocked_tools
-        ]
+        all_tools = []
+        for provider in self.providers:
+            for t in provider.list_tools():
+                if t.name in self.unlocked_tools:
+                    all_tools.append({
+                        "type": "function",
+                        "function": {
+                            "name": t.name,
+                            "description": t.description or "",
+                            "parameters": _clean_schema(t.parameters, is_root=True),
+                        },
+                    })
+        return all_tools
 
     async def dispatch(self, name: str, raw_args: dict | str) -> str:
         if isinstance(raw_args, str):
@@ -209,19 +265,26 @@ class ToolRegistry:
                 raw_args = json.loads(raw_args) if raw_args else {}
             except json.JSONDecodeError as e:
                 return f"[TOOL ERROR] Invalid JSON arguments: {e}"
-        try:
-            if not isinstance(raw_args, dict):
-                raw_args = {}
-            return await toolbox.call_tool(name, raw_args)
-        except Exception as e:
-            return f"[ERROR] Execution failed: {e}"
+        if not isinstance(raw_args, dict):
+            raw_args = {}
+            
+        for provider in self.providers:
+            for t in provider.list_tools():
+                if t.name == name:
+                    try:
+                        return await provider.execute(name, raw_args)
+                    except Exception as e:
+                        return f"[ERROR] Execution failed: {e}"
+                        
+        return f"[ERROR] Unknown tool: {name}"
 
     def discover_builtin_tools(self):
         discover_builtin_tools()
 
 
 registry = ToolRegistry()
-
+# Register the native provider which wraps all @toolbox.tool decorated functions
+registry.register_provider(NativeProvider(toolbox))
 
 def discover_builtin_tools():
     """Dynamically imports everything in src/tools/builtin/"""

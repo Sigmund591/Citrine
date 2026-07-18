@@ -1,0 +1,96 @@
+# Citrine v0.2.0
+# src/tools/providers/mcp_provider.py
+# Version: 1
+# Purpose: Dynamic provider that loads tools from an external MCP server via stdio.
+
+import json
+import asyncio
+import contextlib
+from typing import Any
+
+from mcp.client.stdio import stdio_client, StdioServerParameters
+from mcp.client.session import ClientSession
+
+from src.tools.providers.base import ToolProvider, ProviderToolDef
+
+
+class MCPProvider(ToolProvider):
+    """Provides tools by connecting to an MCP server over stdio."""
+
+    def __init__(self, name: str, command: str, args: list[str]):
+        self.provider_name = name
+        self.command = command
+        self.args = args
+        self._tools: list[ProviderToolDef] = []
+        self.session: ClientSession | None = None
+        
+        self._stop_event = asyncio.Event()
+        self._ready_event = asyncio.Event()
+        self._task: asyncio.Task | None = None
+
+    async def initialize(self) -> None:
+        """Connect to the MCP server and fetch its tools."""
+        self._task = asyncio.create_task(self._run_server())
+        await self._ready_event.wait()
+
+    async def _run_server(self) -> None:
+        try:
+            server_params = StdioServerParameters(command=self.command, args=self.args)
+            async with stdio_client(server_params) as (read, write):
+                async with ClientSession(read, write) as session:
+                    await session.initialize()
+                    self.session = session
+                    
+                    # Fetch tools
+                    tools_response = await session.list_tools()
+                    for t in tools_response.tools:
+                        self._tools.append(
+                            ProviderToolDef(
+                                name=t.name,
+                                description=t.description or "",
+                                parameters=t.inputSchema
+                            )
+                        )
+                    self._ready_event.set()
+                    
+                    # Wait for shutdown signal
+                    await self._stop_event.wait()
+        except Exception as e:
+            print(f"[ERROR] MCPProvider '{self.provider_name}' failed: {e}")
+            self._ready_event.set()
+
+    async def shutdown(self) -> None:
+        """Close the MCP session and subprocess."""
+        self._stop_event.set()
+        if self._task:
+            try:
+                await self._task
+            except Exception as e:
+                print(f"[ERROR] MCPProvider '{self.provider_name}' failed to shutdown cleanly: {e}")
+
+    def list_tools(self) -> list[ProviderToolDef]:
+        """Return the cached tools from the MCP server."""
+        return self._tools
+
+    async def execute(self, name: str, args: dict) -> str:
+        """Call the tool on the MCP server."""
+        if not self.session:
+            return f"[ERROR] MCP server '{self.provider_name}' is not connected."
+            
+        try:
+            result = await self.session.call_tool(name, arguments=args)
+            # The result is a CallToolResult which has a `content` list
+            # We join the text content to return a single string
+            output = []
+            for content in result.content:
+                if content.type == "text":
+                    output.append(content.text)
+                else:
+                    output.append(f"[Non-text content: {content.type}]")
+                    
+            if result.isError:
+                return f"[MCP ERROR] " + "\n".join(output)
+            return "\n".join(output)
+            
+        except Exception as e:
+            return f"[ERROR] Execution failed on MCP server '{self.provider_name}': {e}"

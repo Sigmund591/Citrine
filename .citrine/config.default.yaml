@@ -95,3 +95,10 @@ workspace:
 # UI behavior settings.
 ui:
   max_recent_tools: 8                       # Max tool calls shown in the sidebar panel history.
+
+# MCP Server integration
+mcp:
+  servers: []                               # List of external MCP servers to launch on startup. Example below.
+    # - name: "sqlite"
+    #   command: "uvx"
+    #   args: ["mcp-server-sqlite", "--db-path", "./test.db"]

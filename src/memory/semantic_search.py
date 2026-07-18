@@ -145,6 +145,30 @@ class SemanticSearchManager:
             pass
         return chunks
 
+    def _chunk_generic_text_file(self, path: Path) -> List[Dict[str, Any]]:
+        """Splits generic text files into overlapping line windows."""
+        chunks = []
+        try:
+            content = path.read_text(encoding="utf-8", errors="replace")
+            lines = content.splitlines()
+            window_size = 50
+            overlap = 10
+            
+            for i in range(0, len(lines), window_size - overlap):
+                chunk_lines = lines[i:i+window_size]
+                chunk_text = "\n".join(chunk_lines).strip()
+                if len(chunk_text) > 20:
+                    chunks.append({
+                        "text": f"From {path.name} (Lines {i+1}-{i+len(chunk_lines)}):\n{chunk_text}",
+                        "line": i+1
+                    })
+                    
+                if i + window_size >= len(lines):
+                    break
+        except Exception:
+            pass
+        return chunks
+
     async def sync_index(self) -> str:
         """Scans the workspace, finds modified files, and updates their embeddings."""
         async with self.db.session() as conn:
@@ -200,6 +224,8 @@ class SemanticSearchManager:
                     chunks = await asyncio.to_thread(self._chunk_python_file, path)
                 elif ext == ".md":
                     chunks = await asyncio.to_thread(self._chunk_markdown_file, path)
+                else:
+                    chunks = await asyncio.to_thread(self._chunk_generic_text_file, path)
 
                 valid_chunks = [c for c in chunks if c["text"].strip()]
                 if not valid_chunks:

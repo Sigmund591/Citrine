@@ -2,38 +2,6 @@
   {
     "type": "function",
     "function": {
-      "name": "codebase_search",
-      "description": "Search the codebase using path globs, regex patterns, or semantic meaning. All paths are WORKSPACE-RELATIVE.",
-      "parameters": {
-        "properties": {
-          "action": {
-            "enum": [
-              "path_glob",
-              "regex_pattern",
-              "semantic"
-            ],
-            "type": "string"
-          },
-          "query": {
-            "type": "string"
-          },
-          "directory": {
-            "type": "string"
-          },
-          "top_k": {
-            "type": "integer"
-          }
-        },
-        "required": [
-          "action",
-          "query"
-        ]
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
       "name": "file_system_op",
       "description": "Perform a file system operation. All paths are WORKSPACE-RELATIVE (e.g., 'src/main.py', not '/home/user/project/src/main.py'). Actions: read (view file contents), write (create/overwrite file), edit (search-and-replace strings in an existing file \u2014 requires 'content' formatted as one or more '<<<<<<< SEARCH\n[exact text to find]\n=======\n[text to replace with]\n>>>>>>> REPLACE' blocks), list (directory contents), stat (file metadata), rename, delete, mkdir.",
       "parameters": {
@@ -212,44 +180,8 @@
   {
     "type": "function",
     "function": {
-      "name": "git_op",
-      "description": "Perform a git operation. All paths are WORKSPACE-RELATIVE (e.g., 'src/main.py'). Actions: log (commit history), blame (who changed each line), commit (record changes), status (working tree state), diff (file differences).",
-      "parameters": {
-        "properties": {
-          "action": {
-            "enum": [
-              "log",
-              "blame",
-              "commit",
-              "status",
-              "diff"
-            ],
-            "type": "string"
-          },
-          "path": {
-            "type": "string",
-            "description": "Workspace-relative file path (for log, blame, or diff)."
-          },
-          "message": {
-            "type": "string",
-            "description": "Commit message (required for 'commit' action)."
-          },
-          "n": {
-            "description": "Number of commits to show (for 'log').",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "action"
-        ]
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
       "name": "list_skills",
-      "description": "List available skills that unlock additional tools (e.g., version control, code analysis). Call this before working on existing files to discover tools like git_op.",
+      "description": "List available skills that unlock additional tools (e.g., version control, code analysis). Call this before working on existing files to discover tools like run_bash_command.",
       "parameters": {
         "properties": {}
       }
@@ -280,6 +212,37 @@
         "required": [
           "skill_name"
         ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "query_past_sessions",
+      "description": "Manage and recall past sessions. Actions: 'list' (see past session IDs), 'read' (read specific session by offset/id), or 'search' (keyword search across past turns).",
+      "parameters": {
+        "properties": {
+          "action": {
+            "description": "The action to perform: 'list', 'read', or 'search'.",
+            "type": "string"
+          },
+          "offset": {
+            "description": "How many sessions to go back (1 = most recent). Used for 'read'.",
+            "type": "integer"
+          },
+          "session_id": {
+            "description": "Specific session ID to recall (e.g., '20260701_015858'). Used for 'read'.",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Number of sessions to return for the 'list' action.",
+            "type": "integer"
+          },
+          "query": {
+            "description": "Keyword to search across past conversational turns. Used for 'search'.",
+            "type": "string"
+          }
+        }
       }
     }
   },
@@ -329,32 +292,6 @@
   {
     "type": "function",
     "function": {
-      "name": "remember_fact",
-      "description": "Update the user's permanent profile. Do NOT use as an event log or scratchpad. STYLE CONSTRAINT: Write objective facts and preferences only. Do NOT include appraisals, flattering adjectives, or judgments about the user's abilities. Edits instantly save to disk but don't appear in the current session prompt.",
-      "parameters": {
-        "properties": {
-          "action": {
-            "description": "Action to perform: 'add', 'replace', or 'remove'.",
-            "type": "string"
-          },
-          "fact": {
-            "description": "The new fact to add or replace.",
-            "type": "string"
-          },
-          "old_text": {
-            "description": "Substring matching the old entry (required for replace/remove).",
-            "type": "string"
-          }
-        },
-        "required": [
-          "action"
-        ]
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
       "name": "run_bash_command",
       "description": "Execute a bash command in the workspace (e.g., pytest). 30s timeout.",
       "parameters": {
@@ -391,31 +328,20 @@
   {
     "type": "function",
     "function": {
-      "name": "session_manager",
-      "description": "Manage and recall past sessions. Actions: 'list' (see past session IDs), 'read' (read specific session by offset/id), or 'search' (keyword search across past turns).",
+      "name": "semantic_search",
+      "description": "Search the codebase using semantic meaning. Powered by Citrine's semantic index.",
       "parameters": {
         "properties": {
-          "action": {
-            "description": "The action to perform: 'list', 'read', or 'search'.",
-            "type": "string"
-          },
-          "offset": {
-            "description": "How many sessions to go back (1 = most recent). Used for 'read'.",
-            "type": "integer"
-          },
-          "session_id": {
-            "description": "Specific session ID to recall (e.g., '20260701_015858'). Used for 'read'.",
-            "type": "string"
-          },
-          "limit": {
-            "description": "Number of sessions to return for the 'list' action.",
-            "type": "integer"
-          },
           "query": {
-            "description": "Keyword to search across past conversational turns. Used for 'search'.",
             "type": "string"
+          },
+          "top_k": {
+            "type": "integer"
           }
-        }
+        },
+        "required": [
+          "query"
+        ]
       }
     }
   },
@@ -461,6 +387,32 @@
         },
         "required": [
           "content"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "update_user_profile",
+      "description": "Update the user's permanent profile. Do NOT use as an event log or scratchpad. STYLE CONSTRAINT: Write objective facts and preferences only. Do NOT include appraisals, flattering adjectives, or judgments about the user's abilities. Edits instantly save to disk but don't appear in the current session prompt.",
+      "parameters": {
+        "properties": {
+          "action": {
+            "description": "Action to perform: 'add', 'replace', or 'remove'.",
+            "type": "string"
+          },
+          "fact": {
+            "description": "The new fact to add or replace.",
+            "type": "string"
+          },
+          "old_text": {
+            "description": "Substring matching the old entry (required for replace/remove).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
         ]
       }
     }

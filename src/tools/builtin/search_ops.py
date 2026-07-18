@@ -15,64 +15,15 @@ from src.tools.builtin.file_ops import _path_hint
 
 
 @toolbox.tool(
-    name="codebase_search",
-    description="Search the codebase using path globs, regex patterns, or semantic meaning. All paths are WORKSPACE-RELATIVE.",
+    name="semantic_search",
+    description="Search the codebase using semantic meaning. Powered by Citrine's semantic index.",
 )
-async def codebase_search(
-    action: Literal["path_glob", "regex_pattern", "semantic"],
+async def semantic_search(
     query: str,
-    directory: str | None = ".",
     top_k: int | None = 5,
 ) -> str:
-    if action == "semantic":
-        return await get_executor().semantic_manager.search(query, top_k or 5)
-        
-    resolved = get_executor()._resolve_path(directory or ".")
-    if not resolved.exists():
-        hint = _path_hint(directory) if directory else ""
-        return f"[ERROR] Directory not found: {directory}.{hint}"
-        
-    try:
-        if action == "path_glob":
-            if "*" not in query and "?" not in query:
-                query = f"*{query}*"
+    return await get_executor().semantic_manager.search(query, top_k or 5)
 
-            def _glob_io():
-                return glob.glob(str(resolved / "**" / query), recursive=True)
-
-            matches = await asyncio.to_thread(_glob_io)
-            if not matches:
-                return "(no files matched)"
-            rel_matches = sorted(
-                str(Path(m).relative_to(get_executor().workspace_root)) for m in matches
-            )
-            return "\n".join(rel_matches)
-            
-        elif action == "regex_pattern":
-            if not query:
-                return "[ERROR] search pattern cannot be empty."
-            import shutil
-            has_rg = shutil.which("rg") is not None
-            if has_rg:
-                cmd = ["rg", "-n", "-C", "1", query, str(resolved)]
-            else:
-                cmd = ["grep", "-r", "-n", "-C", "1", "-e", query, str(resolved)]
-                
-            try:
-                returncode, stdout, stderr = await run_async_subprocess(
-                    cmd, timeout=10, is_shell=False
-                )
-            except asyncio.TimeoutError:
-                return "[ERROR] search timed out."
-                
-            if returncode > 1:
-                return f"[ERROR] search failed:\n{stderr}"
-            return stdout or stderr or "(no matches)"
-            
-        else:
-            return "[ERROR] Invalid action. Must be 'path_glob', 'regex_pattern', or 'semantic'."
-    except OSError as e:
-        return f"[ERROR] search failed: {e}"
 
 
 @toolbox.tool(
@@ -114,7 +65,7 @@ def _read_skills_manifest() -> list[dict] | str:
 
 @toolbox.tool(
     name="list_skills",
-    description="List available skills that unlock additional tools (e.g., version control, code analysis). Call this before working on existing files to discover tools like git_op.",
+    description="List available skills that unlock additional tools (e.g., version control, code analysis). Call this before working on existing files to discover tools like run_bash_command.",
 )
 async def list_skills() -> str:
     """Read .citrine/skills.yaml from the workspace and return a formatted skill index."""

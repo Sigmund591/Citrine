@@ -25,11 +25,10 @@ src/tools/
 └── builtin/
     ├── __init__.py
     ├── file_ops.py          ← file_system_op, patch_file, apply_edits
-    ├── code_ops.py          ← AST tools: outline, references, read_symbol, type_check
-    ├── search_ops.py        ← codebase_search, semantic index, list_skills, load_skill
-    ├── memory_ops.py        ← session_manager, remember_fact, update_scratchpad
+    ├── code_ops.py          ← parse_ast, get_symbol_definition, type_check_file
+    ├── search_ops.py        ← semantic index, list_skills, load_skill
+    ├── memory_ops.py        ← query_past_sessions, update_user_profile, update_scratchpad
     ├── sys_ops.py           ← run_python_snippet, run_bash_command, get_env, final_answer, list_workspaces
-    ├── git_ops.py           ← git_op
     └── web_ops.py           ← web_search, read_urls
 ```
 
@@ -70,7 +69,7 @@ This is the in-process registry used by the ReAct loop. It wraps the CitrineTool
 
 ```python
 DEFAULT_UNLOCKED_TOOLS: frozenset[str] = frozenset({
-    "file_system_op", "session_manager", "remember_fact", "update_scratchpad",
+    "file_system_op", "query_past_sessions", "update_user_profile", "update_scratchpad",
     "load_skill", "list_skills", "list_workspaces",
     "web_search", "read_urls", "final_answer", "run_python_snippet",
 })
@@ -124,9 +123,15 @@ Tools access the `ToolExecutor` via a module-level `get_executor()` function. Th
 
 ---
 
-## Why Not FastMCP?
+## Native vs. External MCP Tools
 
-Historically, Citrine used [FastMCP](https://github.com/modelcontextprotocol/python-sdk). However, because Citrine operates entirely in-process, it did not need the Model Context Protocol transport layer. The core value of FastMCP was generating JSON schemas from Python type hints. This has been entirely replaced by a minimal `CitrineToolBox` that leverages `pydantic.create_model()` directly, reducing dependencies while keeping the exact same schema structure.
+Historically, Citrine used the FastMCP library to wrap its native tools. However, using an external protocol SDK purely for in-process Python functions was inefficient. The core value of FastMCP for native tools was generating JSON schemas from Python type hints. This was replaced by a minimal `CitrineToolBox` (`NativeProvider`) that leverages `pydantic.create_model()` directly, reducing dependencies while keeping the exact same schema structure.
+
+**Today, Citrine uses a hybrid architecture:**
+- **Native Tools** (`file_ops`, `search_ops`) run entirely in-process for speed and deep workspace integration, managed by `NativeProvider`.
+- **External Tools** (Git, Docker, etc.) are dynamically loaded from standard MCP servers using the official Python `mcp` SDK, managed by `MCPProvider`s.
+
+This gives Citrine the best of both worlds: strict in-process control over workspace safety and semantic memory, while effortlessly scaling its capabilities via the open-source MCP ecosystem.
 
 > [!NOTE]
 > Tool discovery imports each built-in module once so its `@toolbox.tool()` decorators register functions on the shared CitrineToolBox instance. `ToolRegistry` then controls visibility independently of registration.
@@ -155,10 +160,10 @@ Historically, Citrine used [FastMCP](https://github.com/modelcontextprotocol/pyt
 
 #### Memory Operations (`memory_ops.py`)
 
-- **Blind to current session:** `session_manager` filters out the active `session_id`. The agent can only recall *past* sessions.
-- **Character budget enforcement:** `remember_fact` forces the agent to consolidate using `replace` if the budget is exceeded, maintaining a dense profile.
-- **Backup before edit:** `remember_fact` triggers `WorkspaceManager.backup_file()` before every edit.
-- **SQLite FTS5 search:** `session_manager` search uses FTS5 via `DatabaseManager` with bracket-delimited match highlights.
+- **Blind to current session:** `query_past_sessions` filters out the active `session_id`. The agent can only recall *past* sessions.
+- **Character budget enforcement:** `update_user_profile` forces the agent to consolidate using `replace` if the budget is exceeded, maintaining a dense profile.
+- **Backup before edit:** `update_user_profile` triggers `WorkspaceManager.backup_file()` before every edit.
+- **SQLite FTS5 search:** `query_past_sessions` search uses FTS5 via `DatabaseManager` with bracket-delimited match highlights.
 
 #### System Operations (`sys_ops.py`)
 
@@ -176,7 +181,7 @@ Historically, Citrine used [FastMCP](https://github.com/modelcontextprotocol/pyt
 
 ### Locked Tools (Require Skill Loading)
 
-Tools like Code Intelligence (`code_ops.py`), Git Operations (`git_ops.py`), Codebase Search (`codebase_search`), and Environment Access (`get_env`) exist in `CitrineToolBox` but are invisible to the LLM until unlocked via the `load_skill` tool. See `src/tools/builtin/` for their explicit capabilities.
+Tools like Code Intelligence (`code_ops.py`), Semantic Search (`semantic_search`), and Environment Access (`get_env`) exist in `CitrineToolBox` but are invisible to the LLM until unlocked via the `load_skill` tool. See `src/tools/builtin/` for their explicit capabilities.
 
 ---
 
@@ -405,4 +410,4 @@ async def run_async_subprocess(
 - **Hard timeout**: `asyncio.wait_for()` with `process.kill()` on timeout. No orphaned processes.
 - **Returns**: `(returncode, stdout, stderr)` as decoded strings.
 
-Every tool that runs external commands (`git_ops`, `sys_ops`, `code_ops.type_check_file`) delegates here.
+Every tool that runs external commands (`sys_ops`, `code_ops.type_check_file`) delegates here.

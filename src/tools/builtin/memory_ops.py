@@ -13,10 +13,10 @@ from src.utils import llm_utils
 
 
 @toolbox.tool(
-    name="session_manager",
+    name="query_past_sessions",
     description="Manage and recall past sessions. Actions: 'list' (see past session IDs), 'read' (read specific session by offset/id), or 'search' (keyword search across past turns).",
 )
-async def session_manager(
+async def query_past_sessions(
     action: Annotated[
         str,
         Field(
@@ -194,10 +194,10 @@ async def session_manager(
 
 
 @toolbox.tool(
-    name="remember_fact",
+    name="update_user_profile",
     description="Update the user's permanent profile. Do NOT use as an event log or scratchpad. STYLE CONSTRAINT: Write objective facts and preferences only. Do NOT include appraisals, flattering adjectives, or judgments about the user's abilities. Edits instantly save to disk but don't appear in the current session prompt.",
 )
-async def remember_fact(
+async def update_user_profile(
     action: Annotated[
         str, Field(description="Action to perform: 'add', 'replace', or 'remove'.")
     ],

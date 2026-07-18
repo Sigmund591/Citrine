@@ -214,6 +214,8 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, App
             tool_registry=self.tool_registry,
         )
 
+        await self.tool_registry.initialize()
+
         self._mount_welcome_banner()
         # Delayed focus to ensure CSS :focus-within triggers after mount
         self.set_timer(0.1, self._focus_prompt)
@@ -245,6 +247,12 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, App
             tts.shutdown()
         except Exception as e:
             logger.error(f"Failed to cleanly shutdown TTS: {e}")
+
+        # Shutdown Tool Registry
+        try:
+            await self.tool_registry.shutdown()
+        except Exception as e:
+            logger.error(f"Failed to cleanly shutdown tool registry: {e}")
 
         # 2. Existing cleanups
         if hasattr(self, "daemon_task") and self.daemon_task:

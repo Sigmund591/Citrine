@@ -46,7 +46,7 @@ skills:
     _write_skill_file(
         executor.install_dir,
         "software-development/version-control/SKILL.md",
-        "---\nname: version-control\ndescription: Git\nallowed-tools: git_op\n---\n# VCS Skill\nInstructions here.",
+        "---\nname: version-control\ndescription: Git\nallowed-tools: run_bash_command\n---\n# VCS Skill\nInstructions here.",
     )
 
     # Mock the registry so unlock_tool is available
@@ -59,9 +59,9 @@ skills:
     assert "[SYSTEM SUCCESS]" in result
     assert "version-control" in result
     assert "UNLOCKED_TOOLS" in result
-    assert "git_op" in result
+    assert "run_bash_command" in result
     # Verify unlock_tool was called
-    mock_registry.unlock_tool.assert_any_call("git_op")
+    mock_registry.unlock_tool.assert_any_call("run_bash_command")
 
 
 @pytest.mark.asyncio

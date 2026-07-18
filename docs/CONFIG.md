@@ -198,7 +198,7 @@ Controls the DreamLoop, daemon, session management, and user profile.
 | `daemon_check_interval` | int | `10` | [main.py](main.py#L251) | Seconds between daemon polling cycles. |
 | `stale_lock_timeout` | int | `3600` | [IdleDaemon](src/daemon.py#L47) | Age (seconds) at which a `.dream_lock` is auto-cleared. |
 | `user_profile_max_chars` | int | `4096` | [memory_ops.py](src/tools/builtin/memory_ops.py#L207) | Hard cap on `USER.md` character count. Forces curation over accumulation. |
-| `session_search_limit` | int | `5` | [memory_ops.py](src/tools/builtin/memory_ops.py#L59) | Max FTS results from `session_manager search`. |
+| `session_search_limit` | int | `5` | [memory_ops.py](src/tools/builtin/memory_ops.py#L59) | Max FTS results from `query_past_sessions search`. |
 | `git_versioning` | bool | `false` | [file_ops.py](src/tools/builtin/file_ops.py#L37) | Automatically create git commits for memory operations. |
 
 #### `memory.semantic:` — Semantic Search
@@ -210,6 +210,16 @@ Controls the DreamLoop, daemon, session management, and user profile.
 | `default_top_k` | int | `5` | [SemanticSearchManager](src/memory/semantic_search.py#L55) | Default results from explicit `codebase_search` semantic mode. |
 | `indexed_extensions` | list | `[".py", ".md"]` | [SemanticSearchManager](src/memory/semantic_search.py#L56) | File types indexed. Add `.js`, `.ts`, `.rs` for non-Python projects. |
 | `result_display_max_chars` | int | `1500` | [SemanticSearchManager](src/memory/semantic_search.py#L58) | Max chars shown per search result. |
+
+---
+
+### `mcp:` — External Tool Providers
+
+List of external MCP servers to launch as background processes on startup.
+
+| Key | Type | Default | Consumer | Effect |
+| --- | --- | --- | --- | --- |
+| `servers` | list | `[]` | [ToolExecutor](src/tools/tool_executor.py#L187) | A list of server configurations (each with `name`, `command`, and optional `args`) that provide tools via the MCP stdio protocol. |
 
 ---
 
