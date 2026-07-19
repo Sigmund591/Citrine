@@ -100,7 +100,7 @@ class AgentUIBridge(Protocol):
         ...
 
     # ── Crash recovery ───────────────────────────────────────────────────
-    def end_work_group(self, strip_last_response: bool = True) -> None:
+    def end_work_group(self) -> None:
         """Emergency work group close — only for exception handlers.
 
         Normal flow uses prepare_turn / present_turn_response which manage

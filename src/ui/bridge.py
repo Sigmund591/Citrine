@@ -66,6 +66,7 @@ class UIBridgeMixin(BaseClass):
     _main_thread_id: Any
     _active_terminals: dict[str, Any]
     _active_work_group: Any
+    _agent_streamed_to_timeline: bool
 
     def _invoke(self, func, *args, **kwargs):
         if threading.get_ident() == getattr(self, "_main_thread_id", None):
@@ -95,20 +96,12 @@ class UIBridgeMixin(BaseClass):
             self._throttled_scroll(force=True)
         self._invoke(_do)
 
-    def _end_work_group(self, strip_last_response: bool = True) -> None:
-        """Finalize and collapse the current WorkGroup.
-        
-        Args:
-            strip_last_response: If True, removes the last AgentMessage from
-                the group (the one that duplicates the timeline response).
-                Set to False for the final_answer path where all
-                AgentMessages inside the group are intermediate narration.
-        """
+    def _end_work_group(self) -> None:
+        """Finalize and collapse the current WorkGroup."""
         def _do():
             wg = getattr(self, "_active_work_group", None)
             if wg is not None:
-                if strip_last_response:
-                    wg.strip_last_agent_message()
+                wg.strip_agent_messages()
                 wg.finalize()
             self._active_work_group = None
         self._invoke(_do)
@@ -150,25 +143,21 @@ class UIBridgeMixin(BaseClass):
 
         Opens the work group container for intermediate widgets.
         """
+        self._agent_streamed_to_timeline = False
         self._begin_work_group(turn_number=turn_number)
 
     def present_turn_response(self, content: str, title: str = "Agent", next_steps: list[str] | None = None) -> None:
         """Signal the end of a turn with a final response to display.
 
-        Handles all presentation concerns:
-        1. Closes the active work group (strips duplicate streaming panel).
-        2. Mounts the response widget on the timeline.
-        3. Scrolls to bottom.
-
-        The agent provides *what* to display; this method decides *how*.
+        If the agent response was already streamed to the timeline (via
+        stream_begin with kind="agent"), this is a no-op — the streamed
+        widget is the final response. Otherwise (e.g. final_answer tool),
+        closes the work group and mounts a pre-rendered response widget.
         """
-        # Determine whether to strip the last AgentMessage from the group.
-        # If the response came via final_answer, all AgentMessages inside
-        # the group are intermediate narration — don't strip.
-        # If the response came via plain-text fallback, the streaming panel
-        # duplicates the content — strip the duplicate.
-        has_active_stream = getattr(self, "_active_stream", None) is not None
-        self._end_work_group(strip_last_response=has_active_stream)
+        if getattr(self, "_agent_streamed_to_timeline", False):
+            self._agent_streamed_to_timeline = False
+            return
+        self._end_work_group()
         self._mount_agent_response(content, title=title, next_steps=next_steps)
 
     # ── Backward-compatible public aliases (for direct callers like error handling) ──
@@ -178,10 +167,10 @@ class UIBridgeMixin(BaseClass):
         to close work groups on crash recovery."""
         self._begin_work_group(turn_number=turn_number)
 
-    def end_work_group(self, strip_last_response: bool = True) -> None:
+    def end_work_group(self) -> None:
         """Public alias — used by exception handlers in agent_loop that need
         to close work groups on crash recovery."""
-        self._end_work_group(strip_last_response=strip_last_response)
+        self._end_work_group()
 
     def mount_agent_response(self, content: str, title: str = "Agent", next_steps: list[str] | None = None, fake_stream_chunk_size: int = 0) -> None:
         """Backward-compatible alias — routes to _mount_agent_response.
@@ -247,15 +236,35 @@ class UIBridgeMixin(BaseClass):
     def stream_begin(
         self, title: str, kind: str = "agent", style: str = "accent"
     ) -> None:
+        # Track agent-kind streams on the calling thread for thread-safe
+        # coordination with present_turn_response (called from same thread).
+        if kind == "agent":
+            self._agent_streamed_to_timeline = True
+
         def _do():
-            if kind == "thinking":
+            if kind == "agent":
+                # Remove lingering next-steps buttons from previous turns
+                if hasattr(self, "query"):
+                    for container in self.query(".next-steps-container"):
+                        container.remove()
+
+                # Close the work group before streaming the response
+                wg = getattr(self, "_active_work_group", None)
+                if wg is not None:
+                    wg.strip_agent_messages()
+                    wg.finalize()
+                    self._active_work_group = None
+
+                # Mount agent response directly on the timeline
+                self._active_stream = AgentMessage(title=title, style=style)
+                if getattr(self, "_timeline", None):
+                    self._timeline.mount(self._active_stream)
+            elif kind == "thinking":
                 self._active_stream = ThinkingMessage(title=title)
+                self._mount_to_work_group_or_timeline(self._active_stream)
             else:
                 self._active_stream = AgentMessage(title=title, style=style)
-            # All streaming panels route through the work group if one is active.
-            # When _end_work_group() is called before the final response,
-            # _active_work_group becomes None and this falls through to the timeline.
-            self._mount_to_work_group_or_timeline(self._active_stream)
+                self._mount_to_work_group_or_timeline(self._active_stream)
             self._throttled_scroll(force=True)
 
         self._invoke(_do)

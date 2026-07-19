@@ -151,7 +151,7 @@ class IdleDaemon:
 
                     if locked:
                         try:
-                            if count >= 1:
+                            if count >= 1 and age_of_last_turn > idle_timeout:
                                 if self._status_callback:
                                     self._status_callback("Dreaming")
                                 loop = DreamLoop(self.workspace_root, self.install_dir)

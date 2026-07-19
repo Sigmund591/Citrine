@@ -60,16 +60,15 @@ class AgentMessage(Vertical):
     """Agent response widget with two rendering modes:
 
     1. **Streaming mode** — created empty, fed chunks via ``append_chunk()``
-       during live generation, then sealed with ``finalize_stream()``.
+       during live generation. Each chunk is written directly to the
+       Markdown stream with no batching timer.
     2. **Pre-rendered mode** — created with full ``content`` upfront.
-       The entire text is written to Markdown in one flush for instant,
-       artifact-free rendering identical to session restore.
+       The entire text is written to Markdown in one shot with a
+       CSS fade-in animation.
 
     The TUI bridge decides which mode to use; the agent layer never
     specifies rendering details.
     """
-
-    _FLUSH_MS = 100
 
     def __init__(
         self, content: str = "", title: str = "Agent", style: str = "cyan", next_steps: list[str] | None = None, **kwargs
@@ -83,21 +82,26 @@ class AgentMessage(Vertical):
         self._is_prerendered = bool(content)
 
         self._chunks = [content] if content else []
-        self._pending_writes = [content] if content else []
         self._final_content = content
 
     def on_mount(self) -> None:
         self._stream = Markdown.get_stream(self._markdown)
-        self._timer = self.set_interval(self._FLUSH_MS / 1000, self._flush)
 
-        # Pre-rendered content: apply a fade-in entrance animation.
         if self._is_prerendered:
             self.styles.opacity = 0.0
             self.styles.animate("opacity", 1.0, duration=0.3)
+            # Write pre-rendered content in one shot
+            if self._initial_content:
+                async def _write_initial():
+                    await self._stream.write(self._initial_content)
+                self.call_later(_write_initial)
 
     def append_chunk(self, chunk: str) -> None:
         self._chunks.append(chunk)
-        self._pending_writes.append(chunk)
+        if hasattr(self, "_stream") and not self._is_finalized:
+            async def _write():
+                await self._stream.write(chunk)
+            self.call_later(_write)
 
     @property
     def content(self) -> str:
@@ -109,12 +113,6 @@ class AgentMessage(Vertical):
         """Allows external code (e.g. bridge.py) to set content directly."""
         self._final_content = value
 
-    async def _flush(self) -> None:
-        if self._pending_writes and not self._is_finalized:
-            new_text = "".join(self._pending_writes)
-            self._pending_writes.clear()
-            if hasattr(self, "_stream"):
-                await self._stream.write(new_text)
 
     def compose(self) -> ComposeResult:
         with Horizontal(classes="msg-header"):
@@ -135,21 +133,12 @@ class AgentMessage(Vertical):
         if self._is_finalized:
             return
         self._is_finalized = True
-        if hasattr(self, "_timer"):
-            self._timer.stop()
-
-        async def _finish():
-            if self._pending_writes:
-                new_text = "".join(self._pending_writes)
-                self._pending_writes.clear()
-                if hasattr(self, "_stream"):
-                    await self._stream.write(new_text)
-            if hasattr(self, "_stream"):
-                await self._stream.stop()
-
-        self.run_worker(_finish())
         self._final_content = "".join(self._chunks)
-        # Content is available via self._final_content (or self.content property) after finalization
+
+        if hasattr(self, "_stream"):
+            async def _stop():
+                await self._stream.stop()
+            self.run_worker(_stop())
 
 
 class ThinkingMessage(Vertical):

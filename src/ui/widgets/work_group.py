@@ -85,20 +85,17 @@ class WorkGroup(Vertical):
             f"[{theme.TEXT_DIM}]{theme.ICON_WORK} Working... ({self._tool_count} {tool_label} · {elapsed:.1f}s)[/{theme.TEXT_DIM}]"
         )
 
-    def strip_last_agent_message(self) -> None:
-        """Remove the *last* AgentMessage child from the content container.
+    def strip_agent_messages(self) -> None:
+        """Remove any AgentMessage children from the content container.
 
         Called before finalize() so the only visible copy of the final
         response is the one mounted on the timeline via mount_agent_response().
-        Intermediate narration panels (common with models like Hy3 that emit
-        text content between tool calls) are preserved.
         """
         from src.ui.widgets.messages import AgentMessage
         try:
-            for child in reversed(list(self._content.children)):
+            for child in list(self._content.children):
                 if isinstance(child, AgentMessage):
                     child.remove()
-                    break  # Only remove the last one
         except Exception:
             pass
 
