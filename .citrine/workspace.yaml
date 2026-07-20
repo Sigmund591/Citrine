@@ -1,5 +1,7 @@
-# .citrine/skills.yaml — Workspace skill registry
-# Controls which skills Citrine can discover and load in this workspace.
+# .citrine/workspace.yaml — Workspace capability manifest
+# Controls what Citrine can do in this workspace: skills, MCP servers, and tool policies.
+
+# ── Skills ──────────────────────────────────────────────────────────────
 # Each entry maps a skill name to a description and a path relative to
 # the Citrine install directory's skills/ folder.
 
@@ -54,3 +56,26 @@ skills:
   - name: humanizer
     description: "Humanize text: strip AI-isms and add real voice."
     path: creative/humanizer/SKILL.md
+
+# ── MCP Servers ─────────────────────────────────────────────────────────
+# External tool providers connected via the Model Context Protocol.
+# Each entry requires: name, command, and optionally args.
+#
+# mcp:
+#   - name: filesystem
+#     command: npx
+#     args: ["-y", "@modelcontextprotocol/server-filesystem", "/path/to/dir"]
+#   - name: postgres
+#     command: npx
+#     args: ["-y", "@modelcontextprotocol/server-postgres", "postgresql://localhost/mydb"]
+
+# ── Tool Policy ─────────────────────────────────────────────────────────
+# Control which built-in tools are available at startup.
+# Omit entirely to use defaults (recommended).
+#
+# tools:
+#   # Deny mode: remove specific tools from the defaults
+#   deny: [run_bash_command, run_python_snippet]
+#
+#   # OR allow mode: only these tools are available (final_answer always included)
+#   # allow: [file_system_op, web_search, final_answer, list_skills, load_skill]

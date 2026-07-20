@@ -35,27 +35,20 @@ async def sync_semantic_index() -> str:
 
 
 def _read_skills_manifest() -> list[dict] | str:
-    """Read .citrine/skills.yaml from the workspace root.
+    """Read skills from the workspace manifest (.citrine/workspace.yaml).
 
     Returns a list of skill dicts on success, or an error string on failure.
     """
-    import yaml
+    from src.core import workspace_manifest
 
-    manifest_path = get_executor().workspace_root / ".citrine" / "skills.yaml"
-    if not manifest_path.exists():
+    manifest = workspace_manifest.load(get_executor().workspace_root)
+    skills = manifest.skills
+
+    if not skills:
         return (
-            "[INFO] No skill registry found for this workspace. "
-            "Create `.citrine/skills.yaml` to register skills."
+            "[INFO] No skills registered for this workspace. "
+            "Add entries to the `skills:` section in `.citrine/workspace.yaml`."
         )
-    try:
-        raw = manifest_path.read_text(encoding="utf-8")
-        data = yaml.safe_load(raw) or {}
-    except Exception as e:
-        return f"[ERROR] Failed to parse .citrine/skills.yaml: {e}"
-
-    skills = data.get("skills")
-    if not isinstance(skills, list) or len(skills) == 0:
-        return "[INFO] Skill registry is empty. Add entries to `.citrine/skills.yaml`."
     return skills
 
 
@@ -64,7 +57,7 @@ def _read_skills_manifest() -> list[dict] | str:
     description="List available skills that unlock additional tools (e.g., version control, code analysis). Call this before working on existing files to discover tools like run_bash_command.",
 )
 async def list_skills() -> str:
-    """Read .citrine/skills.yaml from the workspace and return a formatted skill index."""
+    """Read the workspace manifest and return a formatted skill index."""
 
     def _blocking_io():
         result = _read_skills_manifest()
@@ -123,13 +116,13 @@ async def load_skill(
 
         rel_path = entry.get("path", "")
         if not rel_path:
-            return f"[ERROR] Skill '{skill_name}' has no path in skills.yaml."
+            return f"[ERROR] Skill '{skill_name}' has no path in workspace.yaml."
 
         skill_file = get_executor().install_dir / "skills" / rel_path
         if not skill_file.exists():
             return (
                 f"[ERROR] Skill file not found at: {rel_path}\n"
-                f"Verify the path in .citrine/skills.yaml is correct."
+                f"Verify the path in .citrine/workspace.yaml is correct."
             )
 
         try:

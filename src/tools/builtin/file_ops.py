@@ -19,7 +19,7 @@ INJECTED_PROMPT_FILES = {
     "MEMORY.md",
     "USER.md",
     "AGENTS.md",
-    "skills.yaml",
+    "workspace.yaml",
 }
 
 

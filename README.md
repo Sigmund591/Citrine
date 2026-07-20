@@ -256,7 +256,7 @@ Citrine/
 │   │   ├── mode_chat.md                           # Conversational mode block
 │   │   ├── mode_plan.md                           # Planning mode block
 │   │   └── scratchpad_notice.md                   # Per-session scratchpad instruction
-│   ├── skills.yaml                                # Workspace skill registry — controls which skills Citrine can discover and load
+│   ├── workspace.yaml                             # Workspace capability manifest — skills, MCP servers, and tool policies
 ├── docs/                                          # Architectural documentation and research
 │   ├── images/                                    # Diagrams and visual aids for docs
 │   ├── research/                                  # Theoretical research and background material

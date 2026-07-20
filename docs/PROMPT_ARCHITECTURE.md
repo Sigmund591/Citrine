@@ -151,7 +151,7 @@ Citrine defines distinct personas to segment complex systems:
 
 ### Execution Flow Components
 
-* **Progressive Disclosure (`SKILL.md`):** Skill capabilities are never passively injected into the system prompt. The agent actively discovers available skills using `list_skills` (returns name + description only, from `.citrine/skills.yaml`) and invokes `load_skill` to inject heavy playbook instructions only when needed. This eliminates the Attention Tax of listing every skill every turn.
+* **Progressive Disclosure (`SKILL.md`):** Skill capabilities are never passively injected into the system prompt. The agent actively discovers available skills using `list_skills` (returns name + description only, from `.citrine/workspace.yaml`) and invokes `load_skill` to inject heavy playbook instructions only when needed. This eliminates the Attention Tax of listing every skill every turn.
 * **Mid-Loop Corrections (`<system_notice>`):** The ReAct loop injects `<system_notice>` tags as `role: "user"` messages at trigger points (e.g., budget exhausted, stranded agent). The `user` role ensures reliable processing.
 * **Compaction Economics (L1×L5 Conflict):** Context compaction is an L5 survival mechanism but invalidates the L1 prefix cache. In continuous loops, compaction frequency is a strict cost/quality tradeoff dependent on the serving stack (RadixAttention vs TTL).
 

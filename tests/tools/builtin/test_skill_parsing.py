@@ -1,5 +1,5 @@
 # tests/tools/builtin/test_skill_parsing.py
-# Purpose: Verify that load_skill resolves paths via .citrine/skills.yaml
+# Purpose: Verify that load_skill resolves paths via .citrine/workspace.yaml
 #          and correctly parses allowed-tools from SKILL.md frontmatter.
 
 import sys
@@ -21,10 +21,10 @@ def _make_executor(tmp_path):
     return executor
 
 
-def _write_skills_yaml(workspace_root, content):
+def _write_workspace_yaml(workspace_root, content):
     citrine_dir = workspace_root / ".citrine"
     citrine_dir.mkdir(exist_ok=True)
-    (citrine_dir / "skills.yaml").write_text(content, encoding="utf-8")
+    (citrine_dir / "workspace.yaml").write_text(content, encoding="utf-8")
 
 
 def _write_skill_file(install_dir, rel_path, content):
@@ -35,9 +35,9 @@ def _write_skill_file(install_dir, rel_path, content):
 
 @pytest.mark.asyncio
 async def test_load_skill_resolves_via_manifest(tmp_path):
-    """load_skill should look up the path from skills.yaml, not rglob."""
+    """load_skill should look up the path from workspace.yaml, not rglob."""
     executor = _make_executor(tmp_path)
-    _write_skills_yaml(executor.workspace_root, """
+    _write_workspace_yaml(executor.workspace_root, """
 skills:
   - name: version-control
     description: "Git operations."
@@ -68,7 +68,7 @@ skills:
 async def test_load_skill_refuses_unregistered_skill(tmp_path):
     """Skills not in the manifest must be refused."""
     executor = _make_executor(tmp_path)
-    _write_skills_yaml(executor.workspace_root, """
+    _write_workspace_yaml(executor.workspace_root, """
 skills:
   - name: version-control
     description: "Git operations."
@@ -88,7 +88,7 @@ skills:
 async def test_load_skill_case_insensitive_match(tmp_path):
     """Skill name matching should be case-insensitive."""
     executor = _make_executor(tmp_path)
-    _write_skills_yaml(executor.workspace_root, """
+    _write_workspace_yaml(executor.workspace_root, """
 skills:
   - name: Code-Intelligence
     description: "Code nav."
@@ -111,22 +111,22 @@ skills:
 
 @pytest.mark.asyncio
 async def test_load_skill_missing_manifest(tmp_path):
-    """load_skill with no skills.yaml should return helpful message."""
+    """load_skill with no workspace.yaml should return helpful message."""
     executor = _make_executor(tmp_path)
-    # No skills.yaml
+    # No workspace.yaml
 
     with patch("src.tools.builtin.search_ops.get_executor", return_value=executor):
         from src.tools.builtin.search_ops import load_skill
         result = await load_skill(skill_name="anything")
 
-    assert "No skill registry found" in result
+    assert "No skills registered" in result
 
 
 @pytest.mark.asyncio
 async def test_load_skill_missing_skill_file(tmp_path):
     """load_skill where manifest references a nonexistent SKILL.md."""
     executor = _make_executor(tmp_path)
-    _write_skills_yaml(executor.workspace_root, """
+    _write_workspace_yaml(executor.workspace_root, """
 skills:
   - name: ghost-skill
     description: "Does not exist."

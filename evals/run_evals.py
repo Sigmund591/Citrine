@@ -137,12 +137,12 @@ def seed_workspace(temp_dir: str, seed_files: dict, seed_file_tree: str | None =
     if seed_file_tree:
         (citrine_dir / "FILE_TREE.md").write_text(seed_file_tree, encoding="utf-8")
 
-    # Copy the real skills.yaml so models can discover and load skills
+    # Copy the real workspace.yaml so models can discover and load skills
     # (e.g., code-intelligence unlocks patch_file/apply_edits)
-    real_skills = Path(__file__).resolve().parent.parent / ".citrine" / "skills.yaml"
-    if real_skills.exists():
+    real_manifest = Path(__file__).resolve().parent.parent / ".citrine" / "workspace.yaml"
+    if real_manifest.exists():
         import shutil
-        shutil.copy2(real_skills, citrine_dir / "skills.yaml")
+        shutil.copy2(real_manifest, citrine_dir / "workspace.yaml")
 
 
 async def run_task(task_obj: dict, model_name: str | None = None) -> dict:

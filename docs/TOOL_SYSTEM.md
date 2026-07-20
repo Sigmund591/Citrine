@@ -244,7 +244,7 @@ Agent calls list_skills()
     ▼
 search_ops.py: list_skills()
     │
-    ├──► Reads workspace_root/.citrine/skills.yaml
+    ├──► Reads workspace_root/.citrine/workspace.yaml (via workspace_manifest.load())
     └──► Returns: "- **name**: description" for each entry
          (file paths are internal — never shown to agent)
 
@@ -253,7 +253,7 @@ Agent calls load_skill("arxiv")
     ▼
 search_ops.py: load_skill()
     │
-    ├──► Reads workspace_root/.citrine/skills.yaml
+    ├──► Reads workspace_root/.citrine/workspace.yaml (via workspace_manifest.load())
     ├──► Finds matching entry by name (case-insensitive)
     ├──► Resolves path against install_dir/skills/
     ├──► Refuses if skill is not registered in manifest
@@ -273,25 +273,33 @@ search_ops.py: load_skill()
 > [!IMPORTANT]
 > `load_skill` is the only runtime authority for capability expansion. Reading a `SKILL.md` through a file tool provides instructions but does not unlock its tools. The visible marker exists for model awareness only; replay uses the structured `TurnEvent.unlocked_tools` field.
 
-### Workspace Skill Registry (`.citrine/skills.yaml`)
+### Workspace Capability Manifest (`.citrine/workspace.yaml`)
 
-Each workspace controls which skills Citrine can discover by maintaining a `.citrine/skills.yaml` manifest. This replaces the old `AGENTS.md` frontmatter `skills:` filter and the runtime `rglob` directory scan:
+Each workspace controls what Citrine can do by maintaining a `.citrine/workspace.yaml` manifest. This unified file declares skills, MCP servers, and tool policies:
 
 ```yaml
-# .citrine/skills.yaml — Workspace skill registry
+# .citrine/workspace.yaml — Workspace capability manifest
 skills:
   - name: code-intelligence
     description: "Codebase navigation and surgical source code modification."
     path: software-development/code-intelligence/SKILL.md
-
   - name: version-control
     description: "Git operations: staging, committing, branching, diffing."
     path: software-development/version-control/SKILL.md
+
+mcp:
+  - name: filesystem
+    command: npx
+    args: ["-y", "@modelcontextprotocol/server-filesystem", "/path"]
+
+tools:
+  # deny: [run_bash_command]   # Remove specific tools from defaults
+  # allow: [file_system_op]    # Replace defaults entirely (final_answer always included)
 ```
 
 `path` is resolved relative to `install_dir/skills/` (where the built-in `SKILL.md` files live). The agent **never sees paths** — only names and descriptions from `list_skills`.
 
-When a workspace has no `skills.yaml`, `list_skills` returns a helpful registration prompt. `load_skill` refuses to load any skill not registered in the manifest, acting as a hard security boundary.
+When a workspace has no `workspace.yaml`, `list_skills` returns a helpful registration prompt. `load_skill` refuses to load any skill not registered in the manifest, acting as a hard security boundary. A legacy fallback reads `.citrine/skills.yaml` if `workspace.yaml` is absent.
 
 ---
 

@@ -210,7 +210,7 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, App
             tool_registry=self.tool_registry,
         )
 
-        await self.tool_registry.initialize()
+        await self.tool_registry.initialize(workspace_root=WORKSPACE_ROOT)
 
         self._mount_welcome_banner()
         # Delayed focus to ensure CSS :focus-within triggers after mount

@@ -37,6 +37,7 @@ from pydantic import create_model
 from src.tools.code_intelligence import ASTManager
 from src.tools.tool_allowlist import DEFAULT_UNLOCKED_TOOLS
 from src.tools.providers.base import ToolProvider, ProviderToolDef
+from src.core.workspace_manifest import ToolPolicy
 
 # Configuration — delegate to the centralized config loader which handles
 # auto-generation of config.yaml from config.default.yaml on first run.
@@ -157,10 +158,15 @@ class ToolRegistry:
     """In-process tool registry over multiple ToolProviders.
 
     The `unlocked_tools` set is initialized from DEFAULT_UNLOCKED_TOOLS (the canonical
-    allowlist in tool_allowlist.py) and can be expanded at runtime via unlock_tool().
+    allowlist in tool_allowlist.py) and can be narrowed per-workspace via the tool
+    policy in .citrine/workspace.yaml.  Runtime skill unlocking expands it further.
     """
 
     def __init__(self):
+        # _base_unlocked is the effective starting set after applying workspace
+        # tool policy.  It is computed once in initialize() and used by
+        # clear_discovered_tools() to reset between turns.
+        self._base_unlocked: set[str] = set(DEFAULT_UNLOCKED_TOOLS)
         # Mutable per-session copy: unlock_tool() adds to this at runtime.
         self.unlocked_tools: set[str] = set(DEFAULT_UNLOCKED_TOOLS)
         # Newly unlocked tool names since the last drain_unlock_events() call.
@@ -175,15 +181,33 @@ class ToolRegistry:
         """Register a new tool provider."""
         self.providers.append(provider)
 
-    async def initialize(self) -> None:
-        """Initialize all providers and dynamically load MCP servers from config."""
+    async def initialize(self, workspace_root: "Path | None" = None) -> None:
+        """Initialize all providers and load workspace manifest.
+
+        MCP servers are read from .citrine/workspace.yaml first, falling back
+        to the global config.yaml ``mcp.servers`` key when the workspace
+        manifest has no ``mcp:`` section.
+        """
         if self._initialized:
             return
-            
+
         from src.core import config as citrine_config
         from src.tools.providers.mcp_provider import MCPProvider
-        
-        mcp_servers = citrine_config.get("mcp.servers", [])
+
+        # ── Load workspace manifest ────────────────────────────────────
+        mcp_servers: list[dict] = []
+        if workspace_root is not None:
+            from pathlib import Path as _Path
+            from src.core import workspace_manifest
+
+            manifest = workspace_manifest.load(_Path(workspace_root))
+            self.apply_tool_policy(manifest.tool_policy)
+            mcp_servers = manifest.mcp_servers
+
+        # Fallback: global config if workspace manifest had no MCP section
+        if not mcp_servers:
+            mcp_servers = citrine_config.get("mcp.servers", [])
+
         for server in mcp_servers:
             name = server.get("name")
             command = server.get("command")
@@ -195,6 +219,24 @@ class ToolRegistry:
         import asyncio
         await asyncio.gather(*(p.initialize() for p in self.providers))
         self._initialized = True
+
+    def apply_tool_policy(self, policy: ToolPolicy) -> None:
+        """Apply a workspace tool policy to narrow the default unlocked set.
+
+        Called once during initialize().  final_answer is always included
+        as a safety invariant (the agent must be able to terminate).
+        """
+
+        if policy.mode == "allow":
+            base = set(policy.names) | {"final_answer"}
+        elif policy.mode == "deny":
+            base = set(DEFAULT_UNLOCKED_TOOLS) - policy.names
+            base.add("final_answer")  # safety invariant
+        else:
+            base = set(DEFAULT_UNLOCKED_TOOLS)
+
+        self._base_unlocked = base
+        self.unlocked_tools = set(base)
 
     async def shutdown(self) -> None:
         """Shutdown all providers."""
@@ -215,8 +257,9 @@ class ToolRegistry:
         return events
 
     def clear_discovered_tools(self) -> None:
-        """Reset the discovered tools set for a new agent turn by reverting to defaults."""
-        self.unlocked_tools = set(DEFAULT_UNLOCKED_TOOLS)
+        """Reset the discovered tools set for a new agent turn by reverting to the
+        workspace-policy-adjusted base set (not raw DEFAULT_UNLOCKED_TOOLS)."""
+        self.unlocked_tools = set(self._base_unlocked)
         self._unlock_events.clear()
 
     def get_litellm_tools(self):
