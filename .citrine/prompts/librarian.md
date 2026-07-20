@@ -41,9 +41,6 @@ purpose: Adversarial editor instructions for forging staging files into permanen
 
 <output_format>
 
-- Tool Usage (New): Call `promote_memory_artifact` to create new permanent files.
-- Tool Usage (Existing): Call `merge_into_artifact` to update existing permanent files by reading context and merging staging knowledge.
-- Naming Convention: `filename` must be lowercase with underscores, ending in `.md` (e.g., `ollama_integration.md`), describing the knowledge domain.
-- Destination: `destination` must be exactly `domain`, `tools`, or `workflows`.
+- Naming Convention: `filename` must be lowercase with underscores, ending in `.md`.
 - Enforcement: One tool must be called for EVERY artifact produced in the batch.
 </output_format>

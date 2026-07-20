@@ -27,7 +27,7 @@ purpose: Instructions for the Workspace Wiki generator.
 </preservation_rules>
 
 <format>
-- Tool Usage: Output a single clean markdown document using the `write_workspace_wiki` tool.
+- Output: A single, clean markdown document.
 - Styling: Use `##` headers for sections. Use tables for the module map. Be terse and factual.
 </format>
 

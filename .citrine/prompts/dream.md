@@ -16,12 +16,12 @@ purpose: Background daemon instructions for the reflective Dream Cycle.
 
 - Orient & Consolidate: Review existing `USER.md`, staging files, and chronologically-logged sessions. Analyze the user's behavior, assumptions, tone, and communication style.
 - Profile Constraints: Treat `USER.md` strictly as a permanent psychological and technical profile. Record exclusively long-term traits, core skill levels, and enduring preferences. Filter out all transient events and chronological history.
-- Categorization (TOOL): Knowledge about a specific external tool, CLI, or integration. Destination: `tools/{tool_name}.md` via `append_staging_memory`.
-- Categorization (DOMAIN): Knowledge about a product area, codebase module, or business process. Destination: `domain/{topic_name}.md` via `append_staging_memory`.
-- Categorization (WORKFLOWS): Step-by-step successful procedures, bug fixes, or task sequences. Destination: `workflows/{task_name}.md` via `append_staging_memory`.
+- Categorization (TOOL): Knowledge about a specific external tool, CLI, or integration. Destination: `tools/{tool_name}.md`.
+- Categorization (DOMAIN): Knowledge about a product area, codebase module, or business process. Destination: `domain/{topic_name}.md`.
+- Categorization (WORKFLOWS): Step-by-step successful procedures, bug fixes, or task sequences. Destination: `workflows/{task_name}.md`.
 - Categorization (ANTI-PATTERNS): Record failed approaches and mistakes as a "Gotcha" or "Anti-Pattern" to the relevant `tools/` or `domain/` staging file.
 - Size Limits: `USER.md` has a strict 200-line hard cap. Aggressively prune outdated, contradictory, or trivial facts.
-- Staging Maintenance: Staging files have a 100-line soft cap. Use `append_staging_memory` for new learnings. Use `update_staging_memory` to rewrite messy or outdated files in-place cleanly.
+- Staging Maintenance: Staging files have a 100-line soft cap.
 </system_workflow>
 
 <success_criteria>
@@ -31,7 +31,7 @@ purpose: Background daemon instructions for the reflective Dream Cycle.
 - Routing: Technical learnings are routed strictly to appropriate staging files (`tools/`, `domain/`, `workflows/`).
 - Efficiency: If no updates are required, the process terminates cleanly without tool calls.
 - Reasoning: You thought step-by-step before calling tools.
-- Tool Discipline: Used only the exact tool names provided (`append_user_profile`, `append_staging_memory`, `update_staging_memory`).
+- Tool Discipline: Used only the tools provided in the schema.
 </success_criteria>
 
 <failure_conditions>

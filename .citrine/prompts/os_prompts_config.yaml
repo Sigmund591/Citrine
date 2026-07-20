@@ -36,5 +36,5 @@ mode_plan: |
 
 scratchpad_notice: |
   <system_notice>
-  You have a live scratchpad at `.citrine/sessions/[session_id]/scratchpad.md`. Use the `update_scratchpad` tool to update this scratchpad as a running list of 'Things I am currently working on this hour'.
+  You have a live scratchpad at `.citrine/sessions/[session_id]/scratchpad.md`. Use `update_scratchpad` to maintain it.
   </system_notice>
