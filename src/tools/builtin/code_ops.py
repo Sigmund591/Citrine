@@ -49,11 +49,10 @@ async def get_file_outline(
         str, Field(description="Workspace-relative file path to parse for an AST map.")
     ],
 ) -> str:
-    resolved = get_executor()._resolve_path(path)
-    if not resolved.is_file():
-        from src.tools.builtin.file_ops import _path_hint
-        hint = _path_hint(path)
-        return f"[ERROR] File not found: {path}.{hint}"
+    try:
+        resolved = get_executor().resolve_file(path)
+    except FileNotFoundError as e:
+        return str(e)
     return await asyncio.to_thread(get_executor().ast_manager.get_file_outline, path)
 
 
@@ -67,11 +66,10 @@ async def read_symbol(
         str, Field(description="The exact name of the class or function to read.")
     ],
 ) -> str:
-    resolved = get_executor()._resolve_path(path)
-    if not resolved.is_file():
-        from src.tools.builtin.file_ops import _path_hint
-        hint = _path_hint(path)
-        return f"[ERROR] File not found: {path}.{hint}"
+    try:
+        resolved = get_executor().resolve_file(path)
+    except FileNotFoundError as e:
+        return str(e)
     return await asyncio.to_thread(get_executor().ast_manager.read_symbol, path, symbol_name)
 
 
@@ -83,11 +81,10 @@ async def get_imports(
         str, Field(description="Workspace-relative file path to parse imports for.")
     ],
 ) -> str:
-    resolved = get_executor()._resolve_path(path)
-    if not resolved.is_file():
-        from src.tools.builtin.file_ops import _path_hint
-        hint = _path_hint(path)
-        return f"[ERROR] File not found: {path}.{hint}"
+    try:
+        resolved = get_executor().resolve_file(path)
+    except FileNotFoundError as e:
+        return str(e)
     return await asyncio.to_thread(get_executor().ast_manager.get_imports, path)
 
 
@@ -116,11 +113,10 @@ async def type_check_file(
         ),
     ],
 ) -> str:
-    resolved = get_executor()._resolve_path(path)
-    if not resolved.is_file():
-        from src.tools.builtin.file_ops import _path_hint
-        hint = _path_hint(path)
-        return f"[ERROR] File not found: {path}.{hint}"
+    try:
+        resolved = get_executor().resolve_file(path)
+    except FileNotFoundError as e:
+        return str(e)
     output = []
     try:
         returncode, stdout, stderr = await run_async_subprocess(

@@ -29,27 +29,6 @@ def _is_system_prompt(path: str | Path) -> bool:
     return any(f in path_str for f in INJECTED_PROMPT_FILES)
 
 
-def _path_hint(path: str) -> str:
-    """Generate a hint when a path looks like it has a redundant prefix.
-
-    Models often prepend the FILE_TREE root label (e.g., 'my-project/src/main.py'
-    instead of 'src/main.py'). When the first segment of the path doesn't exist
-    as a real directory, suggest the path without that segment.
-    """
-    if "/" not in path or path.startswith("."):
-        return ""
-    first_segment = path.split("/", 1)[0]
-    rest = path.split("/", 1)[1]
-    try:
-        executor = get_executor()
-        first_resolved = (executor.workspace_root / first_segment).resolve()
-        if not first_resolved.exists():
-            return f" Hint: paths are relative to the workspace root. Try '{rest}' instead of '{path}'."
-    except Exception:
-        pass
-    return ""
-
-
 async def _maybe_commit_memory(resolved_path: Path, action: str):
     """If the operation modified the semantic memory repository, create an atomic commit.
 
@@ -95,10 +74,10 @@ async def _read_file(
     def _blocking_io():
         if _is_system_prompt(path):
             return "[SYSTEM NOTICE] <error>File content is already injected into the system prompt. Redundant read aborted.</error>"
-        resolved = get_executor()._resolve_path(path)
-        if not resolved.is_file():
-            hint = _path_hint(path)
-            return f"[ERROR] File not found: {path}.{hint}"
+        try:
+            resolved = get_executor().resolve_file(path)
+        except FileNotFoundError as e:
+            return str(e)
         try:
             text = resolved.read_text(encoding="utf-8", errors="replace")
             lines = text.splitlines(keepends=True)
@@ -187,10 +166,10 @@ async def _list_dir(
     path: Annotated[str, Field(description="Workspace-relative directory path.")] = ".",
 ) -> str:
     def _blocking_io():
-        resolved = get_executor()._resolve_path(path)
-        if not resolved.is_dir():
-            hint = _path_hint(path)
-            return f"[ERROR] Directory not found: {path}.{hint}"
+        try:
+            resolved = get_executor().resolve_directory(path)
+        except FileNotFoundError as e:
+            return str(e)
         try:
             entries = sorted(
                 (e.name + "/" if e.is_dir() else e.name) for e in os.scandir(resolved)
@@ -206,10 +185,10 @@ async def _stat_file(
     path: Annotated[str, Field(description="Workspace-relative file path to stat.")],
 ) -> str:
     def _blocking_io():
-        resolved = get_executor()._resolve_path(path)
-        if not resolved.exists():
-            hint = _path_hint(path)
-            return f"[ERROR] File not found: {path}.{hint}"
+        try:
+            resolved = get_executor().resolve_existing(path)
+        except FileNotFoundError as e:
+            return str(e)
         try:
             st = os.stat(resolved)
             import datetime
@@ -363,10 +342,10 @@ async def file_system_op(
         if _is_system_prompt(path):
             return "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed by the framework. Manual edits aborted.</error>"
             
-        resolved = get_executor()._resolve_path(path)
-        if not resolved.is_file():
-            hint = _path_hint(path)
-            return f"[ERROR] File not found: {path}.{hint}"
+        try:
+            resolved = get_executor().resolve_file(path)
+        except FileNotFoundError as e:
+            return str(e)
 
         def _blocking_edit():
             file_content = resolved.read_text(encoding="utf-8")

@@ -33,6 +33,12 @@ class LibrarianResult:
     promoted_files: list[Path] = field(default_factory=list)
     created_artifacts: list[Path] = field(default_factory=list)
 
+SOURCE_SESSION_IDS_PARAM = {
+    "type": "array",
+    "items": {"type": "string"},
+    "description": "The session IDs that provided this knowledge",
+}
+
 
 class DreamLoop(BackgroundAgent):
     """Reads session logs and synthesises them into staging memory files
@@ -61,6 +67,16 @@ class DreamLoop(BackgroundAgent):
 
         self.memory_dir.mkdir(parents=True, exist_ok=True)
         self._attach_rotating_log(self.memory_dir / "dream_telemetry.log")
+
+    def _resolve_staging_path(self, rel_path: str) -> Path | None:
+        if not rel_path:
+            return None
+        if not any(rel_path.startswith(f"{d}/") for d in self.configured_dirs):
+            return None
+        target = (self.memory_dir / rel_path).resolve()
+        if not target.is_relative_to(self.memory_dir.resolve()):
+            return None
+        return target
 
     # ── Dream pass ────────────────────────────────────────────────────────────
 
@@ -153,11 +169,7 @@ class DreamLoop(BackgroundAgent):
                                 "type": "string",
                                 "description": "The full updated markdown content for USER.md",
                             },
-                            "source_session_ids": {
-                                "type": "array",
-                                "items": {"type": "string"},
-                                "description": "The session IDs that provided this knowledge",
-                            }
+                            "source_session_ids": SOURCE_SESSION_IDS_PARAM
                         },
                         "required": ["content", "source_session_ids"],
                     },
@@ -175,11 +187,7 @@ class DreamLoop(BackgroundAgent):
                                 "type": "string",
                                 "description": "The new markdown content to append to USER.md",
                             },
-                            "source_session_ids": {
-                                "type": "array",
-                                "items": {"type": "string"},
-                                "description": "The session IDs that provided this knowledge",
-                            }
+                            "source_session_ids": SOURCE_SESSION_IDS_PARAM
                         },
                         "required": ["content", "source_session_ids"],
                     },
@@ -201,11 +209,7 @@ class DreamLoop(BackgroundAgent):
                                 "type": "string",
                                 "description": "The new knowledge to append",
                             },
-                            "source_session_ids": {
-                                "type": "array",
-                                "items": {"type": "string"},
-                                "description": "The session IDs that provided this knowledge",
-                            }
+                            "source_session_ids": SOURCE_SESSION_IDS_PARAM
                         },
                         "required": ["path", "content", "source_session_ids"],
                     },
@@ -231,11 +235,7 @@ class DreamLoop(BackgroundAgent):
                                 "type": "string",
                                 "description": "The full rewritten markdown content for the file",
                             },
-                            "source_session_ids": {
-                                "type": "array",
-                                "items": {"type": "string"},
-                                "description": "The session IDs that provided this knowledge",
-                            }
+                            "source_session_ids": SOURCE_SESSION_IDS_PARAM
                         },
                         "required": ["path", "content", "source_session_ids"],
                     },
@@ -290,13 +290,10 @@ class DreamLoop(BackgroundAgent):
                     elif name == "append_staging_memory":
                         rel_path = args.get("path", "")
                         content = args.get("content", "")
-                        if not content or not rel_path:
+                        if not content:
                             continue
-                        is_valid_dir = any(rel_path.startswith(f"{d}/") for d in self.configured_dirs)
-                        if not is_valid_dir:
-                            continue
-                        target = (self.memory_dir / rel_path).resolve()
-                        if not target.is_relative_to(self.memory_dir.resolve()):
+                        target = self._resolve_staging_path(rel_path)
+                        if not target:
                             continue
                         target.parent.mkdir(parents=True, exist_ok=True)
 
@@ -312,13 +309,10 @@ class DreamLoop(BackgroundAgent):
                     elif name == "update_staging_memory":
                         rel_path = args.get("path", "")
                         content = args.get("content", "")
-                        if not content or not rel_path:
+                        if not content:
                             continue
-                        is_valid_dir = any(rel_path.startswith(f"{d}/") for d in self.configured_dirs)
-                        if not is_valid_dir:
-                            continue
-                        target = (self.memory_dir / rel_path).resolve()
-                        if not target.is_relative_to(self.memory_dir.resolve()):
+                        target = self._resolve_staging_path(rel_path)
+                        if not target:
                             continue
                         # Safety: must be rewriting an EXISTING file, not creating new ones
                         if not target.exists():

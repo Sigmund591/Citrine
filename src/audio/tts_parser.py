@@ -522,17 +522,16 @@ def _day_to_ordinal(day: int) -> str:
 
 def _expand_dates(text: str) -> str:
     """Expand ISO and US dates to spoken form."""
-    def replace_iso(match: re.Match) -> str:
-        year, month, day = int(match.group(1)), int(match.group(2)), int(match.group(3))
+    def format_date(year: int, month: int, day: int, original: str) -> str:
         if 1 <= month <= 12 and 1 <= day <= 31:
             return f"{_MONTHS[month]} {_day_to_ordinal(day)} {_year_to_words(year)}"
-        return match.group(0)
+        return original
+
+    def replace_iso(match: re.Match) -> str:
+        return format_date(int(match.group(1)), int(match.group(2)), int(match.group(3)), match.group(0))
 
     def replace_us(match: re.Match) -> str:
-        month, day, year = int(match.group(1)), int(match.group(2)), int(match.group(3))
-        if 1 <= month <= 12 and 1 <= day <= 31:
-            return f"{_MONTHS[month]} {_day_to_ordinal(day)} {_year_to_words(year)}"
-        return match.group(0)
+        return format_date(int(match.group(3)), int(match.group(1)), int(match.group(2)), match.group(0))
 
     text = _DATE_PATTERN_ISO.sub(replace_iso, text)
     text = _DATE_PATTERN_US.sub(replace_us, text)

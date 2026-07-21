@@ -117,19 +117,26 @@ class ASTManager:
             "\n".join(refs) if refs else f"No references found for class: {class_name}"
         )
 
-    def get_file_outline(self, rel_path: str) -> str:
-        """Parses a single file and returns a highly detailed AST map."""
+    def _parse_file(self, rel_path: str) -> tuple[ast.Module | None, str, str | None]:
+        """Helper to read and parse a file safely."""
         target_path = (self.root / rel_path).resolve()
         if not target_path.exists() or not target_path.is_file():
-            return f"Error: File {rel_path} not found."
+            return None, "", f"Error: File {rel_path} not found."
 
         try:
             content = target_path.read_text(encoding="utf-8", errors="replace")
             tree = ast.parse(content)
+            return tree, content, None
         except SyntaxError as e:
-            return f"Syntax Error in {rel_path}: {e}"
+            return None, "", f"Syntax Error in {rel_path}: {e}"
         except Exception as e:
-            return f"Error reading {rel_path}: {e}"
+            return None, "", f"Error reading/parsing {rel_path}: {e}"
+
+    def get_file_outline(self, rel_path: str) -> str:
+        """Parses a single file and returns a highly detailed AST map."""
+        tree, content, error = self._parse_file(rel_path)
+        if error or tree is None:
+            return error or "Error parsing file."
 
         outline = [f"=== DETAILED OUTLINE: {rel_path} ==="]
 
@@ -181,15 +188,9 @@ class ASTManager:
 
     def read_symbol(self, rel_path: str, symbol_name: str) -> str:
         """Parses a file and returns the exact source code block for a given class or function."""
-        target_path = (self.root / rel_path).resolve()
-        if not target_path.exists() or not target_path.is_file():
-            return f"Error: File {rel_path} not found."
-
-        try:
-            content = target_path.read_text(encoding="utf-8", errors="replace")
-            tree = ast.parse(content)
-        except Exception as e:
-            return f"Error reading/parsing {rel_path}: {e}"
+        tree, content, error = self._parse_file(rel_path)
+        if error or tree is None:
+            return error or "Error parsing file."
 
         lines = content.splitlines(keepends=True)
 
@@ -216,15 +217,9 @@ class ASTManager:
 
     def get_imports(self, rel_path: str) -> str:
         """Returns all modules imported by the specified file."""
-        target_path = (self.root / rel_path).resolve()
-        if not target_path.exists() or not target_path.is_file():
-            return f"Error: File {rel_path} not found."
-
-        try:
-            content = target_path.read_text(encoding="utf-8", errors="replace")
-            tree = ast.parse(content)
-        except Exception as e:
-            return f"Error reading/parsing {rel_path}: {e}"
+        tree, content, error = self._parse_file(rel_path)
+        if error or tree is None:
+            return error or "Error parsing file."
 
         imports = []
         for node in tree.body:

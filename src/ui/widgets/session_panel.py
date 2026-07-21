@@ -84,27 +84,22 @@ class SessionPanel(Vertical):
         self._title_cache: dict[str, str] = {}
         self._last_session_ids: list[str] = []
 
-    def action_focus_next_session(self) -> None:
+    def _focus_session(self, direction: int) -> None:
         items = list(self.query(SessionItem))
         if not items:
             return
         focused = self.app.focused
         if isinstance(focused, SessionItem) and focused in items:
             idx = items.index(focused)
-            items[(idx + 1) % len(items)].focus()
+            items[(idx + direction) % len(items)].focus()
         else:
-            items[0].focus()
+            items[0 if direction > 0 else -1].focus()
+
+    def action_focus_next_session(self) -> None:
+        self._focus_session(1)
 
     def action_focus_prev_session(self) -> None:
-        items = list(self.query(SessionItem))
-        if not items:
-            return
-        focused = self.app.focused
-        if isinstance(focused, SessionItem) and focused in items:
-            idx = items.index(focused)
-            items[(idx - 1) % len(items)].focus()
-        else:
-            items[-1].focus()
+        self._focus_session(-1)
 
     def compose(self) -> ComposeResult:
         yield Static(

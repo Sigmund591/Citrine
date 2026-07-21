@@ -375,6 +375,44 @@ class ToolExecutor:
         """
         self.session_id = session_id
 
+    def get_path_hint(self, path: str) -> str:
+        """Generate a hint when a path looks like it has a redundant prefix."""
+        if "/" not in path or path.startswith("."):
+            return ""
+        first_segment = path.split("/", 1)[0]
+        rest = path.split("/", 1)[1]
+        try:
+            first_resolved = (self.workspace_root / first_segment).resolve()
+            if not first_resolved.exists():
+                return f" Hint: paths are relative to the workspace root. Try '{rest}' instead of '{path}'."
+        except Exception:
+            pass
+        return ""
+
+    def resolve_existing(self, rel_path: str) -> Path:
+        """Resolve a path and ensure it exists."""
+        resolved = self._resolve_path(rel_path)
+        if not resolved.exists():
+            hint = self.get_path_hint(rel_path)
+            raise FileNotFoundError(f"[ERROR] Path not found: {rel_path}.{hint}")
+        return resolved
+
+    def resolve_file(self, rel_path: str) -> Path:
+        """Resolve a path and ensure it is a file."""
+        resolved = self._resolve_path(rel_path)
+        if not resolved.is_file():
+            hint = self.get_path_hint(rel_path)
+            raise FileNotFoundError(f"[ERROR] File not found: {rel_path}.{hint}")
+        return resolved
+
+    def resolve_directory(self, rel_path: str) -> Path:
+        """Resolve a path and ensure it is a directory."""
+        resolved = self._resolve_path(rel_path)
+        if not resolved.is_dir():
+            hint = self.get_path_hint(rel_path)
+            raise FileNotFoundError(f"[ERROR] Directory not found: {rel_path}.{hint}")
+        return resolved
+
     def _resolve_path(self, rel_path: str) -> Path:
         if not rel_path:
             raise ValueError("Path argument must not be empty.")
