@@ -156,6 +156,7 @@ class UIBridgeMixin(BaseClass):
         """
         if getattr(self, "_agent_streamed_to_timeline", False):
             self._agent_streamed_to_timeline = False
+            self._end_work_group()
             return
         self._end_work_group()
         self._mount_agent_response(content, title=title, next_steps=next_steps)
@@ -242,18 +243,16 @@ class UIBridgeMixin(BaseClass):
             self._agent_streamed_to_timeline = True
 
         def _do():
+            # Finalize the old stream before starting a new one
+            if getattr(self, "_active_stream", None) is not None:
+                if hasattr(self._active_stream, "finalize_stream"):
+                    self._active_stream.finalize_stream()
+
             if kind == "agent":
                 # Remove lingering next-steps buttons from previous turns
                 if hasattr(self, "query"):
                     for container in self.query(".next-steps-container"):
                         container.remove()
-
-                # Close the work group before streaming the response
-                wg = getattr(self, "_active_work_group", None)
-                if wg is not None:
-                    wg.strip_agent_messages()
-                    wg.finalize()
-                    self._active_work_group = None
 
                 # Mount agent response directly on the timeline
                 self._active_stream = AgentMessage(title=title, style=style)
