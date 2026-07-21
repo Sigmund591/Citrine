@@ -149,6 +149,28 @@ Every core module has a purpose header with explicit `# Owns:` and `# Does NOT o
 | **bridge.py** | Thread-safe UI updates, work group lifecycle, turn presentation | widget implementations, agent logic, tool execution |
 | **messages.py** | Chat timeline widgets, streaming lifecycle | work group container, bridge orchestration |
 | **work_group.py** | Collapsible container (expand/collapse, tool counting) | work group lifecycle, child widget types |
+| **background_agent.py** | Shared KernelAdapter setup and tool-call extraction for background agents | Active ReAct agent loops, prompt assembly, or concrete tool schemas |
+| **dream_loop.py** | Reading raw session logs, Librarian routine, writing markdown pointer stubs | Daemon orchestration, sleep loops (daemon.py), session directory layouts (memory_scribe.py) |
+| **history.py** | Context window budget management (hollowing and dropping messages) and token estimation | The active message timeline (session_log.py), persistent session writes, per-turn streaming truncation |
+| **interfaces.py** | AgentUIBridge Protocol, ToolExecutionObserver Protocol | Widget implementations or Textual internals, agent logic or tool dispatch |
+| **wiki_loop.py** | Scanning the repository, synthesizing global repository context | Reading conversational session logs, daemon sleep and trigger orchestration |
+| **paths.py** | INSTALL_DIR resolved path | The user's workspace root, runtime configuration |
+| **workspace.py** | Creation of `.citrine/` directory, `FILE_TREE.md` generation, copying default prompt configs | Session states or active turn directories, TUI mounting or styling |
+| **workspace_manifest.py** | Parsing and validating workspace.yaml, typed accessors | Tool registration/dispatch, skill file loading/unlocking, global config |
+| **daemon.py** | Polling interval orchestration for background tasks, timeout and trigger logic | Filesystem I/O or directory state mutations, artifact synthesis or file stub generation |
+| **kernel_adapter.py** | Normalizing backend API differences, wrapping LiteLLM stream iteration | System prompt assembly, context trimming or token budget enforcement, extracting tool calls |
+| **database.py** | SQLite connection lifecycle, table schemas, raw SQL execution | Business logic for indexed files, embedding generation, memory markdown layouts |
+| **semantic_search.py** | AST-based code chunking, generating vector embeddings, executing similarity searches | SQLite connection internals, injecting context into ReAct turns |
+| **theme.py** | Raw palette constants, semantic role aliases, status_color() and phase_style() helpers | TCSS stylesheet, widget composition or layout |
+| **memory_status_mixin.py** | Memory status polling interval, filesystem I/O for MEMORY.md, pushing stats to panel | Widget layout or rendering, session state or agent logic |
+| **murmur_mixin.py** | Murmur timer lifecycle, text rendering to the status bar | StatusBar widget, agent state or session management |
+| **session_mixin.py** | Disk-to-timeline re-rendering for session restore, MemoryScribe re-initialization | SessionPanel widget or click dispatch, SessionLog serialization, agent logic |
+| **agent_panel.py** | AgentStatePanel widget layout, visual rendering of sidebar sections | Filesystem I/O for memory stats, agent logic or session state, theme tokens |
+| **banner.py** | WelcomeBanner widget, dashboard layout | Runtime agent state, theme tokens |
+| **history_input.py** | HistoryInput widget, file-backed history persistence | Prompt bar layout, agent dispatch or session management |
+| **session_panel.py** | SessionPanel widget, click-to-load dispatch, SessionSelected message | Session loading logic, memory scribe or filesystem layout |
+| **slash_hints.py** | SlashHints widget, fuzzy-match dropdown, command filtering | Slash command definitions or dispatch, prompt bar layout |
+| **status_bar.py** | StatusBar widget, animated spinner, model name pill rendering | Phase-to-color mapping, agent logic or status mutation |
 
 ### Tool Sandboxing & Paths
 
