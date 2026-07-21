@@ -1,0 +1,67 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What Citrine Is
+
+A local-first, terminal-based autonomous agent environment (Python 3.11+). A Textual async TUI hosts a model-agnostic ReAct loop that drives local or cloud LLMs through LiteLLM, with a five-layer memory system, background maintenance agents, and optional local voice (Kokoro TTS / Whisper STT).
+
+**`AGENTS.md` is the authoritative agentic rulebook for this repo — read it before making changes.** It contains architectural guardrails (token estimation, context management, XML boundaries, module ownership table) that codify resolved anti-patterns. Deep-dive docs live in `docs/` (`REACT_LOOP.md`, `TOOL_SYSTEM.md`, `MEMORY_SYSTEM.md`, `KERNEL.md`, `PROMPT_ARCHITECTURE.md`, `UI_CONVENTIONS.md`, `CONFIG.md`, `TTS_CONVENTIONS.md`, `STT_ENGINE.md`) — consult the relevant one before touching a subsystem.
+
+## Commands
+
+```bash
+# Setup
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt          # runtime deps
+pip install -e ".[dev]"                  # adds pytest, ruff, textual-dev
+pip install -r requirements-voice.txt    # optional TTS/STT (~1.5GB torch)
+
+# Run the TUI
+python main.py
+
+# Tests (pytest; tests/ mirrors src/ structure)
+pytest tests/                            # full suite
+pytest tests/agents/test_final_answer.py # single file
+pytest tests/agents/test_final_answer.py -k test_name  # single test
+
+# Lint
+ruff check .
+
+# Agent evaluations (LLM-as-a-Judge harness; requires a live model backend)
+PYTHONPATH=. .venv/bin/python evals/run_evals.py <model_name>
+```
+
+Run `python main.py` after major refactors to verify the UI event loop isn't frozen or crashing on startup.
+
+Testing conventions: mock all LLM network calls (`litellm.acompletion`) and filesystem writes in unit tests. The evals harness's `MockUI`/`MockScribe` stub methods must stay strictly synchronous — `agent_loop.py` calls them synchronously and async stubs silently swallow coroutines. `tests/tools/conftest.py` provides a ContextVar-aware `ToolExecutor` fixture.
+
+## Architecture
+
+The system is three concentric layers wired together in `main.py` (`CitrineOS`), which is a deliberately thin orchestrator (~800 LOC cap; self-contained features get extracted into mixins under `src/ui/mixins/`):
+
+**1. UI layer (`src/ui/`)** — Textual async TUI. The critical rule: never block the event loop. All UI updates from background threads route through `src/ui/bridge.py` (`self.ui._invoke()`); heavy I/O goes through `asyncio.to_thread()` or `@work(thread=True)`. Widgets live in `src/ui/widgets/`; `agent_panel.py` is a pure renderer fed by `memory_status_mixin.py`.
+
+**2. Agent layer (`src/agents/`)** — The ReAct loop (`agent_loop.py`) runs a bounded iteration cycle: stream → parse → dispatch tools → persist. It is decomposed into single-purpose modules (turn setup in `turn_bootstrap.py`, loop detection in `stagnation.py`, stream filtering in `stream_filters.py`, panel lifecycle in `streaming.py`, typed event storage in `session_log.py`). Each module header declares `# Owns:` / `# Does NOT own:` boundaries — read the header before modifying a file, and put logic in the module that owns it. `chat_history` is the single source of truth; `request_messages` is rebuilt from it every iteration. Background agents (Dream, Librarian, Wiki — orchestrated by `src/daemon.py`) must inherit from `src/agents/background_agent.py`.
+
+**3. Kernel layer (`src/kernel/`)** — `kernel_adapter.py` normalizes requests to Ollama/OpenAI/Gemini/OpenRouter via LiteLLM. `prompt_builder.py` assembles system prompts from `.citrine/prompts/*.md` policy files. `tool_parser.py` sanitizes JSON arguments and extracts XML tool calls.
+
+**Tools (`src/tools/`)** — `tool_executor.py` holds the `CitrineToolBox` registry, scoped via `contextvars.ContextVar` for test isolation. New tools use the `@toolbox.tool()` decorator with Pydantic-compatible annotations (`Annotated[str, Field(...)]`). Built-in tools live in `src/tools/builtin/`; the executor auto-handles path sanitization — don't do it manually. `final_answer` is the mandatory terminal tool (a "format attractor" that pulls small reasoning models out of think channels).
+
+**Memory (`src/memory/`)** — Five layers: system-prompt injection (L0), session timeline via `memory_scribe.py` + SQLite FTS5 (L1), instant user-profile edits (L2), `sqlite-vec` semantic auto-injection (L3), and the idle-triggered DreamLoop consolidation daemon (L4).
+
+**Configuration** — Runtime config in `.citrine/config.yaml` (defaults in `.citrine/config.default.yaml`); workspace capabilities (skills, MCP servers, tool policies) in `.citrine/workspace.yaml`. Loaded by `src/core/config.py`. See `docs/CONFIG.md` for every key.
+
+## Critical Guardrails (from AGENTS.md — full detail there)
+
+- **Token estimation:** all per-message estimation goes through `src/utils/llm_utils.estimate_tokens()` — never import `tiktoken` directly or inline heuristics (sole exception: `kernel_adapter.py` full-payload telemetry).
+- **Context budget:** all context-window management lives in `history.manage_context_budget()` (two phases: hollow old tool results, then drop oldest messages). Every assistant `tool_call` must keep its matching `tool` response — drop them together.
+- **XML boundaries:** static tag names only (`<tool_result>`, `<system_notice>`).
+- **Stuck-agent recovery:** the recovery turn must pass `think=False` to the kernel to keep models from burying output in `<think>` blocks.
+- **Prompt files:** when refactoring `.citrine/prompts/*.md`, isolate boundaries into `<success_criteria>` / `<failure_conditions>` tags.
+- **API stability:** preserve external method signatures when refactoring `kernel_adapter.py` / `agent_loop.py` unless explicitly asked.
+- **Dead code:** delete it entirely — no commented-out blocks.
+
+## Commit Messages
+
+Conventional Commits (`feat(scope):`, `fix(scope):`, `refactor(scope):`, `docs(scope):`, `test(scope):`) with a bulleted body explaining *why* and the impact, not restating the diff.
