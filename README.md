@@ -259,7 +259,6 @@ Citrine/
 │   ├── workspace.yaml                             # Workspace capability manifest — skills, MCP servers, and tool policies
 ├── docs/                                          # Architectural documentation and research
 │   ├── images/                                    # Diagrams and visual aids for docs
-│   ├── research/                                  # Theoretical research and background material
 │   ├── CONFIG.md                                  # Detailed reference for Citrine's configuration schema
 │   ├── KERNEL.md                                  # Documentation for the LLM kernel adapter and generation pipeline
 │   ├── MEMORY_SYSTEM.md                           # Explains the vector database, semantic memory loop, and background processes
@@ -280,10 +279,6 @@ Citrine/
 │   ├── Modelfile_gemma4_12b_citrine
 │   ├── Modelfile_ornith_9b_citrine
 │   └── Modelfile_qwen35_9b_citrine
-├── scripts/                                       # Utility scripts
-│   ├── count_doc_tokens.py
-│   ├── run_tui_web.py
-│   └── test_prompt_visibility.py
 ├── skills/                                        # Built-in skill playbooks and specialized instructions
 │   ├── creative/
 │   ├── research/
@@ -342,6 +337,7 @@ Citrine/
 │       ├── file_utils.py                          # Filesystem helpers
 │       └── llm_utils.py                           # Token estimation and encoding tools (single source of truth)
 └── tests/                                         # Pytest suite mimicking src structure
+    ├── test_daemon_logic.py                       # Tests for the idle daemon
     ├── agents/
     ├── audio/
     ├── core/
@@ -349,8 +345,7 @@ Citrine/
     ├── memory/
     ├── tools/
     │   └── conftest.py                            # ContextVar-aware ToolExecutor test fixture
-    ├── ui/
-    └── utils/
+    └── ui/
 ```
 
 ## Architecture & Documentation
