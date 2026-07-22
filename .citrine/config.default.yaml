@@ -52,6 +52,7 @@ memory:
   promotion_threshold: 100                  # Line count at which a staging file (tools/ or domain/) is flagged for Librarian promotion.
   wiki_enabled: true                        # Enable workspace wiki generation during dream cycles.
   wiki_max_source_chars: 15000              # Max chars of source material fed to the wiki generator.
+  wiki_max_retries: 3                       # Failed wiki generation attempts before the missing-wiki trigger is suppressed (until FILE_TREE.md changes).
   staging_dirs:                             # Subdirectories under .citrine/memory/ scanned for promotion candidates. 
     - tools
     - domain

@@ -143,6 +143,7 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, App
         self._active_work_group: Any = None
         self._pending_next_steps: set[str] = set()
         self._active_mode: str = "agent"
+        self._agent_busy: bool = False
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="body"):
@@ -225,6 +226,8 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, App
             status_callback=self.update_status,
             semantic_manager=self.tool_executor.semantic_manager,
             get_last_activity=lambda: self._last_activity_time,
+            is_agent_busy=lambda: self._agent_busy,
+            get_active_session_id=lambda: self.session_id,
         )
         self.daemon_task.start()
 
@@ -723,6 +726,7 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, App
     async def run_orchestrator_turn(self) -> None:
         """Delegates execution entirely to the agent's core engine, keeping the TUI thin."""
         assert self.agent is not None
+        self._agent_busy = True
         self.update_status("Working", None, None)
         try:
             await self.agent.execute_turn(
@@ -741,6 +745,11 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, App
             logger.error("Orchestrator turn failed: %s", e, exc_info=True)
             self.error(f"System Error: {e}\n{tb}")
         finally:
+            self._agent_busy = False
+            # A finished turn counts as activity: without this, a long
+            # autonomous turn leaves the input-based idle clock expired and
+            # the daemon fires seconds after the turn ends.
+            self._last_activity_time = time.time()
             self._safe_finalize_stream()
             self.update_status("Idle")
             self._reenable_input()

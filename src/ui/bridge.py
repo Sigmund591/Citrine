@@ -409,11 +409,16 @@ class UIBridgeMixin(BaseClass):
             def __init__(self, ui, msg):
                 self.ui = ui
                 self.msg = msg
+                self.prev_state = "Idle"
 
             def __enter__(self):
                 def _do():
                     status_bar = getattr(self.ui, "_status_bar", None)
                     if status_bar:
+                        # Capture on the UI thread so __exit__ restores
+                        # whatever state this context actually replaced
+                        # (e.g. a daemon's "Dreaming") instead of forcing Idle.
+                        self.prev_state = status_bar.state
                         status_bar.state = self.msg.strip() or "Working"
 
                 self.ui._invoke(_do)
@@ -423,7 +428,7 @@ class UIBridgeMixin(BaseClass):
                 def _do():
                     status_bar = getattr(self.ui, "_status_bar", None)
                     if status_bar:
-                        status_bar.state = "Idle"
+                        status_bar.state = self.prev_state
 
                 self.ui._invoke(_do)
                 return False

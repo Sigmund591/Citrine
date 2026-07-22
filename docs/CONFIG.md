@@ -193,6 +193,7 @@ Controls the DreamLoop, daemon, session management, and user profile.
 | `promotion_threshold` | int | `100` | [DreamLoop](src/agents/dream_loop.py#L27) | Line count at which a staging file is flagged for Librarian promotion. |
 | `wiki_enabled` | bool | `true` | [IdleDaemon](src/daemon.py#L135) | Enable workspace wiki generation during dream cycles. |
 | `wiki_max_source_chars` | int | `15000` | [WorkspaceWikiLoop](src/agents/wiki_loop.py#L31) | Max chars of source material fed to the wiki generator. |
+| `wiki_max_retries` | int | `3` | [IdleDaemon](src/daemon.py) | Failed wiki generation attempts before the missing-wiki trigger is suppressed until `FILE_TREE.md` changes. |
 | `staging_dirs` | list | `[tools, domain, workflows]` | [MemoryScribe](src/memory/memory_scribe.py#L30), DreamLoop | Subdirectories under `.citrine/memory/` scanned for knowledge files. |
 | `repeat_intercept_threshold` | int | `2` | [ReActAgent](src/agents/agent_loop.py#L82) | Consecutive identical tool-call sequences before stagnant loop detection fires. |
 | `daemon_check_interval` | int | `10` | [main.py](main.py#L251) | Seconds between daemon polling cycles. |

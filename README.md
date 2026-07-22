@@ -197,6 +197,7 @@ Controls the DreamLoop, daemon, session management, and user profile.
 | `promotion_threshold` | `int` | `100` | Line count for Librarian promotion |
 | `wiki_enabled` | `bool` | `true` | Enable workspace wiki generation |
 | `wiki_max_source_chars` | `int` | `15000` | Max chars of source fed to wiki generator |
+| `wiki_max_retries` | `int` | `3` | Failed wiki attempts before missing-wiki trigger pauses |
 | `staging_dirs` | `list` | `[tools, domain, workflows]` | Dirs scanned for promotion candidates |
 | `repeat_intercept_threshold` | `int` | `2` | Identical tool-calls before loop detection |
 | `daemon_check_interval` | `int` | `10` | Seconds between daemon checks |
