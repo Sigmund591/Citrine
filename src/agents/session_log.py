@@ -202,7 +202,7 @@ class SessionLog:
 
         One message per event, same order, no metadata stamping and no
         auto-framing yet. Each message is tagged with a transient `_kind`
-        field (and `_timestamp`/`_turn` for user/tool messages) so the later
+        field (and `_elapsed_ms`/`_turn` for tool messages) so the later
         pipeline steps know which events are stampable without re-deriving
         that from the projected `role` (both "user"-kind and "notice"-kind
         events project to role "user", but only "user" gets a stamp).
@@ -221,8 +221,6 @@ class SessionLog:
                     "role": "user",
                     "content": e.content,
                     "_kind": "user",
-                    "_timestamp": e.timestamp,
-                    "_turn": e.turn,
                 }
             elif e.kind == "assistant":
                 msg = {
@@ -256,11 +254,7 @@ class SessionLog:
         User, notice, and assistant messages carry no stamp and are left untouched."""
         for msg in payload:
             kind = msg.get("_kind")
-            if kind == "user":
-                msg.pop("_timestamp", None)
-                msg.pop("_turn", None)
-            elif kind == "tool":
-                msg.pop("_timestamp", None)
+            if kind == "tool":
                 turn = msg.pop("_turn", None)
                 elapsed_ms = msg.pop("_elapsed_ms", None)
                 metrics_attrs = []
