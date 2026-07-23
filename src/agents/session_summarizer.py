@@ -35,7 +35,7 @@ async def summarize_session(
     history_text = scribe.get_session_chronology()
     if not history_text or history_text == "No turns recorded.":
         if session_log.events:
-            history_text = scribe._format_chat_history(session_log.to_v1_adapter())
+            history_text = scribe.format_events(session_log.events)
         else:
             history_text = "No history available."
 

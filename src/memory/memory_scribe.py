@@ -124,28 +124,26 @@ class MemoryScribe:
 
             logging.getLogger(__name__).error(f"Failed to rebuild MEMORY.md: {e}")
 
-    def _format_chat_history(self, chat_history: list[dict]) -> str:
-        lines = []
-        lines.append("\n## Chat History")
-        for msg in chat_history:
-            if msg.get("role") == "system":
-                continue
-            role = msg.get("role", "unknown").capitalize()
-            turn = msg.get("turn")
-            msg_timestamp = msg.get("timestamp")
-            content = msg.get("raw_content", msg.get("content", ""))
+    def format_events(self, events: list) -> str:
+        """Render TurnEvents as the human-readable ## Chat History block.
 
-            if turn is not None and msg_timestamp:
-                lines.append(f"### [TURN {turn:02d}] [{msg_timestamp}] {role}")
+        Consumes SessionLog events directly (raw content, no v1 wrappers).
+        Notices render under their own label so system nudges are
+        distinguishable from real user input in turn.md and FTS text.
+        """
+        lines = ["\n## Chat History"]
+        for e in events:
+            role = "System Notice" if e.kind == "notice" else e.kind.capitalize()
+            if e.timestamp:
+                lines.append(f"### [TURN {e.turn:02d}] [{e.timestamp}] {role}")
             else:
                 lines.append(f"### {role}")
 
+            content_str = str(e.content or "")
             # Truncate extremely long tool outputs if they snuck into the timeline
-            content_str = str(content)
-            if role == "Tool":
+            if e.kind == "tool":
                 content_str = llm_utils.truncate_head(content_str, 500)
-
-            lines.append(f"{content_str}")
+            lines.append(content_str)
         return "\n".join(lines)
 
     def create_turn_context(self, turn_id: str) -> Path:
@@ -179,23 +177,19 @@ class MemoryScribe:
 
         # turn.md: only include messages from THIS turn, not the full cumulative history.
         # The full history is preserved in chat_history.json for session restoration.
-        current_turn_msgs = None
+        current_turn_events = None
         if session_log and session_log.events:
             max_turn = max((e.turn for e in session_log.events), default=0)
-            current_turn_msgs = [
+            current_turn_events = [
                 e for e in session_log.events if e.turn == max_turn
             ]
-            # Convert to dict format expected by _format_chat_history
-            from src.agents.session_log import SessionLog
-            temp_log = SessionLog(current_turn_msgs)
-            current_turn_msgs = temp_log.to_v1_adapter()
 
         lines = []
         lines.append(f"# Turn {turn_id}")
         lines.append(f"**Date:** {now.isoformat()}")
         lines.append(f"**User Goal:** {user_goal}")
-        if current_turn_msgs:
-            lines.append(self._format_chat_history(current_turn_msgs))
+        if current_turn_events:
+            lines.append(self.format_events(current_turn_events))
         try:
             def _write_files():
                 file_path.write_text("\n".join(lines), encoding="utf-8")
@@ -216,8 +210,7 @@ class MemoryScribe:
         try:
             history_text = ""
             if session_log:
-                from src.agents.session_log import SessionLog
-                history_text = self._format_chat_history(session_log.to_v1_adapter())
+                history_text = self.format_events(session_log.events)
             async with self.db.session() as conn:
                 await conn.execute(
                     "INSERT INTO turns_fts (turn_id, timestamp, user_goal, chat_history) VALUES (?, ?, ?, ?)",
