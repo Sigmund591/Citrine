@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # src/core/schemas.py
-# Version: 2
 # Purpose: Defines strict schemas for kernel request/response payloads.
 # Primary: KernelRequest, KernelResponse - Typed contracts for the LLM adapter.
 

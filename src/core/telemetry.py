@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # src/core/telemetry.py
-# Version: 2
 # Purpose: Records structured session events to JSONL telemetry sidecar files.
 # Primary: TelemetryEmitter - Appends stage events without crashing the active session.
 

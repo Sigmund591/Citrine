@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # src/tools/builtin/code_ops.py
-# Version: 2
 # Purpose: Built-in tools for code structure analysis and file operations.
 
 from src.tools.tool_executor import toolbox, get_executor

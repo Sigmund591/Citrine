@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # tests/ui/test_status_context.py
-# Version: 1
 import threading
 from unittest.mock import MagicMock
 

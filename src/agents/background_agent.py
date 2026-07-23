@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # src/agents/background_agent.py
-# Version: 1
 # Purpose: Abstract base class for all background LLM maintenance agents
 #          (DreamLoop, WorkspaceWikiLoop). Centralises KernelAdapter setup,
 #          tool-call parsing, and safety guards so each subclass only needs to

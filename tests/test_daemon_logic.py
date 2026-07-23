@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # tests/test_daemon_logic.py
-# Version: 2
 import os
 from pathlib import Path
 

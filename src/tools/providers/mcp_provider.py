@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # src/tools/providers/mcp_provider.py
-# Version: 1
 # Purpose: Dynamic provider that loads tools from an external MCP server via stdio.
 
 import asyncio

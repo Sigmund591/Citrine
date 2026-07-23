@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # src/tools/builtin/file_ops.py
-# Version: 2
 # Purpose: Built-in tools for file system operations.
 # Primary: read_file, write_file, list_dir, stat_file, patch_file.
 

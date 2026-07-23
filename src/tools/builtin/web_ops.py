@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # src/tools/builtin/web_ops.py
-# Version: 2
 # Purpose: Built-in tools for web operations.
 # Primary: web_search, fetch_url.
 

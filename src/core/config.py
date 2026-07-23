@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # src/core/config.py
-# Version: 3
 # Purpose: Singleton config loader for .citrine/config.yaml. Decoupled from KernelAdapter.
 #          Auto-generates config.yaml from config.default.yaml on first run.
 

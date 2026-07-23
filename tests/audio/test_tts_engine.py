@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # tests/core/test_tts_engine.py
-# Version: 1
 import pytest
 import sys
 from unittest.mock import MagicMock, patch

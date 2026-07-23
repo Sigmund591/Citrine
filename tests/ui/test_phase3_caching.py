@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # tests/test_phase3_caching.py
-# Version: 1
 import sys
 from pathlib import Path
 from unittest.mock import Mock, MagicMock, patch, PropertyMock

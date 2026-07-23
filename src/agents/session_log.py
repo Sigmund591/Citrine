@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # src/agents/session_log.py
-# Version: 2
 # Purpose: Typed turn-event storage and context projection pipeline.
 # Primary: SessionLog, TurnEvent
 #
@@ -10,7 +9,6 @@
 #     → _auto_frame_large_payloads → manage_context_budget → _cleanup.
 #   - Metadata stamping ([Metadata: Time=... | Turn=N] prefixes).
 #   - Auto-framing large user payloads as <context_document> blocks.
-#   - v1 adapter for legacy session migration (to_v1_adapter).
 #   - Disk serialization/deserialization (to_disk / from_disk).
 #
 # Does NOT own:
@@ -130,36 +128,6 @@ class SessionLog:
             events.append(event)
             
         return cls(events)
-
-    def to_v1_adapter(self) -> list[dict]:
-        """Temporary adapter view for components that still expect the flat list[dict]."""
-        v1_list = []
-        for e in self.events:
-            v1_msg: dict[str, Any] = {
-                "role": "user" if e.kind == "notice" else e.kind,
-                "content": e.content,  # In adapter, this might be lacking wrappers, but for now we just map
-                "timestamp": e.timestamp,
-                "turn": e.turn
-            }
-            # For notice, v1 expected the <system_notice> wrapper
-            if e.kind == "notice":
-                v1_msg["content"] = f"<system_notice>\n{e.content}\n</system_notice>"
-                
-            # raw_content was populated for user messages
-            if e.kind == "user":
-                v1_msg["raw_content"] = e.content
-
-            if e.name:
-                v1_msg["name"] = e.name
-            if e.tool_calls:
-                v1_msg["tool_calls"] = e.tool_calls
-            if e.tool_call_id:
-                v1_msg["tool_call_id"] = e.tool_call_id
-            if e.unlocked_tools:
-                v1_msg["unlocked_tools"] = e.unlocked_tools
-                
-            v1_list.append(v1_msg)
-        return v1_list
 
     def to_request(
         self,

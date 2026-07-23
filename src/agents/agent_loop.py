@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # src/agents/agent_loop.py
-# Version: 6
 # Purpose: Bounded ReAct execution loop — iterates LLM ↔ tool dispatch until
 #          the model calls `final_answer` or the budget is exhausted.
 #
@@ -25,8 +24,6 @@
 #     prompt_builder.py — no hardcoded prompt literals live here.
 #   - UI orchestration: work group lifecycle, response mounting, and
 #     scroll are handled by the bridge (present_turn_response/prepare_turn).
-#   - Special-tool UI rendering (skill labels, directory trees): owned
-#     by ToolExecutionObserver (tool_observer.py).
 #   - Session state lifecycle: callers bind sessions via
 #     tool_executor.bind_session(), not raw field mutation.
 
@@ -52,8 +49,7 @@ from src.agents.stagnation import StagnationDetector  # noqa: E402
 from src.kernel.tool_parser import sanitize_json_arguments  # noqa: E402
 
 
-from src.agents.interfaces import AgentUIBridge, ToolExecutionObserver  # noqa: E402
-from src.agents.tool_observer import UIToolObserver  # noqa: E402
+from src.agents.interfaces import AgentUIBridge  # noqa: E402
 from dataclasses import dataclass, field
 
 @dataclass
@@ -128,16 +124,11 @@ class ReActAgent:
         scribe: MemoryScribe,
         tool_registry: Any = None,
         output_folder: str = "output",
-        observer: Optional[ToolExecutionObserver] = None,
     ):
         self.kernel = kernel
         self.ui = ui
         self.scribe = scribe
         self.output_folder = output_folder
-        # Lazily default to UIToolObserver wrapping self.ui so the production
-        # path is unchanged, but callers can inject NullToolObserver or a
-        # custom observer for headless / eval runs.
-        self.observer: ToolExecutionObserver = observer if observer is not None else UIToolObserver(ui)
 
         if tool_registry is None:
             tool_registry = registry
@@ -546,7 +537,7 @@ class ReActAgent:
             if tc.get("_citrine_error"):
                 tool_name = tc.get("function", {}).get("name", "unknown")
                 tool_result = tc["_citrine_error"]
-                self.observer.on_tool_error(tc.get("id", ""), tool_name, "JSON Parse", tool_result, budget.tools_used, budget.soft_limit)
+                self._render_tool_error(tc.get("id", ""), tool_name, "JSON Parse", tool_result, budget)
                 any_errors = True
                 budget.use_tool()
                 self._append_tool_error(session_log, tc, tool_name, tool_result, timestamp, current_turn)
@@ -554,7 +545,7 @@ class ReActAgent:
                 
             if tc.get("type") == "error":
                 tool_result = f"[TOOL ERROR] {tc.get('error')}"
-                self.observer.on_tool_error(tc.get("id", ""), "system_parser", "Syntax", tool_result, budget.tools_used, budget.soft_limit)
+                self._render_tool_error(tc.get("id", ""), "system_parser", "Syntax", tool_result, budget)
                 any_errors = True
                 budget.use_tool()
                 self._append_tool_error(session_log, tc, "system_parser", tool_result, timestamp, current_turn)
@@ -602,14 +593,14 @@ class ReActAgent:
     ) -> tuple[str, list[str], bool, str]:
         """Dispatch one non-final_answer tool call end-to-end.
 
-        Registry dispatch, observer lifecycle callbacks, unlock draining, special-
+        Registry dispatch, UI lifecycle updates, unlock draining, special-
         tool UI (skill/tree), telemetry, stagnation recording, and result
         archival. Returns (result_compact, unlocked_now, is_error, target).
         """
         target = self._resolve_target(arguments_raw)
 
-        # Notify observer: tool is starting (UI creates the streaming terminal)
-        self.observer.on_tool_start(tc.get("id", ""), tool_name, target)
+        self.ui.update_status(state=f"Executing {tool_name}")
+        self.ui.create_streaming_terminal(tc.get("id", ""), tool_name, target)
 
         tool_result = self.tool_registry.dispatch(tool_name, arguments_raw)  # type: ignore
         if asyncio.iscoroutine(tool_result):
@@ -632,17 +623,15 @@ class ReActAgent:
 
         # Collect tools this call unlocked (load_skill calls unlock_tool
         # at execution time) so they land on the history entry as data.
-        unlocked_now: list[str] = []
-        if hasattr(self.tool_registry, "drain_unlock_events"):
-            unlocked_now = self.tool_registry.drain_unlock_events()
+        unlocked_now: list[str] = self.tool_registry.drain_unlock_events()
 
-        # Notify observer: tool completed, budget updated, tools unlocked
-        self.observer.on_tool_complete(tc.get("id", ""), tool_name, target, status, display_text)
-        self.observer.on_tool_budget_update(budget.tools_used, budget.soft_limit)
+        self.ui.stream_to_terminal(tc.get("id", ""), display_text)
+        self.ui.print_tool_call(tool_name, target, status)
+        self.ui.update_tool_budget(budget.tools_used, budget.soft_limit)
         for t_name in unlocked_now:
-            self.observer.on_tool_unlock(t_name)
+            self.ui.warn(f"Skill Unlocked Tool: {t_name}")
 
-        self.observer.on_special_ui(tool_name, target, status, tool_result, arguments_raw, turn_id)
+        self._render_special_tool_ui(tool_name, target, status, tool_result, arguments_raw, turn_id)
 
         if telemetry:
             telemetry.emit("CHAT_TOOL_CALL", tool_name=tool_name, target=target, status=status, output_char_count=len(tool_result))
@@ -754,6 +743,46 @@ class ReActAgent:
             pass
         return ""
 
-    # NOTE: _detect_skill_name, _should_render_tree, and _handle_special_tool_ui
-    # were moved to UIToolObserver (src/agents/tool_observer.py) in v6.
-    # The observer owns all special-tool UI rendering now.
+    # ── Special-tool UI rendering ────────────────────────────────────────
+
+    def _render_tool_error(self, call_id: str, tool_name: str, target: str, result_text: str, budget: TurnBudget) -> None:
+        """Give a failed/unparseable tool call its own terminal widget."""
+        self.ui.create_streaming_terminal(call_id, tool_name, target)
+        self.ui.stream_to_terminal(call_id, result_text)
+        self.ui.print_tool_call(tool_name, target, "error")
+        self.ui.update_tool_budget(budget.tools_used + 1, budget.soft_limit)
+
+    def _render_special_tool_ui(self, tool_name: str, target: str, status: str, result: str, arguments_raw: Any, turn_id: str) -> None:
+        """Post-tool decoration: skill label updates and directory trees."""
+        import re
+        target_clean = re.sub(r"\s*\(Lines.*?\)$", "", target)
+
+        if status == "success":
+            skill_name = self._detect_skill_name(tool_name, target_clean)
+            if skill_name is not None:
+                try:
+                    self.ui.set_turn(turn_id, skill_name.replace("-", " ").replace("_", " ").title())
+                except Exception:
+                    pass
+
+        if tool_name == "file_system_op" and status == "success" and '"action": "list"' in str(arguments_raw):
+            self.ui.print_directory_tree(target, result)
+
+    @staticmethod
+    def _detect_skill_name(tool_name: str, target_clean: str) -> Optional[str]:
+        """Return the skill name a tool call unlocked, or None if it didn't.
+
+        Tools return plain strings (see docs/TOOL_SYSTEM.md), so this infers
+        the skill from the call site: load_skill's own argument, or the
+        SKILL.md path a file_system_op read targeted.
+        """
+        if tool_name == "load_skill":
+            return target_clean
+        if (
+            tool_name == "file_system_op"
+            and "skills/" in target_clean.replace("\\", "/")
+            and target_clean.endswith("SKILL.md")
+        ):
+            parts = target_clean.replace("\\", "/").split("/")
+            return parts[-2] if len(parts) >= 2 else "Unknown"
+        return None

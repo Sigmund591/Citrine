@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # src/core/paths.py
-# Version: 1
 # Purpose: Single source of truth for Citrine's installation directory.
 #
 # Owns:

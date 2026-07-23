@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # src/tools/providers/base.py
-# Version: 1
 # Purpose: Base interface for tool providers.
 
 from abc import ABC, abstractmethod

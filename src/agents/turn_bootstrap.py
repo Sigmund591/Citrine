@@ -40,17 +40,14 @@ def replay_tool_unlocks(tool_registry: Any, session_log: Any) -> None:
     load_skill to be called again.) Discards the resulting replay events so
     they aren't misattributed to this turn's first live tool call.
     """
-    if hasattr(tool_registry, "clear_discovered_tools"):
-        tool_registry.clear_discovered_tools()
+    tool_registry.clear_discovered_tools()
 
     for event in session_log.events:
         if event.kind == "tool":
             for t_name in event.unlocked_tools or []:
-                if hasattr(tool_registry, "unlock_tool"):
-                    tool_registry.unlock_tool(str(t_name))
+                tool_registry.unlock_tool(str(t_name))
 
-    if hasattr(tool_registry, "drain_unlock_events"):
-        tool_registry.drain_unlock_events()
+    tool_registry.drain_unlock_events()
 
 
 async def bootstrap_turn(
