@@ -5,9 +5,9 @@
 #
 # Owns:
 #   - TurnEvent dataclass and the append/query API for session history.
-#   - to_request() projection pipeline: _project_to_messages → _stamp_metadata
-#     → _auto_frame_large_payloads → manage_context_budget → _cleanup.
-#   - Metadata stamping ([Metadata: Time=... | Turn=N] prefixes).
+#   - to_request() projection pipeline: _project_to_messages → manage_context_budget
+#     → _stamp_metadata → _auto_frame_large_payloads → _cleanup_internal_fields.
+#   - Metadata stamping (XML <environment> and <execution_metrics> tags).
 #   - Auto-framing large user payloads as <context_document> blocks.
 #   - Disk serialization/deserialization (to_disk / from_disk).
 #
