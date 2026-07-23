@@ -631,9 +631,7 @@ class ReActAgent:
 
         # Collect tools this call unlocked (load_skill calls unlock_tool
         # at execution time) so they land on the history entry as data.
-        unlocked_now: list[str] = []
-        if hasattr(self.tool_registry, "drain_unlock_events"):
-            unlocked_now = self.tool_registry.drain_unlock_events()
+        unlocked_now: list[str] = self.tool_registry.drain_unlock_events()
 
         # Notify observer: tool completed, budget updated, tools unlocked
         self.observer.on_tool_complete(tc.get("id", ""), tool_name, target, status, display_text)
