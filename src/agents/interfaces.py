@@ -1,14 +1,12 @@
 # Citrine v0.2.0
 # src/agents/interfaces.py
-# Purpose: UI boundary protocols for the ReAct agent.
+# Purpose: The UI boundary protocol for the ReAct agent.
 #
 # Owns:
 #   - AgentUIBridge Protocol — the complete set of UI methods the agent
 #     layer is allowed to call. Any new UI interaction must be added here
-#     first, then implemented in the TUI (src/ui/bridge.py).
-#   - ToolExecutionObserver Protocol — lightweight callback protocol for
-#     tool execution lifecycle events. Decouples _execute_single_tool_call
-#     from concrete UI; headless runs pass NullToolObserver.
+#     first, then implemented in the TUI (src/ui/bridge.py). Headless runs
+#     (evals, tests) satisfy the same protocol with a stub (MockUI).
 #
 # Does NOT own:
 #   - Widget implementations or Textual internals (src/ui/).
@@ -107,63 +105,4 @@ class AgentUIBridge(Protocol):
         clean up a dangling work group without going through the full
         present_turn_response flow.
         """
-        ...
-
-
-class ToolExecutionObserver(Protocol):
-    """Callback protocol for tool execution lifecycle events.
-
-    Decouples _execute_single_tool_call from the concrete TUI, enabling:
-      - UIToolObserver: wraps AgentUIBridge (the production path)
-      - NullToolObserver: no-ops for headless / eval runs
-      - LoggingToolObserver: file-based output for test traces
-
-    All methods must be synchronous (agent_loop calls them inline).
-    """
-
-    def on_tool_start(self, call_id: str, tool_name: str, target: str) -> None:
-        """Called before tool dispatch begins."""
-        ...
-
-    def on_tool_complete(
-        self,
-        call_id: str,
-        tool_name: str,
-        target: str,
-        status: str,
-        result_text: str,
-    ) -> None:
-        """Called after tool dispatch completes with status='success'|'error'."""
-        ...
-
-    def on_tool_budget_update(self, used: int, limit: int) -> None:
-        """Called after each tool use to update the budget display."""
-        ...
-
-    def on_tool_error(
-        self,
-        call_id: str,
-        tool_name: str,
-        target: str,
-        result_text: str,
-        tools_used: int,
-        tool_budget: int,
-    ) -> None:
-        """Called for tool-call errors that need their own terminal widget."""
-        ...
-
-    def on_tool_unlock(self, tool_name: str) -> None:
-        """Called for each tool that was unlocked by this tool call."""
-        ...
-
-    def on_special_ui(
-        self,
-        tool_name: str,
-        target: str,
-        status: str,
-        result: str,
-        arguments_raw: Any,
-        turn_id: str,
-    ) -> None:
-        """Called for tools that need special widget rendering (skill loader, dir tree)."""
         ...
