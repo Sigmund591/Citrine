@@ -90,5 +90,4 @@ def test_prompt_visibility_pipeline(tmp_path: Path):
     assert request_messages[1]["role"] == "user"
     assert "<semantic_memory_injection>" in request_messages[1]["content"]
     assert "Mock semantic memory result" in request_messages[1]["content"]
-    assert "[Metadata: Time=2026-07-04 12:00:00 | Turn=1]" in request_messages[1]["content"]
     assert "I want to see what Citrine sees" in request_messages[1]["content"]

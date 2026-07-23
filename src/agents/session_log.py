@@ -33,6 +33,7 @@ class TurnEvent:
     tool_calls: list[dict] | None = None
     tool_call_id: str | None = None
     unlocked_tools: list[str] | None = None
+    elapsed_ms: int | None = None
 
     def to_dict(self) -> dict:
         """Serialize exactly as the dataclass, excluding None values for compactness."""
@@ -135,6 +136,7 @@ class SessionLog:
         context_window: int,
         reserve_tokens: int,
         payload_token_threshold: int = 2000,
+        session_id: str | None = None,
     ) -> list[dict]:
         """Project the session log into the Litellm payload format.
 
@@ -172,7 +174,21 @@ class SessionLog:
         self._auto_frame_large_payloads(payload, payload_token_threshold)
 
         if system_content:
-            payload.insert(0, {"role": "system", "content": system_content})
+            from datetime import datetime
+            now_iso = datetime.now().strftime("%Y-%m-%dT%H:%M:%SZ")
+            current_turn = self.events[-1].turn if self.events else 0
+            
+            env_lines = [
+                "<environment>",
+                f"current_time: {now_iso}",
+                f"current_turn: {current_turn}",
+            ]
+            if session_id:
+                env_lines.append(f"session_id: {session_id}")
+            env_lines.append("</environment>")
+            
+            env_block = "\n\n" + "\n".join(env_lines)
+            payload.insert(0, {"role": "system", "content": system_content + env_block})
 
         manage_context_budget(payload, context_window, reserve_tokens)
 
@@ -220,7 +236,7 @@ class SessionLog:
                     "role": "tool",
                     "content": e.content,
                     "_kind": "tool",
-                    "_timestamp": e.timestamp,
+                    "_elapsed_ms": e.elapsed_ms,
                     "_turn": e.turn,
                 }
                 if e.name:
@@ -235,21 +251,24 @@ class SessionLog:
         return payload
 
     def _stamp_metadata(self, payload: list[dict]) -> None:
-        """Prefix user/tool message content with a `[Metadata: ...]` stamp and
-        wrap tool content in `<tool_result>` tags. Mutates in place; consumes
-        (pops) the transient `_timestamp`/`_turn` fields. Notice and assistant
-        messages carry no stamp and are left untouched."""
+        """Wrap tool content in `<tool_result>` tags and prepend `<execution_metrics>` if elapsed_ms is present.
+        User, notice, and assistant messages carry no stamp and are left untouched."""
         for msg in payload:
             kind = msg.get("_kind")
             if kind == "user":
-                msg["content"] = (
-                    f"[Metadata: Time={msg.pop('_timestamp')} | Turn={msg.pop('_turn')}]\n{msg['content']}"
-                )
+                msg.pop("_timestamp", None)
+                msg.pop("_turn", None)
             elif kind == "tool":
-                msg["content"] = (
-                    f"[Metadata: Time={msg.pop('_timestamp')} | Turn={msg.pop('_turn')}]\n"
-                    f"<tool_result>\n{msg['content']}\n</tool_result>"
-                )
+                msg.pop("_timestamp", None)
+                turn = msg.pop("_turn", None)
+                elapsed_ms = msg.pop("_elapsed_ms", None)
+                metrics_attrs = []
+                if elapsed_ms is not None:
+                    metrics_attrs.append(f'elapsed_ms="{elapsed_ms}"')
+                if turn is not None and turn > 0:
+                    metrics_attrs.append(f'turn="{turn}"')
+                elapsed_tag = f'<execution_metrics {" ".join(metrics_attrs)} />\n' if metrics_attrs else ""
+                msg["content"] = f"{elapsed_tag}<tool_result>\n{msg['content']}\n</tool_result>"
 
     def _auto_frame_large_payloads(self, payload: list[dict], payload_token_threshold: int) -> None:
         """Wrap oversized `user`-kind messages in a `<context_document>` block.

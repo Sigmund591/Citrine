@@ -1,0 +1,30 @@
+[
+    {
+        "role": "system",
+        "content": "You are Citrine... [the massive system prompt loaded from .citrine/prompts/]"
+    },
+    {
+        "role": "user",
+        "content": "[Metadata: Time=2026-07-23 01:35:06 | Turn=1]\nCheck the server status."
+    },
+    {
+        "role": "assistant",
+        "content": "",
+        "tool_calls": [
+            {
+                "id": "call_abc123",
+                "type": "function",
+                "function": {
+                    "name": "check_server",
+                    "arguments": "{}"
+                }
+            }
+        ]
+    },
+    {
+        "role": "tool",
+        "tool_call_id": "call_abc123",
+        "name": "check_server",
+        "content": "[Metadata: Time=2026-07-23 01:35:10 | Turn=1]\n<tool_result>\nCPU load is at 92%\n</tool_result>"
+    }
+]

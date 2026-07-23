@@ -349,6 +349,7 @@ class ReActAgent:
                     self.context_window,
                     self.max_output_tokens,
                     payload_token_threshold=self.payload_token_threshold,
+                    session_id=self.scribe.session_id,
                 )
 
                 loop_messages, budget_exhausted = self._prepare_iteration_messages(
@@ -561,7 +562,7 @@ class ReActAgent:
                 is_final_answer = True
                 break
 
-            result_compact, unlocked_now, is_error, target = await self._execute_single_tool_call(
+            result_compact, unlocked_now, is_error, target, elapsed_ms = await self._execute_single_tool_call(
                 tc, tool_name, arguments_raw, budget, stagnation, telemetry, turn_id
             )
 
@@ -570,6 +571,7 @@ class ReActAgent:
 
             session_log.append("tool", result_compact, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"),
                 unlocked_tools=unlocked_now or None,
+                elapsed_ms=elapsed_ms,
             )
 
         if not is_final_answer and not budget_blown:
@@ -590,21 +592,24 @@ class ReActAgent:
     async def _execute_single_tool_call(
         self, tc: dict, tool_name: str, arguments_raw: Any, budget: TurnBudget,
         stagnation: StagnationDetector, telemetry: TelemetryEmitter | None, turn_id: str,
-    ) -> tuple[str, list[str], bool, str]:
+    ) -> tuple[str, list[str], bool, str, int]:
         """Dispatch one non-final_answer tool call end-to-end.
 
         Registry dispatch, UI lifecycle updates, unlock draining, special-
         tool UI (skill/tree), telemetry, stagnation recording, and result
-        archival. Returns (result_compact, unlocked_now, is_error, target).
+        archival. Returns (result_compact, unlocked_now, is_error, target, elapsed_ms).
         """
         target = self._resolve_target(arguments_raw)
 
         self.ui.update_status(state=f"Executing {tool_name}")
         self.ui.create_streaming_terminal(tc.get("id", ""), tool_name, target)
 
+        import time
+        start_time = time.perf_counter()
         tool_result = self.tool_registry.dispatch(tool_name, arguments_raw)  # type: ignore
         if asyncio.iscoroutine(tool_result):
             tool_result = await tool_result
+        elapsed_ms = int((time.perf_counter() - start_time) * 1000)
 
         display_text = str(tool_result)
         if tool_name == "update_scratchpad" and "[SYSTEM SUCCESS]" in display_text:
@@ -640,7 +645,7 @@ class ReActAgent:
             tool_name, tool_result, self.output_folder, self.max_tool_result_chars_base
         )
 
-        return result_compact, unlocked_now, is_error, target
+        return result_compact, unlocked_now, is_error, target, elapsed_ms
 
     def _append_tool_error(self, session_log: 'SessionLog', tc: dict, tool_name: str, result: str, timestamp: str, current_turn: int):
         session_log.append("tool", result, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"))

@@ -52,6 +52,7 @@ def test_v1_to_v2_migration(tmp_path: Path):
     # Event 3: Assistant message (metadata stripped)
     assert log.events[2].kind == "assistant"
     assert log.events[2].content == "Let me run a command."
+    assert log.events[2].tool_calls is not None
     assert log.events[2].tool_calls[0]["id"] == "call_1"
     
     # Event 4: Tool message (wrapper stripped)
@@ -109,12 +110,12 @@ def test_to_request_wraps_notice_events():
 
 def test_to_request_stamps_tool_results():
     log = SessionLog()
-    log.append("tool", "raw output", _ts(), 1, name="grep", tool_call_id="c1")
+    log.append("tool", "raw output", _ts(), 1, name="grep", tool_call_id="c1", elapsed_ms=4500)
     messages = log.to_request("sys", 100000, 1500)
 
     tool_msg = messages[1]
     assert tool_msg["role"] == "tool"
-    assert tool_msg["content"].startswith("[Metadata: Time=")
+    assert '<execution_metrics elapsed_ms="4500" />' in tool_msg["content"]
     assert "<tool_result>\nraw output\n</tool_result>" in tool_msg["content"]
 
 
@@ -149,4 +150,5 @@ def test_to_request_counts_system_prompt_against_budget():
     assert "Result cleared" in tool_msgs[0]["content"]
     # System message survives trimming (pinned) and stays first.
     assert messages[0]["role"] == "system"
-    assert messages[0]["content"] == big_system
+    assert messages[0]["content"].startswith(big_system)
+    assert "<environment>" in messages[0]["content"]

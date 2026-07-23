@@ -212,7 +212,7 @@ If the model returned tool calls and the budget isn't blown:
 
 6. **Tool-result cap**: Results larger than `agent.max_tool_result_chars` are truncated before they enter the session log via `MemoryScribe.archive_if_large()`. The complete result is saved under the turn's `tool_results/` directory and the truncated result includes its path. Note: `file_system_op` with action `read` handles its own smart "Top & Tail" truncation natively and is guaranteed to stay under this limit, bypassing the generic fallback while preserving context.
 
-7. **Message assembly**: The tool result is wrapped in `<tool_result>` tags and appended to `request_messages` with the matching `tool_call_id`.
+7. **Message assembly**: The tool result is prefixed with `<execution_metrics>` tags, wrapped in `<tool_result>` tags, and appended to `request_messages` with the matching `tool_call_id`.
 
 ### 5. Loop Detection
 
@@ -289,7 +289,7 @@ The OpenAI-compatible API requires that every `tool_call` in an assistant messag
 
 ### Session-Log Request Projection
 
-`SessionLog.to_request()` projects durable `TurnEvent` records into a fresh request payload on every iteration. It attaches metadata to user and tool messages, wraps notices and tool results in static XML boundaries, and frames oversized user messages with `<context_document>` after estimating their token count. The projection then runs the sole `manage_context_budget()` pass with the system prompt included, so trimming does not alter the persisted event history.
+`SessionLog.to_request()` projects durable `TurnEvent` records into a fresh request payload on every iteration. It prepends `<execution_metrics>` to tool messages, wraps notices and tool results in static XML boundaries, and frames oversized user messages with `<context_document>` after estimating their token count. It also injects an `<environment>` anchor containing the current time, turn, and session ID into the system prompt. The projection then runs the sole `manage_context_budget()` pass with the system prompt included, so trimming does not alter the persisted event history.
 
 ---
 

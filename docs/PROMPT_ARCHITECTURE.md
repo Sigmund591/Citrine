@@ -169,7 +169,8 @@ The operational shield. This layer validates runtime stability and neutralizes a
 | --- | --- | --- |
 | Notice | `<system_notice>...</system_notice>` in a user-role message | Notices remain separate `TurnEvent` records and are not stored as user goals. |
 | Large user payload | `<context_document>...</context_document>` followed by a notice | Applied only when the estimated message size exceeds `agent.payload_token_threshold` and the content is not already framed. |
-| Tool result | `<tool_result>...</tool_result>` in a tool-role message | The tool name and `tool_call_id`, when present, remain on the message to preserve the tool-call protocol. |
+| Tool result | `<execution_metrics ... />\n<tool_result>...</tool_result>` in a tool-role message | The tool name and `tool_call_id` remain on the message. The metrics tag contains elapsed execution time and historical turn number. |
+| Environment Anchor | `<environment>...</environment>` appended to the system prompt | Contains `current_time`, `current_turn`, and `session_id` to ground the LLM temporally without per-message math tax. |
 
 This is a formatting and provenance boundary, not a claim that XML alone prevents prompt injection. The implementation does not generate randomized tag names or expose a `PromptMiddleware` component.
 

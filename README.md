@@ -46,7 +46,7 @@ Instead of relying on single-pass stochastic text generation, the agent relies o
 
 ---
 
-- 🛡️ **Native Tooling Engine**: Utilizes LiteLLM's native JSON Schema validation and `role: tool` message structures. The `ToolExecutor` is scoped via `contextvars.ContextVar` for test isolation and safe concurrent use. Tool dispatch lifecycle events flow through a `ToolExecutionObserver` protocol, enabling headless runs via `NullToolObserver` without UI mocks.
+- 🛡️ **Native Tooling Engine**: Utilizes LiteLLM's native JSON Schema validation and `role: tool` message structures. The `ToolExecutor` is scoped via `contextvars.ContextVar` for test isolation and safe concurrent use. Tool dispatch lifecycle events flow directly to the UI bridge, avoiding excessive protocol layers while still supporting headless runs.
 
 ---
 
@@ -291,13 +291,12 @@ Citrine/
 │   │   ├── background_agent.py                    # Abstract base class for background agents
 │   │   ├── dream_loop.py                          # Background consolidation daemon for memory
 │   │   ├── history.py                             # Context budget management (two-phase hollow + trim)
-│   │   ├── interfaces.py                          # AgentUIBridge and ToolExecutionObserver protocols
+│   │   ├── interfaces.py                          # AgentUIBridge protocol
 │   │   ├── session_log.py                         # Typed session events and request projection pipeline
 │   │   ├── session_summarizer.py                  # Exit-time LLM session summarization
 │   │   ├── stagnation.py                          # Hash-based tool-call loop detection
 │   │   ├── stream_filters.py                      # TTSContentFilter and ThinkTagAbsorber for streaming
 │   │   ├── streaming.py                           # Panel lifecycle, chunk batching, and stream routing
-│   │   ├── tool_observer.py                       # UIToolObserver and NullToolObserver implementations
 │   │   ├── turn_bootstrap.py                      # Pre-loop turn setup (dir creation, unlock replay, prompt assembly)
 │   │   └── wiki_loop.py                           # Background worker for summarizing workspace state
 │   ├── audio/                                     # Speech synthesis and recognition

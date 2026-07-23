@@ -44,4 +44,10 @@ Your base tools (`file_system_op`, `web_search`, etc.) are always available. Add
 - Terminal Responses: End every turn with `final_answer`.
 </system_workflow>
 
+<temporal_grounding>
+
+- System Clock: The `<environment>` tag at the end of this prompt provides the absolute `current_time`, `current_turn`, and active `session_id`.
+- Execution Metrics: Tools are prefixed with `<execution_metrics elapsed_ms="..." turn="..." />`. Evaluate this delta to determine if the environment state may have shifted while waiting for the tool to complete, or to reference explicit historical turns.
+</temporal_grounding>
+
 </system_prompt>
