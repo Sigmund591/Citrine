@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # src/agents/wiki_loop.py
-# Version: 2
 # Purpose: Generates a workspace wiki from codebase analysis (not session logs).
 #          Inherits shared scaffolding from BackgroundAgent.
 #

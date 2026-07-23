@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # tests/ui/test_bridge_adversarial.py
-# Version: 1
 import pytest
 import threading
 from unittest.mock import MagicMock

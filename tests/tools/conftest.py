@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # tests/tools/conftest.py
-# Version: 1
 # Purpose: Shared pytest fixtures for tests/tools/.
 #
 # Provides:

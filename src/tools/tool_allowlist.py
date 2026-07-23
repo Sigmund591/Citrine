@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # src/tools/tool_allowlist.py
-# Version: 1
 # Purpose: Single source of truth for the default set of unlocked tools.
 #
 # This module is the canonical list of tools available to the agent at startup,

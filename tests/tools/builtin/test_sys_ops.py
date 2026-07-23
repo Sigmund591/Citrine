@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # tests/tools/builtin/test_sys_ops.py
-# Version: 1
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 from src.tools.builtin.sys_ops import run_python_snippet, is_unshare_supported

@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # src/tools/builtin/sys_ops.py
-# Version: 2
 # Purpose: Built-in tools for system operations.
 # Primary: run_python_snippet, get_env, run_bash_command.
 

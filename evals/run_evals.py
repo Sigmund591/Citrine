@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # evals/run_evals.py
-# Version: 2
 # Purpose: Test harness for running agent evaluations with workspace seeding
 #          and FILE_TREE injection. Supports per-model runs.
 

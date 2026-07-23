@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # src/agents/interfaces.py
-# Version: 3
 # Purpose: UI boundary protocols for the ReAct agent.
 #
 # Owns:

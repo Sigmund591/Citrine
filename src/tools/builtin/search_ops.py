@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # src/tools/builtin/search_ops.py
-# Version: 2
 # Purpose: Built-in tools for search operations.
 # Primary: grep, find, semantic_search, sync_semantic_index.
 

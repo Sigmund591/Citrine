@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # tests/test_dream.py
-# Version: 1
 import asyncio
 import sys
 

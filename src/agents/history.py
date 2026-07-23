@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # src/agents/history.py
-# Version: 3
 # Purpose: Context hygiene, token-aware trimming, and history management.
 # Owns: Context window budget management (hollowing and dropping messages) and token estimation.
 # Does NOT own: The active message timeline (session_log.py), persistent session writes (memory_scribe.py), or per-turn streaming truncation (stream_filters.py).

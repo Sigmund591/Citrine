@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # evals/run_model_eval.py
-# Version: 1
 # Purpose: Run the full eval suite against all available local models
 #          and produce a comparison report.
 

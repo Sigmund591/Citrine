@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # tests/kernel/test_kernel_adapter_adversarial.py
-# Version: 1
 import pytest
 import asyncio
 from unittest.mock import AsyncMock, patch, MagicMock

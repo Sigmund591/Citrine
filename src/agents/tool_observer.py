@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # src/agents/tool_observer.py
-# Version: 2
 # Purpose: Concrete implementations of the ToolExecutionObserver protocol.
 #
 # Owns:

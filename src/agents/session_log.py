@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # src/agents/session_log.py
-# Version: 2
 # Purpose: Typed turn-event storage and context projection pipeline.
 # Primary: SessionLog, TurnEvent
 #

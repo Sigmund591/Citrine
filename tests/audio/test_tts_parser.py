@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # tests/core/test_tts_parser.py
-# Version: 1
 import builtins
 from unittest.mock import patch, mock_open
 

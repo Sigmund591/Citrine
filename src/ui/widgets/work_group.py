@@ -1,6 +1,5 @@
 # Citrine v0.2.0
 # src/ui/widgets/work_group.py
-# Version: 3
 # Purpose: Collapsible container that groups all intermediate "work" widgets
 #          (thinking, tool calls, system messages) between a user prompt and
 #          the final agent response. Allows the user to collapse the entire
