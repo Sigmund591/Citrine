@@ -95,12 +95,12 @@ class UIBridgeMixin(BaseClass):
             self._throttled_scroll(force=True)
         self._invoke(_do)
 
-    def _end_work_group(self) -> None:
+    def _end_work_group(self, final_content: str = "") -> None:
         """Finalize and collapse the current WorkGroup."""
         def _do():
             wg = getattr(self, "_active_work_group", None)
             if wg is not None:
-                wg.strip_agent_messages()
+                wg.strip_agent_messages(final_content)
                 wg.finalize()
             self._active_work_group = None
         self._invoke(_do)
@@ -148,16 +148,9 @@ class UIBridgeMixin(BaseClass):
     def present_turn_response(self, content: str, title: str = "Agent", next_steps: list[str] | None = None) -> None:
         """Signal the end of a turn with a final response to display.
 
-        If the agent response was already streamed to the timeline (via
-        stream_begin with kind="agent"), this is a no-op — the streamed
-        widget is the final response. Otherwise (e.g. final_answer tool),
-        closes the work group and mounts a pre-rendered response widget.
+        Closes the work group and mounts a pre-rendered response widget.
         """
-        if getattr(self, "_agent_streamed_to_timeline", False):
-            self._agent_streamed_to_timeline = False
-            self._end_work_group()
-            return
-        self._end_work_group()
+        self._end_work_group(final_content=content)
         self._mount_agent_response(content, title=title, next_steps=next_steps)
 
     # ── Backward-compatible public aliases (for direct callers like error handling) ──
@@ -236,11 +229,6 @@ class UIBridgeMixin(BaseClass):
     def stream_begin(
         self, title: str, kind: str = "agent", style: str = "accent"
     ) -> None:
-        # Track agent-kind streams on the calling thread for thread-safe
-        # coordination with present_turn_response (called from same thread).
-        if kind == "agent":
-            self._agent_streamed_to_timeline = True
-
         def _do():
             # Finalize the old stream before starting a new one
             if getattr(self, "_active_stream", None) is not None:
@@ -253,10 +241,9 @@ class UIBridgeMixin(BaseClass):
                     for container in self.query(".next-steps-container"):
                         container.remove()
 
-                # Mount agent response directly on the timeline
+                # Mount intermediate chatty text inside the WorkGroup to preserve chronology
                 self._active_stream = AgentMessage(title=title, style=style)
-                if getattr(self, "_timeline", None):
-                    self._timeline.mount(self._active_stream)
+                self._mount_to_work_group_or_timeline(self._active_stream)
             elif kind == "thinking":
                 self._active_stream = ThinkingMessage(title=title)
                 self._mount_to_work_group_or_timeline(self._active_stream)

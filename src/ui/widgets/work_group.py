@@ -84,16 +84,20 @@ class WorkGroup(Vertical):
             f"[{theme.TEXT_DIM}]{theme.ICON_WORK} Working... ({self._tool_count} {tool_label} · {elapsed:.1f}s)[/{theme.TEXT_DIM}]"
         )
 
-    def strip_agent_messages(self) -> None:
-        """Remove any AgentMessage children from the content container.
+    def strip_agent_messages(self, final_content: str = "") -> None:
+        """Remove the AgentMessage that matches the final response content.
 
-        Called before finalize() so the only visible copy of the final
-        response is the one mounted on the timeline via mount_agent_response().
+        Leaves intermediate chatty messages and tool-call JSON preserved 
+        chronologically inside the WorkGroup, while stripping the duplicate
+        final response before it is mounted on the timeline.
         """
+        if not final_content:
+            return
+            
         from src.ui.widgets.messages import AgentMessage
         try:
             for child in list(self._content.children):
-                if isinstance(child, AgentMessage):
+                if isinstance(child, AgentMessage) and child.content.strip() == final_content.strip():
                     child.remove()
         except Exception:
             pass

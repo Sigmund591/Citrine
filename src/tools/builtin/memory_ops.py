@@ -266,13 +266,13 @@ async def update_user_profile(
 
 
 @toolbox.tool(
-    name="update_scratchpad",
-    description="Update the live scratchpad to track 'Things I am currently working on this hour'.",
+    name="plan",
+    description="Write out an execution plan or track complex tasks. Outputs to a local plan.md file.",
 )
-async def update_scratchpad(
+async def plan(
     content: Annotated[
         str,
-        Field(description="The full markdown content to write into the scratchpad."),
+        Field(description="The full markdown content to write into the plan."),
     ],
 ) -> str:
     def _blocking_io():
@@ -284,18 +284,18 @@ async def update_scratchpad(
             if not session_id:
                 return "[ERROR] Tool execution environment is missing session_id."
 
-            scratchpad_path = (
+            plan_path = (
                 get_executor().workspace_root
                 / ".citrine"
                 / "sessions"
                 / session_id
-                / "scratchpad.md"
+                / "plan.md"
             )
-            scratchpad_path.parent.mkdir(parents=True, exist_ok=True)
+            plan_path.parent.mkdir(parents=True, exist_ok=True)
 
-            scratchpad_path.write_text(content, encoding="utf-8")
-            return "[SYSTEM SUCCESS] Successfully updated scratchpad."
+            plan_path.write_text(content, encoding="utf-8")
+            return "[SYSTEM SUCCESS] Successfully updated plan."
         except Exception as e:
-            return f"[ERROR] Could not update scratchpad: {e}"
+            return f"[ERROR] Could not update plan: {e}"
 
     return await asyncio.to_thread(_blocking_io)

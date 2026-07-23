@@ -10,7 +10,7 @@ DEFAULT_UNLOCKED_TOOLS: frozenset[str] = frozenset(
         "file_system_op",
         "query_past_sessions",
         "update_user_profile",
-        "update_scratchpad",
+        "plan",
         "load_skill",
         "list_skills",
         "list_workspaces",

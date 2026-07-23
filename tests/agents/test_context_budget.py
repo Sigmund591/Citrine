@@ -87,7 +87,7 @@ def test_phase1_hollows_old_tool_results():
 
     # The old read_file result should have been stubbed
     old_tool = messages[3]
-    assert "Result cleared" in old_tool["content"] or "playbook" in old_tool["content"]
+    assert "[Cleared]" in old_tool["content"] or "Playbook" in old_tool["content"]
 
     # The current run_command result (after last assistant) should be untouched
     current_tool = messages[5]
@@ -112,7 +112,7 @@ def test_phase1_load_skill_gets_special_stub():
     manage_context_budget(messages, context_window=context_window)
 
     stub = messages[2]["content"]
-    assert "Skill playbook was successfully loaded" in stub
+    assert "[Playbook Cleared]" in stub
 
 
 def test_phase1_tokens_cache_is_invalidated_after_hollowing():

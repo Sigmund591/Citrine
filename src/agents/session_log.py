@@ -172,21 +172,7 @@ class SessionLog:
         payload = self._project_to_messages()
 
         if system_content:
-            from datetime import datetime
-            now_iso = datetime.now().strftime("%Y-%m-%dT%H:%M:%SZ")
-            current_turn = self.events[-1].turn if self.events else 0
-            
-            env_lines = [
-                "<environment>",
-                f"current_time: {now_iso}",
-                f"current_turn: {current_turn}",
-            ]
-            if session_id:
-                env_lines.append(f"session_id: {session_id}")
-            env_lines.append("</environment>")
-            
-            env_block = "\n\n" + "\n".join(env_lines)
-            payload.insert(0, {"role": "system", "content": system_content + env_block})
+            payload.insert(0, {"role": "system", "content": system_content})
 
         manage_context_budget(payload, context_window, reserve_tokens)
 

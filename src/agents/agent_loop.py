@@ -612,11 +612,11 @@ class ReActAgent:
         elapsed_ms = int((time.perf_counter() - start_time) * 1000)
 
         display_text = str(tool_result)
-        if tool_name == "update_scratchpad" and "[SYSTEM SUCCESS]" in display_text:
+        if tool_name == "plan" and "[SYSTEM SUCCESS]" in display_text:
             try:
                 args_for_target = json.loads(arguments_raw) if isinstance(arguments_raw, str) else arguments_raw
                 if isinstance(args_for_target, dict) and "content" in args_for_target:
-                    display_text += f"\n\n--- Scratchpad Content ---\n{args_for_target['content']}"
+                    display_text += f"\n\n--- Plan Content ---\n{args_for_target['content']}"
             except Exception:
                 pass
 
@@ -739,7 +739,7 @@ class ReActAgent:
                     elif args.get("action") == "read":
                         target += " (Entire File)"
                 else:
-                    target = str(args.get("directory") or args.get("skill_name") or args.get("pattern") or args.get("func_name") or args.get("query") or "")
+                    target = str(args.get("command") or args.get("directory") or args.get("skill_name") or args.get("pattern") or args.get("func_name") or args.get("query") or "")
                 
                 if "action" in args:
                     target = f"{args['action']} {target}".strip()

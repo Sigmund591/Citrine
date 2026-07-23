@@ -122,6 +122,12 @@ class PromptBuilder:
         system_content = self._read_optional(global_prompts / "identity.md")
         if session_id:
             system_content = system_content.replace("[session_id]", session_id)
+            
+            scratchpad_yaml = self._read_optional(
+                local_citrine / "sessions" / session_id / "scratchpad.yaml"
+            ).strip()
+            if scratchpad_yaml:
+                system_content += f"\n\n<scratchpad>\n{scratchpad_yaml}\n</scratchpad>\n\n"
 
         # 2. Stable Context (Cache-Aware) - Invariants and protocols
         # AGENTS.md contains workspace-specific agent architecture rules — not needed
@@ -164,16 +170,7 @@ class PromptBuilder:
         )
 
         
-        if session_id and active_mode != "chat":
-            scratchpad_content = self._read_optional(
-                local_citrine / "sessions" / session_id / "scratchpad.md"
-            ).strip()
-            if scratchpad_content:
-                system_content += f"<active_scratchpad>\n{scratchpad_content}\n</active_scratchpad>\n\n"
-
-            scratchpad_notice = config.get("scratchpad_notice", "").strip()
-            if scratchpad_notice:
-                system_content += "\n\n" + scratchpad_notice.replace("[session_id]", session_id)
+        # Remove old scratchpad injection
 
         if active_mode in ("chat", "plan"):
             mode_block = config.get(f"mode_{active_mode}", "").strip()

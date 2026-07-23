@@ -37,6 +37,9 @@ async def _web_search(
     return await asyncio.to_thread(_blocking_io)
 
 
+import threading
+_trafilatura_lock = threading.Lock()
+
 def _fetch_url(
     url: str,
 ) -> str:
@@ -72,9 +75,10 @@ def _fetch_url(
         try:
             import trafilatura
 
-            text = trafilatura.extract(
-                html, include_comments=False, include_tables=True, favor_recall=True
-            )
+            with _trafilatura_lock:
+                text = trafilatura.extract(
+                    html, include_comments=False, include_tables=True, favor_recall=True
+                )
             if not text:
                 raise ValueError("Trafilatura returned empty.")
         except Exception:

@@ -77,6 +77,25 @@ async def bootstrap_turn(
 
     replay_tool_unlocks(tool_registry, session_log)
 
+    if session_id:
+        from datetime import datetime
+        import yaml
+        
+        now_iso = datetime.now().strftime("%Y-%m-%dT%H:%M:%SZ")
+        current_turn = session_log.events[-1].turn if session_log.events else 0
+        
+        scratchpad_data = {
+            "current_time": now_iso,
+            "current_turn": current_turn,
+            "session_id": session_id
+        }
+        
+        session_dir = install_dir / "sessions" / session_id
+        session_dir.mkdir(parents=True, exist_ok=True)
+        scratchpad_path = session_dir / "scratchpad.yaml"
+        with open(scratchpad_path, "w", encoding="utf-8") as f:
+            yaml.dump(scratchpad_data, f, default_flow_style=False, sort_keys=False)
+
     system_content = prompt_builder.build_master_index_prompt(
         workspace_root,
         install_dir,

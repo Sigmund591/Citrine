@@ -16,7 +16,8 @@ env/
 .citrine/.sys_backup/
 .citrine/memory/
 .citrine/logs
-.citrine/sessions/
+.citrine/sessions/**
+sessions/
 .citrine/config.yaml
 snapshot/
 .citrine/prompts/identity.bak

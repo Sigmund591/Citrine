@@ -31,7 +31,7 @@ def test_prompt_visibility_pipeline(tmp_path: Path):
     citrine_local.mkdir(parents=True)
     sessions_dir = citrine_local / "sessions" / "test_session_123"
     sessions_dir.mkdir(parents=True)
-    (sessions_dir / "scratchpad.md").write_text("- Working on X", encoding="utf-8")
+    (sessions_dir / "scratchpad.yaml").write_text("current_turn: 1", encoding="utf-8")
     
     pb = PromptBuilder()
     
@@ -47,9 +47,8 @@ def test_prompt_visibility_pipeline(tmp_path: Path):
     # Assert structural elements in Master Index
     assert "Mock Identity" in prompt
     assert "<success_criteria>" in prompt
-    assert "<active_scratchpad>" in prompt
-    assert "- Working on X" in prompt
-    assert "update_scratchpad" in prompt
+    assert "<scratchpad>" in prompt
+    assert "current_turn: 1" in prompt
     
     # 2. User Message & Semantic Memory Injection
     mock_semantic_results = "Mock semantic memory result"

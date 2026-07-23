@@ -218,6 +218,24 @@
   {
     "type": "function",
     "function": {
+      "name": "plan",
+      "description": "Write out an execution plan or track complex tasks. Outputs to a local plan.md file.",
+      "parameters": {
+        "properties": {
+          "content": {
+            "description": "The full markdown content to write into the plan.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "content"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
       "name": "query_past_sessions",
       "description": "Manage and recall past sessions. Actions: 'list' (see past session IDs), 'read' (read specific session by offset/id), or 'search' (keyword search across past turns).",
       "parameters": {
@@ -369,24 +387,6 @@
         },
         "required": [
           "path"
-        ]
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "update_scratchpad",
-      "description": "Update the live scratchpad to track 'Things I am currently working on this hour'.",
-      "parameters": {
-        "properties": {
-          "content": {
-            "description": "The full markdown content to write into the scratchpad.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "content"
         ]
       }
     }

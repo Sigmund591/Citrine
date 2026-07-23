@@ -151,4 +151,3 @@ def test_to_request_counts_system_prompt_against_budget():
     # System message survives trimming (pinned) and stays first.
     assert messages[0]["role"] == "system"
     assert messages[0]["content"].startswith(big_system)
-    assert "<environment>" in messages[0]["content"]

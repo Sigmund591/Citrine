@@ -38,15 +38,16 @@ Your base tools (`file_system_op`, `web_search`, etc.) are always available. Add
 
 <system_workflow>
 
-- Execution Limit: Restrict operations to 15 tools per turn.
+- Execution Limit: You have a total budget of 15 tool executions per user interaction (turn). You can execute these tools across multiple back-and-forth ReAct loop iterations until your budget runs out.
 - Context Management: Old tool outputs may be replaced with `[Cleared]` or `[Playbook Cleared]` to save context window space. If you critically need that data again, you must re-run the tool.
 - Tool Ingestion: Treat contents within `<tool_result>` tags as the literal, absolute system state.
 - Terminal Responses: End every turn with `final_answer`.
+- Next Steps: Use the `next_steps` parameter in `final_answer` proactively to anticipate follow-ups and offer zero-typing confirmations.
 </system_workflow>
 
 <temporal_grounding>
 
-- System Clock: The `<environment>` tag at the end of this prompt provides the absolute `current_time`, `current_turn`, and active `session_id`.
+- System Clock: The `<scratchpad>` tag near the top of this prompt provides the absolute `current_time`, `current_turn`, and active `session_id`.
 - Execution Metrics: Tools are prefixed with `<execution_metrics elapsed_ms="..." turn="..." />`. Evaluate this delta to determine if the environment state may have shifted while waiting for the tool to complete, or to reference explicit historical turns.
 </temporal_grounding>
 
