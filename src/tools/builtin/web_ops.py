@@ -93,7 +93,7 @@ def _fetch_url(
         text = llm_utils.truncate_head(
             text,
             20000,
-            suffix="\n\n[WARNING] Content truncated at 20,000 characters to protect get_executor() window limit.",
+            suffix="\n\n[WARNING] Content truncated at 20,000 characters to protect the context window limit.",
         )
 
         return text

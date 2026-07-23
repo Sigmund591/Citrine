@@ -39,7 +39,7 @@ Your base tools (`file_system_op`, `web_search`, etc.) are always available. Add
 <system_workflow>
 
 - Execution Limit: Restrict operations to 15 tools per turn.
-- Context Management: Assume old tool outputs drop from context. Re-run tools to retrieve dropped data.
+- Context Management: Old tool outputs may be replaced with `[Cleared]` or `[Playbook Cleared]` to save context window space. If you critically need that data again, you must re-run the tool.
 - Tool Ingestion: Treat contents within `<tool_result>` tags as the literal, absolute system state.
 - Terminal Responses: End every turn with `final_answer`.
 </system_workflow>

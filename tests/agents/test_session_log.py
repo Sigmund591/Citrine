@@ -115,7 +115,7 @@ def test_to_request_stamps_tool_results():
 
     tool_msg = messages[1]
     assert tool_msg["role"] == "tool"
-    assert '<execution_metrics elapsed_ms="4500" />' in tool_msg["content"]
+    assert '<execution_metrics elapsed_ms="4500" turn="1" />' in tool_msg["content"]
     assert "<tool_result>\nraw output\n</tool_result>" in tool_msg["content"]
 
 
@@ -147,7 +147,7 @@ def test_to_request_counts_system_prompt_against_budget():
 
     tool_msgs = [m for m in messages if m["role"] == "tool"]
     assert tool_msgs, "tool message should be hollowed, not dropped"
-    assert "Result cleared" in tool_msgs[0]["content"]
+    assert "[Cleared]" in tool_msgs[0]["content"]
     # System message survives trimming (pinned) and stays first.
     assert messages[0]["role"] == "system"
     assert messages[0]["content"].startswith(big_system)

@@ -90,9 +90,7 @@ async def load_skill(
     ],
 ) -> str:
     if get_executor() is None or not hasattr(get_executor(), "install_dir"):
-        return (
-            "[ERROR] No valid execution context available (missing install_dir)."
-        )
+        return "[ERROR] Internal system error: Tool execution environment is uninitialized. Please inform the user that Citrine must be restarted."
 
     def _blocking_io():
         # Resolve skill via the workspace manifest

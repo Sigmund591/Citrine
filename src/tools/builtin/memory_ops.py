@@ -49,7 +49,7 @@ async def query_past_sessions(
 ) -> str:
     try:
         if not hasattr(get_executor(), "workspace_root"):
-            return "[ERROR] ToolExecutor get_executor() missing workspace_root."
+            return "[ERROR] Tool execution environment is missing workspace_root."
 
         if action == "search":
             if not query:
@@ -278,11 +278,11 @@ async def update_scratchpad(
     def _blocking_io():
         try:
             if not hasattr(get_executor(), "workspace_root"):
-                return "[ERROR] ToolExecutor get_executor() missing workspace_root."
+                return "[ERROR] Tool execution environment is missing workspace_root."
 
             session_id = getattr(get_executor(), "session_id", None)
             if not session_id:
-                return "[ERROR] ToolExecutor get_executor() missing session_id."
+                return "[ERROR] Tool execution environment is missing session_id."
 
             scratchpad_path = (
                 get_executor().workspace_root

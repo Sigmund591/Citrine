@@ -170,8 +170,6 @@ class SessionLog:
         from src.agents.history import manage_context_budget
 
         payload = self._project_to_messages()
-        self._stamp_metadata(payload)
-        self._auto_frame_large_payloads(payload, payload_token_threshold)
 
         if system_content:
             from datetime import datetime
@@ -191,6 +189,9 @@ class SessionLog:
             payload.insert(0, {"role": "system", "content": system_content + env_block})
 
         manage_context_budget(payload, context_window, reserve_tokens)
+
+        self._stamp_metadata(payload)
+        self._auto_frame_large_payloads(payload, payload_token_threshold)
 
         self._cleanup_internal_fields(payload)
 

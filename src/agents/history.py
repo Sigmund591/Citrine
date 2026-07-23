@@ -84,16 +84,9 @@ def manage_context_budget(
         tool_name = m.get("name", "unknown")
 
         if tool_name == "load_skill":
-            stub = (
-                "<system_notice>Skill playbook was successfully loaded and tools were "
-                "unlocked. The playbook text has been cleared to save space. "
-                "You can still use the unlocked tools.</system_notice>"
-            )
+            stub = "[Playbook Cleared]"
         else:
-            stub = (
-                "<system_notice>Result cleared to save context space. If you critically "
-                "need this exact data again, you must re-run the tool.</system_notice>"
-            )
+            stub = "[Cleared]"
 
         m["content"] = stub
         m.pop("_tokens", None)
