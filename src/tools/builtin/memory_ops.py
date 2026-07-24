@@ -127,11 +127,11 @@ async def query_past_sessions(
                     target_session = session_dirs[-offset]
                     output = f"--- Previous Session: {target_session.name} (Offset: {offset}) ---\n\n"
 
-                # Look for scratchpad
-                scratchpad = target_session / "scratchpad.md"
-                if scratchpad.exists():
+                # Look for plan
+                plan_file = target_session / "plan.md"
+                if plan_file.exists():
                     output += (
-                        f"--- Scratchpad ---\n{scratchpad.read_text(encoding='utf-8')}\n\n"
+                        f"--- Plan ---\n{plan_file.read_text(encoding='utf-8')}\n\n"
                     )
 
                 # Read the telemetry/turns to get the final goal
@@ -194,7 +194,7 @@ async def query_past_sessions(
 
 @toolbox.tool(
     name="update_user_profile",
-    description="Update the user's permanent profile. Do NOT use as an event log or scratchpad. STYLE CONSTRAINT: Write objective facts and preferences only. Do NOT include appraisals, flattering adjectives, or judgments about the user's abilities. Edits instantly save to disk but don't appear in the current session prompt.",
+    description="Update the user's permanent profile. Do NOT use as an event log or to-do plan. STYLE CONSTRAINT: Write objective facts and preferences only. Do NOT include appraisals, flattering adjectives, or judgments about the user's abilities. Edits instantly save to disk but don't appear in the current session prompt.",
 )
 async def update_user_profile(
     action: Annotated[
