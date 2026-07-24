@@ -395,7 +395,7 @@
     "type": "function",
     "function": {
       "name": "update_user_profile",
-      "description": "Update the user's permanent profile. Do NOT use as an event log or scratchpad. STYLE CONSTRAINT: Write objective facts and preferences only. Do NOT include appraisals, flattering adjectives, or judgments about the user's abilities. Edits instantly save to disk but don't appear in the current session prompt.",
+      "description": "Update the user's permanent profile. Do NOT use as an event log or to-do plan. STYLE CONSTRAINT: Write objective facts and preferences only. Do NOT include appraisals, flattering adjectives, or judgments about the user's abilities. Edits instantly save to disk but don't appear in the current session prompt.",
       "parameters": {
         "properties": {
           "action": {

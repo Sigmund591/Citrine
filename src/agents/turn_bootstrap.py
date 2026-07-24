@@ -78,10 +78,10 @@ async def bootstrap_turn(
     replay_tool_unlocks(tool_registry, session_log)
 
     if session_id:
-        from datetime import datetime
+        from datetime import datetime, timezone
         import yaml
         
-        now_iso = datetime.now().strftime("%Y-%m-%dT%H:%M:%SZ")
+        now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         current_turn = session_log.events[-1].turn if session_log.events else 0
         
         scratchpad_data = {
@@ -90,7 +90,7 @@ async def bootstrap_turn(
             "session_id": session_id
         }
         
-        session_dir = install_dir / "sessions" / session_id
+        session_dir = workspace_root / ".citrine" / "sessions" / session_id
         session_dir.mkdir(parents=True, exist_ok=True)
         scratchpad_path = session_dir / "scratchpad.yaml"
         with open(scratchpad_path, "w", encoding="utf-8") as f:
