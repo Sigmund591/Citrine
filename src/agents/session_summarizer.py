@@ -43,7 +43,7 @@ async def summarize_session(
     if len(history_text) > max_chars:
         history_text = "... (earlier turns omitted) ...\n" + history_text[-max_chars:]
 
-    prompt = "Summarize the key events, goals, and findings from this session into a concise scratchpad log. Output ONLY the markdown text for the scratchpad."
+    prompt = "Summarize the key events, goals, and findings from this session into a concise session summary. Output ONLY the markdown text for the summary."
 
     request = KernelRequest(
         messages=[

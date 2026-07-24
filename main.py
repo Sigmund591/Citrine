@@ -527,9 +527,9 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, App
                     max_chars=exit_max_chars,
                 )
 
-                scratchpad_file = self.scribe.session_dir / "session_summary.md"
-                scratchpad_file.parent.mkdir(parents=True, exist_ok=True)
-                scratchpad_file.write_text(summary_text, encoding="utf-8")
+                summary_file = self.scribe.session_dir / "session_summary.md"
+                summary_file.parent.mkdir(parents=True, exist_ok=True)
+                summary_file.write_text(summary_text, encoding="utf-8")
         except Exception as e:
             logger.error("Failed to summarize session: %s", e)
         finally:
