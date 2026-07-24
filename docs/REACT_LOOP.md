@@ -289,7 +289,7 @@ The OpenAI-compatible API requires that every `tool_call` in an assistant messag
 
 ### Session-Log Request Projection
 
-`SessionLog.to_request()` projects durable `TurnEvent` records into a fresh request payload on every iteration. It prepends `<execution_metrics>` to tool messages, wraps notices and tool results in static XML boundaries, and frames oversized user messages with `<context_document>` after estimating their token count. It also injects an `<environment>` anchor containing the current time, turn, and session ID into the system prompt. The projection then runs the sole `manage_context_budget()` pass with the system prompt included, so trimming does not alter the persisted event history.
+`SessionLog.to_request()` projects durable `TurnEvent` records into a fresh request payload on every iteration. It prepends `<execution_metrics>` to tool messages, wraps notices and tool results in static XML boundaries, and frames oversized user messages with `<context_document>` after estimating their token count. The projection then runs the sole `manage_context_budget()` pass with the system prompt included, so trimming does not alter the persisted event history.
 
 ---
 

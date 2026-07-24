@@ -34,7 +34,3 @@ mode_plan: |
   PLANNING: Prioritize producing a detailed, structured step-by-step plan as your final_answer. Gather only the minimum context needed to plan accurately. Do not execute — plan.
   </mode>
 
-scratchpad_notice: |
-  <system_notice>
-  You have a live scratchpad at `.citrine/sessions/[session_id]/scratchpad.md`. Use `update_scratchpad` to maintain it.
-  </system_notice>

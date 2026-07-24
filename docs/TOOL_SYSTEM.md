@@ -27,7 +27,7 @@ src/tools/
     ├── file_ops.py          ← file_system_op, patch_file, apply_edits
     ├── code_ops.py          ← parse_ast, get_symbol_definition, type_check_file
     ├── search_ops.py        ← semantic index, list_skills, load_skill
-    ├── memory_ops.py        ← query_past_sessions, update_user_profile, update_scratchpad
+    ├── memory_ops.py        ← query_past_sessions, update_user_profile, plan
     ├── sys_ops.py           ← run_python_snippet, run_bash_command, get_env, final_answer, list_workspaces
     └── web_ops.py           ← web_search, read_urls
 ```
@@ -69,7 +69,7 @@ This is the in-process registry used by the ReAct loop. It wraps the CitrineTool
 
 ```python
 DEFAULT_UNLOCKED_TOOLS: frozenset[str] = frozenset({
-    "file_system_op", "query_past_sessions", "update_user_profile", "update_scratchpad",
+    "file_system_op", "query_past_sessions", "update_user_profile", "plan",
     "load_skill", "list_skills", "list_workspaces",
     "web_search", "read_urls", "final_answer", "run_python_snippet",
 })

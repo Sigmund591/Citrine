@@ -15,7 +15,7 @@ The system operates across five levels, balancing immediate context with long-te
 | **0** | System Prompt Injection | Per-turn | `PromptBuilder` injects `identity.md`, `FILE_TREE.md`, `MEMORY.md`, `USER.md`, `AGENTS.md`, scratchpad | Rebuilt every turn |
 | **0.5** | Workspace Wiki | Per-dream-cycle | `WorkspaceWikiLoop` scans codebase and generates `domain/workspace_overview.md` | Updated when idle daemon fires |
 | **1** | Session Timeline | Per-session | `MemoryScribe` writes turns to disk + SQLite FTS5 | Session directory |
-| **2** | Instant Memory | Cross-session | `update_user_profile` tool edits `USER.md`; `update_scratchpad` writes to live pad | `USER.md` + scratchpad.md |
+| **2** | Instant Memory | Cross-session | `update_user_profile` tool edits `USER.md`; `plan` writes to live `plan.md` | `USER.md` + `plan.md` |
 | **3** | Semantic Auto-Injection | Per-turn | `SemanticSearchManager` embeds the query and injects top-K memory chunks | sqlite-vec virtual table |
 | **4** | Dream Loop Consolidation | Background | `DreamLoop` + `IdleDaemon` synthesize raw sessions into permanent domain knowledge | `.citrine/memory/{domain,tools,workflows}/` |
 
@@ -145,15 +145,9 @@ Read from the *workspace root* (not `.citrine/`). This is the project's `AGENTS.
 
 ### The Scratchpad
 
-A live `scratchpad.md` at `.citrine/sessions/{session_id}/scratchpad.md`. The agent is told about it via a `<system_notice>` injected at the start of every `run_loop`:
+A live environment anchor at `.citrine/sessions/{session_id}/scratchpad.yaml`. It is maintained by the system and written out at the start of every turn by `turn_bootstrap.py`.
 
-```text
-You have a live scratchpad at .citrine/sessions/{session_id}/scratchpad.md.
-Use the update_scratchpad tool to update this scratchpad as a running list
-of 'Things I am currently working on this hour'.
-```
-
-The scratchpad's content is injected into the system prompt via `<active_scratchpad>` tags. It persists across turns within a session and is visible when recalling past sessions via `query_past_sessions`.
+The scratchpad's content is injected into the system prompt via `<scratchpad>` tags. It provides the temporal grounding context.
 
 ### File Caching
 
@@ -252,11 +246,11 @@ The persistent user profile. This is the agent's "dossier" on the user — prefe
 - **Visibility**: Changes are immediate on disk but noted as "visible next session" because `USER.md` is injected at turn start, not mid-turn.
 - **Matching**: `replace` and `remove` use substring matching. Ambiguous matches (multiple entries containing the search text) are rejected.
 
-### `update_scratchpad` → `scratchpad.md`
+### `plan` → `plan.md`
 
-A full-overwrite tool for the session's live to-do list. Unlike `update_user_profile` (which is line-based), this replaces the entire scratchpad content. Used to track "Things I am currently working on this hour."
+A full-overwrite tool for the session's live to-do list. Unlike `update_user_profile` (which is line-based), this replaces the entire plan content. Used to write out an execution plan or track complex tasks.
 
-**Location**: `.citrine/sessions/{session_id}/scratchpad.md`.
+**Location**: `.citrine/sessions/{session_id}/plan.md`.
 
 ---
 
