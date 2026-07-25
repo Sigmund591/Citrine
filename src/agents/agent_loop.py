@@ -181,7 +181,7 @@ class ReActAgent:
             on_stream_chunk=on_stream_chunk,
             on_stream_finalize=on_stream_finalize,
             on_status_change=on_status_change,
-            on_tts_speak=self._speak,
+            on_tts_speak=lambda text: self._speak(text, from_stream=True),
             stream_flush_ms=int(config.get("agent.stream_flush_ms", 150)),
             stream_telemetry_interval=int(config.get("agent.stream_telemetry_interval", 10)),
         )
@@ -198,7 +198,7 @@ class ReActAgent:
     ) -> None:
         last = session_log.events[-1] if session_log.events else None
         user_goal = last.content if last else "Chat"
-        self._last_spoken = ""
+        self._stream_spoke = False
 
         setup = await bootstrap_turn(
             self.scribe,
@@ -650,30 +650,27 @@ class ReActAgent:
     def _append_tool_error(self, session_log: 'SessionLog', tc: dict, tool_name: str, result: str, timestamp: str, current_turn: int):
         session_log.append("tool", result, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"))
 
-    def _speak(self, text: str) -> None:
+    def _speak(self, text: str, *, from_stream: bool = False) -> None:
         """Single clean-and-speak pipeline (see docs/TTS_CONVENTIONS.md).
 
-        Two callers: the StreamHandler's on_tts_speak callback (streamed
-        plain-text responses) and _handle_final_answer (final_answer arrives
-        as tool-call arguments, which the stream handler never voices).
+        Two callers:
+        - StreamHandler.on_tts_speak: streams agent plain-text → call with
+          from_stream=True so _present_final_answer can skip redundant TTS.
+        - _present_final_answer: voices the final_answer tool args (only
+          fires if the stream handler hasn't already spoken this turn).
         """
         try:
             from src.audio.tts_engine import tts
-            from src.audio.tts_parser import clean_for_tts
-            import difflib
-            
-            clean_text = clean_for_tts(text)
+            from src.audio.tts_parser import sanitize_text
+
+            clean_text = sanitize_text(text)
             if not clean_text:
                 return
-                
-            # Prevent double-speaking if the model leaks the final answer text 
-            # into the plain-text stream before copying it to the tool args.
-            last = getattr(self, "_last_spoken", "")
-            if last and difflib.SequenceMatcher(None, clean_text, last).ratio() > 0.8:
-                return
-                
-            self._last_spoken = clean_text
-            tts.speak(clean_text)
+
+            if from_stream:
+                self._stream_spoke = True
+
+            tts.speak_raw(clean_text)
         except Exception:
             pass
 
@@ -717,9 +714,13 @@ class ReActAgent:
         The bridge handles work group closing, response mounting, and scrolling.
         """
         self.ui.present_turn_response(final_text, title=self.citrine_model, next_steps=next_steps)
-        # final_answer text is never streamed as agent-kind chunks, so the
-        # stream handler's TTS path cannot voice it — this call is the only one.
-        self._speak(final_text)
+        # Skip TTS if the streaming handler already voiced text this turn.
+        # The stream handler sets _stream_spoke=True when it calls _speak(from_stream=True),
+        # which means the agent streamed its response as plain text and the final_answer
+        # tool args are redundant. If _stream_spoke is False the model went straight to
+        # a tool call without streaming, so we must voice the final_answer here.
+        if not self._stream_spoke:
+            self._speak(final_text)
 
     def _handle_final_answer(self, arguments_raw: Any, session_log: 'SessionLog', timestamp: str, current_turn: int, tool_call_id: str | None = None):
         final_text, next_steps = self._parse_final_answer_args(arguments_raw)

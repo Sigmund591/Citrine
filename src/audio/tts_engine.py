@@ -129,6 +129,30 @@ class KokoroTTS:
             if chunk:
                 self.text_queue.put(chunk)
 
+    def speak_raw(self, text: str) -> None:
+        """Push pre-sanitized text directly to the TTS pipeline.
+
+        Use this when the caller has already run sanitize_text() and wants to
+        avoid the double-sanitization overhead. speak() calls sanitize_text()
+        internally; speak_raw() skips that step entirely.
+
+        The safe entry point for raw LLM text (e.g., main.py's action_read_last
+        and the murmur mixin) remains speak().
+        """
+        if not self.enabled or not text.strip():
+            return
+
+        self._ensure_initialized()
+
+        # Clear any previous interrupt so new speech can flow
+        self._interrupt_event.clear()
+
+        # Split on paragraph boundaries and queue each chunk
+        for chunk in re.split(r"\n\n+", text):
+            chunk = chunk.strip()
+            if chunk:
+                self.text_queue.put(chunk)
+
     def flush(self) -> None:
         """Clear all pending text and audio without stopping the threads.
 

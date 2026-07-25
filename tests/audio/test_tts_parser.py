@@ -5,7 +5,6 @@ from unittest.mock import patch, mock_open
 
 from src.audio.tts_parser import (
     sanitize_text,
-    clean_for_tts,
     get_pronunciations,
 )
 
@@ -17,8 +16,8 @@ def test_xml_stripping():
 
 
 def test_url_and_email_handling():
-    """Verify URLs and email addresses are normalized/replaced correctly."""
-    assert sanitize_text("Check https://google.com for info") == "Check h t t p s colon slash slash google dot com for info"
+    """Verify URLs are replaced with placeholder and emails are normalized."""
+    assert sanitize_text("Check https://google.com for info") == "Check link provided for info"
     assert sanitize_text("Send mail to user@example.com") == "Send mail to user at example dot com"
 
 
@@ -212,6 +211,3 @@ newword: newerword
         tts_parser._LAST_MODIFIED_TIME = orig_mtime
 
 
-def test_clean_for_tts():
-    """Verify clean_for_tts maps to sanitize_text correctly."""
-    assert clean_for_tts("Some text") == sanitize_text("Some text")

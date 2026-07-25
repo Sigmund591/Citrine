@@ -109,3 +109,28 @@ def test_shutdown_semantics(clean_tts):
     assert clean_tts.worker.join.call_count == 1
     assert clean_tts.player_thread.join.call_count == 1
     assert mock_sd.stop.call_count >= 1
+
+
+@patch("src.audio.tts_parser.sanitize_text")
+def test_speak_raw_skips_sanitize(mock_sanitize, clean_tts):
+    """Verify speak_raw() does NOT call sanitize_text — it enqueues text as-is."""
+    clean_tts._ensure_initialized = MagicMock()
+
+    clean_tts.speak_raw("Already clean text\n\nParagraph two.")
+
+    # sanitize_text must never be called from speak_raw
+    mock_sanitize.assert_not_called()
+
+    assert clean_tts._ensure_initialized.call_count == 1
+    assert clean_tts.text_queue.get_nowait() == "Already clean text"
+    assert clean_tts.text_queue.get_nowait() == "Paragraph two."
+    assert clean_tts.text_queue.empty()
+
+
+def test_speak_raw_disabled(clean_tts):
+    """Verify speak_raw does nothing when TTS is disabled."""
+    clean_tts.enabled = False
+    clean_tts.speak_raw("Hello world")
+    assert clean_tts.text_queue.empty()
+    assert clean_tts._initialized is False
+

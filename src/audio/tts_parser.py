@@ -480,17 +480,14 @@ _EMAIL_PATTERN = re.compile(
 )
 
 def _expand_urls(text: str) -> str:
-    """Verbalize URL structure instead of omitting it."""
-    def replace_url(match: re.Match) -> str:
-        url = match.group(0)
-        url = url.replace("https://", "h t t p s colon slash slash ")
-        url = url.replace("http://", "h t t p colon slash slash ")
-        url = url.replace("www.", "w w w dot ")
-        url = url.replace(".", " dot ")
-        url = url.replace("/", " slash ")
-        url = url.replace("-", " dash ")
-        return url
-    return _URL_PATTERN.sub(replace_url, text)
+    """Replace URLs with a spoken placeholder.
+
+    Spelling out URLs character-by-character ("h t t p s colon slash slash...")
+    is objectively worse than a concise placeholder. Mirrors the code block
+    pattern ("Code snippet provided.") so listeners know a link existed.
+    """
+    return _URL_PATTERN.sub("link provided", text)
+
 
 def _expand_emails(text: str) -> str:
     """Segment email pronunciation."""
@@ -688,11 +685,3 @@ def sanitize_text(text: str) -> str:
 
     return result
 
-
-def clean_for_tts(text: str) -> str:
-    """Convenience wrapper that runs the full sanitization pipeline.
-
-    This replaces the old standalone clean_for_tts() in streaming.py.
-    Both streaming and direct speak() calls should use this single entry point.
-    """
-    return sanitize_text(text)
