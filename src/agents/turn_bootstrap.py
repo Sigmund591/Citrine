@@ -16,8 +16,42 @@
 
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
+
+
+def _humanize_idle_gap(prev_ts: str, now_local: datetime, threshold_seconds: int) -> Optional[str]:
+    """Return a coarse elapsed-time phrase ("4 hours") for the gap between the
+    previous event and now, or None if the gap is below threshold / unparseable.
+
+    Models infer elapsed time from token volume (Token-Time Hypothesis,
+    arXiv:2506.05790), which is blind to idle gaps that contain no tokens — the
+    hours a user is away between turns. Event timestamps are naive LOCAL time
+    (agent_loop stamps them with datetime.now()), so the gap MUST be measured
+    against a naive-local `now`, never the anchor's UTC current_time — mixing the
+    two would inject the local↔UTC offset as a phantom gap.
+
+    Coarse by floor division on purpose: the model needs "a long break happened",
+    not precision.
+    """
+    if threshold_seconds <= 0 or not prev_ts:
+        return None
+    try:
+        prev_dt = datetime.strptime(prev_ts, "%Y-%m-%d %H:%M:%S")
+    except (ValueError, TypeError):
+        return None
+    seconds = (now_local - prev_dt).total_seconds()
+    if seconds < threshold_seconds:
+        return None
+    minutes = int(seconds // 60)
+    if minutes < 60:
+        return f"{minutes} minute" + ("s" if minutes != 1 else "")
+    hours = int(seconds // 3600)
+    if hours < 24:
+        return f"{hours} hour" + ("s" if hours != 1 else "")
+    days = int(seconds // 86400)
+    return f"{days} day" + ("s" if days != 1 else "")
 
 
 @dataclass
@@ -78,17 +112,30 @@ async def bootstrap_turn(
     replay_tool_unlocks(tool_registry, session_log)
 
     if session_id:
-        from datetime import datetime, timezone
+        from datetime import timezone
         import yaml
-        
+        from src.core import config as _cfg
+
         now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         current_turn = session_log.events[-1].turn if session_log.events else 0
-        
+
         scratchpad_data = {
             "current_time": now_iso,
             "current_turn": current_turn,
-            "session_id": session_id
+            "session_id": session_id,
         }
+
+        # Surface the tokenless idle gap since the last activity of any kind, so
+        # the model can perceive "the user was away a while" — the one temporal
+        # signal the token-clock cannot recover. Measured in the events' own
+        # naive-local clock (see _humanize_idle_gap).
+        if session_log.events:
+            gap_threshold = int(_cfg.get("agent.gap_annotation_threshold_seconds", 900))
+            idle = _humanize_idle_gap(
+                session_log.events[-1].timestamp, datetime.now(), gap_threshold
+            )
+            if idle:
+                scratchpad_data["time_since_last_activity"] = idle
         
         session_dir = workspace_root / ".citrine" / "sessions" / session_id
         session_dir.mkdir(parents=True, exist_ok=True)
