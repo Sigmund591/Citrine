@@ -35,7 +35,7 @@ def test_prompt_does_not_contain_available_skills(tmp_path):
 
     assert "<available_skills>" not in prompt
     assert "</available_skills>" not in prompt
-    assert "load_skill(skill_name)" not in prompt
+    assert "load_skill(name)" not in prompt
 
 
 def test_prompt_still_includes_identity_and_agents_md(tmp_path):

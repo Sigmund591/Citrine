@@ -204,13 +204,13 @@
       "description": "Load a skill by name to unlock its tools. Example: load_skill('code-intelligence') unlocks advanced code analysis tools.",
       "parameters": {
         "properties": {
-          "skill_name": {
+          "name": {
             "description": "The name of the skill to load (e.g., 'code-intelligence', 'version-control').",
             "type": "string"
           }
         },
         "required": [
-          "skill_name"
+          "name"
         ]
       }
     }

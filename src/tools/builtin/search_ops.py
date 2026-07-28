@@ -82,7 +82,7 @@ async def list_skills() -> str:
     description="Load a skill by name to unlock its tools. Example: load_skill('code-intelligence') unlocks advanced code analysis tools.",
 )
 async def load_skill(
-    skill_name: Annotated[
+    name: Annotated[
         str,
         Field(
             description="The name of the skill to load (e.g., 'code-intelligence', 'version-control')."
@@ -100,20 +100,20 @@ async def load_skill(
 
         entry = None
         for s in manifest:
-            if str(s.get("name", "")).lower() == skill_name.lower():
+            if str(s.get("name", "")).lower() == name.lower():
                 entry = s
                 break
 
         if entry is None:
             known = ", ".join(str(s.get("name", "")) for s in manifest if s.get("name"))
             return (
-                f"[ERROR] Skill '{skill_name}' is not registered in this workspace.\n"
+                f"[ERROR] Skill '{name}' is not registered in this workspace.\n"
                 f"Registered skills: {known}"
             )
 
         rel_path = entry.get("path", "")
         if not rel_path:
-            return f"[ERROR] Skill '{skill_name}' has no path in workspace.yaml."
+            return f"[ERROR] Skill '{name}' has no path in workspace.yaml."
 
         skill_file = get_executor().install_dir / "skills" / rel_path
         if not skill_file.exists():
@@ -145,7 +145,7 @@ async def load_skill(
             )
 
             return (
-                f"[SYSTEM SUCCESS] Skill '{skill_name}' loaded!\n"
+                f"[SYSTEM SUCCESS] Skill '{name}' loaded!\n"
                 f"{unlocked_marker}\n"
                 f"DO NOT CALL load_skill FOR THIS SKILL AGAIN.\n\n"
                 f"--- {rel_path} ---\n"

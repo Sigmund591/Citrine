@@ -740,7 +740,7 @@ class ReActAgent:
                     elif args.get("action") == "read":
                         target += " (Entire File)"
                 else:
-                    target = str(args.get("command") or args.get("directory") or args.get("skill_name") or args.get("pattern") or args.get("func_name") or args.get("query") or "")
+                    target = str(args.get("command") or args.get("directory") or args.get("pattern") or args.get("func_name") or args.get("query") or args.get("name") or "")
                 
                 if "action" in args:
                     target = f"{args['action']} {target}".strip()

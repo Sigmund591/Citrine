@@ -54,7 +54,7 @@ skills:
     with patch("src.tools.builtin.search_ops.get_executor", return_value=executor), \
          patch("src.tools.tool_executor.registry", mock_registry):
         from src.tools.builtin.search_ops import load_skill
-        result = await load_skill(skill_name="version-control")
+        result = await load_skill(name="version-control")
 
     assert "[SYSTEM SUCCESS]" in result
     assert "version-control" in result
@@ -77,7 +77,7 @@ skills:
 
     with patch("src.tools.builtin.search_ops.get_executor", return_value=executor):
         from src.tools.builtin.search_ops import load_skill
-        result = await load_skill(skill_name="ascii-art")
+        result = await load_skill(name="ascii-art")
 
     assert "[ERROR]" in result
     assert "not registered" in result
@@ -104,7 +104,7 @@ skills:
     with patch("src.tools.builtin.search_ops.get_executor", return_value=executor), \
          patch("src.tools.tool_executor.registry", mock_registry):
         from src.tools.builtin.search_ops import load_skill
-        result = await load_skill(skill_name="code-intelligence")
+        result = await load_skill(name="code-intelligence")
 
     assert "[SYSTEM SUCCESS]" in result
 
@@ -117,7 +117,7 @@ async def test_load_skill_missing_manifest(tmp_path):
 
     with patch("src.tools.builtin.search_ops.get_executor", return_value=executor):
         from src.tools.builtin.search_ops import load_skill
-        result = await load_skill(skill_name="anything")
+        result = await load_skill(name="anything")
 
     assert "No skills registered" in result
 
@@ -135,7 +135,7 @@ skills:
 
     with patch("src.tools.builtin.search_ops.get_executor", return_value=executor):
         from src.tools.builtin.search_ops import load_skill
-        result = await load_skill(skill_name="ghost-skill")
+        result = await load_skill(name="ghost-skill")
 
     assert "[ERROR]" in result
     assert "not found" in result.lower()

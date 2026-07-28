@@ -309,15 +309,33 @@ async def _mkdir(
 
 @toolbox.tool(
     name="file_system_op",
-    description="Perform a file system operation. All paths are WORKSPACE-RELATIVE (e.g., 'src/main.py', not '/home/user/project/src/main.py'). Actions: read (view file contents), write (create/overwrite file), edit (search-and-replace strings in an existing file — requires 'content' formatted as one or more '<<<<<<< SEARCH\n[exact text to find]\n=======\n[text to replace with]\n>>>>>>> REPLACE' blocks), list (directory contents), stat (file metadata), rename, delete, mkdir.",
+    description="Perform a file system operation. All paths are WORKSPACE-RELATIVE (e.g., 'src/main.py', not '/home/user/project/src/main.py').",
 )
 async def file_system_op(
-    action: Literal["read", "write", "edit", "list", "stat", "rename", "delete", "mkdir"],
-    path: str,
-    content: str | None = None,
-    new_path: str | None = None,
-    start_line: int | None = None,
-    end_line: int | None = None,
+    action: Annotated[
+        Literal["read", "write", "edit", "list", "stat", "rename", "delete", "mkdir"],
+        Field(description="The operation to perform: read (view file), write (create/overwrite), edit (search-and-replace), list (directory contents), stat (file metadata), rename, delete, mkdir."),
+    ],
+    path: Annotated[
+        str,
+        Field(description="Workspace-relative path to the target file or directory."),
+    ],
+    content: Annotated[
+        str | None,
+        Field(description="Required for 'write' and 'edit'. For 'write': the full file content. For 'edit': one or more '<<<<<<< SEARCH\\n[exact text]\\n=======\\n[replacement]\\n>>>>>>> REPLACE' blocks."),
+    ] = None,
+    new_path: Annotated[
+        str | None,
+        Field(description="Required for 'rename'. The new workspace-relative path."),
+    ] = None,
+    start_line: Annotated[
+        int | None,
+        Field(description="Optional for 'read'. 1-indexed line number to start reading from."),
+    ] = None,
+    end_line: Annotated[
+        int | None,
+        Field(description="Optional for 'read'. 1-indexed line number to stop reading at (inclusive)."),
+    ] = None,
 ) -> str:
     if action == "read":
         return await _read_file(path, start_line, end_line)
