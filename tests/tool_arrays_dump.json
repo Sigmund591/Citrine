@@ -3,10 +3,11 @@
     "type": "function",
     "function": {
       "name": "file_system_op",
-      "description": "Perform a file system operation. All paths are WORKSPACE-RELATIVE (e.g., 'src/main.py', not '/home/user/project/src/main.py'). Actions: read (view file contents), write (create/overwrite file), edit (search-and-replace strings in an existing file \u2014 requires 'content' formatted as one or more '<<<<<<< SEARCH\n[exact text to find]\n=======\n[text to replace with]\n>>>>>>> REPLACE' blocks), list (directory contents), stat (file metadata), rename, delete, mkdir.",
+      "description": "Perform a file system operation. All paths are WORKSPACE-RELATIVE (e.g., 'src/main.py', not '/home/user/project/src/main.py').",
       "parameters": {
         "properties": {
           "action": {
+            "description": "The operation to perform: read (view file), write (create/overwrite), edit (search-and-replace), list (directory contents), stat (file metadata), rename, delete, mkdir.",
             "enum": [
               "read",
               "write",
@@ -20,19 +21,24 @@
             "type": "string"
           },
           "path": {
+            "description": "Workspace-relative path to the target file or directory.",
             "type": "string"
           },
           "content": {
-            "type": "string"
+            "type": "string",
+            "description": "Required for 'write' and 'edit'. For 'write': the full file content. For 'edit': one or more '<<<<<<< SEARCH\\n[exact text]\\n=======\\n[replacement]\\n>>>>>>> REPLACE' blocks."
           },
           "new_path": {
-            "type": "string"
+            "type": "string",
+            "description": "Required for 'rename'. The new workspace-relative path."
           },
           "start_line": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Optional for 'read'. 1-indexed line number to start reading from."
           },
           "end_line": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Optional for 'read'. 1-indexed line number to stop reading at (inclusive)."
           }
         },
         "required": [
