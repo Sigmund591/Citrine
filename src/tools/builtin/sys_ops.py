@@ -195,7 +195,7 @@ async def get_env() -> str:
 async def run_bash_command(
     command: Annotated[
         str,
-        Field(description="The bash command to run (e.g., 'pytest', 'npm run build')."),
+        Field(description="The bash command to run."),
     ],
 ) -> str:
     if "identity.md" in command:
@@ -255,7 +255,7 @@ async def list_workspaces() -> str:
 
 @toolbox.tool(
     name="final_answer",
-    description="Deliver your final response to the user exclusively through this tool. Ensure all intended text is submitted here.",
+    description="Deliver your final response exclusively through this tool.",
 )
 def final_answer(
     content: Annotated[
@@ -264,7 +264,7 @@ def final_answer(
     next_steps: Annotated[
         list[str], Field(
             default_factory=list, 
-            description="Actionable next steps for the user. These are rendered automatically as clickable UI buttons. Leave the list completely empty if there are no concrete next steps. The system handles the UI rendering entirely on its own, so omit any mention of 'next steps' from the `content` field."
+            description="Actionable next steps rendered as UI buttons. Leave empty if none. Omit mention of them in content."
         )
     ]
 ) -> str:

@@ -198,7 +198,6 @@ class ReActAgent:
     ) -> None:
         last = session_log.events[-1] if session_log.events else None
         user_goal = last.content if last else "Chat"
-        self._stream_spoke = False
 
         setup = await bootstrap_turn(
             self.scribe,
@@ -343,6 +342,7 @@ class ReActAgent:
 
         try:
             for iteration in range(budget.max_iterations):
+                self._stream_spoke = False
                 
                 request_messages = session_log.to_request(
                     system_content,

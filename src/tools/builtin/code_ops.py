@@ -94,7 +94,7 @@ async def get_imports(
 async def get_imported_by(
     module: Annotated[
         str,
-        Field(description="The module name to search for (e.g., 'src.core.schemas')."),
+        Field(description="The module name to search for."),
     ],
 ) -> str:
     return await asyncio.to_thread(get_executor().ast_manager.get_imported_by, module)
@@ -102,7 +102,7 @@ async def get_imported_by(
 
 @toolbox.tool(
     name="type_check_file",
-    description="Run ruff and mypy on a specific file to check for syntax and type errors.",
+    description="Run ruff and mypy on a specific file.",
 )
 async def type_check_file(
     path: Annotated[

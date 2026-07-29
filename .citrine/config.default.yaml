@@ -20,7 +20,7 @@ kernel:
   turn_tool_budget: 15                      # Maximum number of tool calls the agent can make per conversational turn.
   turn_max_iterations: 20                   # Maximum number of ReAct loop iterations (model round-trips) allowed per conversational turn.
   advanced_options:                         # Ollama specific options (hardware flags belong in the Modelfile to prevent VRAM thrashing).
-    num_keep: 256                           # Keeps this many initial prompt tokens fixed in the context cache across generation. 
+    num_keep: 8192                          # Keeps this many initial prompt tokens fixed in the context cache (safely covers identity + tool schemas). 
     keep_alive: -1                          # "-1" prevents Ollama from unloading during the polling wait between agents.
     seed: 42                                # Fixed random seed for more reproducible generations across runs.
 

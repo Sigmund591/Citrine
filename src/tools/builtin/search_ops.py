@@ -11,7 +11,7 @@ import asyncio
 
 @toolbox.tool(
     name="semantic_search",
-    description="Search the codebase using semantic meaning. Powered by Citrine's semantic index.",
+    description="Search the codebase using semantic meaning.",
 )
 async def semantic_search(
     query: str,
@@ -53,7 +53,7 @@ def _read_skills_manifest() -> list[dict] | str:
 
 @toolbox.tool(
     name="list_skills",
-    description="List available skills that unlock additional tools (e.g., version control, code analysis). Call this before working on existing files to discover tools like run_bash_command.",
+    description="List available skills that unlock additional tools. Call before working to discover capabilities.",
 )
 async def list_skills() -> str:
     """Read the workspace manifest and return a formatted skill index."""
@@ -79,7 +79,7 @@ async def list_skills() -> str:
 
 @toolbox.tool(
     name="load_skill",
-    description="Load a skill by name to unlock its tools. Example: load_skill('code-intelligence') unlocks advanced code analysis tools.",
+    description="Load a skill by name to unlock its tools.",
 )
 async def load_skill(
     name: Annotated[

@@ -131,7 +131,7 @@ async def _fetch_urls(
 
 @toolbox.tool(
     name="web_search",
-    description="Perform a web search to find information.",
+    description="Perform a web search. Append the current year for 'latest' information.",
 )
 async def web_search(
     query: str,

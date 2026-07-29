@@ -309,12 +309,12 @@ async def _mkdir(
 
 @toolbox.tool(
     name="file_system_op",
-    description="Perform a file system operation. All paths are WORKSPACE-RELATIVE (e.g., 'src/main.py', not '/home/user/project/src/main.py').",
+    description="Perform a file system operation. Paths must be WORKSPACE-RELATIVE.",
 )
 async def file_system_op(
     action: Annotated[
         Literal["read", "write", "edit", "list", "stat", "rename", "delete", "mkdir"],
-        Field(description="The operation to perform: read (view file), write (create/overwrite), edit (search-and-replace), list (directory contents), stat (file metadata), rename, delete, mkdir."),
+        Field(description="The operation to perform."),
     ],
     path: Annotated[
         str,
@@ -322,7 +322,7 @@ async def file_system_op(
     ],
     content: Annotated[
         str | None,
-        Field(description="Required for 'write' and 'edit'. For 'write': the full file content. For 'edit': one or more '<<<<<<< SEARCH\\n[exact text]\\n=======\\n[replacement]\\n>>>>>>> REPLACE' blocks."),
+        Field(description="Required for write and edit. Edit format: <<<<<<< SEARCH\\n[exact]\\n=======\\n[replace]\\n>>>>>>> REPLACE"),
     ] = None,
     new_path: Annotated[
         str | None,

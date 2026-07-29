@@ -31,7 +31,7 @@ async def query_past_sessions(
     session_id: Annotated[
         str,
         Field(
-            description="Specific session ID to recall (e.g., '20260701_015858'). Used for 'read'."
+            description="Specific session ID to recall for 'read'."
         ),
     ] = "",
     limit: Annotated[
@@ -194,7 +194,7 @@ async def query_past_sessions(
 
 @toolbox.tool(
     name="update_user_profile",
-    description="Update the user's permanent profile. Do NOT use as an event log or to-do plan. STYLE CONSTRAINT: Write objective facts and preferences only. Do NOT include appraisals, flattering adjectives, or judgments about the user's abilities. Edits instantly save to disk but don't appear in the current session prompt.",
+    description="Update the user's permanent profile. Record objective facts and preferences only. Do not use as an event log or include appraisals.",
 )
 async def update_user_profile(
     action: Annotated[
