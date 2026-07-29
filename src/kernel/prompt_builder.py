@@ -8,7 +8,7 @@
 #   - YAML frontmatter stripping from loaded files.
 #   - Hardcoded fallback constants (_DEFAULT_SUCCESS_CRITERIA*) used ONLY
 #     when the corresponding .md file is missing.
-#   - Active scratchpad content injection (reads live scratchpad.md).
+#   - Active scratchpad content injection (reads live scratchpad.yaml).
 #   - [session_id] placeholder replacement in loaded templates.
 #
 # Does NOT own:

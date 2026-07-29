@@ -63,13 +63,12 @@ Prompt caching is a critical latency and cost optimization. In Citrine, `PromptB
 │ 5. <system_file name="FILE_TREE.md">            │
 │ 6. <system_file name="MEMORY.md">               │
 │ 7. <system_file name="USER.md">                 │
-│ 8. <active_scratchpad>                          │
-│ 9. scratchpad_notice.md ([session_id] injected) │
-│ 10. mode_{chat,plan}.md (<mode> block)          │
+│ 8. <scratchpad> (Time, Turn, Session injected)  │
+│ 9. mode_{chat,plan}.md (<mode> block)           │
 └─────────────────────────────────────────────────┘
 ```
 
-By placing the rapidly changing `scratchpad.md` at the absolute end, Citrine preserves the prefix cache for the heavy invariants.
+By placing the rapidly changing `scratchpad.yaml` at the absolute end, Citrine preserves the prefix cache for the heavy invariants.
 
 All layers except `<success_criteria>`/`<failure_conditions>` are purely optional — a missing file just omits that section. Success criteria carries the terminal-contract guarantee (the model must be told to use `final_answer`), so `PromptBuilder` falls back to a hard-coded default if `success_criteria*.md` is missing or unreadable (see `tests/kernel/test_terminal_contract.py`).
 

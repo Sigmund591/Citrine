@@ -22,8 +22,7 @@ def test_prompt_visibility_pipeline(tmp_path: Path):
     prompts_dir.mkdir(parents=True)
     (prompts_dir / "identity.md").write_text("Mock Identity", encoding="utf-8")
     (prompts_dir / "os_prompts_config.yaml").write_text(
-        "success_criteria: |-\n  <success_criteria>\n  Mock criteria.\n  </success_criteria>\n"
-        "scratchpad_notice: |-\n  <system_notice>\n  Use the `update_scratchpad` tool. Session: [session_id]\n  </system_notice>",
+        "success_criteria: |-\n  <success_criteria>\n  Mock criteria.\n  </success_criteria>\n",
         encoding="utf-8",
     )
     

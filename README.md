@@ -65,7 +65,7 @@ Instead of relying on single-pass stochastic text generation, the agent relies o
 
 - 💉 **Level 0 (System Prompt Injection)**: Dynamically constructs "working memory" every turn by injecting the semantic routing table, active scratchpad, and a background-generated **Workspace Wiki** that gives the agent instant architectural orientation without parsing ASTs on cold starts.
 - 📜 **Level 1 (Session Timeline)**: Features continuous timeline logging (`MemoryScribe`) that writes raw turns to disk and indexes them in a SQLite FTS5 database for instantaneous cross-session keyword search.
-- 🕰️ **Level 2 (Instant Memory)**: The model uses a robust `update_user_profile` tool to instantly edit its permanent user profile (`USER.md`) with character budgets forcing manual curation. It also maintains a live `.citrine/sessions/[id]/scratchpad.md` as a dynamic mid-session to-do list.
+- 🕰️ **Level 2 (Instant Memory)**: The model uses a robust `update_user_profile` tool to instantly edit its permanent user profile (`USER.md`) with character budgets forcing manual curation.
 - 🧠 **Level 3 (Semantic Auto-Injection)**: The system silently embeds your query and uses `sqlite-vec` to dynamically inject the top-K most relevant codebase and documentation chunks directly into the context window during the ReAct loop.
 - 🗄️ **Level 4 (Dream Loop Consolidation)**: An asynchronous daemon acts as an automated "coffee break" janitor—synthesizing raw session logs into permanent, **Git-versioned** domain knowledge the moment you step away for 10 minutes, allowing you to track or revert her structural knowledge over time.
 
@@ -256,8 +256,7 @@ Citrine/
 │   │   ├── success_criteria_chat.md               # Chat mode success criteria (minimal)
 │   │   ├── mode_chat.md                           # Conversational mode block
 │   │   ├── mode_plan.md                           # Planning mode block
-│   │   └── scratchpad_notice.md                   # Per-session scratchpad instruction
-│   ├── workspace.yaml                             # Workspace capability manifest — skills, MCP servers, and tool policies
+│   │   └── workspace.yaml                         # Workspace capability manifest — skills, MCP servers, and tool policies
 ├── docs/                                          # Architectural documentation and research
 │   ├── images/                                    # Diagrams and visual aids for docs
 │   ├── CONFIG.md                                  # Detailed reference for Citrine's configuration schema

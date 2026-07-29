@@ -40,7 +40,7 @@ The system operates across five levels, balancing immediate context with long-te
 │   └── daemon_telemetry.log        ← Daemon lifecycle logs
 ├── sessions/
 │   ├── 20260701_015858/            ← Session ID (timestamp-based)
-│   │   ├── scratchpad.md           ← Live to-do list for this session
+│   │   ├── scratchpad.yaml         ← System-managed temporal anchor (Time, Turn, Idle Gap)
 │   │   ├── session_raw.log         ← Raw model I/O (deleted after dreaming)
 │   │   ├── .dreamed                ← Marker: DreamLoop has processed this session
 │   │   └── turns/
@@ -76,10 +76,9 @@ The order matters. LLMs exhibit both primacy bias (trusting what comes first) an
 3. MEMORY.md             ← Semantic routing table (domain knowledge index)
 4. USER.md               ← User profile (personalization)
 5. AGENTS.md             ← Project-specific rules
-6. scratchpad.md         ← Active session to-do list
+6. scratchpad.yaml       ← System-managed temporal anchor (current_time, turn, idle gap)
 7. <stop_rules>          ← Behavioral boundaries (recency)
-8. <system_time>         ← Current timestamp
-9. <semantic_memory>     ← Auto-injected vector search results (Level 3)
+8. <semantic_memory>     ← Auto-injected vector search results (Level 3)
 ```
 
 ### File Wrapping
