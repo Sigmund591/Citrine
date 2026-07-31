@@ -255,9 +255,12 @@ class MemoryScribe:
     ) -> str:
         """Writes a synthesized artifact to the output folder."""
         artifact_path = os.path.join(output_folder, safe_name)
-        try:
+        def _write():
             with open(artifact_path, "w", encoding="utf-8") as f:
                 f.write(content)
+
+        try:
+            await asyncio.to_thread(_write)
         except OSError as e:
             import logging
 
