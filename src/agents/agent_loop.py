@@ -145,6 +145,8 @@ class ReActAgent:
         self.turn_hard_tool_budget = self.kernel.config.get("turn_hard_tool_budget", self.turn_tool_budget * 2)
         self.turn_max_iterations = self.kernel.config.get("turn_max_iterations", 20)
         self.chat_temperature = self.kernel.config.get("chat_temperature", 0.5)
+        
+        self._stream_spoke = False
 
         self.repeat_intercept_threshold = int(
             config.get("memory.repeat_intercept_threshold", 2)

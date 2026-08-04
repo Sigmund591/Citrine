@@ -366,20 +366,29 @@ async def file_system_op(
 
         def _blocking_edit():
             file_content = resolved.read_text(encoding="utf-8")
-            new_content = file_content
+            
+            # Pass 1: Validation (strictly against original file content)
+            cleaned_matches = []
             for search_text, replace_text in matches:
                 if search_text.endswith("\n"):
                     search_text = search_text[:-1]
                 if replace_text.endswith("\n"):
                     replace_text = replace_text[:-1]
                 
-                if search_text in new_content:
-                    count = new_content.count(search_text)
-                    if count > 1:
-                        return f"[ERROR] Ambiguous exact match. The search block appears {count} times. Provide more context. Aborting."
-                    new_content = new_content.replace(search_text, replace_text)
-                else:
+                if search_text not in file_content:
                     return f"[ERROR] Could not match SEARCH block. Exact match failed. Ensure spacing and indents are perfect.\nRequested Search:\n{search_text}\n"
+                
+                count = file_content.count(search_text)
+                if count > 1:
+                    return f"[ERROR] Ambiguous exact match. The search block appears {count} times in the original file. Provide more context. Aborting."
+                
+                cleaned_matches.append((search_text, replace_text))
+                
+            # Pass 2: Execution
+            new_content = file_content
+            for search_text, replace_text in cleaned_matches:
+                new_content = new_content.replace(search_text, replace_text)
+                
             resolved.write_text(new_content, encoding="utf-8")
             return None
             

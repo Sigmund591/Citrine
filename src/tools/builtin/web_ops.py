@@ -74,11 +74,23 @@ def _fetch_url(
 
         try:
             import trafilatura
+            import concurrent.futures
 
-            with _trafilatura_lock:
-                text = trafilatura.extract(
-                    html, include_comments=False, include_tables=True, favor_recall=True
-                )
+            def _run_trafilatura():
+                with _trafilatura_lock:
+                    return trafilatura.extract(
+                        html, include_comments=False, include_tables=True, favor_recall=True
+                    )
+
+            executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+            future = executor.submit(_run_trafilatura)
+            try:
+                text = future.result(timeout=20)
+            except concurrent.futures.TimeoutError:
+                raise TimeoutError("Trafilatura timed out after 20 seconds.")
+            finally:
+                executor.shutdown(wait=False, cancel_futures=True)
+
             if not text:
                 raise ValueError("Trafilatura returned empty.")
         except Exception:

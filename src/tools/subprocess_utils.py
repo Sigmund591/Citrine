@@ -18,14 +18,14 @@ async def run_async_subprocess(
     Raises asyncio.TimeoutError if the timeout is reached.
     """
     if is_shell:
-        assert isinstance(cmd, str), "cmd must be a string if is_shell is True"
+        if not isinstance(cmd, str):
+            raise TypeError("cmd must be a string if is_shell is True")
         process = await asyncio.create_subprocess_shell(
             cmd, cwd=cwd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
         )
     else:
-        assert isinstance(cmd, list) or isinstance(cmd, tuple), (
-            "cmd must be a list if is_shell is False"
-        )
+        if not isinstance(cmd, (list, tuple)):
+            raise TypeError("cmd must be a list or tuple if is_shell is False")
         process = await asyncio.create_subprocess_exec(
             *cmd,
             cwd=cwd,

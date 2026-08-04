@@ -80,10 +80,12 @@ class SessionMixin:
         from pathlib import Path
         from src.memory.memory_scribe import MemoryScribe
 
-        # Import WORKSPACE_ROOT from the module that defines it (main.py)
-        import main as _main_module
+        tool_executor = getattr(self, "tool_executor", None)
+        if not tool_executor:
+            logger.error("Cannot load session: no tool_executor found on host.")
+            return
 
-        workspace_root: Path = _main_module.WORKSPACE_ROOT
+        workspace_root: Path = tool_executor.workspace_root
 
         self.update_status(f"Loading session {session_id}...")
 
