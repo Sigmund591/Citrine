@@ -104,7 +104,7 @@ def phase_style(phase: str) -> tuple[str, str]:
         return ACCENT, ICON_STREAMING
     if p.startswith("thinking"):
         return WARNING, ICON_THINKING
-    if p.startswith("executing") or p.startswith("formatting"):
+    if p.startswith("executing") or p.startswith("formatting") or p.startswith("preparing"):
         return PRIMARY, ICON_TOOL
     if p.startswith("finalizing"):
         return ACCENT, ICON_SUCCESS

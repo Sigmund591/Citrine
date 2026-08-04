@@ -149,9 +149,38 @@ class UIBridgeMixin(BaseClass):
         """Signal the end of a turn with a final response to display.
 
         Closes the work group and mounts a pre-rendered response widget.
+
+        Both operations run inside a single _invoke callback to avoid two
+        sequential call_from_thread round-trips that would block the worker
+        thread and starve the event loop between them.
         """
-        self._end_work_group(final_content=content)
-        self._mount_agent_response(content, title=title, next_steps=next_steps)
+        def _do():
+            # Phase 1: finalize work group (inlined from _end_work_group)
+            wg = getattr(self, "_active_work_group", None)
+            if wg is not None:
+                wg.strip_agent_messages(content)
+                wg.finalize()
+            self._active_work_group = None
+
+            # Phase 2: mount the response (inlined from _mount_agent_response)
+            nonlocal next_steps
+            if hasattr(self, "query"):
+                for container in self.query(".next-steps-container"):
+                    container.remove()
+
+            pending_steps = getattr(self, "_pending_next_steps", [])
+            if next_steps:
+                pending_steps = next_steps.copy()
+            elif pending_steps:
+                next_steps = pending_steps.copy()
+            setattr(self, "_pending_next_steps", pending_steps)
+
+            msg = AgentMessage(content=content, title=title, style="cyan", next_steps=next_steps)
+            if getattr(self, "_timeline", None):
+                self._timeline.mount(msg)
+            self._throttled_scroll(force=True)
+
+        self._invoke(_do)
 
     # ── Backward-compatible public aliases (for direct callers like error handling) ──
 

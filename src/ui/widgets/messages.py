@@ -89,10 +89,19 @@ class AgentMessage(Vertical):
         if self._is_prerendered:
             self.styles.opacity = 0.0
             self.styles.animate("opacity", 1.0, duration=0.3)
-            # Write pre-rendered content in one shot
+            # Write pre-rendered content in paragraph-sized chunks so the
+            # event loop stays responsive during large Markdown parses.
             if self._initial_content:
                 async def _write_initial():
-                    await self._stream.write(self._initial_content)
+                    import asyncio
+                    # Split on double-newlines (paragraph boundaries) to produce
+                    # natural Markdown blocks.  Each chunk is written and then we
+                    # yield so the UI can process input events between them.
+                    parts = self._initial_content.split("\n\n")
+                    for i, part in enumerate(parts):
+                        segment = part if i == len(parts) - 1 else part + "\n\n"
+                        await self._stream.write(segment)
+                        await asyncio.sleep(0)
                 self.call_later(_write_initial)
 
     def append_chunk(self, chunk: str) -> None:
