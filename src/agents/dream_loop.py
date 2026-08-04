@@ -254,12 +254,11 @@ class DreamLoop(BackgroundAgent):
                     name = tc["name"]
                     args = tc["args"]
 
-                    # Track source sessions
-                    source_session_ids = args.get("source_session_ids", [])
-                    for sid in source_session_ids:
-                        for s_file in session_files:
-                            if s_file.name == sid and s_file not in result.successful_sessions:
-                                result.successful_sessions.append(s_file)
+                    # Track source sessions: ignore the LLM's list to avoid hallucinated IDs.
+                    # If it produced any tool call, it successfully processed this batch.
+                    for s_file in session_files:
+                        if s_file not in result.successful_sessions:
+                            result.successful_sessions.append(s_file)
 
                     if name in ("update_user_profile", "append_user_profile"):
                         content = args.get("content", "")
