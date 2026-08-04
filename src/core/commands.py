@@ -21,7 +21,7 @@ COMMAND_REGISTRY = [
         "skill", "Switch active skill (e.g. /skill agent)", ("s",), "_cmd_skill"
     ),
     CommandDef("exit", "Quit the application", ("q", "quit"), "_cmd_exit"),
-    CommandDef("home", "Return to the main menu (Dashboard)", ("h", "home"), "_cmd_home"),
+    CommandDef("home", "Return to the main menu (Dashboard)", ("hm",), "_cmd_home"),
     CommandDef("agent", "Switch to full agentic mode with tools (default)", ("a",), "_cmd_agent"),
     CommandDef("plan", "Switch to planning mode — produce a structured plan before acting", ("p",), "_cmd_plan"),
     CommandDef("chat", "Switch to conversational mode — direct response, no tools", (), "_cmd_chat"),

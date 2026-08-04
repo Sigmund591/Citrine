@@ -303,20 +303,29 @@ class MemoryScribe:
 
                 log = SessionLog.from_disk(json_file)
 
-                # Read events by kind directly — the v1 adapter renders notices
-                # as role "user", which would pollute the goal list with system
-                # nudges and break the user_goals[idx] turn mapping below.
-                # Since chat_history.json is cumulative, user_goals[0] is always
-                # Turn 1's message. Use user_goals[idx] to get THIS turn's goal.
-                user_goals = [e.content for e in log.events if e.kind == "user"]
+                # chat_history.json is cumulative — each turn's file contains
+                # ALL events from turn 1 through turn N.  To extract THIS
+                # turn's goal we filter by the highest turn number (same
+                # pattern used by write_turn).
+                if not log.events:
+                    continue
+
+                max_turn = max(e.turn for e in log.events)
+                this_turn_events = [e for e in log.events if e.turn == max_turn]
+
+                user_goals = [
+                    e.content for e in this_turn_events if e.kind == "user"
+                ]
                 assistant_responses = [
-                    e.content for e in log.events if e.kind == "assistant" and e.content
+                    e.content
+                    for e in this_turn_events
+                    if e.kind == "assistant" and e.content
                 ]
 
                 goal = (
-                    user_goals[idx].strip()
-                    if idx < len(user_goals)
-                    else (user_goals[-1].strip() if user_goals else "Unknown Goal")
+                    user_goals[0].strip()
+                    if user_goals
+                    else "Unknown Goal"
                 )
                 response = (
                     assistant_responses[-1].strip()

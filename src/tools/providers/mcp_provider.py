@@ -3,6 +3,9 @@
 # Purpose: Dynamic provider that loads tools from an external MCP server via stdio.
 
 import asyncio
+import logging
+
+logger = logging.getLogger(__name__)
 
 from mcp.client.stdio import stdio_client, StdioServerParameters
 from mcp.client.session import ClientSession
@@ -52,7 +55,7 @@ class MCPProvider(ToolProvider):
                     # Wait for shutdown signal
                     await self._stop_event.wait()
         except Exception as e:
-            print(f"[ERROR] MCPProvider '{self.provider_name}' failed: {e}")
+            logger.error(f"[ERROR] MCPProvider '{self.provider_name}' failed: {e}")
             self._ready_event.set()
 
     async def shutdown(self) -> None:
@@ -62,7 +65,7 @@ class MCPProvider(ToolProvider):
             try:
                 await self._task
             except Exception as e:
-                print(f"[ERROR] MCPProvider '{self.provider_name}' failed to shutdown cleanly: {e}")
+                logger.error(f"[ERROR] MCPProvider '{self.provider_name}' failed to shutdown cleanly: {e}")
 
     def list_tools(self) -> list[ProviderToolDef]:
         """Return the cached tools from the MCP server."""
