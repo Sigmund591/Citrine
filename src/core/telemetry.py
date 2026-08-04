@@ -22,7 +22,7 @@ def calculate_metrics(
 class TelemetryEmitter:
     """
     Writes structured Heartbeat events to a JSONL sidecar file alongside the global state.
-    Uses asynchronous batching via a background thread to prevent blocking the UI.
+    Records events synchronously; file I/O is fast enough that it does not noticeably block the UI.
     Records errors via logging rather than silent failures.
     """
 
@@ -36,7 +36,7 @@ class TelemetryEmitter:
         self._path = turns_path / f"turn_{turn_id}_telemetry.jsonl"
 
     def emit(self, event: str, **data) -> None:
-        """Queues an event for asynchronous writing."""
+        """Writes an event synchronously to the telemetry sidecar file."""
         if not isinstance(event, str):
             logger.warning(
                 f"Invalid telemetry event type: {type(event)}. Event must be a string."

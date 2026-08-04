@@ -49,7 +49,7 @@ async def get_file_outline(
     ],
 ) -> str:
     try:
-        resolved = get_executor().resolve_file(path)
+        _ = get_executor().resolve_file(path)
     except FileNotFoundError as e:
         return str(e)
     return await asyncio.to_thread(get_executor().ast_manager.get_file_outline, path)
@@ -66,7 +66,7 @@ async def read_symbol(
     ],
 ) -> str:
     try:
-        resolved = get_executor().resolve_file(path)
+        _ = get_executor().resolve_file(path)
     except FileNotFoundError as e:
         return str(e)
     return await asyncio.to_thread(get_executor().ast_manager.read_symbol, path, symbol_name)
@@ -81,7 +81,7 @@ async def get_imports(
     ],
 ) -> str:
     try:
-        resolved = get_executor().resolve_file(path)
+        _ = get_executor().resolve_file(path)
     except FileNotFoundError as e:
         return str(e)
     return await asyncio.to_thread(get_executor().ast_manager.get_imports, path)

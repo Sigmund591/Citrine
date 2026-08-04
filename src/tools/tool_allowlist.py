@@ -4,6 +4,11 @@
 #
 # This module is the canonical list of tools available to the agent at startup,
 # before any skill is loaded.
+#
+# Note: Tools like `run_bash_command` and all code intelligence tools 
+# (`get_project_outline`, etc.) are intentionally omitted here. They are 
+# gated behind explicit skill loads (e.g. `load_skill("terminal-ops")`) 
+# to keep the default context lean and safe.
 
 DEFAULT_UNLOCKED_TOOLS: frozenset[str] = frozenset(
     {
