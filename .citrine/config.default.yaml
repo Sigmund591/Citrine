@@ -64,6 +64,7 @@ memory:
   user_profile_max_chars: 4096              # Hard cap on USER.md character count. Power users may want more.
   session_search_limit: 5                   # Number of FTS results returned by session_manager search.
   semantic:                                 # Semantic search / indexing settings.
+    embedding_dimensions: 768               # Must match your embedding model's output size. nomic-embed-text = 768. Change if you swap models.
     max_indexed_files: 500                  # Cap on files indexed. Monorepos need higher, small projects need lower.
     embedding_batch_size: 50                # Batching for embedding API calls. Affects memory/speed tradeoff.
     default_top_k: 5                        # Default number of results returned from semantic search.

@@ -22,6 +22,9 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+# Key used to persist the active embedding dimension in _citrine_meta.
+_META_KEY_VEC_DIM = "vec_dimensions"
+
 
 class DatabaseManager:
     def __init__(self, workspace_root: Path):
@@ -60,7 +63,70 @@ class DatabaseManager:
         finally:
             await conn.close()
 
+    # ── Schema helpers ──────────────────────────────────────────────────
+
+    def _configured_vec_dimensions(self) -> int:
+        """Read the desired embedding dimension from config (default 768)."""
+        from src.core import config as citrine_config
+        return int(citrine_config.get("memory.semantic.embedding_dimensions", 768))
+
+    async def _get_stored_vec_dimensions(self, conn: aiosqlite.Connection) -> int | None:
+        """Return the dimension recorded in _citrine_meta, or None if unset."""
+        try:
+            async with conn.execute(
+                "SELECT value FROM _citrine_meta WHERE key = ?",
+                (_META_KEY_VEC_DIM,),
+            ) as cursor:
+                row = await cursor.fetchone()
+                return int(row["value"]) if row else None
+        except Exception:
+            # Table doesn't exist yet — first run.
+            return None
+
+    async def _set_stored_vec_dimensions(self, conn: aiosqlite.Connection, dim: int) -> None:
+        """Persist the active dimension in _citrine_meta."""
+        await conn.execute(
+            "INSERT OR REPLACE INTO _citrine_meta (key, value) VALUES (?, ?)",
+            (_META_KEY_VEC_DIM, str(dim)),
+        )
+
+    async def _rebuild_vector_tables(self, conn: aiosqlite.Connection, dim: int) -> None:
+        """Drop and recreate all vector-related tables for a new dimension.
+
+        This invalidates the entire semantic index — a full re-sync
+        (via ``SemanticSearchManager.sync_index()``) is required afterward.
+        """
+        logger.warning(
+            "Embedding dimension changed to %d — rebuilding vector tables. "
+            "Run sync_semantic_index to re-populate.", dim
+        )
+        # Order matters: drop dependents first.
+        await conn.execute("DROP TRIGGER IF EXISTS cascade_vec_chunks")
+        await conn.execute("DROP TABLE IF EXISTS vec_chunks")
+        await conn.execute("DELETE FROM semantic_chunks")
+        await conn.execute("DELETE FROM indexed_files")
+
+    # ── Main schema entry-point ─────────────────────────────────────────
+
     async def _init_schema(self, conn: aiosqlite.Connection):
+        configured_dim = self._configured_vec_dimensions()
+
+        # Metadata table — lightweight key/value store for schema versioning.
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS _citrine_meta (
+                key   TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
+        """)
+
+        # Check for dimension mismatch against previous runs.
+        stored_dim = await self._get_stored_vec_dimensions(conn)
+        if stored_dim is not None and stored_dim != configured_dim:
+            await self._rebuild_vector_tables(conn, configured_dim)
+
+        # Persist the active dimension so future runs can detect changes.
+        await self._set_stored_vec_dimensions(conn, configured_dim)
+
         # Table: indexed_files
         await conn.execute("""
             CREATE TABLE IF NOT EXISTS indexed_files (
@@ -81,10 +147,10 @@ class DatabaseManager:
             );
         """)
 
-        # Virtual Table: vec_chunks (assuming 768 dimensions for nomic-embed-text)
-        await conn.execute("""
+        # Virtual Table: vec_chunks — dimension driven by config.
+        await conn.execute(f"""
             CREATE VIRTUAL TABLE IF NOT EXISTS vec_chunks USING vec0(
-                chunk_embedding float[768]
+                chunk_embedding float[{configured_dim}]
             );
         """)
 
