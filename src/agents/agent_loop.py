@@ -381,7 +381,6 @@ class ReActAgent:
                     self.ui.update_status(state="Thinking")
                 else:
                     self.ui.update_status(state="Finalizing")
-                await asyncio.sleep(0)  # yield so the status bar can repaint
 
                 (
                     raw_text,
@@ -408,7 +407,6 @@ class ReActAgent:
 
                 if tool_calls and not budget.hard_exhausted:
                     self.ui.update_status(state="Executing")
-                    await asyncio.sleep(0)  # yield so the status bar can repaint
                     ctx.iteration = iteration
                     ctx.timestamp = timestamp
                     ctx.current_turn = current_turn
@@ -606,7 +604,6 @@ class ReActAgent:
 
         self.ui.update_status(state=f"Executing {tool_name}")
         self.ui.create_streaming_terminal(tc.get("id", ""), tool_name, target)
-        await asyncio.sleep(0)  # yield so the status bar and terminal widget can repaint
 
         import time
         start_time = time.perf_counter()

@@ -117,7 +117,7 @@ These rules codify anti-patterns that were identified and resolved. Do not reint
 ### Main.py Discipline
 
 - **Extract, don't expand:** `main.py` (`CitrineOS`) should stay under ~800 LOC. If adding a self-contained feature (50+ lines), extract it into a mixin under `src/ui/mixins/` and add it to the `CitrineOS` MRO. Existing mixins: `UIBridgeMixin`, `MurmurMixin`, `SessionMixin`.
-- **No blocking in the event loop (CRITICAL):** Keep Textual's async event loop fully unblocked at all times. Background threads must route UI updates through `src/ui/bridge.py` using `self.ui._invoke()`. Wrap heavy I/O (like file writes) in `asyncio.to_thread()` or `@work(thread=True)`.
+- **Worker thread for the agent loop (CRITICAL):** `run_orchestrator_turn` runs inside a `@work(exclusive=True, thread=True)` worker — a real OS thread, NOT an async task on the event loop. All UI mutations from the worker MUST go through `src/ui/bridge.py` using `self.ui._invoke()`, which detects the worker thread and marshals via `call_from_thread()`. Never mutate widgets, reactives, or DOM directly from the worker thread. `ContextVar`s (e.g. `_executor_var` in `tool_executor.py`) do NOT propagate across threads — set them explicitly at the top of the worker.
 
 ### History Management
 

@@ -721,10 +721,16 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, App
             pass
         self._active_worker = self.run_orchestrator_turn()
 
-    @work(exclusive=True)
+    @work(exclusive=True, thread=True)
     async def run_orchestrator_turn(self) -> None:
         """Delegates execution entirely to the agent's core engine, keeping the TUI thin."""
         assert self.agent is not None
+        # Propagate the ToolExecutor ContextVar into the worker thread.
+        # ContextVars don't cross thread boundaries, so the worker starts
+        # with an empty context.  Without this, every tool dispatch raises
+        # "ToolExecutor not initialized".
+        from src.tools.tool_executor import _executor_var
+        _executor_var.set(self.tool_executor)
         self._agent_busy = True
         self.update_status("Working", None, None)
         try:
@@ -771,16 +777,18 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, App
             self._status_bar.turn_display = self.turn_count
 
     def _reenable_input(self) -> None:
-        if self._history_input:
-            self._history_input.disabled = False
-            self._history_input.placeholder = "Ask anything… (Shift+Enter for multiline)"
-            self._history_input.focus()
-        # Remove working indicator from prompt bar
-        try:
-            prompt_bar = self.query_one("#prompt-bar")
-            prompt_bar.remove_class("-working")
-        except Exception:
-            pass
+        def _do():
+            if self._history_input:
+                self._history_input.disabled = False
+                self._history_input.placeholder = "Ask anything… (Shift+Enter for multiline)"
+                self._history_input.focus()
+            # Remove working indicator from prompt bar
+            try:
+                prompt_bar = self.query_one("#prompt-bar")
+                prompt_bar.remove_class("-working")
+            except Exception:
+                pass
+        self._invoke(_do)
 
     # ── Session Management ──────────────────────────────────────────────────
 

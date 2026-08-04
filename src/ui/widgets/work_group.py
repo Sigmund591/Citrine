@@ -99,8 +99,11 @@ class WorkGroup(Vertical):
             for child in list(self._content.children):
                 if isinstance(child, AgentMessage) and child.content.strip() == final_content.strip():
                     child.remove()
-        except Exception:
-            pass
+        except Exception as e:
+            import logging
+            logging.getLogger("citrine.ui.work_group").debug(
+                "strip_agent_messages failed: %s", e, exc_info=True
+            )
 
     def finalize(self) -> None:
         """Mark the work group as complete and collapse it."""

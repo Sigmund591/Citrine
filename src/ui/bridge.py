@@ -1,6 +1,7 @@
 # Citrine v0.2.0
 # src/ui/bridge.py
-# Purpose: UI Bridge Mixin to handle UI orchestration updates off the main thread.
+# Purpose: UI Bridge Mixin — thread-safe UI update routing from the agent
+#          worker thread to the Textual event loop.
 #
 # Owns:
 #   - Thread-safe updates to the Textual UI.
@@ -114,8 +115,9 @@ class UIBridgeMixin(BaseClass):
         def _do():
             nonlocal next_steps
             # Remove any lingering next-steps containers from previous messages
-            if hasattr(self, "query"):
-                for container in self.query(".next-steps-container"):
+            timeline = getattr(self, "_timeline", None)
+            if timeline is not None:
+                for container in timeline.query(".next-steps-container"):
                     container.remove()
 
             pending_steps = getattr(self, "_pending_next_steps", [])
@@ -164,8 +166,9 @@ class UIBridgeMixin(BaseClass):
 
             # Phase 2: mount the response (inlined from _mount_agent_response)
             nonlocal next_steps
-            if hasattr(self, "query"):
-                for container in self.query(".next-steps-container"):
+            timeline = getattr(self, "_timeline", None)
+            if timeline is not None:
+                for container in timeline.query(".next-steps-container"):
                     container.remove()
 
             pending_steps = getattr(self, "_pending_next_steps", [])
@@ -266,8 +269,9 @@ class UIBridgeMixin(BaseClass):
 
             if kind == "agent":
                 # Remove lingering next-steps buttons from previous turns
-                if hasattr(self, "query"):
-                    for container in self.query(".next-steps-container"):
+                timeline = getattr(self, "_timeline", None)
+                if timeline is not None:
+                    for container in timeline.query(".next-steps-container"):
                         container.remove()
 
                 # Mount intermediate chatty text inside the WorkGroup to preserve chronology

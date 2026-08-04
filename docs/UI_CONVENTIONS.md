@@ -22,8 +22,10 @@ This document captures the current User Interface (UI) conventions and patterns 
 
 ## 3. UI Threading & Asynchronous Updates
 
-- **The Golden Rule**: The main loop is an async `textual` loop. Any UI modifications (e.g., updating labels, changing widget state) originating from a background thread (like the agent execution thread) **MUST** be routed through the UI thread.
-- **Implementation**: Use the `UIBridgeMixin` provided in `src/ui/bridge.py`. Call `self.ui_bridge._invoke(func, *args, **kwargs)` to safely queue updates. Do not mutate UI components directly from background threads.
+- **The Golden Rule**: The agent execution loop runs in a Textual `@work(thread=True)` worker thread, separate from the UI event loop. All UI mutations from the agent layer are routed through `_invoke()` in `UIBridgeMixin`, which detects the calling thread and marshals updates via `call_from_thread()`. This blocks the worker thread until the UI processes each callback, giving the compositor natural render frames between rapid state changes.
+- **Implementation**: Use `self.ui_bridge._invoke(func, *args, **kwargs)` for any UI update originating from the agent thread. Do not mutate widgets, reactives, or mount/remove widgets directly from the worker thread.
+- **Async in Workers**: Textual's `@work(thread=True)` transparently bridges `await` expressions — the worker thread blocks while the coroutine runs on the event loop. All async tool dispatch, LLM streaming, and file I/O continue to work as expected.
+- **Cancellation**: `worker.cancel()` sets a flag but does not interrupt the thread. The worker stops at the next `await` point. Long-running synchronous tool dispatch will not be interrupted mid-execution — this is the expected behavior.
 
 ## 4. Theme & Design System
 

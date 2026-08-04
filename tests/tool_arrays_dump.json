@@ -3,11 +3,11 @@
     "type": "function",
     "function": {
       "name": "file_system_op",
-      "description": "Perform a file system operation. All paths are WORKSPACE-RELATIVE (e.g., 'src/main.py', not '/home/user/project/src/main.py').",
+      "description": "Perform a file system operation. Paths must be WORKSPACE-RELATIVE.",
       "parameters": {
         "properties": {
           "action": {
-            "description": "The operation to perform: read (view file), write (create/overwrite), edit (search-and-replace), list (directory contents), stat (file metadata), rename, delete, mkdir.",
+            "description": "The operation to perform.",
             "enum": [
               "read",
               "write",
@@ -26,7 +26,7 @@
           },
           "content": {
             "type": "string",
-            "description": "Required for 'write' and 'edit'. For 'write': the full file content. For 'edit': one or more '<<<<<<< SEARCH\\n[exact text]\\n=======\\n[replacement]\\n>>>>>>> REPLACE' blocks."
+            "description": "Required for write and edit. Edit format: <<<<<<< SEARCH\\n[exact]\\n=======\\n[replace]\\n>>>>>>> REPLACE"
           },
           "new_path": {
             "type": "string",
@@ -52,7 +52,7 @@
     "type": "function",
     "function": {
       "name": "final_answer",
-      "description": "Deliver your final response to the user exclusively through this tool. Ensure all intended text is submitted here.",
+      "description": "Deliver your final response exclusively through this tool.",
       "parameters": {
         "properties": {
           "content": {
@@ -60,7 +60,7 @@
             "type": "string"
           },
           "next_steps": {
-            "description": "Actionable next steps for the user. These are rendered automatically as clickable UI buttons. Leave the list completely empty if there are no concrete next steps. The system handles the UI rendering entirely on its own, so omit any mention of 'next steps' from the `content` field.",
+            "description": "Actionable next steps rendered as UI buttons. Leave empty if none. Omit mention of them in content.",
             "items": {
               "type": "string"
             },
@@ -145,7 +145,7 @@
       "parameters": {
         "properties": {
           "module": {
-            "description": "The module name to search for (e.g., 'src.core.schemas').",
+            "description": "The module name to search for.",
             "type": "string"
           }
         },
@@ -187,7 +187,7 @@
     "type": "function",
     "function": {
       "name": "list_skills",
-      "description": "List available skills that unlock additional tools (e.g., version control, code analysis). Call this before working on existing files to discover tools like run_bash_command.",
+      "description": "List available skills that unlock additional tools. Call before working to discover capabilities.",
       "parameters": {
         "properties": {}
       }
@@ -207,7 +207,7 @@
     "type": "function",
     "function": {
       "name": "load_skill",
-      "description": "Load a skill by name to unlock its tools. Example: load_skill('code-intelligence') unlocks advanced code analysis tools.",
+      "description": "Load a skill by name to unlock its tools.",
       "parameters": {
         "properties": {
           "name": {
@@ -255,7 +255,7 @@
             "type": "integer"
           },
           "session_id": {
-            "description": "Specific session ID to recall (e.g., '20260701_015858'). Used for 'read'.",
+            "description": "Specific session ID to recall for 'read'.",
             "type": "string"
           },
           "limit": {
@@ -321,7 +321,7 @@
       "parameters": {
         "properties": {
           "command": {
-            "description": "The bash command to run (e.g., 'pytest', 'npm run build').",
+            "description": "The bash command to run.",
             "type": "string"
           }
         },
@@ -353,7 +353,7 @@
     "type": "function",
     "function": {
       "name": "semantic_search",
-      "description": "Search the codebase using semantic meaning. Powered by Citrine's semantic index.",
+      "description": "Search the codebase using semantic meaning.",
       "parameters": {
         "properties": {
           "query": {
@@ -383,7 +383,7 @@
     "type": "function",
     "function": {
       "name": "type_check_file",
-      "description": "Run ruff and mypy on a specific file to check for syntax and type errors.",
+      "description": "Run ruff and mypy on a specific file.",
       "parameters": {
         "properties": {
           "path": {
@@ -401,7 +401,7 @@
     "type": "function",
     "function": {
       "name": "update_user_profile",
-      "description": "Update the user's permanent profile. Do NOT use as an event log or to-do plan. STYLE CONSTRAINT: Write objective facts and preferences only. Do NOT include appraisals, flattering adjectives, or judgments about the user's abilities. Edits instantly save to disk but don't appear in the current session prompt.",
+      "description": "Update the user's permanent profile. Record objective facts and preferences only. Do not use as an event log or include appraisals.",
       "parameters": {
         "properties": {
           "action": {
@@ -427,7 +427,7 @@
     "type": "function",
     "function": {
       "name": "web_search",
-      "description": "Perform a web search to find information.",
+      "description": "Perform a web search. Append the current year for 'latest' information.",
       "parameters": {
         "properties": {
           "query": {
