@@ -43,7 +43,8 @@ from textual.widgets import Footer, TextArea, Button, Label
 from textual import work
 
 import time
-from rich.text import Text
+from rich import box
+from rich.table import Table
 from src.ui import theme
 
 from src.daemon import IdleDaemon
@@ -64,6 +65,7 @@ from src.ui.mixins.session_mixin import SessionMixin
 from src.ui.mixins.message_handlers_mixin import MessageHandlersMixin
 from src.ui.widgets.slash_hints import SlashHints
 from src.ui.widgets.session_panel import SessionPanel
+from src.ui.command_provider import SlashCommandProvider
 from src.core import config as citrine_config
 
 logger = logging.getLogger("citrine.tui")
@@ -80,11 +82,16 @@ WORKSPACE_ROOT = Path.cwd().resolve()
 class CitrineOS(UIBridgeMixin, MessageHandlersMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, App):
     CSS_PATH = "citrine.tcss"
 
+    # Adds /commands to Textual's built-in ctrl+p palette (System commands stay too).
+    COMMANDS = App.COMMANDS | {SlashCommandProvider}
+
     BINDINGS = [
         Binding("ctrl+c", "quit", "Quit"),
         Binding("ctrl+l", "clear_chat", "Clear"),
         Binding("ctrl+h", "home", "Home", show=True),
-        Binding("escape", "abort", "Abort"),
+        # show=True: aborting a runaway/expensive turn is a safety-critical
+        # action and must not be hidden from the footer.
+        Binding("escape", "abort", "Abort", show=True),
         Binding("ctrl+b", "toggle_sidebar", "Sidebar"),
         Binding("ctrl+y", "copy_last", "Copy Last", priority=True, show=True),
         Binding("ctrl+r", "read_last", "Read Last", priority=True, show=True),
@@ -321,6 +328,16 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, MurmurMixin, MemoryStatusMi
         if hasattr(self, "_session_panel") and self._session_panel:
             self._session_panel.display = not self._session_panel.display
 
+    def action_quit(self) -> None:
+        """Every quit path (Ctrl+C, /exit, palette) shares one graceful route:
+        abort any in-flight turn first, then always write the session summary.
+        Previously Ctrl+C bypassed _summarize_and_exit() entirely, silently
+        dropping the session summary that /exit always produced.
+        """
+        if self._agent_busy and self._active_worker and not self._active_worker.is_cancelled:
+            self.action_abort()
+        self._cmd_exit("")
+
     def action_copy_last(self) -> None:
         try:
             if not self.session_log.events:
@@ -451,12 +468,22 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, MurmurMixin, MemoryStatusMi
         return True
 
     def _cmd_help(self, _arg: str) -> None:
-        lines = [f"[bold {theme.PRIMARY}]Available commands:[/bold {theme.PRIMARY}]"]
-        for cmd, (desc, _) in self.slash_commands.items():
-            lines.append(
-                f"  [{theme.ACCENT}]{cmd:<10}[/{theme.ACCENT}] [{theme.TEXT_DIM}]{desc}[/{theme.TEXT_DIM}]"
-            )
-        self.print_static_message(Text.from_markup("\n".join(lines)))
+        from src.core.commands import COMMAND_REGISTRY
+
+        table = Table(
+            box=box.SIMPLE_HEAD,
+            border_style=theme.BORDER_SUBTLE,
+            header_style=f"bold {theme.PRIMARY}",
+            expand=False,
+            padding=(0, 2, 0, 0),
+        )
+        table.add_column("Command", style=f"bold {theme.ACCENT}")
+        table.add_column("Aliases", style=theme.TEXT_DIM)
+        table.add_column("Description", style=theme.TEXT)
+        for cmd in COMMAND_REGISTRY:
+            aliases = ", ".join(f"/{a}" for a in cmd.aliases) if cmd.aliases else "\u2014"
+            table.add_row(f"/{cmd.name}", aliases, cmd.description)
+        self.print_static_message(table)
 
     def _cmd_clear(self, _arg: str) -> None:
         self.action_clear_chat()

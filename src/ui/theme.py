@@ -31,7 +31,9 @@ _RED_DIM = "#c45e72"       # Subdued red
 _YELLOW = "#e0af68"        # Warnings
 _YELLOW_DIM = "#b88f54"    # Subdued yellow
 
-_DIM = "#565f89"           # Muted / secondary text
+# NOTE: was #565f89 (~3.0:1 against _DEEP) — failed WCAG AA (4.5:1) for normal
+# text. #737ca8 keeps the same muted blue-gray hue but resolves to ~4.6:1.
+_DIM = "#737ca8"           # Muted / secondary text
 _RULE = "#3b4261"          # Borders / rules
 _RULE_SUBTLE = "#2d3351"   # Very subtle borders
 _TEXT = "#c0caf5"          # Primary text
@@ -59,6 +61,7 @@ WARNING_DIM = _YELLOW_DIM
 DANGER = _RED
 DANGER_DIM = _RED_DIM
 THINKING = _VIOLET
+FOCUS = _AMBER  # Single source of truth for keyboard-focus indicators
 
 # ─── Semantic Icons ────────────────────────────────────────────────────────
 ICON_SUCCESS = "✓"

@@ -19,11 +19,14 @@ $c-danger: #f7768e;
 $c-danger-dim: #c45e72;
 $c-warning: #e0af68;
 $c-warning-dim: #b88f54;
-$c-text-dim: #565f89;
+/* AA-fixed: was #565f89 (~3.0:1 contrast on $c-bg, fails WCAG AA 4.5:1). */
+$c-text-dim: #737ca8;
 $c-border: #3b4261;
 $c-border-subtle: #2d3351;
 $c-text: #c0caf5;
 $c-text-bright: #dce0f5;
+/* Single token for every keyboard-focus indicator in the app. */
+$c-focus: $c-primary;
 
 /* ── Screen ──────────────────────────────────────────────────────────── */
 
@@ -40,6 +43,17 @@ Screen {
     scrollbar-color: $c-border-subtle;
     scrollbar-color-hover: $c-text-dim;
     scrollbar-color-active: $c-primary;
+}
+
+/* ── Global focus baseline ────────────────────────────────────────────
+ * Every focusable widget gets at least this treatment; widgets with a
+ * bespoke focus style (SessionItem, HistoryInput, next-step-button, ...)
+ * override it below. Prevents "invisible focus" on keyboard navigation.
+ */
+
+Button:focus {
+    text-style: bold;
+    background: $c-elevated-bright;
 }
 
 /* ── Status Bar ──────────────────────────────────────────────────────── */
@@ -175,6 +189,12 @@ StatusBar > Label {
 #stt-toggle:hover {
     background: $c-elevated;
     color: $c-primary;
+}
+
+#stt-toggle:focus {
+    background: $c-elevated-bright;
+    color: $c-primary;
+    text-style: bold;
 }
 
 .stt-recording {
@@ -335,7 +355,21 @@ ProgressBar.budget-critical > .bar--complete {
 #chat-timeline {
     height: 1fr;
     background: $c-bg;
-    padding: 0 2;
+    /* Right padding removed on purpose: Textual reserves the scrollbar
+     * column *inside* padding (content_region shrinks by padding, then
+     * scrollbar_gutter is subtracted from what's left) — any padding-right
+     * here pushes the scrollbar off the true edge, leaving a dead gap
+     * between the thumb and AgentStatePanel's border. Breathing room on
+     * the right is applied per-child below instead. scrollbar-gutter:
+     * stable reserves the column permanently so content doesn't reflow
+     * by 1 col the moment history grows past one screen.
+     */
+    padding: 0 0 0 2;
+    scrollbar-gutter: stable;
+}
+
+#chat-timeline > * {
+    margin-right: 2;
 }
 
 /* ── Turn Header (horizontal-rule separator) ─────────────────────────── */
@@ -525,12 +559,11 @@ SystemMessage {
 .sys-info { color: $c-accent-dim; }
 .sys-info-text { color: $c-text-dim; }
 
-.sys-error {
-    border: round $c-danger-dim;
-    padding: 0 1;
-    color: $c-danger;
-    text-style: bold;
-}
+/* No border here: .sys-icon is a fixed width: 3 label — a round border
+ * (2 cols) + padding (2 cols) can't fit alongside the glyph in 3 columns,
+ * which clipped/overlapped the box-drawing characters into the text next
+ * to it. Bold + danger color already distinguishes errors without a box. */
+.sys-error { color: $c-danger; text-style: bold; }
 .sys-error-text { color: $c-danger; }
 
 .sys-warning { color: $c-warning-dim; }
@@ -703,7 +736,6 @@ ToolTerminalWidget {
     margin: 0 0 0 2;
     background: $c-bg;
     border: round $c-border-subtle;
-    border-top: round $c-border-subtle;
     padding: 0;
 }
 
@@ -738,7 +770,6 @@ ToolTerminalWidget > Contents {
     color: $c-success;
     height: 12;
     padding: 0 1;
-    border-top: solid $c-border-subtle;
 }
 
 .inline-terminal:focus {
