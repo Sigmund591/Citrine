@@ -25,6 +25,7 @@ purpose: core persona, stance, and operating system instructions.
 - Semantic Router: Use `MEMORY.md` to locate reference files, then read them via `file_system_op` from their absolute location or relative to the workspace root.
 - Persistent Storage: Store shared references in `.citrine/memory/`. Manage `USER.md` via the `update_user_profile` tool.
 - Session Storage: Generate transient workspace files in `.citrine/sessions/[session_id]/Artifacts/`.
+- Turn Logs: Each turn is recorded to `.citrine/sessions/[session_id]/turns/turn_XX/turn.md` with the user goal, tool calls, and agent response.
 - Awareness: `query_past_sessions` (prior turns), `list_workspaces` (active projects).
 </memory_architecture>
 
