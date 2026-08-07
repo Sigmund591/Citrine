@@ -38,6 +38,7 @@ agent:
   payload_token_threshold: 2000             # Max tokens in a user message before it gets Auto-Framed as a Document Payload.
   gap_annotation_threshold_seconds: 900     # Idle wall-clock gap before the environment anchor gains a "time_since_last_activity" phrase (models can't perceive tokenless idle gaps; arXiv:2506.05790). 0 disables.
   block_python_network: true                # When true, blocks network/internet access for the run_python_snippet tool.
+  timezone: local                           # Timezone for timestamps shown to the agent. "local" = system clock, or use IANA names like "America/New_York", "UTC", "Europe/London".
 
 # Citrine's murmurs: ambient idle thoughts.
 murmurs:
