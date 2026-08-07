@@ -61,6 +61,7 @@ from src.ui.bridge import UIBridgeMixin
 from src.ui.mixins.murmur_mixin import MurmurMixin
 from src.ui.mixins.memory_status_mixin import MemoryStatusMixin
 from src.ui.mixins.session_mixin import SessionMixin
+from src.ui.mixins.message_handlers_mixin import MessageHandlersMixin
 from src.ui.widgets.slash_hints import SlashHints
 from src.ui.widgets.session_panel import SessionPanel
 from src.core import config as citrine_config
@@ -76,7 +77,7 @@ WORKSPACE_ROOT = Path.cwd().resolve()
 # ─── The App ─────────────────────────────────────────────────────────────────
 
 
-class CitrineOS(UIBridgeMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, App):
+class CitrineOS(UIBridgeMixin, MessageHandlersMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, App):
     CSS_PATH = "citrine.tcss"
 
     BINDINGS = [
@@ -128,7 +129,6 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, App
         self.turn_count = 1
         self._recent_tools: deque = deque(maxlen=MAX_RECENT_TOOLS)
         self._active_terminals: dict[str, Any] = {}
-        self._main_thread_id = threading.get_ident()
         self._active_worker = None
         self._active_stream = None
         self._timeline: VerticalScroll | None = None
@@ -786,18 +786,8 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, App
             self._status_bar.turn_display = self.turn_count
 
     def _reenable_input(self) -> None:
-        def _do():
-            if self._history_input:
-                self._history_input.disabled = False
-                self._history_input.placeholder = "Ask anything… (Shift+Enter for multiline)"
-                self._history_input.focus()
-            # Remove working indicator from prompt bar
-            try:
-                prompt_bar = self.query_one("#prompt-bar")
-                prompt_bar.remove_class("-working")
-            except Exception:
-                pass
-        self._invoke(_do)
+        from src.ui.messages import ReenableInput
+        self.post_message(ReenableInput())
 
     # ── Session Management ──────────────────────────────────────────────────
 

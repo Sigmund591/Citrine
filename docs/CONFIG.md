@@ -150,7 +150,7 @@ Merged directly into LiteLLM kwargs. Only applied when `backend: ollama`.
 
 | Key | Type | Default | Effect |
 | --- | --- | --- | --- |
-| `num_keep` | int | `256` | Tokens kept fixed in Ollama's context cache across generations. |
+| `num_keep` | int | `8192` | Tokens kept fixed in Ollama's context cache across generations. (safely covers identity + tool schemas) |
 | `keep_alive` | int | `-1` | Model unload timeout. `-1` = never unload (prevents cold starts). |
 | `seed` | int | `42` | Fixed random seed for reproducible generations. |
 
@@ -285,7 +285,7 @@ kernel:
   turn_tool_budget: 15
   turn_max_iterations: 20
   advanced_options:
-    num_keep: 256
+    num_keep: 8192
     keep_alive: -1
     seed: 42
 

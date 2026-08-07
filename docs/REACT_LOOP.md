@@ -323,7 +323,10 @@ When the hard budget is hit mid-iteration (some tool calls in a batch succeed, o
 
 ### Threading Model
 
-The agent's `run_loop` executes inside a Textual `@work(thread=True)` worker thread, not on the main event loop. All UI updates from the agent (status changes, stream chunks, widget mounts) are routed through `UIBridgeMixin._invoke()`, which detects the worker thread and marshals each callback via `call_from_thread()`. This blocks the worker until the UI processes each update, giving the compositor natural render frames between rapid state changes — no manual `asyncio.sleep(0)` yields are required.
+The agent's `run_loop` executes inside a Textual `@work(thread=True)` worker thread, not on the main event loop. All UI updates from the agent (status changes, stream chunks, widget mounts) are routed through `UIBridgeMixin` as strongly-typed messages (e.g. `StreamChunk`, `TurnResponse`) sent to the UI event loop via `post_message()`. This means UI calls are non-blocking fire-and-forget dispatches. 
+
+> [!IMPORTANT]
+> The `ContextVar` propagation in `run_orchestrator_turn` is explicitly maintained because the worker continues to run on a real OS thread (`thread=True`). This "Hybrid Model" preserves zero-latency UI queue posting while avoiding event loop blocking during heavy synchronous agent execution.
 
 `await` expressions inside the worker thread (LLM streaming, async tool dispatch, file I/O) are transparently bridged back to the event loop by Textual's worker infrastructure.
 

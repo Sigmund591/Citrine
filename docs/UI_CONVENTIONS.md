@@ -7,7 +7,8 @@ This document captures the current User Interface (UI) conventions and patterns 
 - **Framework**: Citrine uses the `textual` framework for Python.
 - **Entry Point**: `main.py` is the orchestrator and defines the root `App` subclass (`CitrineOS`).
 - **Mixins**: `CitrineOS` inherits from several mixins that extract self-contained feature groups:
-  - `UIBridgeMixin` (`src/ui/bridge.py`) — thread-safe UI update routing.
+  - `UIBridgeMixin` (`src/ui/bridge.py`) — thread-safe UI update routing (message dispatcher).
+  - `MessageHandlersMixin` (`src/ui/mixins/message_handlers_mixin.py`) — widget lifecycle and message handlers.
   - `MurmurMixin` (`src/ui/mixins/murmur_mixin.py`) — ambient idle murmur display + optional TTS.
   - `SessionMixin` (`src/ui/mixins/session_mixin.py`) — session loading and chat timeline restoration. Uses a `Protocol` type (`_SessionHost`) for type-safe attribute access.
 - **Widgets**: All custom widgets are located in `src/ui/widgets/`.
@@ -22,8 +23,8 @@ This document captures the current User Interface (UI) conventions and patterns 
 
 ## 3. UI Threading & Asynchronous Updates
 
-- **The Golden Rule**: The agent execution loop runs in a Textual `@work(thread=True)` worker thread, separate from the UI event loop. All UI mutations from the agent layer are routed through `_invoke()` in `UIBridgeMixin`, which detects the calling thread and marshals updates via `call_from_thread()`. This blocks the worker thread until the UI processes each callback, giving the compositor natural render frames between rapid state changes.
-- **Implementation**: Use `self.ui_bridge._invoke(func, *args, **kwargs)` for any UI update originating from the agent thread. Do not mutate widgets, reactives, or mount/remove widgets directly from the worker thread.
+- **The Golden Rule**: The agent execution loop runs in a Textual `@work(thread=True)` worker thread, separate from the UI event loop. All UI mutations from the agent layer are routed through `UIBridgeMixin` which acts as a thin dispatch layer. It posts strongly-typed `Message` objects to the Textual event loop (handled by `MessageHandlersMixin`).
+- **Implementation**: The agent layer calls methods on `self.ui_bridge` (like `stream_chunk()`). The bridge posts the corresponding message (e.g. `StreamChunk`) and returns immediately. Do not mutate widgets, reactives, or mount/remove widgets directly from the worker thread.
 - **Async in Workers**: Textual's `@work(thread=True)` transparently bridges `await` expressions — the worker thread blocks while the coroutine runs on the event loop. All async tool dispatch, LLM streaming, and file I/O continue to work as expected.
 - **Cancellation**: `worker.cancel()` sets a flag but does not interrupt the thread. The worker stops at the next `await` point. Long-running synchronous tool dispatch will not be interrupted mid-execution — this is the expected behavior.
 
@@ -61,10 +62,10 @@ This document captures the current User Interface (UI) conventions and patterns 
 
 - **Purpose**: Groups all intermediate work widgets (thinking blocks, tool terminals, system messages, directory trees) between a user prompt and the final agent response into a single collapsible section.
 - **Location**: `src/ui/widgets/work_group.py`.
-- **Lifecycle** (managed by `UIBridgeMixin`, not the agent layer):
-  1. `bridge.prepare_turn()` is called by the agent to signal a new turn. This internally calls `_begin_work_group()` to create the container.
-  2. All intermediate widgets are mounted inside the group via `bridge._mount_to_work_group_or_timeline()`.
-  3. `bridge.present_turn_response()` is called by the agent with the final content. This internally calls `_end_work_group()` to collapse the group and `_mount_agent_response()` to place the response on the timeline.
+- **Lifecycle** (managed by `UIBridgeMixin` and `MessageHandlersMixin`, not the agent layer):
+  1. `bridge.prepare_turn()` is called by the agent to signal a new turn. This internally dispatches a `PrepareTurn` message.
+  2. All intermediate widgets are mounted inside the group via `_mount_to_work_group_or_timeline()` by the message handlers.
+  3. `bridge.present_turn_response()` is called by the agent with the final content. This internally dispatches a `TurnResponse` message to collapse the group and mount the response.
   4. The agent never calls `begin_work_group` or `end_work_group` directly — these are private to the bridge (with public aliases only for crash recovery).
 - **SoC Principle**: The agent emits *what happened* (prepare, present). The bridge decides *how* to render it (work groups, collapse, mount, scroll).
 - **Tool Streaming**: To smooth visual transitions, when the LLM is generating a tool call, the raw JSON arguments are streamed directly into the WorkGroup visually. The stream handler (`streaming.py`) wraps these chunks in a Markdown ````json` code block so the user can watch the model construct the tool call before the `ToolTerminalWidget` executes it.
@@ -141,9 +142,9 @@ WorkGroup (collapsible)
 AgentMessage (final response, mounted via mount_agent_response)
 ```
 
-- **Inside the WorkGroup**: All streaming panels (`thinking` and intermediate `agent` text), tool terminals, system messages, and directory trees are mounted inside the active `WorkGroup` via `bridge._mount_to_work_group_or_timeline()`.
-- **Outside the WorkGroup**: The final agent response is mounted directly on the timeline after the bridge internally calls `_end_work_group()` during `present_turn_response()`. The bridge creates a pre-rendered `AgentMessage` (with CSS fade-in) to avoid flash-then-restream artifacts.
-- **Error Recovery**: If the agent loop throws an exception, `end_work_group()` is called in the exception handler (via the backward-compatible public alias) to prevent a dangling open work group.
+- **Inside the WorkGroup**: All streaming panels (`thinking` and intermediate `agent` text), tool terminals, system messages, and directory trees are mounted inside the active `WorkGroup` via `_mount_to_work_group_or_timeline()` in the message handlers.
+- **Outside the WorkGroup**: The final agent response is mounted directly on the timeline after the bridge dispatches `TurnResponse`. The UI creates a pre-rendered `AgentMessage` (with CSS fade-in) to avoid flash-then-restream artifacts.
+- **Error Recovery**: If the agent loop throws an exception, `end_work_group()` is called in the exception handler (via the backward-compatible public alias) to dispatch `EndWorkGroup` and prevent a dangling open work group.
 
 ## 14. Interactive Next Steps
 

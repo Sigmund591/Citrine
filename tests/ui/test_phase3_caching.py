@@ -10,7 +10,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from main import CitrineOS
 from src.ui.widgets.session_panel import SessionPanel
 
+from typing import cast, Any
+
 class DummyApp:
+    _cached_murmurs: list[str] | None
+
     def __init__(self):
         self._status_bar = Mock()
         self._status_bar.state = "Idle"
@@ -46,7 +50,7 @@ def test_murmur_yaml_caching():
              patch("yaml.safe_load", return_value=mock_data):
             
             # First execution
-            CitrineOS._check_ambient_murmur(app)
+            CitrineOS._check_ambient_murmur(cast(CitrineOS, app))
             
             # The app instance should now have _cached_murmurs
             assert hasattr(app, "_cached_murmurs")
@@ -59,7 +63,7 @@ def test_murmur_yaml_caching():
             mock_open.reset_mock()
             
             # Second execution
-            CitrineOS._check_ambient_murmur(app)
+            CitrineOS._check_ambient_murmur(cast(CitrineOS, app))
             
             # Ensure open was NOT called again
             mock_open.assert_not_called()
@@ -80,14 +84,14 @@ def test_session_title_caching():
         session_list_mock = Mock()
         title_widget_mock = Mock()
         
-        def query_one_mock(selector, expect_type=None):
+        def query_one_mock(selector: Any, expect_type: Any = None) -> Any:
             if selector == "#session-list":
                 return session_list_mock
             elif selector == ".session-panel-title":
                 return title_widget_mock
             return Mock()
             
-        panel.query_one = query_one_mock
+        panel.query_one = query_one_mock  # type: ignore
         
         # Mock sessions directory
         sessions_dir_mock = MagicMock()

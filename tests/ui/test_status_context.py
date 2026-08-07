@@ -4,9 +4,20 @@ import threading
 from unittest.mock import MagicMock
 
 from src.ui.bridge import UIBridgeMixin
+from src.ui.messages import StatusUpdate
+
+
+def assert_status_posted(mock_post, state):
+    calls = mock_post.call_args_list
+    assert len(calls) > 0, "post_message not called"
+    last_msg = calls[-1][0][0]
+    assert isinstance(last_msg, StatusUpdate)
+    assert last_msg.state == state
 
 
 class MockApp(UIBridgeMixin):
+    post_message: MagicMock
+
     def __init__(self):
         self._timeline = MagicMock()
         self._panel = MagicMock()
@@ -17,7 +28,7 @@ class MockApp(UIBridgeMixin):
         self._last_scroll_time = 0.0
         self.turn_count = 1
         self._main_thread_id = threading.get_ident()
-        self.call_from_thread = MagicMock()
+        self.post_message = MagicMock()
 
 
 def test_status_context_restores_previous_state():
@@ -28,13 +39,14 @@ def test_status_context_restores_previous_state():
     app._status_bar.state = "Dreaming"
 
     with app.status("Loading skill..."):
-        assert app._status_bar.state == "Loading skill..."
+        assert_status_posted(app.post_message, "Loading skill...")
 
-    assert app._status_bar.state == "Dreaming"
+    assert_status_posted(app.post_message, "Dreaming")
 
 
 def test_status_context_blank_message_defaults_to_working():
     app = MockApp()
     with app.status("   "):
-        assert app._status_bar.state == "Working"
-    assert app._status_bar.state == "Idle"
+        assert_status_posted(app.post_message, "Working")
+    assert_status_posted(app.post_message, "Idle")
+
