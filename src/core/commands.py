@@ -1,14 +1,13 @@
 # Citrine v0.2.0
 # src/core/commands.py
 from dataclasses import dataclass
-from typing import Tuple
 
 
 @dataclass
 class CommandDef:
     name: str
     description: str
-    aliases: Tuple[str, ...]
+    aliases: tuple[str, ...]
     handler_method: str  # The string name of the method on CitrineOS to call
 
 

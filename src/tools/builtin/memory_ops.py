@@ -55,22 +55,26 @@ async def query_past_sessions(
             if not query:
                 return "[ERROR] Must provide 'query' for search action."
             from src.memory.database import DatabaseManager
+            import sqlite3
 
             db = DatabaseManager(get_executor().workspace_root)
             search_limit = int(citrine_config.get("memory.session_search_limit", 5))
-            async with db.session() as conn:
-                cursor = await conn.execute(
-                    """
-                    SELECT turn_id, timestamp, snippet(turns_fts, -1, '[', ']', '...', 64) as snippet
-                    FROM turns_fts 
-                    WHERE turns_fts MATCH ? 
-                    ORDER BY rank 
-                    LIMIT ?;
-                """,
-                    (query, search_limit),
-                )
+            try:
+                async with db.session() as conn:
+                    cursor = await conn.execute(
+                        """
+                        SELECT turn_id, timestamp, snippet(turns_fts, -1, '[', ']', '...', 64) as snippet
+                        FROM turns_fts 
+                        WHERE turns_fts MATCH ? 
+                        ORDER BY rank 
+                        LIMIT ?;
+                    """,
+                        (query, search_limit),
+                    )
 
-                results = await cursor.fetchall()
+                    results = await cursor.fetchall()
+            except sqlite3.OperationalError:
+                return "[SYSTEM NOTICE] Search index not yet built. Use the app for a few sessions first."
             if not results:
                 return f"No results found in past sessions for '{query}'."
 

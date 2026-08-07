@@ -38,11 +38,6 @@ from src.tools.tool_allowlist import DEFAULT_UNLOCKED_TOOLS
 from src.tools.providers.base import ToolProvider, ProviderToolDef
 from src.core.workspace_manifest import ToolPolicy
 
-# Configuration — delegate to the centralized config loader which handles
-# auto-generation of config.yaml from config.default.yaml on first run.
-from src.core import config as _citrine_config
-
-
 
 # ---------------------------------------------------------------------------
 # Tool wrapper + Registry Proxy

@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from typing import TYPE_CHECKING
 
 from textual import work
@@ -77,7 +78,6 @@ class MemoryStatusMixin(BaseClass):
             index_lines = 0
             idx_path = workspace_memory_dir / "MEMORY.md"
             try:
-                import os
                 mtime = os.path.getmtime(idx_path)
                 if mtime > self._memory_last_index_mtime:
                     index_lines = _count_lines(idx_path)
@@ -92,7 +92,6 @@ class MemoryStatusMixin(BaseClass):
             user_lines = 0
             usr_path = install_memory_dir / "USER.md"
             try:
-                import os
                 mtime = os.path.getmtime(usr_path)
                 if mtime > self._memory_last_user_mtime:
                     user_lines = _count_lines(usr_path)

@@ -125,12 +125,7 @@ class LocalSTT:
         threading.Thread(target=_send_start, daemon=True).start()
 
     def _process_text(self, text: str):
-        log_dir = Path(".citrine") / "logs"
-        log_dir.mkdir(parents=True, exist_ok=True)
-        with open(log_dir / "stt_debug.txt", "a") as f:
-            f.write(
-                f"[_process_text] Received: '{text}' | Callback exists: {bool(self._on_text_callback)}\n"
-            )
+        logger.debug(f"[_process_text] Received: '{text}' | Callback exists: {bool(self._on_text_callback)}")
         if text.strip() and self._on_text_callback:
             self._on_text_callback(text.strip())
 
@@ -142,9 +137,8 @@ class LocalSTT:
             with self._lock:
                 if self._process and self._process.stdin:
                     try:
-                        if self._process.stdin:
-                            self._process.stdin.write("STOP\n")
-                            self._process.stdin.flush()
+                        self._process.stdin.write("STOP\n")
+                        self._process.stdin.flush()
                     except Exception as e:
                         logger.error(f"Failed to send STOP: {e}")
 

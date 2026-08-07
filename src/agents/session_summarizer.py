@@ -13,15 +13,20 @@
 #   - UI updates or exit lifecycle (main.py: _summarize_and_exit).
 #   - Session directory paths (MemoryScribe).
 
-from typing import Any
+from typing import TYPE_CHECKING
 
 from src.core.schemas import KernelRequest
 
+if TYPE_CHECKING:
+    from src.kernel.kernel_adapter import KernelAdapter
+    from src.memory.memory_scribe import MemoryScribe
+    from src.agents.session_log import SessionLog
+
 
 async def summarize_session(
-    kernel: Any,
-    scribe: Any,
-    session_log: Any,
+    kernel: "KernelAdapter",
+    scribe: "MemoryScribe",
+    session_log: "SessionLog",
     model: str,
     max_chars: int = 60000,
 ) -> str:

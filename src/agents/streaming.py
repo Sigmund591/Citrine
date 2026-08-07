@@ -91,8 +91,7 @@ class StreamHandler:
         def flush_pending() -> None:
             nonlocal pending_text, pending_kind, last_flush
             if pending_text and pending_kind is not None and pending_kind != "hidden":
-                if pending_text:
-                    self.on_stream_chunk(pending_text)
+                self.on_stream_chunk(pending_text)
                 pending_text = ""
             last_flush = time.monotonic()
 

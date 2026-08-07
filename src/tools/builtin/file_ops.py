@@ -246,7 +246,9 @@ async def _rename_file(
 
         def _blocking_io():
             new_res.parent.mkdir(parents=True, exist_ok=True)
-            os.rename(old_res, new_res)
+            import shutil
+
+            shutil.move(str(old_res), str(new_res))
 
         await asyncio.to_thread(_blocking_io)
         await _maybe_commit_memory(new_res, f"rename from {old_path}")
@@ -269,6 +271,8 @@ async def _delete_file(
         resolved = get_executor()._resolve_path(path)
         if not resolved.exists():
             return f"[ERROR] {path} not found."
+        if resolved == get_executor().workspace_root:
+            return "[TOOL ERROR] Refusing to delete the workspace root."
 
         def _blocking_io():
             if resolved.is_dir():

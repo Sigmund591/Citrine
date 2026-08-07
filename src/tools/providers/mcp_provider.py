@@ -93,6 +93,8 @@ class MCPProvider(ToolProvider):
             if result.isError:
                 return "[MCP ERROR] " + "\n".join(output)
             return "\n".join(output)
-            
+
+        except (BrokenPipeError, ConnectionError) as e:
+            return f"[ERROR] MCP server '{self.provider_name}' has disconnected. Try restarting it: {e}"
         except Exception as e:
             return f"[ERROR] Execution failed on MCP server '{self.provider_name}': {e}"

@@ -105,37 +105,6 @@ class UIBridgeMixin(BaseClass):
             self._active_work_group = None
         self._invoke(_do)
 
-    def _mount_agent_response(self, content: str, title: str = "Agent", next_steps: list[str] | None = None) -> None:
-        """Mount a fully-rendered AgentMessage directly on the timeline.
-        
-        Used after _end_work_group() to place the final response outside the
-        collapsed group without the flash-then-restream visual artifact.
-        """
-        def _do():
-            nonlocal next_steps
-            # Remove any lingering next-steps containers from previous messages
-            timeline = getattr(self, "_timeline", None)
-            if timeline is not None:
-                for container in timeline.query(".next-steps-container"):
-                    container.remove()
-
-            pending_steps: set[str] = getattr(self, "_pending_next_steps", set())
-            
-            # If agent provided new steps, overwrite the pending set
-            if next_steps:
-                pending_steps = set(next_steps)
-            # If agent didn't provide new steps, carry forward the pending ones as a list for display
-            elif pending_steps:
-                next_steps = list(pending_steps)
-                
-            setattr(self, "_pending_next_steps", pending_steps)
-
-            msg = AgentMessage(content=content, title=title, style="cyan", next_steps=next_steps)
-            if getattr(self, "_timeline", None):
-                self._timeline.mount(msg)
-            self._throttled_scroll(force=True)
-        self._invoke(_do)
-
     # ── Semantic turn lifecycle (public API for the agent layer) ──────────
 
     def prepare_turn(self, turn_number: int = 0) -> None:
@@ -194,14 +163,6 @@ class UIBridgeMixin(BaseClass):
         """Public alias — used by exception handlers in agent_loop that need
         to close work groups on crash recovery."""
         self._end_work_group()
-
-    def mount_agent_response(self, content: str, title: str = "Agent", next_steps: list[str] | None = None, fake_stream_chunk_size: int = 0) -> None:
-        """Backward-compatible alias — routes to _mount_agent_response.
-        
-        The fake_stream_chunk_size parameter is accepted but ignored; the
-        AgentMessage widget now uses a CSS fade-in for pre-rendered content.
-        """
-        self._mount_agent_response(content, title=title, next_steps=next_steps)
 
     def _mount_to_work_group_or_timeline(self, widget) -> None:
         """Mount a widget inside the active WorkGroup if one exists, otherwise into the timeline."""

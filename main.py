@@ -142,6 +142,8 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, App
         self._pending_next_steps: set[str] = set()
         self._active_mode: str = "agent"
         self._agent_busy: bool = False
+        self._last_scroll_time: float = 0.0
+        self._stt_pulse_timer = None
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="body"):
@@ -196,11 +198,6 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, App
         # Attach active session context to the tool executor
         self.tool_executor.bind_session(self.session_id)
 
-        # Use the in-process tool registry directly
-        from src.tools.tool_executor import registry
-
-        self.tool_registry = registry
-
         # Initialize the agent with the session-specific folders
         self.agent = ReActAgent(
             self.kernel,
@@ -239,8 +236,6 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, App
             logger.error(f"Failed to cleanly shutdown STT: {e}")
 
         try:
-            from src.audio.tts_engine import tts
-
             tts.shutdown()
         except Exception as e:
             logger.error(f"Failed to cleanly shutdown TTS: {e}")
@@ -617,7 +612,6 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, App
 
         if event.button.id == "stt-toggle":
             from src.audio.stt_engine import get_stt
-            import logging
 
             log = logging.getLogger("citrine.stt_debug")
             stt = get_stt()
@@ -626,7 +620,7 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, App
             if stt._is_listening:
                 log.info("Attempting to stop listening...")
                 stt.stop_listening()
-                if hasattr(self, "_stt_pulse_timer") and self._stt_pulse_timer:
+                if self._stt_pulse_timer:
                     self._stt_pulse_timer.stop()
                     self._stt_pulse_timer = None
                 event.button.variant = "default"
@@ -661,12 +655,7 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, App
                 log.info("UI updated to Listening.")
 
     def _handle_transcription(self, text: str):
-        log_dir = WORKSPACE_ROOT / ".citrine" / "logs"
-        log_dir.mkdir(parents=True, exist_ok=True)
-        with open(log_dir / "stt_debug.txt", "a") as f:
-            f.write(
-                f"[_handle_transcription] Received text in UI thread: '{text}' | Has history input: {bool(self._history_input)}\n"
-            )
+        logger.debug(f"Received transcription in UI thread: '{text}'")
         if self._history_input:
             current = self._history_input.value
             self._history_input.value = f"{current} {text}".strip()
