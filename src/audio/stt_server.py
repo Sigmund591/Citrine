@@ -69,6 +69,6 @@ while True:
 
 try:
     recorder.shutdown()  # type: ignore
-except:
+except Exception:
     pass
 sys.exit(0)

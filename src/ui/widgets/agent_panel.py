@@ -30,7 +30,6 @@ class AgentStatePanel(Vertical):
     skill = reactive("—")
     index_lines = reactive(0)
     user_lines = reactive(0)
-    turn_files = reactive(0)
     recent_tools = reactive(())
     tool_budget = reactive(15)
     tools_used = reactive(0)
@@ -94,11 +93,6 @@ class AgentStatePanel(Vertical):
                 id="panel-recent-tools",
                 classes="sidebar-value",
             )
-
-    def on_mount(self) -> None:
-        self._last_index_mtime = 0.0
-        self._last_user_mtime = 0.0
-        self._last_turns_mtime = 0.0
 
     def update_memory_status(self, index_lines: int, user_lines: int, dream_lock: bool) -> None:
         """Push updated memory stats into the panel's reactive properties.

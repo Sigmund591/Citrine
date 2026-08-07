@@ -128,7 +128,6 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, App
         self.turn_count = 1
         self._recent_tools: deque = deque(maxlen=MAX_RECENT_TOOLS)
         self._active_terminals: dict[str, Any] = {}
-        self.daemon: IdleDaemon | None = None
         self._main_thread_id = threading.get_ident()
         self._active_worker = None
         self._active_stream = None
@@ -481,11 +480,32 @@ class CitrineOS(UIBridgeMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, App
         if not skill:
             self.warn("Usage: /skill <name>  (e.g. /skill agent)")
             return
-        # Match the '.md' convention used by set_turn
-        skill_name = skill if skill.endswith(".md") else f"{skill}.md"
+        skill_clean = skill[:-3] if skill.endswith(".md") else skill
+        skill_name = f"{skill_clean}.md"
         if self._panel:
             self._panel.skill = skill_name
-        self.info(f"Active skill switched to {skill_name}")
+
+        from src.core import workspace_manifest
+        from src.tools.tool_executor import registry as tool_registry
+        import re
+
+        manifest_skills = workspace_manifest.load(WORKSPACE_ROOT).skills
+        entry = next((s for s in manifest_skills if str(s.get("name", "")).lower() == skill_clean.lower()), None)
+        if entry and entry.get("path"):
+            skill_file = WORKSPACE_ROOT / ".citrine" / "skills" / entry["path"]
+            if not skill_file.exists():
+                skill_file = CITRINE_INSTALL_DIR / "skills" / entry["path"]
+            if skill_file.exists():
+                content = skill_file.read_text(encoding="utf-8")
+                match = re.search(r"allowed-tools:\s*(.+)", content)
+                if match:
+                    tools_list = re.findall(r"[\w_-]+", match.group(1))
+                    for t_name in tools_list:
+                        tool_registry.unlock_tool(t_name)
+                    self.info(f"Active skill switched to {skill_name} ({len(tools_list)} tools unlocked)")
+                    return
+
+        self.info(f"Active skill set to {skill_name}")
 
     def _cmd_agent(self, _arg: str) -> None:
         self._active_mode = "agent"

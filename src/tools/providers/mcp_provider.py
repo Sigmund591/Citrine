@@ -30,7 +30,10 @@ class MCPProvider(ToolProvider):
     async def initialize(self) -> None:
         """Connect to the MCP server and fetch its tools."""
         self._task = asyncio.create_task(self._run_server())
-        await self._ready_event.wait()
+        try:
+            await asyncio.wait_for(self._ready_event.wait(), timeout=30.0)
+        except asyncio.TimeoutError:
+            logger.error(f"[ERROR] MCPProvider '{self.provider_name}' initialization timed out after 30s")
 
     async def _run_server(self) -> None:
         try:

@@ -14,7 +14,6 @@ logger = logging.getLogger("citrine.tts")
 
 # Type hints for lazy-loaded globals
 torch: Any = None
-np: Any = None
 sd: Any = None
 KPipeline: Any = None
 
@@ -177,7 +176,7 @@ class KokoroTTS:
     def _process_queue(self) -> None:
         """Worker thread: consume text, generate audio via KPipeline, queue for playback."""
         # Import heavy libraries here in the background thread to avoid blocking the UI
-        global torch, np, sd, KPipeline
+        global torch, sd, KPipeline
         import torch
         import sounddevice as sd
         from kokoro import KPipeline

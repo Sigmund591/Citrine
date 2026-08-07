@@ -5,7 +5,7 @@
 import ast
 import logging
 from pathlib import Path
-from typing import Iterator, Tuple
+from typing import Iterator
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +32,7 @@ def iter_workspace_files(root: Path, extensions: tuple[str, ...]) -> Iterator[Pa
                 yield path
 
 
-def iter_ast_trees(root: Path) -> Iterator[Tuple[Path, ast.AST | Exception]]:
+def iter_ast_trees(root: Path) -> Iterator[tuple[Path, ast.AST | Exception]]:
     """Generator to parse Python files and yield (path, AST or Exception)."""
     for path in iter_workspace_files(root, (".py",)):
         try:

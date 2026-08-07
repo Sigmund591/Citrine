@@ -3,15 +3,14 @@
 # Purpose: Provides utilities for running subprocesses asynchronously with timeout handling, supporting both shell and non-shell execution.
 
 import asyncio
-from typing import Tuple, Optional, List, Union
 
 
 async def run_async_subprocess(
-    cmd: Union[str, List[str]],
-    cwd: Optional[str] = None,
+    cmd: str | list[str],
+    cwd: str | None = None,
     timeout: int = 10,
     is_shell: bool = False,
-) -> Tuple[int, str, str]:
+) -> tuple[int, str, str]:
     """
     Executes a subprocess asynchronously with a timeout.
     Returns a tuple of (returncode, stdout_str, stderr_str).

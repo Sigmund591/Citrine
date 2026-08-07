@@ -66,7 +66,6 @@ class UIBridgeMixin(BaseClass):
     _main_thread_id: Any
     _active_terminals: dict[str, Any]
     _active_work_group: Any
-    _agent_streamed_to_timeline: bool
 
     def _invoke(self, func, *args, **kwargs):
         if threading.get_ident() == getattr(self, "_main_thread_id", None):
@@ -120,14 +119,14 @@ class UIBridgeMixin(BaseClass):
                 for container in timeline.query(".next-steps-container"):
                     container.remove()
 
-            pending_steps = getattr(self, "_pending_next_steps", [])
+            pending_steps: set[str] = getattr(self, "_pending_next_steps", set())
             
-            # If agent provided new steps, overwrite the pending list
+            # If agent provided new steps, overwrite the pending set
             if next_steps:
-                pending_steps = next_steps.copy()
-            # If agent didn't provide new steps, carry forward the pending ones
+                pending_steps = set(next_steps)
+            # If agent didn't provide new steps, carry forward the pending ones as a list for display
             elif pending_steps:
-                next_steps = pending_steps.copy()
+                next_steps = list(pending_steps)
                 
             setattr(self, "_pending_next_steps", pending_steps)
 
@@ -144,7 +143,6 @@ class UIBridgeMixin(BaseClass):
 
         Opens the work group container for intermediate widgets.
         """
-        self._agent_streamed_to_timeline = False
         self._begin_work_group(turn_number=turn_number)
 
     def present_turn_response(self, content: str, title: str = "Agent", next_steps: list[str] | None = None) -> None:
@@ -171,11 +169,11 @@ class UIBridgeMixin(BaseClass):
                 for container in timeline.query(".next-steps-container"):
                     container.remove()
 
-            pending_steps = getattr(self, "_pending_next_steps", [])
+            pending_steps: set[str] = getattr(self, "_pending_next_steps", set())
             if next_steps:
-                pending_steps = next_steps.copy()
+                pending_steps = set(next_steps)
             elif pending_steps:
-                next_steps = pending_steps.copy()
+                next_steps = list(pending_steps)
             setattr(self, "_pending_next_steps", pending_steps)
 
             msg = AgentMessage(content=content, title=title, style="cyan", next_steps=next_steps)

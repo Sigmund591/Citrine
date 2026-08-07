@@ -24,8 +24,7 @@ INJECTED_PROMPT_FILES = {
 
 def _is_system_prompt(path: str | Path) -> bool:
     """Check if the given path targets a file already injected into the context."""
-    path_str = str(path)
-    return any(f in path_str for f in INJECTED_PROMPT_FILES)
+    return Path(path).name in INJECTED_PROMPT_FILES
 
 
 async def _maybe_commit_memory(resolved_path: Path, action: str):

@@ -201,8 +201,9 @@ async def run_bash_command(
     if "identity.md" in command:
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
     
-    forbidden_commands = ["rm -rf", "sudo", "mkfs", "chown"]
-    if any(cmd in command for cmd in forbidden_commands):
+    import re
+    forbidden_patterns = [r"\brm\s+-[a-zA-Z]*f[a-zA-Z]*\b", r"\bsudo\b", r"\bmkfs\b", r"\bchown\b"]
+    if any(re.search(pat, command) for pat in forbidden_patterns):
         return "[TOOL ERROR] Command blocked by security policy."
     try:
         try:

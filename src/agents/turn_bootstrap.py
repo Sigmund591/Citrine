@@ -113,10 +113,22 @@ async def bootstrap_turn(
 
     if session_id:
         from datetime import timezone
+        from zoneinfo import ZoneInfo
         import yaml
         from src.core import config as _cfg
 
-        now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        tz_setting = str(_cfg.get("agent.timezone", "local")).strip()
+        if tz_setting.lower() == "local":
+            now = datetime.now().astimezone()
+        elif tz_setting.lower() == "utc":
+            now = datetime.now(timezone.utc)
+        else:
+            try:
+                now = datetime.now(ZoneInfo(tz_setting))
+            except (KeyError, Exception):
+                now = datetime.now().astimezone()
+
+        now_iso = now.strftime("%Y-%m-%dT%H:%M:%S%z")
         current_turn = session_log.events[-1].turn if session_log.events else 0
 
         scratchpad_data = {

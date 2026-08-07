@@ -267,25 +267,28 @@ def _expand_currency(text: str) -> str:
         amount_str = match.group(2).replace(",", "")
         currency_name = _CURRENCY_MAP.get(symbol, "units")
 
-        if "." in amount_str:
-            parts = amount_str.split(".", 1)
-            main = int(parts[0]) if parts[0] else 0
-            cents = int(parts[1][:2]) if parts[1] else 0  # Truncate to 2 decimal places
-            main_words = _int_to_words(main)
-            if cents > 0:
-                cents_words = _int_to_words(cents)
-                if symbol == "$":
-                    return f"{main_words} dollars and {cents_words} cents"
-                elif symbol == "€":
-                    return f"{main_words} euros and {cents_words} cents"
-                elif symbol == "£":
-                    return f"{main_words} pounds and {cents_words} pence"
-                else:
-                    return f"{main_words} point {cents_words} {currency_name}"
-            return f"{main_words} {currency_name}"
-        else:
-            amount = int(amount_str)
-            return f"{_int_to_words(amount)} {currency_name}"
+        try:
+            if "." in amount_str:
+                parts = amount_str.split(".", 1)
+                main = int(parts[0]) if parts[0] else 0
+                cents = int(parts[1][:2]) if parts[1] else 0  # Truncate to 2 decimal places
+                main_words = _int_to_words(main)
+                if cents > 0:
+                    cents_words = _int_to_words(cents)
+                    if symbol == "$":
+                        return f"{main_words} dollars and {cents_words} cents"
+                    elif symbol == "€":
+                        return f"{main_words} euros and {cents_words} cents"
+                    elif symbol == "£":
+                        return f"{main_words} pounds and {cents_words} pence"
+                    else:
+                        return f"{main_words} point {cents_words} {currency_name}"
+                return f"{main_words} {currency_name}"
+            else:
+                amount = int(amount_str)
+                return f"{_int_to_words(amount)} {currency_name}"
+        except ValueError:
+            return match.group(0)
 
     # Match currency symbol followed by a number
     currency_symbols = re.escape("".join(_CURRENCY_MAP.keys()))
@@ -320,7 +323,8 @@ _FRACTION_MAP: dict[str, str] = {
 def _expand_fractions(text: str) -> str:
     """Replace common fractions with spoken equivalents."""
     for frac, spoken in _FRACTION_MAP.items():
-        text = text.replace(frac, spoken)
+        pattern = rf"(?<![/\w]){re.escape(frac)}(?![/\w])"
+        text = re.sub(pattern, spoken, text)
     return text
 
 
@@ -513,7 +517,7 @@ def _day_to_ordinal(day: int) -> str:
     if day in {1, 21, 31}: return _ORDINAL_MAP.get(f"{day}st", str(day))
     if day in {2, 22}: return _ORDINAL_MAP.get(f"{day}nd", str(day))
     if day in {3, 23}: return _ORDINAL_MAP.get(f"{day}rd", str(day))
-    if 24 <= day <= 29: return "twenty " + _ORDINAL_MAP.get(f"{day - 20}th", "")
+    if 24 <= day <= 29: return "twenty " + _ORDINAL_MAP.get(f"{day - 20}th", str(day - 20))
     return _ORDINAL_MAP.get(f"{day}th", str(day))
 
 def _expand_dates(text: str) -> str:

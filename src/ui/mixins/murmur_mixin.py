@@ -68,7 +68,6 @@ class MurmurMixin:
                     self._cached_murmurs = []
                     try:
                         import yaml
-                        from src.core import config as citrine_config  # noqa: F811
 
                         install_dir: Path = getattr(self, "_install_dir", Path("."))
                         murmurs_file = install_dir / ".citrine" / "murmurs.yaml"
@@ -107,7 +106,6 @@ class MurmurMixin:
                 if ui_bridge is not None:
                     ui_bridge._throttled_scroll(force=True)
 
-                from src.core import config as citrine_config  # noqa: F811
                 from src.audio.tts_engine import tts
 
                 config_tts = citrine_config.get("murmurs.tts", False)

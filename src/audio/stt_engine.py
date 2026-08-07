@@ -173,13 +173,6 @@ class LocalSTT:
                 self._process = None
                 self._is_listening = False
 
-    def __del__(self):
-        # Fallback safeguard only
-        try:
-            self.shutdown()
-        except:
-            pass
-
 
 # Lazy singleton: the STT subprocess is only spawned on first get_stt() call
 # (i.e., when the user first presses the PTT button), not on module import.
