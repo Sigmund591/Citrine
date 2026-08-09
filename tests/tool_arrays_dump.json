@@ -3,7 +3,7 @@
     "type": "function",
     "function": {
       "name": "file_system_op",
-      "description": "Perform a file system operation. Paths must be WORKSPACE-RELATIVE.",
+      "description": "Read, write, or edit files. For listing, stat, mkdir, rename, delete \u2014 use run_bash_command instead.",
       "parameters": {
         "properties": {
           "action": {
@@ -11,26 +11,25 @@
             "enum": [
               "read",
               "write",
-              "edit",
-              "list",
-              "stat",
-              "rename",
-              "delete",
-              "mkdir"
+              "edit"
             ],
             "type": "string"
           },
           "path": {
-            "description": "Workspace-relative path to the target file or directory.",
+            "description": "Workspace-relative path to the target file.",
             "type": "string"
           },
           "content": {
             "type": "string",
-            "description": "Required for write and edit. Edit format: <<<<<<< SEARCH\\n[exact]\\n=======\\n[replace]\\n>>>>>>> REPLACE"
+            "description": "Required for 'write'. The full file content to write."
           },
-          "new_path": {
+          "old_str": {
             "type": "string",
-            "description": "Required for 'rename'. The new workspace-relative path."
+            "description": "Required for 'edit'. The exact existing text to find (must match the file content exactly, including whitespace and indentation)."
+          },
+          "new_str": {
+            "type": "string",
+            "description": "Required for 'edit'. The replacement text. Use empty string to delete the matched text."
           },
           "start_line": {
             "type": "integer",
@@ -225,7 +224,7 @@
     "type": "function",
     "function": {
       "name": "plan",
-      "description": "Write out an execution plan or track complex tasks. Outputs to a local plan.md file.",
+      "description": "Structure your approach BEFORE acting on multi-step tasks. Write a step-by-step plan to plan.md. This persists across turns (unlike spoken plans which get truncated). Use this instead of narrating your plan in prose.",
       "parameters": {
         "properties": {
           "content": {

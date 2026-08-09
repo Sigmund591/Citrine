@@ -774,8 +774,8 @@ class ReActAgent:
                 except Exception:
                     pass
 
-        if tool_name == "file_system_op" and status == "success" and '"action": "list"' in str(arguments_raw):
-            self.ui.print_directory_tree(target, result)
+
+
 
     @staticmethod
     def _detect_skill_name(tool_name: str, target_clean: str) -> Optional[str]:

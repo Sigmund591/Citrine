@@ -1,12 +1,12 @@
 # Citrine v0.2.0
 # src/tools/builtin/file_ops.py
 # Purpose: Built-in tools for file system operations.
-# Primary: read_file, write_file, list_dir, stat_file, patch_file.
+# Owns: read, write, edit (line-numbered reads, raw-content writes, SEARCH/REPLACE edits).
+# Does NOT own: listing, stat, mkdir, rename, delete (use run_bash_command).
 
 from src.tools.tool_executor import toolbox, get_executor
 from pydantic import Field
 from typing import Annotated, Literal
-import os
 import asyncio
 from src.tools.subprocess_utils import run_async_subprocess
 from pathlib import Path
@@ -160,176 +160,30 @@ async def _write_file(
         return f"[ERROR] Could not write file: {e}"
 
 
-async def _list_dir(
-    path: Annotated[str, Field(description="Workspace-relative directory path.")] = ".",
-) -> str:
-    def _blocking_io():
-        try:
-            resolved = get_executor().resolve_directory(path)
-        except FileNotFoundError as e:
-            return str(e)
-        try:
-            entries = sorted(
-                (e.name + "/" if e.is_dir() else e.name) for e in os.scandir(resolved)
-            )
-            return "\n".join(entries) if entries else "(empty directory)"
-        except OSError as e:
-            return f"[ERROR] Could not list directory: {e}"
-
-    return await asyncio.to_thread(_blocking_io)
-
-
-async def _stat_file(
-    path: Annotated[str, Field(description="Workspace-relative file path to stat.")],
-) -> str:
-    def _blocking_io():
-        try:
-            resolved = get_executor().resolve_existing(path)
-        except FileNotFoundError as e:
-            return str(e)
-        try:
-            st = os.stat(resolved)
-            import datetime
-
-            mtime = datetime.datetime.fromtimestamp(st.st_mtime).isoformat()
-            size = st.st_size
-            is_binary = False
-            line_count = 0
-
-            if resolved.is_file():
-                try:
-                    with open(resolved, "rb") as f:
-                        chunk = f.read(1024)
-                        if b"\0" in chunk:
-                            is_binary = True
-                except Exception:
-                    pass
-
-                if not is_binary:
-                    try:
-                        with open(resolved, "r", encoding="utf-8", errors="ignore") as f:
-                            line_count = sum(1 for _ in f)
-                    except Exception:
-                        pass
-
-            info = [
-                f"Path: {path}",
-                "Exists: True",
-                f"Type: {'Directory' if resolved.is_dir() else 'File'}",
-                f"Size: {size} bytes",
-                f"Modified: {mtime}",
-            ]
-            if resolved.is_file():
-                info.append(f"Is Binary: {is_binary}")
-                if not is_binary:
-                    info.append(f"Lines: {line_count}")
-
-            return "\n".join(info)
-        except Exception as e:
-            return f"[ERROR] stat_file failed: {e}"
-
-    return await asyncio.to_thread(_blocking_io)
-
-
-
-async def _rename_file(
-    old_path: Annotated[str, Field(description="Current workspace-relative path.")],
-    new_path: Annotated[str, Field(description="New workspace-relative path.")],
-) -> str:
-    if _is_system_prompt(old_path) or _is_system_prompt(new_path):
-        return "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed by the framework. Manual edits aborted.</error>"
-    try:
-        old_res = get_executor()._resolve_path(old_path)
-        new_res = get_executor()._resolve_path(new_path)
-        if not old_res.exists():
-            return f"[ERROR] Source {old_path} not found."
-
-        def _blocking_io():
-            new_res.parent.mkdir(parents=True, exist_ok=True)
-            import shutil
-
-            shutil.move(str(old_res), str(new_res))
-
-        await asyncio.to_thread(_blocking_io)
-        await _maybe_commit_memory(new_res, f"rename from {old_path}")
-        return f"[SYSTEM SUCCESS] Successfully renamed {old_path} to {new_path}"
-    except Exception as e:
-        return f"[ERROR] Rename failed: {e}"
-
-
-async def _delete_file(
-    path: Annotated[str, Field(description="Workspace-relative path to delete.")],
-) -> str:
-    if _is_system_prompt(path):
-        return "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed by the framework. Manual edits aborted.</error>"
-
-    forbidden_indicators = [".git", ".citrine"]
-    if any(ind in path for ind in forbidden_indicators):
-        return "[TOOL ERROR] Command blocked by security policy."
-
-    try:
-        resolved = get_executor()._resolve_path(path)
-        if not resolved.exists():
-            return f"[ERROR] {path} not found."
-        if resolved == get_executor().workspace_root:
-            return "[TOOL ERROR] Refusing to delete the workspace root."
-
-        def _blocking_io():
-            if resolved.is_dir():
-                import shutil
-
-                shutil.rmtree(resolved)
-            else:
-                os.remove(resolved)
-
-        await asyncio.to_thread(_blocking_io)
-        await _maybe_commit_memory(resolved, "delete")
-        return f"[SYSTEM SUCCESS] Successfully deleted {path}"
-    except Exception as e:
-        return f"[ERROR] Delete failed: {e}"
-
-
-async def _mkdir(
-    path: Annotated[
-        str, Field(description="Workspace-relative directory path to create.")
-    ],
-) -> str:
-    if _is_system_prompt(path):
-        return "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed by the framework. Manual edits aborted.</error>"
-    try:
-        resolved = get_executor()._resolve_path(path)
-
-        def _blocking_io():
-            resolved.mkdir(parents=True, exist_ok=True)
-
-        await asyncio.to_thread(_blocking_io)
-        await _maybe_commit_memory(resolved, "mkdir")
-        return f"[SYSTEM SUCCESS] Successfully created directory {path}"
-    except Exception as e:
-        return f"[ERROR] Mkdir failed: {e}"
-
-
-
 @toolbox.tool(
     name="file_system_op",
-    description="Perform a file system operation. Paths must be WORKSPACE-RELATIVE.",
+    description="Read, write, or edit files. For listing, stat, mkdir, rename, delete — use run_bash_command instead.",
 )
 async def file_system_op(
     action: Annotated[
-        Literal["read", "write", "edit", "list", "stat", "rename", "delete", "mkdir"],
+        Literal["read", "write", "edit"],
         Field(description="The operation to perform."),
     ],
     path: Annotated[
         str,
-        Field(description="Workspace-relative path to the target file or directory."),
+        Field(description="Workspace-relative path to the target file."),
     ],
     content: Annotated[
         str | None,
-        Field(description="Required for write and edit. Edit format: <<<<<<< SEARCH\\n[exact]\\n=======\\n[replace]\\n>>>>>>> REPLACE"),
+        Field(description="Required for 'write'. The full file content to write."),
     ] = None,
-    new_path: Annotated[
+    old_str: Annotated[
         str | None,
-        Field(description="Required for 'rename'. The new workspace-relative path."),
+        Field(description="Required for 'edit'. The exact existing text to find (must match the file content exactly, including whitespace and indentation)."),
+    ] = None,
+    new_str: Annotated[
+        str | None,
+        Field(description="Required for 'edit'. The replacement text. Use empty string to delete the matched text."),
     ] = None,
     start_line: Annotated[
         int | None,
@@ -347,17 +201,10 @@ async def file_system_op(
             return "[ERROR] 'content' is required for 'write' action."
         return await _write_file(path, content)
     elif action == "edit":
-        if content is None:
-            return "[ERROR] 'content' is required for 'edit' action."
-        import re
-        content_clean = re.sub(r"^```\w*\n|^```$", "", content, flags=re.MULTILINE)
-        block_pattern = re.compile(
-            r"<<<<<<< SEARCH\n(.*?)=======\n(.*?)>>>>>>> REPLACE",
-            re.MULTILINE | re.DOTALL,
-        )
-        matches = block_pattern.findall(content_clean)
-        if not matches:
-            return "[ERROR] No valid SEARCH/REPLACE blocks found. Ensure you follow the exact formatting:\n<<<<<<< SEARCH\n[exact string]\n=======\n[replacement string]\n>>>>>>> REPLACE"
+        if old_str is None:
+            return "[ERROR] 'old_str' is required for 'edit' action. Provide the exact text to find in the file."
+        if new_str is None:
+            return "[ERROR] 'new_str' is required for 'edit' action. Provide the replacement text (use empty string to delete)."
             
         if _is_system_prompt(path):
             return "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed by the framework. Manual edits aborted.</error>"
@@ -370,47 +217,32 @@ async def file_system_op(
         def _blocking_edit():
             file_content = resolved.read_text(encoding="utf-8")
             
-            # Pass 1: Validation (strictly against original file content)
-            cleaned_matches = []
-            for search_text, replace_text in matches:
-                if search_text.endswith("\n"):
-                    search_text = search_text[:-1]
-                if replace_text.endswith("\n"):
-                    replace_text = replace_text[:-1]
-                
-                if search_text not in file_content:
-                    return f"[ERROR] Could not match SEARCH block. Exact match failed. Ensure spacing and indents are perfect.\nRequested Search:\n{search_text}\n"
-                
-                count = file_content.count(search_text)
-                if count > 1:
-                    return f"[ERROR] Ambiguous exact match. The search block appears {count} times in the original file. Provide more context. Aborting."
-                
-                cleaned_matches.append((search_text, replace_text))
-                
-            # Pass 2: Execution
-            new_content = file_content
-            for search_text, replace_text in cleaned_matches:
-                new_content = new_content.replace(search_text, replace_text)
-                
-            resolved.write_text(new_content, encoding="utf-8")
-            return None
+            if old_str not in file_content:
+                return None, f"[ERROR] Could not find the specified `old_str` in {path}. Exact match failed — ensure spacing, indentation, and line breaks are perfect.\nRequested old_str:\n{old_str}\n"
             
-        err = await asyncio.to_thread(_blocking_edit)
+            count = file_content.count(old_str)
+            if count > 1:
+                return None, f"[ERROR] Ambiguous match. `old_str` appears {count} times in the file. Include more surrounding context to make the match unique."
+            
+            new_content = file_content.replace(old_str, new_str, 1)
+            resolved.write_text(new_content, encoding="utf-8")
+            
+            # Generate a compact unified diff for visibility
+            import difflib
+            old_lines = file_content.splitlines(keepends=True)
+            new_lines = new_content.splitlines(keepends=True)
+            diff_lines = list(difflib.unified_diff(
+                old_lines, new_lines,
+                fromfile=f"a/{path}", tofile=f"b/{path}",
+                n=3,  # 3 lines of context
+            ))
+            diff_text = "".join(diff_lines).rstrip()
+            return diff_text, None
+            
+        diff_text, err = await asyncio.to_thread(_blocking_edit)
         if err: return err
         await _maybe_commit_memory(resolved, "edit")
-        return f"[SYSTEM SUCCESS] Applied {len(matches)} edit(s) to {path}"
-        
-    elif action == "list":
-        return await _list_dir(path)
-    elif action == "stat":
-        return await _stat_file(path)
-    elif action == "rename":
-        if new_path is None:
-            return "[ERROR] 'new_path' is required for 'rename' action."
-        return await _rename_file(path, new_path)
-    elif action == "delete":
-        return await _delete_file(path)
-    elif action == "mkdir":
-        return await _mkdir(path)
+        return f"[SYSTEM SUCCESS] Applied edit to {path}\n\n```diff\n{diff_text}\n```"
     else:
-        return f"[ERROR] Unknown action: {action}"
+        return f"[ERROR] Unknown action: {action}. Valid actions: read, write, edit."
+

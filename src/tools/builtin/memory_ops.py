@@ -271,7 +271,7 @@ async def update_user_profile(
 
 @toolbox.tool(
     name="plan",
-    description="Write out an execution plan or track complex tasks. Outputs to a local plan.md file.",
+    description="Structure your approach BEFORE acting on multi-step tasks. Write a step-by-step plan to plan.md. This persists across turns (unlike spoken plans which get truncated). Use this instead of narrating your plan in prose.",
 )
 async def plan(
     content: Annotated[
