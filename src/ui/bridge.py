@@ -3,13 +3,6 @@
 # Purpose: UI Bridge Mixin — thread-safe UI update routing from the agent
 #          worker thread to the Textual event loop.
 #
-# Owns:
-#   - Dispatching typed Textual Message objects to the event loop.
-#   - Turn presentation API for the agent layer.
-#
-# Does NOT own:
-#   - Widget lifecycle or rendering logic (moved to MessageHandlersMixin).
-#   - Agent reasoning or tool execution.
 
 from typing import TYPE_CHECKING, Any
 

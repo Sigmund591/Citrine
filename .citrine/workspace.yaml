@@ -12,7 +12,7 @@ skills:
     path: software-development/code-intelligence/SKILL.md
 
   - name: version-control
-    description: "Git operations: staging, committing, branching, diffing, and merge conflict resolution."
+    description: "Git operations: history, blame, staging, committing, branching, diffing."
     path: software-development/version-control/SKILL.md
 
   - name: terminal-ops

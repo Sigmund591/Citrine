@@ -2,16 +2,6 @@
 # src/agents/stagnation.py
 # Purpose: Stagnant tool-call loop detection.
 #
-# Owns:
-#   - The _sig() hashing function (tool_name + args → SHA1).
-#   - Result normalization (strip digits) and result hashing.
-#   - Sliding-window signature comparison across iterations.
-#   - Repeat-count threshold and warning message generation.
-#
-# Does NOT own:
-#   - Tool dispatch or execution (agent_loop.py).
-#   - Appending the warning to the session log (caller's responsibility).
-#   - UI notification of stagnation (caller calls ui.warn).
 
 import hashlib
 import json

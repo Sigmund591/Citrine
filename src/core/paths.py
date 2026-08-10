@@ -2,12 +2,6 @@
 # src/core/paths.py
 # Purpose: Single source of truth for Citrine's installation directory.
 #
-# Owns:
-#   - INSTALL_DIR: the resolved path to the project root (where main.py lives).
-#
-# Does NOT own:
-#   - The user's workspace root (ToolExecutor.workspace_root — runtime config).
-#   - Any runtime configuration (config.py owns that).
 
 from pathlib import Path
 

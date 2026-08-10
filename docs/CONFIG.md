@@ -37,7 +37,7 @@ A module-level singleton with lazy loading and dot-path access:
 from src.core import config as citrine_config
 
 # Nested access via dot notation
-citrine_config.get("memory.semantic.max_indexed_files", 500)
+citrine_config.get("memory.user_profile_max_chars", 4096)
 citrine_config.get("kernel.chat_temperature", 0.5)
 citrine_config.get("tts.samplerate", 24000)
 ```
@@ -85,7 +85,7 @@ Config is read two ways across the codebase:
 | Pattern | Used By | Access |
 | --- | --- | --- |
 | `citrine_config.get("kernel.chat_temperature")` | Any module | Dot-path through the singleton |
-| `self.kernel.config["chat_temperature"]` | ReAct agent, DreamLoop, UI widgets | Direct dict from `KernelAdapter.config` |
+| `self.kernel.config["chat_temperature"]` | ReAct agent, UI widgets | Direct dict from `KernelAdapter.config` |
 
 Both read the same YAML file. `KernelAdapter.__init__()` extracts `_raw["kernel"]` into `self.config` for convenience. All other modules use the `citrine_config.get()` singleton.
 
@@ -132,13 +132,11 @@ Controls the LLM transport layer, model selection, and generation parameters.
 | --- | --- | --- | --- | --- |
 | `backend` | str | `"ollama"` | [KernelAdapter](src/kernel/kernel_adapter.py#L38) | LLM provider: `ollama`, `llamacpp`, `gemini`, or `openai`. Determines how kwargs are prepared. |
 | `custom_base_url` | str | *(none)* | [KernelAdapter](src/kernel/kernel_adapter.py#L52) | Optional global override. When set, ignores the per-backend `base_url` below. Useful for pointing all backends at a single non-standard endpoint. |
-| `citrine_model` | str | *(required)* | [ReActAgent](src/agents/agent_loop.py#L70), [DreamLoop](src/agents/dream_loop.py#L23), UI widgets | Model name for all generation. Backend prefix added automatically. |
-| `model_embedding` | str | `"nomic-embed-text:latest"` | [SemanticSearchManager](src/memory/semantic_search.py#L35) | Embedding model for vector search. |
-| `context_window` | int | `65536` | [ReActAgent](src/agents/agent_loop.py#L71), history trimming, DreamLoop | Total context budget in tokens. Drives all trimming/clearing math. |
-| `max_output_tokens` | int | `32768` | [ReActAgent](src/agents/agent_loop.py#L72), [DreamLoop](src/agents/dream_loop.py#L24) | Max generation tokens per request. Also sets Ollama's `num_predict`. |
+| `citrine_model` | str | *(required)* | [ReActAgent](src/agents/agent_loop.py#L70), UI widgets | Model name for all generation. Backend prefix added automatically. |
+| `context_window` | int | `65536` | [ReActAgent](src/agents/agent_loop.py#L71), history trimming | Total context budget in tokens. Drives all trimming/clearing math. |
+| `max_output_tokens` | int | `32768` | [ReActAgent](src/agents/agent_loop.py#L72) | Max generation tokens per request. Also sets Ollama's `num_predict`. |
 | `timeout_seconds` | int | `300` | [KernelAdapter](src/kernel/kernel_adapter.py#L48) | Per-request network timeout. |
 | `chat_temperature` | float | `0.5` | [ReActAgent](src/agents/agent_loop.py#L79) | Temperature for the main agent loop. |
-| `dreamer_temperature` | float | `0.7` | [DreamLoop](src/agents/dream_loop.py#L25) | Temperature for background consolidation. Higher for creative synthesis. |
 | `enable_model_thinking` | bool | `true` | [ReActAgent](src/agents/agent_loop.py#L73) | Passes `think=True` to the Ollama backend to enable reasoning/thinking tokens for compatible models. (Native for `llamacpp`). |
 
 #### `kernel.ollama_options:` — Ollama Backend
@@ -197,41 +195,23 @@ Tuning knobs for the agent execution loop, streaming UI, and context management.
 | `max_thinking_chars` | int | `8000` | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L114) | Max chars preserved from thinking blocks in stuck-agent recovery. Larger models may benefit from more. |
 | `final_answer_chunk_size` | int | `30` | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L115) | Char chunk size for fake-streaming `final_answer` output. Affects perceived responsiveness. |
 | `max_tool_result_chars` | int | `12000` | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L116) | Base cap on tool output before truncation. Dynamically scaled by context window utilization. |
-| `semantic_auto_inject_top_k` | int | `3` | [ReActAgent](src/agents/agent_loop.py#L89) | Number of semantic memory results auto-injected into the system prompt per turn. |
 | `stream_flush_ms` | int | `150` | [StreamHandler](src/agents/streaming.py#L37) | Min interval (ms) between UI flushes during streaming. Lower = smoother but heavier. |
 | `stream_telemetry_interval` | int | `10` | [StreamHandler](src/agents/streaming.py#L38) | Every Nth chunk, recalculate tok/s during streaming. |
 | `block_python_network` | bool | `true` | [sys_ops.py](src/tools/builtin/sys_ops.py#L126) | Enable network sandboxing via `unshare -rn` for `run_python_snippet`. |
 
 ---
 
-### `memory:` — Memory Pipeline
+### `memory:` — Memory
 
-Controls the DreamLoop, daemon, session management, and user profile.
+Controls session search, the memory index, loop detection, and the user profile.
 
 | Key | Type | Default | Consumer | Effect |
 | --- | --- | --- | --- | --- |
-| `dream_idle_timeout` | int | `600` | [IdleDaemon](src/daemon.py#L113) | Seconds of absolute silence before the DreamLoop triggers. |
-| `promotion_threshold` | int | `100` | [DreamLoop](src/agents/dream_loop.py#L27) | Line count at which a staging file is flagged for Librarian promotion. |
-| `wiki_enabled` | bool | `true` | [IdleDaemon](src/daemon.py#L135) | Enable workspace wiki generation during dream cycles. |
-| `wiki_max_source_chars` | int | `15000` | [WorkspaceWikiLoop](src/agents/wiki_loop.py#L31) | Max chars of source material fed to the wiki generator. |
-| `wiki_max_retries` | int | `3` | [IdleDaemon](src/daemon.py) | Failed wiki generation attempts before the missing-wiki trigger is suppressed until `FILE_TREE.md` changes. |
-| `staging_dirs` | list | `[tools, domain, workflows]` | [MemoryScribe](src/memory/memory_scribe.py#L30), DreamLoop | Subdirectories under `.citrine/memory/` scanned for knowledge files. |
+| `staging_dirs` | list | `[tools, domain, workflows]` | [MemoryScribe](src/memory/memory_scribe.py#L30) | Subdirectories under `.citrine/memory/` scanned for the MEMORY.md index. |
 | `repeat_intercept_threshold` | int | `2` | [ReActAgent](src/agents/agent_loop.py#L82) | Consecutive identical tool-call sequences before stagnant loop detection fires. |
-| `daemon_check_interval` | int | `10` | [main.py](main.py#L251) | Seconds between daemon polling cycles. |
-| `stale_lock_timeout` | int | `3600` | [IdleDaemon](src/daemon.py#L47) | Age (seconds) at which a `.dream_lock` is auto-cleared. |
 | `user_profile_max_chars` | int | `4096` | [memory_ops.py](src/tools/builtin/memory_ops.py#L207) | Hard cap on `USER.md` character count. Forces curation over accumulation. |
 | `session_search_limit` | int | `5` | [memory_ops.py](src/tools/builtin/memory_ops.py#L59) | Max FTS results from `query_past_sessions search`. |
 | `git_versioning` | bool | `false` | [file_ops.py](src/tools/builtin/file_ops.py#L37) | Automatically create git commits for memory operations. |
-
-#### `memory.semantic:` — Semantic Search
-
-| Key | Type | Default | Consumer | Effect |
-| --- | --- | --- | --- | --- |
-| `max_indexed_files` | int | `500` | [SemanticSearchManager](src/memory/semantic_search.py#L53) | File cap for indexing. Large monorepos need higher values. |
-| `embedding_batch_size` | int | `50` | [SemanticSearchManager](src/memory/semantic_search.py#L54) | Chunks per embedding API call. Balances memory vs speed. |
-| `default_top_k` | int | `5` | [SemanticSearchManager](src/memory/semantic_search.py#L55) | Default results from explicit `codebase_search` semantic mode. |
-| `indexed_extensions` | list | `[".py", ".md"]` | [SemanticSearchManager](src/memory/semantic_search.py#L56) | File types indexed. Add `.js`, `.ts`, `.rs` for non-Python projects. |
-| `result_display_max_chars` | int | `1500` | [SemanticSearchManager](src/memory/semantic_search.py#L58) | Max chars shown per search result. |
 
 ---
 
@@ -296,12 +276,10 @@ kernel:
   backend: ollama
   # custom_base_url:                        # Optional global override
   citrine_model: ornith_9b_citrine:latest
-  model_embedding: nomic-embed-text:latest
   context_window: 65536
   max_output_tokens: 32768
   timeout_seconds: 300
   chat_temperature: 0.5
-  dreamer_temperature: 0.7
   enable_model_thinking: true
   turn_tool_budget: 15
   turn_max_iterations: 20
@@ -316,7 +294,6 @@ agent:
   max_thinking_chars: 8000
   final_answer_chunk_size: 30
   max_tool_result_chars: 12000
-  semantic_auto_inject_top_k: 3
   stream_flush_ms: 150
   stream_telemetry_interval: 10
   block_python_network: true
@@ -328,22 +305,10 @@ murmurs:
   idle_threshold: 180
 
 memory:
-  dream_idle_timeout: 600
-  promotion_threshold: 100
-  wiki_enabled: true
-  wiki_max_source_chars: 15000
   staging_dirs: [tools, domain, workflows]
   repeat_intercept_threshold: 2
-  daemon_check_interval: 10
-  stale_lock_timeout: 3600
   user_profile_max_chars: 4096
   session_search_limit: 5
-  semantic:
-    max_indexed_files: 500
-    embedding_batch_size: 50
-    default_top_k: 5
-    indexed_extensions: [".py", ".md"]
-    result_display_max_chars: 1500
 
 tts:
   voice: "af_heart"
@@ -391,7 +356,6 @@ kernel:
 agent:
   max_thinking_chars: 2000
   max_tool_result_chars: 6000
-  semantic_auto_inject_top_k: 1  # Inject less automatic context
 ```
 
 ### For Fast Iteration (Development)
@@ -402,10 +366,6 @@ kernel:
   chat_temperature: 0.3         # More deterministic for debugging
   advanced_options:
     seed: 42                    # Reproducible outputs
-
-memory:
-  dream_idle_timeout: 120       # Dream faster during dev
-  daemon_check_interval: 5
 
 agent:
   stream_flush_ms: 50           # Smoother streaming
@@ -423,12 +383,6 @@ tts:
 ### For Large Monorepos
 
 ```yaml
-memory:
-  semantic:
-    max_indexed_files: 2000
-    embedding_batch_size: 100
-    indexed_extensions: [".py", ".md", ".js", ".ts", ".rs"]
-
 workspace:
   ignore_dirs: [.git, node_modules, .citrine, __pycache__, venv, .venv, dist, build, target]
 ```
@@ -443,8 +397,8 @@ Alternatives considered and rejected:
 
 | Alternative | Problem |
 | --- | --- |
-| `.env` files | Flat key-value, can't represent nested structures like `memory.semantic`. |
-| Multiple YAML files | Splits related config across files. Where does `dreamer_temperature` live — kernel.yaml or memory.yaml? |
+| `.env` files | Flat key-value, can't represent nested structures like `memory.staging_dirs`. |
+| Multiple YAML files | Splits related config across files. Where does `chat_temperature` live — kernel.yaml or memory.yaml? |
 | TOML | Valid choice, but YAML is more widely known and Python's `yaml.safe_load` is one line. |
 | Database-backed | Overkill. Config changes ~once per setup, not per-request. |
 
@@ -476,4 +430,4 @@ The ReAct agent reads kernel config like `self.kernel.config["citrine_model"]` �
 
 1. The agent reads kernel config on *every iteration* (temperature, budget, model name). Dict lookup is faster than re-parsing a dot path.
 2. The kernel was written before the `config.py` singleton existed. The pattern was kept because it works and is widely used.
-3. The kernel needs `full_config` access for the `memory` section in DreamLoop. Storing it as a dict is natural.
+3. The kernel occasionally needs `full_config` access for cross-section reads. Storing it as a dict is natural.

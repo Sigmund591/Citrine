@@ -3,17 +3,6 @@
 # Purpose: Stream lifecycle manager — consumes kernel chunks and routes them
 #          to UI panels with batched flushing.
 #
-# Owns:
-#   - Panel open/close/finalize lifecycle (kind transitions).
-#   - Chunk batching with configurable flush intervals.
-#   - Raw log buffer assembly (raw_buffer_list for debug/telemetry).
-#   - Dispatching TTS buffer to the on_tts_speak callback on kind switch.
-#   - Live token-rate telemetry updates during the stream.
-#
-# Does NOT own:
-#   - TTS content filtering (stream_filters.py: TTSContentFilter).
-#   - Tool-call extraction from text (tool_parser.py).
-#   - Agent loop iteration or tool dispatch (agent_loop.py).
 
 import time
 from typing import Optional, Any, Callable

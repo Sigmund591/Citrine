@@ -2,14 +2,6 @@
 # src/core/workspace.py
 # Purpose: Manages non-UI filesystem operations including critical file backups, local indexing, and master registry.
 #
-# Owns:
-#   - Creation of the `.citrine/` backbone directory.
-#   - The `FILE_TREE.md` generation algorithm (and inclusion/exclusion rules).
-#   - Copying default prompt configurations into the workspace.
-#
-# Does NOT own:
-#   - Session states or active turn directories.
-#   - TUI mounting or styling.
 
 import logging
 import shutil
@@ -52,7 +44,7 @@ class WorkspaceManager:
                         except Exception as e:
                             logger.error(f"Failed to restore {item}: {e}")
                     elif backup_path.is_dir() and item == "memory":
-                        # Merge missing files if the directory exists (e.g. if daemon recreated memory/ before us)
+                        # Merge missing files if the directory exists (e.g. if the scribe recreated memory/ before us)
                         for f in backup_path.rglob("*"):
                             if f.is_file():
                                 rel = f.relative_to(backup_path)

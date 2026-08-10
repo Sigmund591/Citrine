@@ -29,7 +29,7 @@ Always verify system behavior before making assumptions. If you need deep archit
 - **Prompting Conventions:** `docs/PROMPT_ARCHITECTURE.md` (Read for "Less is More" and XML boundary constraints)
 - **ReAct Loop & Streaming:** `docs/REACT_LOOP.md` (Read for the execution pipeline, stuck-agent recovery, and UI bridge)
 - **UI Conventions:** `docs/UI_CONVENTIONS.md` (Read before touching any widgets in `src/ui/`)
-- **Memory Architecture:** `docs/MEMORY_SYSTEM.md` (Read for understanding the semantic router and Dream/Librarian lifecycle)
+- **Memory Architecture:** `docs/MEMORY_SYSTEM.md` (Read for the session timeline, FTS5 search, and exit-time consolidation)
 - **Tool Registry (CitrineToolBox):** `docs/TOOL_SYSTEM.md` (Read before modifying tool definitions or the dispatch pipeline)
 - **Kernel & Telemetry:** `docs/KERNEL.md` (Read for LiteLLM adapters and metric emissions)
 - **Configuration Engine:** `docs/CONFIG.md` (Read for runtime config overrides and validation)
@@ -110,14 +110,10 @@ These rules codify anti-patterns that were identified and resolved. Do not reint
 - **The `final_answer` Attractor:** Enforce the use of the `final_answer` tool for all terminal responses. Small reasoning models (like DeepSeek R1 or QwQ) will often compose their entire final answer inside a `<think>` block and stop generating. The explicit JSON schema of the `final_answer` tool acts as a structural "format attractor" that successfully pulls them out of the think channel.
 - **Think Lobotomy on Recovery:** When the agent exhausts its budget or gets stranded in a pure-thought loop, the recovery turn MUST explicitly pass `think=False` to the backend (via `KernelAdapter`). This forcibly disables the think channel for one turn, preventing the model from burying its apology inside another `<think>` block and getting stuck forever.
 
-### Background Agents
-
-- **Inherit from `BackgroundAgent`:** All background LLM maintenance agents (Dream, Librarian, Wiki, or any future ones) must inherit from `src/agents/background_agent.py`. Use its `_call_with_tools()` and `_extract_tool_calls()` methods instead of writing inline `KernelRequest` construction and `json.loads(args_raw)` boilerplate.
-
 ### Main.py Discipline
 
-- **Extract, don't expand:** `main.py` (`CitrineOS`) should stay under ~800 LOC. If adding a self-contained feature (50+ lines), extract it into a mixin under `src/ui/mixins/` and add it to the `CitrineOS` MRO. Existing mixins: `UIBridgeMixin`, `MurmurMixin`, `SessionMixin`.
-- **Worker thread for the agent loop (CRITICAL):** `run_orchestrator_turn` runs inside a `@work(exclusive=True, thread=True)` worker — a real OS thread, NOT an async task on the event loop. All UI mutations from the worker MUST go through `src/ui/bridge.py` using `self.ui._invoke()`, which detects the worker thread and marshals via `call_from_thread()`. Never mutate widgets, reactives, or DOM directly from the worker thread. `ContextVar`s (e.g. `_executor_var` in `tool_executor.py`) do NOT propagate across threads — set them explicitly at the top of the worker.
+- **Extract, don't expand:** `main.py` (`CitrineOS`) should stay lean. If adding a self-contained feature, extract it into a mixin under `src/ui/mixins/` and add it to the `CitrineOS` MRO. Existing mixins: `UIBridgeMixin`, `MurmurMixin`, `SessionMixin`, `MemoryStatusMixin`, `MessageHandlersMixin`.
+- **Worker thread for the agent loop (CRITICAL):** `run_orchestrator_turn` runs inside a `@work(exclusive=True, thread=True)` worker — a real OS thread, NOT an async task on the event loop. All UI mutations from the worker MUST go through `src/ui/bridge.py` using `self.ui._invoke()`, which detects the worker thread and marshals via `call_from_thread()`. Never mutate widgets, reactives, or DOM directly from the worker thread.
 
 ### History Management
 
@@ -129,9 +125,7 @@ These rules codify anti-patterns that were identified and resolved. Do not reint
 
 ### Module Boundaries (Separation of Concerns)
 
-Every core module carries a purpose header with explicit `# Owns:` and `# Does NOT own:` boundary markers. **The per-file header is the single authoritative contract — read it before modifying a file, and update it in the same commit as any boundary change.** If a header says a module does NOT own something, put the logic in the module that does.
-
-(There is deliberately no duplicate ownership table here: two homes for the same contract guarantees drift. `grep -rn "^# Owns:" src/` lists every contract in one command.)
+Keep modules cohesive: one clear purpose per file, stated in its one-line `# Purpose:` header. If logic belongs to another module's concern, put it there rather than inlining cross-concern logic to avoid adding a dependency.
 
 ### Tool Sandboxing & Paths
 

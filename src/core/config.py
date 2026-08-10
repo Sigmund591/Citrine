@@ -54,7 +54,7 @@ def get(dotpath: str, default: Any = None) -> Any:
 
     Examples:
         config.get("agent.max_thinking_chars", 8000)
-        config.get("memory.semantic.indexed_extensions", [".py", ".md"])
+        config.get("memory.staging_dirs", ["domain", "tools"])
         config.get("tts.samplerate", 24000)
     """
     cfg = _load()

@@ -2,16 +2,6 @@
 # src/agents/interfaces.py
 # Purpose: The UI boundary protocol for the ReAct agent.
 #
-# Owns:
-#   - AgentUIBridge Protocol — the complete set of UI methods the agent
-#     layer is allowed to call. Any new UI interaction must be added here
-#     first, then implemented in the TUI (src/ui/bridge.py). Headless runs
-#     (evals, tests) satisfy the same protocol with a stub (MockUI).
-#
-# Does NOT own:
-#   - Widget implementations or Textual internals (src/ui/).
-#   - Agent logic or tool dispatch (agent_loop.py).
-#   - Work group lifecycle (managed internally by the bridge).
 
 from typing import Protocol, Optional, Any, List
 

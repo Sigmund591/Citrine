@@ -3,19 +3,6 @@
 # Purpose: Typed turn-event storage and context projection pipeline.
 # Primary: SessionLog, TurnEvent
 #
-# Owns:
-#   - TurnEvent dataclass and the append/query API for session history.
-#   - to_request() projection pipeline: _project_to_messages → manage_context_budget
-#     → _stamp_metadata → _auto_frame_large_payloads → _cleanup_internal_fields.
-#   - Metadata stamping (XML <environment> and <execution_metrics> tags).
-#   - Auto-framing large user payloads as <context_document> blocks.
-#   - Disk serialization/deserialization (to_disk / from_disk).
-#
-# Does NOT own:
-#   - The context budget algorithm itself (history.py: manage_context_budget).
-#   - Token estimation (llm_utils.estimate_tokens — single source of truth).
-#   - Session directory layout or file paths (memory_scribe.py).
-#   - Appending events — callers (agent_loop.py) decide *when* to append.
 
 from dataclasses import dataclass, asdict
 from typing import Any, Literal
@@ -157,8 +144,8 @@ class SessionLog:
              count is charged against the context budget.
           5. `manage_context_budget` — the SOLE trimming pass (hollows old
              tool results / drops old turns). Callers must not re-trim, and
-             anything appended afterwards (ephemeral notices, semantic
-             injection) must be small relative to reserve_tokens.
+             anything appended afterwards (ephemeral notices) must be small
+             relative to reserve_tokens.
           6. `_cleanup_internal_fields` — strips the transient `_kind` /
              `_tokens` keys before the payload leaves this method.
 

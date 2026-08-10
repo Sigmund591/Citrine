@@ -2,13 +2,6 @@
 # src/audio/tts_filter.py
 # Purpose: Stateful per-stream chunk filters for the TTS pipeline.
 #
-# Owns:
-#   - TTSContentFilter: code-fence tracking across incremental chunks,
-#     replacing code blocks with spoken announcements for TTS.
-#
-# Does NOT own:
-#   - Panel management, chunk batching, or stream lifecycle (streaming.py).
-#   - Post-hoc full-text TTS cleanup (tts_parser.py — different lifecycle).
 
 from dataclasses import dataclass
 

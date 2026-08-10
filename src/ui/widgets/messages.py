@@ -5,16 +5,6 @@
 #          v4: Unified rendering — removed fake streaming, two clean modes
 #          (live streaming vs. pre-rendered with fade-in).
 #
-# Owns:
-#   - UserMessage, AgentMessage, ThinkingMessage, SystemMessage widgets.
-#   - TurnHeader separator widget.
-#   - ToolCallMessage (expandable tool result) and ToolTerminalWidget.
-#   - Streaming lifecycle: append_chunk(), _flush(), finalize_stream().
-#
-# Does NOT own:
-#   - Work group container (work_group.py).
-#   - Bridge orchestration or mounting decisions (bridge.py).
-#   - Theme tokens (imports from theme.py).
 
 from textual.app import ComposeResult
 from textual.binding import Binding

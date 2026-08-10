@@ -34,7 +34,7 @@ PYTHONPATH=. .venv/bin/python evals/run_evals.py <model_name>
 
 Run `python main.py` after major refactors to verify the UI event loop isn't frozen or crashing on startup.
 
-Testing conventions: mock all LLM network calls (`litellm.acompletion`) and filesystem writes in unit tests. The evals harness's `MockUI`/`MockScribe` stub methods must stay strictly synchronous — `agent_loop.py` calls them synchronously and async stubs silently swallow coroutines. `tests/tools/conftest.py` provides a ContextVar-aware `ToolExecutor` fixture.
+Testing conventions: mock all LLM network calls (`litellm.acompletion`) and filesystem writes in unit tests. The evals harness's `MockUI`/`MockScribe` stub methods must stay strictly synchronous — `agent_loop.py` calls them synchronously and async stubs silently swallow coroutines. `tests/tools/conftest.py` provides a `ToolExecutor` fixture that rebinds the module-level singleton to a temp workspace and restores it on teardown.
 
 ## Architecture
 
@@ -42,13 +42,13 @@ The system is three concentric layers wired together in `main.py` (`CitrineOS`),
 
 **1. UI layer (`src/ui/`)** — Textual async TUI. The critical rule: never block the event loop. All UI updates from background threads route through `src/ui/bridge.py` (`self.ui._invoke()`); heavy I/O goes through `asyncio.to_thread()` or `@work(thread=True)`. Widgets live in `src/ui/widgets/`; `agent_panel.py` is a pure renderer fed by `memory_status_mixin.py`.
 
-**2. Agent layer (`src/agents/`)** — The ReAct loop (`agent_loop.py`) runs a bounded iteration cycle: stream → parse → dispatch tools → persist. It is decomposed into single-purpose modules (turn setup in `turn_bootstrap.py`, loop detection in `stagnation.py`, stream filtering in `stream_filters.py`, panel lifecycle in `streaming.py`, typed event storage in `session_log.py`). `chat_history` is the single source of truth; `request_messages` is rebuilt from it every iteration. Background agents (Dream, Librarian, Wiki — orchestrated by `src/daemon.py`) must inherit from `src/agents/background_agent.py`.
+**2. Agent layer (`src/agents/`)** — The ReAct loop (`agent_loop.py`) runs a bounded iteration cycle: stream → parse → dispatch tools → persist. It is decomposed into single-purpose modules (turn setup in `turn_bootstrap.py`, loop detection in `stagnation.py`, stream filtering in `stream_filters.py`, panel lifecycle in `streaming.py`, typed event storage in `session_log.py`). `chat_history` is the single source of truth; `request_messages` is rebuilt from it every iteration.
 
 **3. Kernel layer (`src/kernel/`)** — `kernel_adapter.py` normalizes requests to Ollama/OpenAI/Gemini/OpenRouter via LiteLLM. `prompt_builder.py` assembles system prompts from `.citrine/prompts/*.md` policy files. `tool_parser.py` sanitizes JSON arguments and extracts XML tool calls.
 
-**Tools (`src/tools/`)** — `tool_executor.py` holds the `CitrineToolBox` registry, scoped via `contextvars.ContextVar` for test isolation. New tools use the `@toolbox.tool()` decorator with Pydantic-compatible annotations (`Annotated[str, Field(...)]`). Built-in tools live in `src/tools/builtin/`; the executor auto-handles path sanitization — don't do it manually. `final_answer` is the mandatory terminal tool (a "format attractor" that pulls small reasoning models out of think channels).
+**Tools (`src/tools/`)** — `tool_executor.py` holds the `CitrineToolBox` registry; the `ToolExecutor` workspace context is a module-level singleton (exactly one per process), so tools reach it via `get_executor()` from any thread. New tools use the `@toolbox.tool()` decorator with Pydantic-compatible annotations (`Annotated[str, Field(...)]`). Built-in tools live in `src/tools/builtin/`; the executor auto-handles path sanitization — don't do it manually. `final_answer` is the mandatory terminal tool (a "format attractor" that pulls small reasoning models out of think channels).
 
-**Memory (`src/memory/`)** — Five layers: system-prompt injection (L0), session timeline via `memory_scribe.py` + SQLite FTS5 (L1), instant user-profile edits (L2), `sqlite-vec` semantic auto-injection (L3), and the idle-triggered DreamLoop consolidation daemon (L4).
+**Memory (`src/memory/`)** — Two layers: system-prompt injection of the MEMORY.md index and user profile (L0), and the session timeline via `memory_scribe.py` + SQLite FTS5 (L1), searchable through the `query_past_sessions` tool. Consolidation is deterministic: `MemoryScribe.consolidate()` rebuilds the MEMORY.md index on app exit — no background daemons, no LLM calls.
 
 **Module ownership** — Core modules across every layer (agents, kernel, memory, core, UI mixins and widgets) carry a header declaring `# Owns:` / `# Does NOT own:` boundaries; the full authoritative table is in AGENTS.md. Read the header before modifying a file, and put logic in the module that owns it — if a header says a module does NOT own something, find the module that does.
 

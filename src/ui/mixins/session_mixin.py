@@ -3,16 +3,6 @@
 # Purpose: Session loading logic extracted from CitrineOS to keep the god
 #          class smaller and this 90-line method independently testable.
 #
-# Owns:
-#   - load_session(): disk-to-timeline re-rendering for session restore.
-#   - MemoryScribe re-initialization on session switch.
-#   - Re-mounting user, assistant, and tool messages from SessionLog events.
-#
-# Does NOT own:
-#   - SessionPanel widget or click dispatch (session_panel.py).
-#   - SessionLog serialization (session_log.py).
-#   - Agent logic or tool execution.
-#
 # Usage:
 #   class CitrineOS(UIBridgeMixin, MurmurMixin, SessionMixin, App):
 #       ...

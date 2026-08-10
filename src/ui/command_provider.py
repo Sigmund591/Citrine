@@ -4,12 +4,6 @@
 #          Command Palette (ctrl+p), so command discovery has one source
 #          instead of two disconnected ones (palette vs. /help).
 #
-# Owns:
-#   - SlashCommandProvider: presents `app.slash_commands` as palette Hits.
-#
-# Does NOT own:
-#   - Command validation/execution (main.py._handle_slash_command owns that;
-#     this provider only ever calls into it, never duplicates its logic).
 
 from functools import partial
 from typing import Any, cast

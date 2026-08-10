@@ -3,15 +3,6 @@
 # Purpose: Single reader for .citrine/workspace.yaml — the per-workspace
 #          capability manifest that declares skills, MCP servers, and tool policies.
 #
-# Owns:
-#   - Parsing and validating workspace.yaml (and legacy skills.yaml fallback)
-#   - Typed accessors: skills, mcp_servers, tool_policy
-#   - Graceful degradation on missing/malformed files
-#
-# Does NOT own:
-#   - Tool registration/dispatch (tool_executor.py)
-#   - Skill file loading/unlocking (search_ops.py)
-#   - Global config (config.py)
 
 from __future__ import annotations
 

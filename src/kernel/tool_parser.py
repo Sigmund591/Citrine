@@ -2,16 +2,6 @@
 # src/kernel/tool_parser.py
 # Purpose: Tool-call input validation and extraction.
 #
-# Owns:
-#   - sanitize_json_arguments(): validates tool_call argument JSON, marks
-#     malformed calls with _citrine_error, deep-copies to avoid mutation.
-#   - extract_xml_tools(): extracts Hermes/Mythos-style XML-wrapped tool
-#     calls from agent text and thinking text (model quirk workaround).
-#
-# Does NOT own:
-#   - Tool dispatch or execution (agent_loop.py → tool_executor.py).
-#   - Streaming or chunk parsing (streaming.py, stream_filters.py).
-#   - Tool schema definitions (src/tools/builtin/ + CitrineToolBox).
 
 import copy
 import re

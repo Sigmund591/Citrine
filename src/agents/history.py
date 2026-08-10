@@ -1,8 +1,6 @@
 # Citrine v0.2.0
 # src/agents/history.py
 # Purpose: Context hygiene, token-aware trimming, and history management.
-# Owns: Context window budget management (hollowing and dropping messages) and token estimation.
-# Does NOT own: The active message timeline (session_log.py), persistent session writes (memory_scribe.py), or per-turn streaming truncation (stream_filters.py).
 #
 # Context Management Architecture
 # ================================
@@ -18,7 +16,6 @@
 #     Replaces the former separate clear_old_tool_uses + trim_request_messages
 #     functions to eliminate the litellm.utils dependency, the O(n²) re-count,
 #     and the two-threshold confusion (they were only 500 tokens apart).
-
 
 from src.utils.llm_utils import estimate_tokens as _estimate_tokens_str
 

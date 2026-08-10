@@ -4,14 +4,6 @@
 #          and turn counter. Sits above the prompt bar to show real-time agent state.
 #          Redesigned with clearer visual hierarchy and a model name pill.
 #
-# Owns:
-#   - StatusBar widget: reactive state/tps/ctx_pct properties and watchers.
-#   - Animated spinner tied to agent phase via phase_style().
-#   - Model name pill rendering.
-#
-# Does NOT own:
-#   - Phase-to-color mapping (theme.phase_style()).
-#   - Agent logic or status mutation (bridge.py pushes updates here).
 
 from textual.app import ComposeResult
 from textual.reactive import reactive

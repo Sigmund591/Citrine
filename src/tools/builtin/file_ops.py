@@ -1,8 +1,6 @@
 # Citrine v0.2.0
 # src/tools/builtin/file_ops.py
 # Purpose: Built-in tools for file system operations.
-# Owns: read, write, edit (line-numbered reads, raw-content writes, SEARCH/REPLACE edits).
-# Does NOT own: listing, stat, mkdir, rename, delete (use run_bash_command).
 
 from src.tools.tool_executor import toolbox, get_executor
 from pydantic import Field
@@ -28,7 +26,7 @@ def _is_system_prompt(path: str | Path) -> bool:
 
 
 async def _maybe_commit_memory(resolved_path: Path, action: str):
-    """If the operation modified the semantic memory repository, create an atomic commit.
+    """If the operation modified the memory repository, create an atomic commit.
 
     Disabled by default. Opt in via `memory.git_versioning: true` in config.yaml.
     """

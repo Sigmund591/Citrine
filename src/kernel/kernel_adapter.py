@@ -3,14 +3,6 @@
 # Purpose: Sends validated generation requests to the configured model backend.
 # Primary: KernelAdapter - Loads kernel config and normalizes responses into KernelResponse using LiteLLM.
 #
-# Owns:
-#   - Normalizing backend API differences (Ollama vs Llama.cpp vs Gemini vs OpenAI vs OpenRouter).
-#   - Wrapping LiteLLM stream iteration and exception translation.
-#
-# Does NOT own:
-#   - System prompt assembly (prompt_builder.py).
-#   - Context trimming or token budget enforcement (history.py).
-#   - Extracting tool calls from JSON/XML (tool_parser.py).
 
 import logging
 import os

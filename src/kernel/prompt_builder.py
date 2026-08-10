@@ -2,20 +2,6 @@
 # src/kernel/prompt_builder.py
 # Purpose: Assembles the master system prompt from .citrine/prompts/ files.
 #
-# Owns:
-#   - Loading and caching prompt files (identity, AGENTS.md, success criteria,
-#     mode blocks, scratchpad notice, FILE_TREE, MEMORY, USER.md).
-#   - YAML frontmatter stripping from loaded files.
-#   - Hardcoded fallback constants (_DEFAULT_SUCCESS_CRITERIA*) used ONLY
-#     when the corresponding .md file is missing.
-#   - Active scratchpad content injection (reads live scratchpad.yaml).
-#   - [session_id] placeholder replacement in loaded templates.
-#
-# Does NOT own:
-#   - Prompt text authoring — edit .citrine/prompts/*.md files, not Python.
-#   - Semantic memory injection (turn_bootstrap.py appends RAG results).
-#   - Context budget / trimming (session_log.py → history.py).
-#   - Agent behavioral policy enforcement (the model follows the prompts).
 
 import os
 from pathlib import Path

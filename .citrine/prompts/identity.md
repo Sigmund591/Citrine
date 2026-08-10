@@ -1,7 +1,7 @@
 ---
 name: identity.md
 # Version: 3
-purpose: core persona, stance, and operating system instructions.
+purpose: core persona,and operating system instructions.
 ---
 
 <system_prompt>
