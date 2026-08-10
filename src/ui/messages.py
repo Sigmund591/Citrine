@@ -44,11 +44,12 @@ class TerminalOutput(Message):
 
 class ToolCallComplete(Message):
     """Mark a tool call as finished."""
-    def __init__(self, tool_name: str, target: str, status: str):
+    def __init__(self, tool_name: str, target: str, status: str, tool_call_id: str = ""):
         super().__init__()
         self.tool_name = tool_name
         self.target = target
         self.status = status
+        self.tool_call_id = tool_call_id
 
 class ToolBudgetUpdate(Message):
     """Update the tool budget display."""

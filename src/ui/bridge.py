@@ -105,8 +105,9 @@ class UIBridgeMixin(BaseClass):
         tool_name: str,
         target: str,
         status: str = "success",
+        tool_call_id: str = "",
     ) -> None:
-        self.post_message(ToolCallComplete(tool_name, target, status))
+        self.post_message(ToolCallComplete(tool_name, target, status, tool_call_id))
 
     def print_directory_tree(self, path: str, content: str) -> None:
         self.post_message(PrintDirectoryTree(path, content))

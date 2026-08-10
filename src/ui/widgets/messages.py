@@ -139,11 +139,16 @@ class AgentMessage(Vertical):
                 for step in self.next_steps:
                     yield Button(f"→ {step}", classes="next-step-button")
 
+    def finalize_content(self) -> str:
+        """Join buffered chunks into final content. Public API for the message handler."""
+        self._final_content = "".join(self._chunks)
+        return self._final_content
+
     def finalize_stream(self) -> None:
         if self._is_finalized:
             return
         self._is_finalized = True
-        self._final_content = "".join(self._chunks)
+        self.finalize_content()
 
         if hasattr(self, "_stream"):
             if not self._is_prerendered:
@@ -210,13 +215,18 @@ class ThinkingMessage(Vertical):
             )
         yield self._live_static
 
+    def finalize_content(self) -> str:
+        """Join buffered chunks into final content. Public API for the message handler."""
+        self.content = "".join(self._chunks)
+        return self.content
+
     def finalize_stream(self) -> None:
         if self._is_finalized:
             return
         self._is_finalized = True
         if hasattr(self, "_timer"):
             self._timer.stop()
-        self.content = "".join(self._chunks)
+        self.finalize_content()
         if hasattr(self, "_live_static"):
             self._live_static.update(self.content)
         elapsed = time.monotonic() - self._start_time

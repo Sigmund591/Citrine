@@ -71,6 +71,7 @@ class AgentUIBridge(Protocol):
         tool_name: str,
         target: str,
         status: str = "success",
+        tool_call_id: str = "",
     ) -> None:
         ...
 

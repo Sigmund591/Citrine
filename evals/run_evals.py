@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from src.kernel.kernel_adapter import KernelAdapter
 from src.agents.agent_loop import ReActAgent
 from src.agents.session_log import SessionLog
-from src.tools.tool_executor import registry, discover_builtin_tools, ToolExecutor
+from src.tools.tool_executor import registry, discover_builtin_tools
 from src.kernel.prompt_builder import PromptBuilder
 
 # Load tools into registry
@@ -71,7 +71,7 @@ class MockUI:
         display = text[:150] + "..." if len(text) > 150 else text
         print(f"  TOOL RESULT [{tool_call_id}]: {display}")
 
-    def print_tool_call(self, tool_name: str, target: str, status: str = "success") -> None: pass
+    def print_tool_call(self, tool_name: str, target: str, status: str = "success", tool_call_id: str = "") -> None: pass
 
     # ── Directory tree ───────────────────────────────────────────────────
     def print_directory_tree(self, path: str, content: str) -> None: pass
@@ -207,14 +207,11 @@ async def run_task(task_obj: dict, model_name: str | None = None) -> dict:
 
         workspace_root = Path(temp_dir)
         install_dir = Path(__file__).resolve().parent.parent
-        executor = ToolExecutor(workspace_root, install_dir)
-        executor.session_id = scribe.session_id
 
         try:
             await agent.execute_turn(
                 session_log=session_log,
                 prompt_builder=PromptBuilder(),
-                tool_executor=executor,
                 turn_count=1,
                 workspace_root=workspace_root,
                 install_dir=install_dir,

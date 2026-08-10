@@ -602,7 +602,7 @@ class ReActAgent:
         unlocked_now: list[str] = self.tool_registry.drain_unlock_events()
 
         self.ui.stream_to_terminal(tc.get("id", ""), display_text)
-        self.ui.print_tool_call(tool_name, target, status)
+        self.ui.print_tool_call(tool_name, target, status, tool_call_id=tc.get("id", ""))
         self.ui.update_tool_budget(budget.tools_used, budget.soft_limit)
         for t_name in unlocked_now:
             self.ui.warn(f"Skill Unlocked Tool: {t_name}")
@@ -726,7 +726,7 @@ class ReActAgent:
         """Give a failed/unparseable tool call its own terminal widget."""
         self.ui.create_streaming_terminal(call_id, tool_name, target)
         self.ui.stream_to_terminal(call_id, result_text)
-        self.ui.print_tool_call(tool_name, target, "error")
+        self.ui.print_tool_call(tool_name, target, "error", tool_call_id=call_id)
         self.ui.update_tool_budget(budget.tools_used + 1, budget.soft_limit)
 
     def _render_special_tool_ui(self, tool_name: str, target: str, status: str, result: str, arguments_raw: Any, turn_id: str) -> None:

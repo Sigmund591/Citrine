@@ -1,6 +1,7 @@
-import logging
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
+
+from textual.css.query import NoMatches
 
 from textual.widgets import Static
 from rich.text import Text
@@ -81,19 +82,16 @@ class MessageHandlersMixin(BaseClass):
             if hasattr(active_stream, "finalize_stream"):
                 active_stream.finalize_stream()
 
-        if event.kind == "agent":
+        if event.kind == "thinking":
+            self._active_stream = ThinkingMessage(title=event.title)
+        else:
+            # Covers "agent", "tool_call", and any future kinds.
             timeline = getattr(self, "_timeline", None)
             if timeline is not None:
                 for container in timeline.query(".next-steps-container"):
                     container.remove()
             self._active_stream = AgentMessage(title=event.title, style=event.style)
-            self._mount_to_work_group_or_timeline(self._active_stream)
-        elif event.kind == "thinking":
-            self._active_stream = ThinkingMessage(title=event.title)
-            self._mount_to_work_group_or_timeline(self._active_stream)
-        else:
-            self._active_stream = AgentMessage(title=event.title, style=event.style)
-            self._mount_to_work_group_or_timeline(self._active_stream)
+        self._mount_to_work_group_or_timeline(self._active_stream)
         self._throttled_scroll(force=True)
 
     def on_stream_chunk(self, event: StreamChunk) -> None:
@@ -101,15 +99,15 @@ class MessageHandlersMixin(BaseClass):
         if stream is not None:
             if hasattr(stream, "append_chunk"):
                 stream.append_chunk(event.text)
-            else:
+            elif hasattr(stream, "content"):
                 stream.content += event.text
             self._throttled_scroll(force=False)
 
     def on_stream_finalize(self, event: StreamFinalize) -> None:
         stream = getattr(self, "_active_stream", None)
         if stream is not None:
-            if hasattr(stream, "_chunks"):
-                stream.content = "".join(stream._chunks)
+            if hasattr(stream, "finalize_content"):
+                stream.finalize_content()
 
             if not getattr(stream, "content", "").strip():
                 stream.remove()
@@ -135,13 +133,21 @@ class MessageHandlersMixin(BaseClass):
             self._status_bar.state = "Executing"
 
         terminals = getattr(self, "_active_terminals", {})
-        for _tid, widget in reversed(list(terminals.items())):
-            if hasattr(widget, "_tool_name") and widget._tool_name == event.tool_name:
-                if event.status == "success":
-                    widget.mark_success()
-                else:
-                    widget.mark_error()
-                break
+        # Prefer precise tool_call_id lookup; fall back to name-based reverse scan.
+        widget = terminals.get(event.tool_call_id) if event.tool_call_id else None
+        matched_tid = event.tool_call_id
+        if widget is None:
+            for _tid, w in reversed(list(terminals.items())):
+                if hasattr(w, "_tool_name") and w._tool_name == event.tool_name:
+                    widget = w
+                    matched_tid = _tid
+                    break
+        if widget is not None:
+            if event.status == "success":
+                widget.mark_success()
+            else:
+                widget.mark_error()
+            terminals.pop(matched_tid, None)
 
         recent_tools = getattr(self, "_recent_tools", None)
         if recent_tools is not None:
@@ -194,6 +200,8 @@ class MessageHandlersMixin(BaseClass):
     def on_prepare_turn(self, event: PrepareTurn) -> None:
         wg = WorkGroup(turn_number=event.turn_number)
         self._active_work_group = wg
+        # Reset per-turn state to prevent stale data from haunting later turns.
+        self._pending_next_steps = []
         if getattr(self, "_timeline", None):
             self._timeline.mount(wg)
         self._throttled_scroll(force=True)
@@ -206,7 +214,7 @@ class MessageHandlersMixin(BaseClass):
         try:
             prompt_bar = self.query_one("#prompt-bar")
             prompt_bar.remove_class("-working")
-        except Exception:
+        except NoMatches:
             pass
 
     def on_end_work_group(self, event: EndWorkGroup) -> None:
