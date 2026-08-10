@@ -5,7 +5,7 @@
 
 from dataclasses import dataclass, asdict
 from pathlib import Path
-from typing import Any, Dict, Literal, Optional, List
+from typing import Any, Dict, Literal, Optional, List, Self
 import json
 import re
 
@@ -89,7 +89,7 @@ class SessionLog:
         }
 
     @classmethod
-    def from_disk(cls, path: Path) -> "SessionLog":
+    def from_disk(cls, path: Path) -> Self:
         if not path.exists():
             return cls()
 
@@ -108,7 +108,7 @@ class SessionLog:
         raise ValueError(f"Unknown schema format in {path}")
 
     @classmethod
-    def _from_v1(cls, chat_history: list[dict]) -> "SessionLog":
+    def _from_v1(cls, chat_history: list[dict]) -> Self:
         """Migrate v1 flat list[dict] to v2 TurnEvents."""
         events = []
         for msg in chat_history:

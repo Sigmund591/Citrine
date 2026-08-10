@@ -289,7 +289,7 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, MurmurMixin, MemoryStatusMi
         if hasattr(self, "_session_panel") and self._session_panel:
             self._session_panel.display = not self._session_panel.display
 
-    def action_quit(self) -> None:
+    async def action_quit(self) -> None:
         """Every quit path (Ctrl+C, /exit, palette) shares one graceful route:
         abort any in-flight turn first, then run deterministic consolidation.
         """
