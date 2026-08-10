@@ -44,7 +44,7 @@ class SemanticSearchManager:
             self.model = self.kernel.config.get(
                 "model_embedding", "nomic-embed-text:latest"
             )
-            self.base_url = self.kernel.config.get("base_url", "http://127.0.0.1:11434")
+            self.base_url = self.kernel.base_url
             self.backend = self.kernel.config.get("backend", "ollama")
         else:
             self.model = "nomic-embed-text:latest"

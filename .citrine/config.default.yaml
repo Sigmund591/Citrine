@@ -8,7 +8,7 @@
 # Kernel Adapter settings: transport endpoint, model selection, reasoning mode, and backend generation knobs.
 kernel:
   backend: ollama                           # Supported: ollama, llamacpp, openai, gemini, openrouter
-  base_url: http://127.0.0.1:11434          # Ollama default. For llamacpp, use http://127.0.0.1:8080/v1 (auto-corrected if you forget).
+  # custom_base_url:                        # Optional global override. When set, ignores the per-backend base_url below.
   citrine_model: qwen3.5_9b_citrine:latest
   model_embedding: nomic-embed-text:latest
   context_window: 65535                     # Total context budget in tokens. Drives conversation trimming. MUST NOT exceed the num_ctx baked into the active Modelfile — Ollama silently truncates the OLDEST tokens (the system prompt) past that limit; the kernel does not pass num_ctx per request.
@@ -21,10 +21,12 @@ kernel:
   # Backend-specific tuning. Only the section matching your active `backend:` is read.
   # Hardware flags (GPU layers, thread counts) belong in the Ollama Modelfile or llama-server CLI args, NOT here.
   ollama_options:                           # Read when backend: ollama
+    base_url: http://127.0.0.1:11434        # Ollama default endpoint.
     num_keep: 8192                          # Tokens pinned in Ollama's KV cache (covers identity + tool schemas).
     keep_alive: -1                          # "-1" = never unload the model between requests.
     seed: 42                                # Fixed random seed for reproducible generations.
   llamacpp_options:                         # Read when backend: llamacpp. Passed as extra_body to llama-server.
+    base_url: http://127.0.0.1:8080/v1     # llama-server default endpoint.
     cache_prompt: true                      # Reuse KV cache for overlapping prompt prefixes (big speedup for system prompts).
     seed: 42                                # Fixed random seed for reproducible generations.
     # Uncomment to override default samplers:

@@ -131,7 +131,7 @@ Controls the LLM transport layer, model selection, and generation parameters.
 | Key | Type | Default | Consumer | Effect |
 | --- | --- | --- | --- | --- |
 | `backend` | str | `"ollama"` | [KernelAdapter](src/kernel/kernel_adapter.py#L38) | LLM provider: `ollama`, `llamacpp`, `gemini`, or `openai`. Determines how kwargs are prepared. |
-| `base_url` | str | `"http://127.0.0.1:11434"` | [KernelAdapter](src/kernel/kernel_adapter.py#L47) | API endpoint. Ollama strips `/v1` automatically. If `backend: llamacpp` and this is left as the 11434 default, the kernel auto-corrects it to `http://127.0.0.1:8080/v1`. |
+| `custom_base_url` | str | *(none)* | [KernelAdapter](src/kernel/kernel_adapter.py#L52) | Optional global override. When set, ignores the per-backend `base_url` below. Useful for pointing all backends at a single non-standard endpoint. |
 | `citrine_model` | str | *(required)* | [ReActAgent](src/agents/agent_loop.py#L70), [DreamLoop](src/agents/dream_loop.py#L23), UI widgets | Model name for all generation. Backend prefix added automatically. |
 | `model_embedding` | str | `"nomic-embed-text:latest"` | [SemanticSearchManager](src/memory/semantic_search.py#L35) | Embedding model for vector search. |
 | `context_window` | int | `65536` | [ReActAgent](src/agents/agent_loop.py#L71), history trimming, DreamLoop | Total context budget in tokens. Drives all trimming/clearing math. |
@@ -147,6 +147,7 @@ Read only when `backend: ollama`. Merged as top-level LiteLLM kwargs.
 
 | Key | Type | Default | Effect |
 | --- | --- | --- | --- |
+| `base_url` | str | `"http://127.0.0.1:11434"` | Ollama API endpoint. Strips `/v1` suffix automatically. |
 | `num_keep` | int | `8192` | Tokens pinned in Ollama's KV cache (covers identity + tool schemas). |
 | `keep_alive` | int | `-1` | Model unload timeout. `-1` = never unload (prevents cold starts). |
 | `seed` | int | `42` | Fixed random seed for reproducible generations. |
@@ -157,6 +158,7 @@ Read only when `backend: llamacpp`. Passed into `extra_body`, which `llama-serve
 
 | Key | Type | Default | Effect |
 | --- | --- | --- | --- |
+| `base_url` | str | `"http://127.0.0.1:8080/v1"` | llama-server API endpoint. Auto-appends `/v1` if missing. |
 | `cache_prompt` | bool | `true` | Reuse KV cache for overlapping prompt prefixes (big speedup for repeated system prompts). |
 | `seed` | int | `42` | Fixed random seed for reproducible generations. |
 | `min_p` | float | *(server default)* | Minimum probability relative to the top token. |
@@ -292,7 +294,7 @@ For reference, the annotated default [config.default.yaml](.citrine/config.defau
 ```yaml
 kernel:
   backend: ollama
-  base_url: http://127.0.0.1:11434
+  # custom_base_url:                        # Optional global override
   citrine_model: ornith_9b_citrine:latest
   model_embedding: nomic-embed-text:latest
   context_window: 65536

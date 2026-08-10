@@ -40,7 +40,21 @@ class KernelAdapter:
             litellm.suppress_debug_info = True
             litellm.set_verbose = False  # type: ignore
 
-        self.base_url = self.config.get("base_url", "http://127.0.0.1:11434")
+        # Per-backend base_url with sensible defaults.
+        # Resolution order: custom_base_url (global override) → active backend's
+        # options block → hardcoded default per backend.
+        _backend_defaults = {
+            "ollama": "http://127.0.0.1:11434",
+            "llamacpp": "http://127.0.0.1:8080/v1",
+            "openai": "https://api.openai.com/v1",
+        }
+        _backend_opts = self.config.get(f"{self.backend}_options", {}) or {}
+        self.base_url = (
+            self.config.get("custom_base_url")
+            or self.config.get("base_url")  # backward compat with old configs
+            or _backend_opts.get("base_url")
+            or _backend_defaults.get(self.backend, "http://127.0.0.1:11434")
+        )
         self.timeout = self.config.get("timeout_seconds", 300)
 
     def _prepare_litellm_kwargs(
@@ -81,6 +95,8 @@ class KernelAdapter:
                         "Use kernel.ollama_options instead."
                     )
             for k, v in ollama_opts.items():
+                if k == "base_url":
+                    continue  # Citrine-only; already resolved in __init__
                 kwargs[k] = v
             kwargs["num_predict"] = request.max_output_tokens
             if request.enable_thinking:
@@ -142,6 +158,7 @@ class KernelAdapter:
                         "Use kernel.llamacpp_options instead."
                     )
             extra = llama_opts.copy() if llama_opts else {}
+            extra.pop("base_url", None)  # Citrine-only; already resolved in __init__
 
             # Thinking support: llama-server with --jinja respects
             # "think": true/false in the request body for <think>-capable models.
