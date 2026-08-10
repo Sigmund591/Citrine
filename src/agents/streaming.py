@@ -12,7 +12,6 @@
 #
 # Does NOT own:
 #   - TTS content filtering (stream_filters.py: TTSContentFilter).
-#   - Inline <think> tag reclassification (stream_filters.py: ThinkTagAbsorber).
 #   - Tool-call extraction from text (tool_parser.py).
 #   - Agent loop iteration or tool dispatch (agent_loop.py).
 
@@ -22,7 +21,7 @@ import asyncio
 
 from src.core.schemas import KernelRequest
 from src.kernel.kernel_adapter import KernelAdapter
-from src.agents.stream_filters import TTSContentFilter, ThinkTagAbsorber
+from src.audio.tts_filter import TTSContentFilter
 
 
 class StreamHandler:
@@ -151,7 +150,6 @@ class StreamHandler:
         current_kind = None
         api_current_kind = None
         pending_kind = None
-        think_absorber = ThinkTagAbsorber()
 
         try:
             async for chunk in self.kernel.generate_stream(request):
@@ -181,9 +179,7 @@ class StreamHandler:
                     api_current_kind = api_kind
 
                     # UI Presentation logic
-                    ui_kind, text = think_absorber.process(api_kind, text)
-
-                    dispatch_event(ui_kind, text)
+                    dispatch_event(api_kind, text)
                 else:
                     raw_buffer_list.append(str(chunk))
 

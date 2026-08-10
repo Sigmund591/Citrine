@@ -181,7 +181,7 @@ Read only when `backend: llamacpp`. Passed into `extra_body`, which `llama-serve
 
 | Key | Type | Default | Consumer | Effect |
 | --- | --- | --- | --- | --- |
-| `verbose` | bool | `false` | [KernelAdapter](src/kernel/kernel_adapter.py#L40) | Enables `litellm.set_verbose` and disables `suppress_debug_info`. Prints raw LLM I/O to terminal. |
+| `verbose` | bool | `false` | [KernelAdapter](src/kernel/kernel_adapter.py#L40) | Enables `litellm.set_verbose`. Prints raw LLM I/O to terminal. |
 
 ---
 

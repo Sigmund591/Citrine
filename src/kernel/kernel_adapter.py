@@ -34,10 +34,8 @@ class KernelAdapter:
         self.backend = self.config.get("backend", "ollama")
 
         if self.verbose:
-            litellm.suppress_debug_info = False
             litellm.set_verbose = True  # type: ignore
         else:
-            litellm.suppress_debug_info = True
             litellm.set_verbose = False  # type: ignore
 
         # Per-backend base_url with sensible defaults.

@@ -127,7 +127,7 @@ class KernelAdapter:
 On init, the adapter:
 
 1. Reads the shared configuration singleton and extracts the `kernel:` section.
-2. Sets `litellm.suppress_debug_info` / `set_verbose` based on the global `verbose` flag.
+2. Sets `litellm.set_verbose` based on the global `verbose` flag.
 3. Reads `backend`, `base_url`, and `timeout_seconds`.
 
 The `full_config` (entire YAML) is stored alongside `config` (just the `kernel:` section). The ReAct agent reads from `self.kernel.config` to get model names, temperatures, budgets, etc.

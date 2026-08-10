@@ -50,10 +50,8 @@ def setup_environment():
     warnings.filterwarnings("ignore", module=".*litellm.*")
     warnings.filterwarnings("ignore", module=".*pydantic.*")
 
-    # Mute debugging output from LiteLLM by default
     try:
         import litellm
-        litellm.suppress_debug_info = True
     except ImportError:
         pass
 

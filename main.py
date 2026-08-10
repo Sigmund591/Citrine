@@ -17,7 +17,7 @@
 #   - Tool dispatch or tool-call parsing (tool_executor.py, tool_parser.py).
 #   - Session log storage or projection (session_log.py).
 #
-# Keep under ~800 LOC. Extract self-contained features (50+ lines) into
+# Extract self-contained features (50+ lines) into
 # mixins under src/ui/mixins/ (see AGENTS.md "Main.py Discipline").
 
 from pathlib import Path
@@ -27,10 +27,6 @@ from collections import deque
 import threading
 import logging
 import os
-
-from dotenv import load_dotenv
-
-load_dotenv()
 
 from src.core.boot import setup_environment
 
