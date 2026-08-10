@@ -32,7 +32,7 @@ class SemanticSearchManager:
     Uses Ollama/LiteLLM for embeddings.
     """
 
-    def __init__(self, workspace_root: Path, kernel_adapter=None):
+    def __init__(self, workspace_root: Path, kernel_adapter):
         self.root = workspace_root
 
         # Initialize native SQLite database
@@ -40,16 +40,11 @@ class SemanticSearchManager:
 
         # Pull embedding model from config
         self.kernel = kernel_adapter
-        if self.kernel:
-            self.model = self.kernel.config.get(
-                "model_embedding", "nomic-embed-text:latest"
-            )
-            self.base_url = self.kernel.base_url
-            self.backend = self.kernel.config.get("backend", "ollama")
-        else:
-            self.model = "nomic-embed-text:latest"
-            self.base_url = "http://127.0.0.1:11434"
-            self.backend = "ollama"
+        self.model = self.kernel.config.get(
+            "model_embedding", "nomic-embed-text:latest"
+        )
+        self.base_url = self.kernel.base_url
+        self.backend = self.kernel.config.get("backend", "ollama")
 
         # Correctly format the model name for LiteLLM if using Ollama
         if self.backend == "ollama" and not self.model.startswith("ollama/"):

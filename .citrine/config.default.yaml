@@ -21,22 +21,20 @@ kernel:
   # Backend-specific tuning. Only the section matching your active `backend:` is read.
   # Hardware flags (GPU layers, thread counts) belong in the Ollama Modelfile or llama-server CLI args, NOT here.
   ollama_options:                           # Read when backend: ollama
-    base_url: http://127.0.0.1:11434        # Ollama default endpoint.
     num_keep: 8192                          # Tokens pinned in Ollama's KV cache (covers identity + tool schemas).
     keep_alive: -1                          # "-1" = never unload the model between requests.
     seed: 42                                # Fixed random seed for reproducible generations.
   llamacpp_options:                         # Read when backend: llamacpp. Passed as extra_body to llama-server.
-    base_url: http://127.0.0.1:8080/v1     # llama-server default endpoint.
     cache_prompt: true                      # Reuse KV cache for overlapping prompt prefixes (big speedup for system prompts).
     seed: 42                                # Fixed random seed for reproducible generations.
     # Uncomment to override default samplers:
-    # min_p: 0.05
-    # top_k: 40
-    # tfs_z: 1.0
-    # typical_p: 1.0
-    # mirostat: 0                           # 0=disabled, 1=Mirostat, 2=Mirostat 2.0
-    # mirostat_tau: 5.0
-    # mirostat_eta: 0.1
+    # min_p: 0.05                           # Dynamic threshold relative to the most likely token.
+    # top_k: 40                             # Hard cutoff keeping only the K most likely tokens.
+    # tfs_z: 1.0                            # Tail Free Sampling (uses derivatives to cut off the long tail).
+    # typical_p: 1.0                        # Picks tokens matching expected human entropy (less robotic).
+    # mirostat: 0                           # 0=disabled, 1=Mirostat, 2=Mirostat 2.0 (active perplexity control).
+    # mirostat_tau: 5.0                     # Target complexity/surprise level for Mirostat.
+    # mirostat_eta: 0.1                     # Learning rate (reaction speed) for Mirostat.
 
 
 # Terminal output. 
