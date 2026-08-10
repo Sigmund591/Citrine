@@ -53,32 +53,27 @@ executionEnvironments = [
 ]
 
 # ── Architectural boundaries (import-linter) ────────────────────────────────
-# Contracts are grounded in the actual dependency graph (discovered via AST),
-# not aspiration. A `layers` contract is deliberately NOT used: memory_scribe
-# imports SessionLog from src.agents while agent_loop imports MemoryScribe from
-# src.memory — a real cycle that layers would reject. These `forbidden`
-# contracts name the violations that must never be *added*, which is the
-# enforcement value the old "Owns / Does NOT own" headers only documented.
+# Contracts are grounded in the actual dependency graph (discovered via AST).
+# The memory→agents cycle was broken by moving SessionLog/TurnEvent into
+# src.core.schemas, so we can now enforce a strict layers contract.
 [tool.importlinter]
 root_package = "src"
 
-# Lower layers never import upward into the UI. The UI is the top of the
-# dependency graph; nothing beneath it may reach back up.
+# The full dependency DAG as a layers contract. Each layer may only import
+# from layers below it in this list.
 [[tool.importlinter.contracts]]
-name = "lower-layers-must-not-import-ui"
-type = "forbidden"
-source_modules = [
-    "src.kernel",
-    "src.memory",
+name = "layered-architecture"
+type = "layers"
+layers = [
+    "src.ui",
+    "src.agents",
     "src.tools",
-    "src.core",
+    "src.memory | src.kernel | src.audio",
     "src.utils",
-    "src.audio",
+    "src.core",
 ]
-forbidden_modules = ["src.ui"]
 
-# core and utils are the dependency-free base. They must stay import-clean so
-# every other layer can build on them without cycles.
+# Belt-and-suspenders: core and utils must stay dependency-free.
 [[tool.importlinter.contracts]]
 name = "base-layers-must-not-import-higher-layers"
 type = "forbidden"
@@ -104,3 +99,4 @@ forbidden_modules = [
     "src.tools",
     "src.memory",
 ]
+

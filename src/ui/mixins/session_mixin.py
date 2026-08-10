@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
     from src.memory.memory_scribe import MemoryScribe
-    from src.agents.session_log import SessionLog
+    from src.core.session_log import SessionLog
 
 logger = logging.getLogger("citrine.session")
 
@@ -104,7 +104,7 @@ class SessionMixin:
                 history_file = latest_turn / "chat_history.json"
                 if history_file.exists():
                     try:
-                        from src.agents.session_log import SessionLog
+                        from src.core.session_log import SessionLog
                         # NOTE: must be session_log — `self.log` is Textual App's
                         # read-only logger property; assigning to it raises.
                         self.session_log = SessionLog.from_disk(history_file)

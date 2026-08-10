@@ -9,12 +9,10 @@ import os
 import uuid
 from pathlib import Path
 from datetime import datetime
-from typing import Optional, TYPE_CHECKING
+from typing import Optional
 from src.memory.database import DatabaseManager
+from src.core.schemas import SessionLog
 from src.utils import llm_utils
-
-if TYPE_CHECKING:
-    from src.agents.session_log import SessionLog
 
 
 class MemoryScribe:
@@ -164,7 +162,7 @@ class MemoryScribe:
         turn_dir: Path,
         turn_id: str,
         user_goal: str,
-        session_log: Optional['SessionLog'] = None,
+        session_log: Optional[SessionLog] = None,
     ) -> None:
         """Writes the turn state to a markdown log file."""
         now = datetime.now()
