@@ -130,8 +130,8 @@ Controls the LLM transport layer, model selection, and generation parameters.
 
 | Key | Type | Default | Consumer | Effect |
 | --- | --- | --- | --- | --- |
-| `backend` | str | `"ollama"` | [KernelAdapter](src/kernel/kernel_adapter.py#L38) | LLM provider: `ollama`, `gemini`, or `openai`. Determines how kwargs are prepared. |
-| `base_url` | str | `"http://127.0.0.1:11434"` | [KernelAdapter](src/kernel/kernel_adapter.py#L47) | API endpoint. Ollama strips `/v1` automatically. |
+| `backend` | str | `"ollama"` | [KernelAdapter](src/kernel/kernel_adapter.py#L38) | LLM provider: `ollama`, `llamacpp`, `gemini`, or `openai`. Determines how kwargs are prepared. |
+| `base_url` | str | `"http://127.0.0.1:11434"` | [KernelAdapter](src/kernel/kernel_adapter.py#L47) | API endpoint. Ollama strips `/v1` automatically. If `backend: llamacpp` and this is left as the 11434 default, the kernel auto-corrects it to `http://127.0.0.1:8080/v1`. |
 | `citrine_model` | str | *(required)* | [ReActAgent](src/agents/agent_loop.py#L70), [DreamLoop](src/agents/dream_loop.py#L23), UI widgets | Model name for all generation. Backend prefix added automatically. |
 | `model_embedding` | str | `"nomic-embed-text:latest"` | [SemanticSearchManager](src/memory/semantic_search.py#L35) | Embedding model for vector search. |
 | `context_window` | int | `65536` | [ReActAgent](src/agents/agent_loop.py#L71), history trimming, DreamLoop | Total context budget in tokens. Drives all trimming/clearing math. |
@@ -139,23 +139,39 @@ Controls the LLM transport layer, model selection, and generation parameters.
 | `timeout_seconds` | int | `300` | [KernelAdapter](src/kernel/kernel_adapter.py#L48) | Per-request network timeout. |
 | `chat_temperature` | float | `0.5` | [ReActAgent](src/agents/agent_loop.py#L79) | Temperature for the main agent loop. |
 | `dreamer_temperature` | float | `0.7` | [DreamLoop](src/agents/dream_loop.py#L25) | Temperature for background consolidation. Higher for creative synthesis. |
-| `enable_model_thinking` | bool | `true` | [ReActAgent](src/agents/agent_loop.py#L73) | Passes `think=True` to Ollama for out-of-band reasoning. |
-| `turn_tool_budget` | int | `15` | [ReActAgent](src/agents/agent_loop.py#L77) | Soft tool budget (UI-facing). |
-| `turn_hard_tool_budget` | int | `30` | [ReActAgent](src/agents/agent_loop.py#L77) | Hard cutoff for tools. Defaults to `2×` soft budget. |
-| `turn_max_iterations` | int | `20` | [ReActAgent](src/agents/agent_loop.py#L78) | Max ReAct loop round-trips per turn. Independent safety valve. |
+| `enable_model_thinking` | bool | `true` | [ReActAgent](src/agents/agent_loop.py#L73) | Passes `think=True` to the Ollama backend to enable reasoning/thinking tokens for compatible models. (Native for `llamacpp`). |
 
-#### `kernel.advanced_options:` — Ollama-Specific
+#### `kernel.ollama_options:` — Ollama Backend
 
-Merged directly into LiteLLM kwargs. Only applied when `backend: ollama`.
+Read only when `backend: ollama`. Merged as top-level LiteLLM kwargs.
 
 | Key | Type | Default | Effect |
 | --- | --- | --- | --- |
-| `num_keep` | int | `8192` | Tokens kept fixed in Ollama's context cache across generations. (safely covers identity + tool schemas) |
+| `num_keep` | int | `8192` | Tokens pinned in Ollama's KV cache (covers identity + tool schemas). |
 | `keep_alive` | int | `-1` | Model unload timeout. `-1` = never unload (prevents cold starts). |
 | `seed` | int | `42` | Fixed random seed for reproducible generations. |
 
+#### `kernel.llamacpp_options:` — Llama.cpp Backend
+
+Read only when `backend: llamacpp`. Passed into `extra_body`, which `llama-server` receives as raw JSON payload fields.
+
+| Key | Type | Default | Effect |
+| --- | --- | --- | --- |
+| `cache_prompt` | bool | `true` | Reuse KV cache for overlapping prompt prefixes (big speedup for repeated system prompts). |
+| `seed` | int | `42` | Fixed random seed for reproducible generations. |
+| `min_p` | float | *(server default)* | Minimum probability relative to the top token. |
+| `top_k` | int | *(server default)* | Limits next token selection to the K most likely tokens. |
+| `tfs_z` | float | *(server default)* | Tail Free Sampling threshold. |
+| `typical_p` | float | *(server default)* | Locally Typical Sampling threshold. |
+| `mirostat` | int | *(server default)* | 0=disabled, 1=Mirostat, 2=Mirostat 2.0. |
+| `mirostat_tau` | float | *(server default)* | Target entropy for Mirostat. |
+| `mirostat_eta` | float | *(server default)* | Learning rate for Mirostat. |
+
 > [!WARNING]
-> Hardware flags (GPU layers, thread counts, etc.) belong in the Ollama Modelfile, not here. Setting them in `advanced_options` causes VRAM thrashing when different models have different optimal GPU configurations.
+> Hardware flags (GPU layers, thread counts, etc.) belong in the Ollama Modelfile or `llama-server` CLI args, not here. Setting them in config options causes VRAM thrashing when different models have different optimal GPU configurations.
+
+> [!NOTE]
+> The old `kernel.advanced_options` key is deprecated. The adapter will log a warning and fall back to it if the new backend-specific keys are missing.
 
 ---
 
@@ -173,6 +189,9 @@ Tuning knobs for the agent execution loop, streaming UI, and context management.
 
 | Key | Type | Default | Consumer | Effect |
 | --- | --- | --- | --- | --- |
+| `turn_tool_budget` | int | `15` | [ReActAgent](src/agents/agent_loop.py#L77) | Soft tool budget (UI-facing). |
+| `turn_hard_tool_budget` | int | `30` | [ReActAgent](src/agents/agent_loop.py#L77) | Hard cutoff for tools. Defaults to `2×` soft budget. |
+| `turn_max_iterations` | int | `20` | [ReActAgent](src/agents/agent_loop.py#L78) | Max ReAct loop round-trips per turn. Independent safety valve. |
 | `max_thinking_chars` | int | `8000` | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L114) | Max chars preserved from thinking blocks in stuck-agent recovery. Larger models may benefit from more. |
 | `final_answer_chunk_size` | int | `30` | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L115) | Char chunk size for fake-streaming `final_answer` output. Affects perceived responsiveness. |
 | `max_tool_result_chars` | int | `12000` | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L116) | Base cap on tool output before truncation. Dynamically scaled by context window utilization. |

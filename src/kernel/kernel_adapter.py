@@ -4,7 +4,7 @@
 # Primary: KernelAdapter - Loads kernel config and normalizes responses into KernelResponse using LiteLLM.
 #
 # Owns:
-#   - Normalizing backend API differences (Ollama vs Gemini vs OpenAI vs OpenRouter).
+#   - Normalizing backend API differences (Ollama vs Llama.cpp vs Gemini vs OpenAI vs OpenRouter).
 #   - Wrapping LiteLLM stream iteration and exception translation.
 #
 # Does NOT own:
@@ -12,6 +12,7 @@
 #   - Context trimming or token budget enforcement (history.py).
 #   - Extracting tool calls from JSON/XML (tool_parser.py).
 
+import logging
 import os
 
 import litellm
@@ -71,8 +72,15 @@ class KernelAdapter:
             if api_base.endswith("/v1") or api_base.endswith("/v1/"):
                 api_base = api_base.replace("/v1", "").rstrip("/")
             kwargs["api_base"] = api_base
-            advanced = self.config.get("advanced_options", {}).copy()
-            for k, v in advanced.items():
+            ollama_opts = self.config.get("ollama_options", {})
+            if not ollama_opts:
+                ollama_opts = self.config.get("advanced_options", {})
+                if ollama_opts:
+                    logging.warning(
+                        "kernel.advanced_options is deprecated. "
+                        "Use kernel.ollama_options instead."
+                    )
+            for k, v in ollama_opts.items():
                 kwargs[k] = v
             kwargs["num_predict"] = request.max_output_tokens
             if request.enable_thinking:
@@ -108,6 +116,42 @@ class KernelAdapter:
             # Use a real key from the environment when available (e.g. OpenAI API),
             # fall back to "dummy" for local servers that don't need auth.
             kwargs["api_key"] = os.environ.get("OPENAI_API_KEY", "dummy")
+
+        elif self.backend == "llamacpp":
+            model_name = request.model
+            if not model_name.startswith("openai/"):
+                kwargs["model"] = f"openai/{model_name}"
+
+            api_base = self.base_url
+            # Auto-correct the base URL if the user left the Ollama default in config
+            if api_base == "http://127.0.0.1:11434":
+                api_base = "http://127.0.0.1:8080/v1"
+            elif not (api_base.endswith("/v1") or api_base.endswith("/v1/")):
+                api_base = api_base.rstrip("/") + "/v1"
+
+            kwargs["api_base"] = api_base
+            kwargs["api_key"] = os.environ.get("OPENAI_API_KEY", "dummy")
+
+            # Backend-specific options → extra_body
+            llama_opts = self.config.get("llamacpp_options", {})
+            if not llama_opts:
+                llama_opts = self.config.get("advanced_options", {})
+                if llama_opts:
+                    logging.warning(
+                        "kernel.advanced_options is deprecated. "
+                        "Use kernel.llamacpp_options instead."
+                    )
+            extra = llama_opts.copy() if llama_opts else {}
+
+            # Thinking support: llama-server with --jinja respects
+            # "think": true/false in the request body for <think>-capable models.
+            if request.enable_thinking:
+                extra["think"] = True
+            elif self.config.get("enable_model_thinking", False):
+                extra["think"] = False
+
+            if extra:
+                kwargs["extra_body"] = extra
 
         return kwargs, request.messages
 

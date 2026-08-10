@@ -141,9 +141,9 @@ class ReActAgent:
             "enable_model_thinking", False
         )
 
-        self.turn_tool_budget = self.kernel.config.get("turn_tool_budget", 15)
-        self.turn_hard_tool_budget = self.kernel.config.get("turn_hard_tool_budget", self.turn_tool_budget * 2)
-        self.turn_max_iterations = self.kernel.config.get("turn_max_iterations", 20)
+        self.turn_tool_budget = config.get("agent.turn_tool_budget", 15)
+        self.turn_hard_tool_budget = config.get("agent.turn_hard_tool_budget", self.turn_tool_budget * 2)
+        self.turn_max_iterations = config.get("agent.turn_max_iterations", 20)
         self.chat_temperature = self.kernel.config.get("chat_temperature", 0.5)
         
         self._stream_spoke = False

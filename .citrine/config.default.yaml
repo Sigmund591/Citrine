@@ -7,8 +7,8 @@
 
 # Kernel Adapter settings: transport endpoint, model selection, reasoning mode, and backend generation knobs.
 kernel:
-  backend: ollama
-  base_url: http://127.0.0.1:11434
+  backend: ollama                           # Supported: ollama, llamacpp, openai, gemini, openrouter
+  base_url: http://127.0.0.1:11434          # Ollama default. For llamacpp, use http://127.0.0.1:8080/v1 (auto-corrected if you forget).
   citrine_model: qwen3.5_9b_citrine:latest
   model_embedding: nomic-embed-text:latest
   context_window: 65535                     # Total context budget in tokens. Drives conversation trimming. MUST NOT exceed the num_ctx baked into the active Modelfile — Ollama silently truncates the OLDEST tokens (the system prompt) past that limit; the kernel does not pass num_ctx per request.
@@ -16,19 +16,34 @@ kernel:
   timeout_seconds: 300                      # Per-request network timeout in seconds when calling the backend API.
   chat_temperature: 0.5                     # Creativity limit for the main chat agent's tool-loop and responses.
   dreamer_temperature: 0.7                  # Creativity limit for the background consolidation daemon (Dream Loop).
-  enable_model_thinking: true               # Passes 'think=True' to the Ollama backend to enable reasoning/thinking tokens for compatible models.
-  turn_tool_budget: 15                      # Maximum number of tool calls the agent can make per conversational turn.
-  turn_max_iterations: 20                   # Maximum number of ReAct loop iterations (model round-trips) allowed per conversational turn.
-  advanced_options:                         # Ollama specific options (hardware flags belong in the Modelfile to prevent VRAM thrashing).
-    num_keep: 8192                          # Keeps this many initial prompt tokens fixed in the context cache (safely covers identity + tool schemas). 
-    keep_alive: -1                          # "-1" prevents Ollama from unloading during the polling wait between agents.
-    seed: 42                                # Fixed random seed for more reproducible generations across runs.
+  enable_model_thinking: true               # Enables reasoning/thinking tokens for compatible models (Ollama: think=True, llamacpp: extra_body.think=True).
+
+  # Backend-specific tuning. Only the section matching your active `backend:` is read.
+  # Hardware flags (GPU layers, thread counts) belong in the Ollama Modelfile or llama-server CLI args, NOT here.
+  ollama_options:                           # Read when backend: ollama
+    num_keep: 8192                          # Tokens pinned in Ollama's KV cache (covers identity + tool schemas).
+    keep_alive: -1                          # "-1" = never unload the model between requests.
+    seed: 42                                # Fixed random seed for reproducible generations.
+  llamacpp_options:                         # Read when backend: llamacpp. Passed as extra_body to llama-server.
+    cache_prompt: true                      # Reuse KV cache for overlapping prompt prefixes (big speedup for system prompts).
+    seed: 42                                # Fixed random seed for reproducible generations.
+    # Uncomment to override default samplers:
+    # min_p: 0.05
+    # top_k: 40
+    # tfs_z: 1.0
+    # typical_p: 1.0
+    # mirostat: 0                           # 0=disabled, 1=Mirostat, 2=Mirostat 2.0
+    # mirostat_tau: 5.0
+    # mirostat_eta: 0.1
+
 
 # Terminal output. 
 verbose: false                              # When true, prints each agent's prompt and raw response to the terminal. 
 
 # Agent loop internals: tuning knobs for the ReAct loop, streaming, and context compression.
 agent:
+  turn_tool_budget: 15                      # Maximum number of tool calls the agent can make per conversational turn.
+  turn_max_iterations: 20                   # Maximum number of ReAct loop iterations (model round-trips) allowed per conversational turn.
   max_thinking_chars: 8000                  # Max chars of thinking blocks preserved when the agent gets stuck. Larger models may benefit from more headroom.
   final_answer_chunk_size: 30               # Char chunk size for fake-streaming final_answer tool output. Affects perceived responsiveness.
   max_tool_result_chars: 12000              # Base cap on tool output chars before truncation. Dynamically scaled down by context window utilization.

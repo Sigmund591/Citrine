@@ -164,7 +164,7 @@ if self.backend == "ollama":
 
 - **`/v1` stripping**: If the user configured `base_url: http://localhost:11434/v1` (OpenAI-compatible), the adapter strips it because Ollama's native API doesn't use `/v1`.
 
-- **`advanced_options` passthrough**: Ollama-specific kwargs like `num_keep`, `keep_alive`, and `seed` are merged directly into the LiteLLM kwargs dict. This is a flat merge — the key names must be valid LiteLLM/Ollama parameters.
+- **`ollama_options` passthrough**: Ollama-specific kwargs from `kernel.ollama_options` (e.g. `num_keep`, `keep_alive`, `seed`) are merged directly into the LiteLLM kwargs dict. This is a flat merge — the key names must be valid LiteLLM/Ollama parameters. Falls back to deprecated `kernel.advanced_options` with a logged warning.
 
 #### Gemini Backend
 
@@ -199,6 +199,42 @@ LiteLLM natively routes `openrouter/*` models using `OPENROUTER_API_KEY` from th
 **Environment setup:** Set `OPENROUTER_API_KEY` in `.env` — the key is loaded at boot via `python-dotenv`.
 
 **Model slugs:** Use the short OpenRouter slug directly (e.g., `deepseek/deepseek-v4-flash`, `tencent/hy3:free`). The `:free` and `:floor` suffixes pass through to OpenRouter's API.
+
+#### Llama.cpp Backend
+
+```python
+elif self.backend == "llamacpp":
+    model_name = request.model
+    if not model_name.startswith("openai/"):
+        kwargs["model"] = f"openai/{model_name}"
+
+    api_base = self.base_url
+    if api_base == "http://127.0.0.1:11434":
+        api_base = "http://127.0.0.1:8080/v1"
+    elif not (api_base.endswith("/v1") or api_base.endswith("/v1/")):
+        api_base = api_base.rstrip("/") + "/v1"
+
+    kwargs["api_base"] = api_base
+    kwargs["api_key"] = os.environ.get("OPENAI_API_KEY", "dummy")
+
+    llama_opts = self.config.get("llamacpp_options", {})
+    extra = llama_opts.copy() if llama_opts else {}
+
+    if request.enable_thinking:
+        extra["think"] = True
+    elif self.config.get("enable_model_thinking", False):
+        extra["think"] = False
+
+    if extra:
+        kwargs["extra_body"] = extra
+```
+
+The `llamacpp` backend is explicitly designed to interface with `llama-server`. It forces LiteLLM to use its OpenAI-compatible router by prefixing the model with `openai/`. 
+
+**Key behaviors:**
+- **Auto-Correction**: If the user leaves the default Ollama port (`11434`) in their config, the kernel automatically corrects it to the standard `llama-server` port (`8080/v1`). It also ensures the `/v1` suffix is appended.
+- **Backend-Specific Options (`llamacpp_options`)**: Read from `kernel.llamacpp_options` in config (falls back to deprecated `advanced_options` with a warning). Unlike the Ollama backend which splats options into top-level kwargs, the `llamacpp` backend passes them into `extra_body`. LiteLLM injects `extra_body` directly into the JSON payload sent to the server, allowing power users to pass `llama-server` specific samplers (like `tfs_z`, `typical_p`, `min_p`, `mirostat`, or `cache_prompt`).
+- **Thinking/Reasoning**: When `enable_model_thinking` is `true` and the request has thinking enabled, the adapter injects `"think": true` into `extra_body`. For `llama-server` started with `--jinja`, this activates the `<think>` tag for compatible models. During stranded-agent recovery, `"think": false` is injected to force the model out of the think channel.
 
 #### OpenAI Backend
 
