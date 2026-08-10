@@ -99,9 +99,21 @@ class AgentMessage(Vertical):
                     # yield so the UI can process input events between them.
                     parts = self._initial_content.split("\n\n")
                     for i, part in enumerate(parts):
+                        if getattr(self._stream, "_stopped", False):
+                            break
                         segment = part if i == len(parts) - 1 else part + "\n\n"
-                        await self._stream.write(segment)
+                        try:
+                            await self._stream.write(segment)
+                        except RuntimeError:
+                            break
                         await asyncio.sleep(0)
+                    
+                    if not getattr(self._stream, "_stopped", False):
+                        try:
+                            await self._stream.stop()
+                        except Exception:
+                            pass
+
                 self.call_later(_write_initial)
 
     def append_chunk(self, chunk: str) -> None:
@@ -144,9 +156,13 @@ class AgentMessage(Vertical):
         self._final_content = "".join(self._chunks)
 
         if hasattr(self, "_stream"):
-            async def _stop():
-                await self._stream.stop()
-            self.run_worker(_stop())
+            if not self._is_prerendered:
+                async def _stop():
+                    try:
+                        await self._stream.stop()
+                    except Exception:
+                        pass
+                self.run_worker(_stop())
 
 
 class ThinkingMessage(Vertical):
