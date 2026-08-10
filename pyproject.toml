@@ -41,6 +41,7 @@ dev = [
     "requests>=2.31.0,<3",       # Used in live kernel testing
     "ruff>=0.4,<1",
     "textual-dev>=1.0.0",        # Provides `textual run --dev` and devtools
+    "import-linter>=2.0,<3",     # Architectural boundary enforcement (run: lint-imports)
 ]
 
 [tool.pyright]
@@ -49,4 +50,57 @@ venv = ".venv"
 extraPaths = ["."]
 executionEnvironments = [
   { root = "." }
+]
+
+# ── Architectural boundaries (import-linter) ────────────────────────────────
+# Contracts are grounded in the actual dependency graph (discovered via AST),
+# not aspiration. A `layers` contract is deliberately NOT used: memory_scribe
+# imports SessionLog from src.agents while agent_loop imports MemoryScribe from
+# src.memory — a real cycle that layers would reject. These `forbidden`
+# contracts name the violations that must never be *added*, which is the
+# enforcement value the old "Owns / Does NOT own" headers only documented.
+[tool.importlinter]
+root_package = "src"
+
+# Lower layers never import upward into the UI. The UI is the top of the
+# dependency graph; nothing beneath it may reach back up.
+[[tool.importlinter.contracts]]
+name = "lower-layers-must-not-import-ui"
+type = "forbidden"
+source_modules = [
+    "src.kernel",
+    "src.memory",
+    "src.tools",
+    "src.core",
+    "src.utils",
+    "src.audio",
+]
+forbidden_modules = ["src.ui"]
+
+# core and utils are the dependency-free base. They must stay import-clean so
+# every other layer can build on them without cycles.
+[[tool.importlinter.contracts]]
+name = "base-layers-must-not-import-higher-layers"
+type = "forbidden"
+source_modules = ["src.core", "src.utils"]
+forbidden_modules = [
+    "src.ui",
+    "src.agents",
+    "src.kernel",
+    "src.memory",
+    "src.tools",
+    "src.audio",
+]
+
+# The kernel is the model-abstraction layer. It must not know about agent-loop
+# orchestration, tool dispatch, or persistence — keeping it swappable.
+[[tool.importlinter.contracts]]
+name = "kernel-must-not-import-agents-tools-or-memory"
+type = "forbidden"
+source_modules = ["src.kernel"]
+forbidden_modules = [
+    "src.ui",
+    "src.agents",
+    "src.tools",
+    "src.memory",
 ]
