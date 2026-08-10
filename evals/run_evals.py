@@ -207,7 +207,7 @@ async def run_task(task_obj: dict, model_name: str | None = None) -> dict:
 
         workspace_root = Path(temp_dir)
         install_dir = Path(__file__).resolve().parent.parent
-        executor = ToolExecutor(workspace_root, install_dir, kernel)
+        executor = ToolExecutor(workspace_root, install_dir)
         executor.session_id = scribe.session_id
 
         try:

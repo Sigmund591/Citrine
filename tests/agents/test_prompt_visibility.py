@@ -10,7 +10,7 @@ from src.agents.session_log import SessionLog
 def test_prompt_visibility_pipeline(tmp_path: Path):
     """
     Integration test asserting that the prompt visibility pipeline correctly
-    assembles the Master Index, semantic memory, and tool schemas.
+    assembles the Master Index and tool schemas.
     """
     workspace_root = tmp_path / "workspace"
     install_dir = tmp_path / "install"
@@ -49,12 +49,8 @@ def test_prompt_visibility_pipeline(tmp_path: Path):
     assert "<scratchpad>" in prompt
     assert "current_turn: 1" in prompt
     
-    # 2. User Message & Semantic Memory Injection
-    mock_semantic_results = "Mock semantic memory result"
-    injected_user_msg = (
-        "I want to see what Citrine sees\n\n"
-        f"<semantic_memory_injection>\n{mock_semantic_results}\n</semantic_memory_injection>\n"
-    )
+    # 2. User Message
+    user_msg = "I want to see what Citrine sees"
     
     # 3. Tool Discovery
     discover_builtin_tools()
@@ -68,7 +64,7 @@ def test_prompt_visibility_pipeline(tmp_path: Path):
     chat_history = [
         {
             "role": "user",
-            "content": injected_user_msg,
+            "content": user_msg,
             "turn": 1,
             "timestamp": "2026-07-04 12:00:00"
         }
@@ -84,8 +80,6 @@ def test_prompt_visibility_pipeline(tmp_path: Path):
     assert request_messages[0]["role"] == "system"
     assert "Mock Identity" in request_messages[0]["content"]
     
-    # Second message should be the injected user message
+    # Second message should be the user message
     assert request_messages[1]["role"] == "user"
-    assert "<semantic_memory_injection>" in request_messages[1]["content"]
-    assert "Mock semantic memory result" in request_messages[1]["content"]
     assert "I want to see what Citrine sees" in request_messages[1]["content"]

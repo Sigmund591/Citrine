@@ -1,36 +1,12 @@
 # Citrine v0.2.0
 # src/tools/builtin/search_ops.py
-# Purpose: Built-in tools for search operations.
-# Primary: grep, find, semantic_search, sync_semantic_index.
+# Purpose: Built-in tools for skill discovery and loading.
+# Primary: list_skills, load_skill.
 
 from src.tools.tool_executor import toolbox, get_executor
 from pydantic import Field
 from typing import Annotated
 import asyncio
-
-
-@toolbox.tool(
-    name="semantic_search",
-    description="Search the codebase using semantic meaning.",
-)
-async def semantic_search(
-    query: str,
-    top_k: int | None = 5,
-) -> str:
-    return await get_executor().semantic_manager.search(query, top_k or 5)
-
-
-
-@toolbox.tool(
-    name="sync_semantic_index",
-    description="Synchronize the semantic search vector index by scanning for modified files and updating embeddings. Do this if semantic_search cannot find recent changes.",
-)
-async def sync_semantic_index() -> str:
-    try:
-        return await get_executor().semantic_manager.sync_index()
-    except Exception as e:
-        return f"[ERROR] Failed to sync semantic index: {e}"
-
 
 
 def _read_skills_manifest() -> list[dict] | str:

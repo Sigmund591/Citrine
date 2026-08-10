@@ -351,36 +351,6 @@
   {
     "type": "function",
     "function": {
-      "name": "semantic_search",
-      "description": "Search the codebase using semantic meaning.",
-      "parameters": {
-        "properties": {
-          "query": {
-            "type": "string"
-          },
-          "top_k": {
-            "type": "integer"
-          }
-        },
-        "required": [
-          "query"
-        ]
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "sync_semantic_index",
-      "description": "Synchronize the semantic search vector index by scanning for modified files and updating embeddings. Do this if semantic_search cannot find recent changes.",
-      "parameters": {
-        "properties": {}
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
       "name": "type_check_file",
       "description": "Run ruff and mypy on a specific file.",
       "parameters": {

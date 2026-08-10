@@ -292,7 +292,7 @@ Token counts and timing flow through to:
 
 ### Non-Streaming: `generate()`
 
-Used by the background agents for one-shot consolidation and workspace-wiki generation. The foreground ReAct loop uses `generate_stream()`.
+Used by any one-shot, non-interactive call site. The foreground ReAct loop uses `generate_stream()`.
 
 ```python
 async def generate(self, request: KernelRequest) -> KernelResponse:
@@ -378,9 +378,7 @@ Some Ollama models emit all parallel tool calls with `index=0`. When the kernel 
 
 ## How the ReAct Loop Uses the Kernel
 
-The foreground loop and background agents construct `KernelRequest` with different policy-specific parameters:
-
-### 1. Main Loop Iteration
+The loop constructs a `KernelRequest` per iteration:
 
 ```python
 request_kwargs = dict(
@@ -397,24 +395,6 @@ request_kwargs = dict(
 - `tools` is set to `None` when the budget is exhausted, structurally preventing tool calls.
 - All parameters come from `self.kernel.config` (loaded once at agent init).
 - The request is passed to `StreamHandler.stream_response()`, which calls `kernel.generate_stream()`.
-
-### 2. DreamLoop
-
-```python
-request = KernelRequest(
-    messages=[{"role": "user", "content": prompt}],
-    model=self.model,
-    max_output_tokens=self.max_output_tokens,
-    context_window=self.kernel.config.get("context_window", 8192),
-    enable_thinking=True,
-    temperature=self.dreamer_temperature,
-    tools=tools,
-)
-```
-
-- `enable_thinking=True` — the dreamer reasons through consolidation.
-- Higher temperature (0.7 default) for more creative synthesis.
-- Custom tools defined inline (not from the tool registry).
 
 ---
 
@@ -445,7 +425,6 @@ Pydantic validation catches misconfigurations at construction time rather than d
 The kernel is deliberately stateless between calls. It doesn't know about chat history, turn boundaries, tool budgets, or context hygiene. This separation means:
 
 - The ReAct loop can swap backends without changing any loop logic.
-- The DreamLoop can use the same kernel with completely different prompt strategies.
 - Testing the kernel is trivial — just construct a `KernelRequest` and check the response.
 
 ### Why `generate_stream()` yields tuples instead of a custom type

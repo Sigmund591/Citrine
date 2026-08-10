@@ -2,17 +2,6 @@
 # src/agents/turn_bootstrap.py
 # Purpose: Single entry point for all pre-loop per-turn setup.
 #
-# Owns:
-#   - Turn directory creation (delegates to MemoryScribe.create_turn_context).
-#   - Tool-unlock replay from session history (security/access-control policy).
-#   - Draining stale unlock events after replay.
-#   - Semantic memory auto-injection (Level 3 RAG into the system prompt).
-#   - System prompt assembly (delegates to PromptBuilder).
-#
-# Does NOT own:
-#   - The ReAct iteration loop (agent_loop.py).
-#   - Binding session state on ToolExecutor (caller's responsibility).
-#   - Prompt policy text (prompt_builder.py + .citrine/prompts/ files).
 
 import uuid
 from dataclasses import dataclass
@@ -62,7 +51,6 @@ class TurnSetup:
     turn_dir: Path
     tool_results_dir: Path
     system_content: str
-    injected_memory: bool
 
 
 def replay_tool_unlocks(tool_registry: Any, session_log: Any) -> None:
@@ -89,21 +77,19 @@ async def bootstrap_turn(
     tool_registry: Any,
     session_log: Any,
     prompt_builder: Any,
-    semantic_manager: Optional[Any],
     user_goal: str,
     *,
     workspace_root: Path,
     install_dir: Path,
     session_id: Optional[str],
     active_mode: str,
-    semantic_top_k: int,
     ui: Optional[Any] = None,
 ) -> TurnSetup:
     """Single entry point for all pre-loop setup.
 
-    Creates the turn directory, replays tool unlocks, assembles the system
-    prompt, and runs Level 3 semantic auto-injection. Returns a `TurnSetup`
-    the caller uses to bind session state and start `run_loop`.
+    Creates the turn directory, replays tool unlocks, and assembles the
+    system prompt. Returns a `TurnSetup` the caller uses to bind session
+    state and start `run_loop`.
     """
     turn_id = str(uuid.uuid4())
     turn_dir = scribe.create_turn_context(turn_id)
@@ -163,24 +149,9 @@ async def bootstrap_turn(
         active_mode=active_mode,
     )
 
-    # Level 3: Semantic Auto-Injection — invisible to the user, runs every turn.
-    injected_memory = False
-    if len(user_goal) > 5 and semantic_manager is not None:
-        if ui is not None:
-            ui.update_status(state="Searching Memory...")
-        semantic_results = await semantic_manager.search(user_goal, top_k=semantic_top_k)
-        if not semantic_results.startswith("Error") and not semantic_results.startswith(
-            "No semantic results"
-        ):
-            system_content += (
-                f"\n\n<semantic_memory_injection>\n{semantic_results}\n</semantic_memory_injection>"
-            )
-            injected_memory = True
-
     return TurnSetup(
         turn_id=turn_id,
         turn_dir=turn_dir,
         tool_results_dir=tool_results_dir,
         system_content=system_content,
-        injected_memory=injected_memory,
     )

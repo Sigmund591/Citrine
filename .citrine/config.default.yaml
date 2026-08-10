@@ -10,12 +10,10 @@ kernel:
   backend: ollama                           # Supported: ollama, llamacpp, openai, gemini, openrouter
   # custom_base_url:                        # Optional global override. When set, ignores the per-backend base_url below.
   citrine_model: qwen3.5_9b_citrine:latest
-  model_embedding: nomic-embed-text:latest
   context_window: 65535                     # Total context budget in tokens. Drives conversation trimming. MUST NOT exceed the num_ctx baked into the active Modelfile — Ollama silently truncates the OLDEST tokens (the system prompt) past that limit; the kernel does not pass num_ctx per request.
   max_output_tokens: 32768                  # Hard cap on generation length per request. Passed as 'max_tokens' (OpenAI) or 'num_predict' (Ollama).
   timeout_seconds: 300                      # Per-request network timeout in seconds when calling the backend API.
   chat_temperature: 0.5                     # Creativity limit for the main chat agent's tool-loop and responses.
-  dreamer_temperature: 0.7                  # Creativity limit for the background consolidation daemon (Dream Loop).
   enable_model_thinking: true               # Enables reasoning/thinking tokens for compatible models (Ollama: think=True, llamacpp: extra_body.think=True).
 
   # Backend-specific tuning. Only the section matching your active `backend:` is read.
@@ -47,7 +45,6 @@ agent:
   max_thinking_chars: 8000                  # Max chars of thinking blocks preserved when the agent gets stuck. Larger models may benefit from more headroom.
   final_answer_chunk_size: 30               # Char chunk size for fake-streaming final_answer tool output. Affects perceived responsiveness.
   max_tool_result_chars: 12000              # Base cap on tool output chars before truncation. Dynamically scaled down by context window utilization.
-  semantic_auto_inject_top_k: 3             # Number of semantic memory results auto-injected per turn.
   stream_flush_ms: 150                      # Min interval (ms) between UI flushes during streaming. Lower = smoother but heavier.
   stream_telemetry_interval: 10             # How often (every Nth chunk) to recalculate tok/s during streaming.
   payload_token_threshold: 2000             # Max tokens in a user message before it gets Auto-Framed as a Document Payload.
@@ -62,21 +59,14 @@ murmurs:
   check_interval: 60                        # Seconds between ambient murmur timer checks.
   idle_threshold: 180                       # Seconds of UI inactivity before a murmur plays.
 
-# Memory pipeline settings: DreamLoop staging, Librarian promotion, and semantic search.
+# Memory settings: session timeline (FTS5), user profile, and loop detection.
 memory:
   git_versioning: false                     # When true, auto-commits to .citrine/memory/ after file writes. Requires `git init` in that directory.
-  dream_idle_timeout: 600                   # Seconds of absolute typing silence before the background DreamLoop triggers.
-  promotion_threshold: 100                  # Line count at which a staging file (tools/ or domain/) is flagged for Librarian promotion.
-  wiki_enabled: true                        # Enable workspace wiki generation during dream cycles.
-  wiki_max_source_chars: 15000              # Max chars of source material fed to the wiki generator.
-  wiki_max_retries: 3                       # Failed wiki generation attempts before the missing-wiki trigger is suppressed (until FILE_TREE.md changes).
-  staging_dirs:                             # Subdirectories under .citrine/memory/ scanned for promotion candidates. 
+  staging_dirs:                             # Subdirectories under .citrine/memory/ scanned for the MEMORY.md index.
     - tools
     - domain
     - workflows
   repeat_intercept_threshold: 2             # Consecutive identical tool-call sequences before stagnant loop detection fires.
-  daemon_check_interval: 10                 # Seconds between daemon checks for unconsolidated sessions.
-  stale_lock_timeout: 3600                  # Age (seconds) at which a dream lock file is considered stale and auto-cleared.
   user_profile_max_chars: 4096              # Hard cap on USER.md character count. Power users may want more.
   session_search_limit: 5                   # Number of FTS results returned by session_manager search.
   semantic:                                 # Semantic search / indexing settings.

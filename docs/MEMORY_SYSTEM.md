@@ -1,23 +1,18 @@
 # The Memory System
 
-> Citrine's cognitive persistence — how knowledge is stored, indexed, consolidated, and recalled across sessions.
+> Citrine's cognitive persistence — how knowledge is stored, indexed, and recalled across sessions.
 
 ## Overview
 
-![Citrine Five Layer Memory Architecture](images/Citrine_Five_Layer_Memory_Architecture.png)
-
-Citrine's memory is a multi-layered system designed around one principle: **the agent should get smarter over time, not just within a single conversation.** Every interaction leaves a trace, and background processes asynchronously distill those traces into permanent, structured knowledge.
-
-The system operates across five levels, balancing immediate context with long-term recall to prevent context bloat without losing critical details:
+Citrine's memory is deliberately small: **two storage layers, one search index, zero background processes.** Every interaction leaves a trace on disk; recall is pull-based (the agent searches when it needs to) rather than push-based (nothing is silently injected into the context window).
 
 | Level | Name | Scope | Mechanism | Persistence |
 | --- | --- | --- | --- | --- |
 | **0** | System Prompt Injection | Per-turn | `PromptBuilder` injects `identity.md`, `FILE_TREE.md`, `MEMORY.md`, `USER.md`, `AGENTS.md`, scratchpad | Rebuilt every turn |
-| **0.5** | Workspace Wiki | Per-dream-cycle | `WorkspaceWikiLoop` scans codebase and generates `domain/workspace_overview.md` | Updated when idle daemon fires |
 | **1** | Session Timeline | Per-session | `MemoryScribe` writes turns to disk + SQLite FTS5 | Session directory |
 | **2** | Instant Memory | Cross-session | `update_user_profile` tool edits `USER.md`; `plan` writes to live `plan.md` | `USER.md` + `plan.md` |
-| **3** | Semantic Auto-Injection | Per-turn | `SemanticSearchManager` embeds the query and injects top-K memory chunks | sqlite-vec virtual table |
-| **4** | Dream Loop Consolidation | Background | `DreamLoop` + `IdleDaemon` synthesize raw sessions into permanent domain knowledge | `.citrine/memory/{domain,tools,workflows}/` |
+
+Consolidation is **deterministic**: on app exit, `MemoryScribe.consolidate()` rebuilds the `MEMORY.md` index. FTS tables are maintained per-turn, so there is nothing else to do — no LLM call, no background daemon, instant shutdown.
 
 ---
 
@@ -28,21 +23,17 @@ The system operates across five levels, balancing immediate context with long-te
 ├── config.yaml                     ← All memory tunables
 ├── MASTER_INDEX.md                 ← Global registry of known workspace roots
 ├── memory/
-│   ├── MEMORY.md                   ← Semantic router (auto-rebuilt)
+│   ├── MEMORY.md                   ← Index of curated memory files (auto-rebuilt on boot/exit)
 │   ├── USER.md                     ← Persistent user profile
 │   ├── USER.md.bak                 ← Auto-backup before edits
-│   ├── citrine_memory.db           ← SQLite DB (FTS5 + sqlite-vec)
-│   ├── domain/                     ← Staging → permanent domain knowledge
-│   │   └── local_llm_landscape.md
-│   ├── tools/                      ← Staging → permanent tool knowledge
-│   ├── workflows/                  ← Staging → permanent workflow knowledge
-│   ├── dream_telemetry.log         ← DreamLoop execution logs
-│   └── daemon_telemetry.log        ← Daemon lifecycle logs
+│   ├── citrine_memory.db           ← SQLite DB (FTS5)
+│   ├── domain/                     ← Curated domain knowledge (*.md)
+│   ├── tools/                      ← Curated tool knowledge
+│   └── workflows/                  ← Curated workflow knowledge
 ├── sessions/
 │   ├── 20260701_015858/            ← Session ID (timestamp-based)
 │   │   ├── scratchpad.yaml         ← System-managed temporal anchor (Time, Turn, Idle Gap)
-│   │   ├── session_raw.log         ← Raw model I/O (deleted after dreaming)
-│   │   ├── .dreamed                ← Marker: DreamLoop has processed this session
+│   │   ├── session_raw.log         ← Raw model I/O
 │   │   └── turns/
 │   │       └── turn_2026-07-01_0200_{uuid}/
 │   │           ├── turn.md         ← Formatted turn log (this turn only)
@@ -51,13 +42,10 @@ The system operates across five levels, balancing immediate context with long-te
 │   │           └── Artifacts/      ← Generated files from this turn
 │   └── ...
 ├── prompts/
-│   ├── identity.md                 ← Core system prompt
-│   ├── dream.md                    ← DreamLoop system prompt
-│   ├── librarian.md                ← Librarian system prompt
-│   └── wiki.md                     ← Workspace wiki generator prompt
+│   └── identity.md                 ← Core system prompt
 ├── .sys_backup/                    ← Auto-backup of all critical system files
 └── logs/
-    └── tui.log, daemon.log, etc.
+    └── tui.log, etc.
 ```
 
 ---
@@ -73,12 +61,11 @@ The order matters. LLMs exhibit both primacy bias (trusting what comes first) an
 ```text
 1. identity.md           ← Core identity & behavioral rules (primacy)
 2. FILE_TREE.md          ← Project structure (workspace awareness)
-3. MEMORY.md             ← Semantic routing table (domain knowledge index)
+3. MEMORY.md             ← Index of curated memory files
 4. USER.md               ← User profile (personalization)
 5. AGENTS.md             ← Project-specific rules
 6. scratchpad.yaml       ← System-managed temporal anchor (current_time, turn, idle gap)
 7. <stop_rules>          ← Behavioral boundaries (recency)
-8. <semantic_memory>     ← Auto-injected vector search results (Level 3)
 ```
 
 ### File Wrapping
@@ -96,106 +83,32 @@ This gives the model a clear boundary for each document and prevents content fro
 
 ### `FILE_TREE.md` — The Workspace Map
 
-Generated by `WorkspaceManager.generate_local_index()` at boot. Scans the project root (excluding `.git`, `node_modules`, `.citrine`, `__pycache__`, `.venv`, etc.) and produces a flat tree:
+Generated by `WorkspaceManager.generate_local_index()` at boot. Scans the project root (excluding `.git`, `node_modules`, `.citrine`, `__pycache__`, `.venv`, etc.) and produces a flat tree.
 
-```text
-Citrine-main/
-  - main.py
-  - src/
-    - agents/
-      - agent_loop.py
-      ...
-```
+### `MEMORY.md` — The Memory Index
 
-> [!NOTE]
-> The tree is intentionally shallow (depth 1). Deep trees exhaust the context window on large projects. The agent uses `list_dir` and `codebase_search` for deeper exploration.
+A plain index of the curated markdown files under `.citrine/memory/{domain,tools,workflows}/`. Rebuilt deterministically by `MemoryScribe.rebuild_memory_index()`:
 
-### `MEMORY.md` — The Semantic Router
+- On boot (`MemoryScribe.initialize()`)
+- On exit (`MemoryScribe.consolidate()`)
 
-This is **not** a knowledge store. It's a *routing table* — a lightweight index that tells the agent what knowledge exists and where to find it. This prevents context bloat by letting the agent `read_file` specific knowledge on demand.
-
-Auto-rebuilt by `MemoryScribe.rebuild_memory_index()` which is orchestrated by the `IdleDaemon` at the end of the background maintenance cycle (after DreamLoop, Librarian, and Wiki Loop have all finished).
-
-Format:
-
-```markdown
-# Citrine Memory Index
-Semantic routing table for long-term memory...
-
-## Domain (./domain/)
-- **`workspace_overview.md`** — Citrine Workspace Overview
-  _Citrine is an agentic AI coding assistant and TUI built in Python..._
-- **`nested_topic/example_note.md`** — Example Topic Notes
-  _This is an example of a deeply nested topic..._
-
-## Tools (./tools/)
-- **`python_debugging.md`** — Python Debugging Techniques
-  _Breakpoint strategies, logging patterns, and common pitfalls._
-```
-
-Each entry shows the relative path in bold, the title (first heading), and an italicized summary extracted from the first non-heading content line (capped at 120 chars). The agent reads this to decide *which* memory files to load, rather than having all knowledge injected upfront.
-
-### `AGENTS.md` — Project-Specific Rules
-
-Read from the *workspace root* (not `.citrine/`). This is the project's `AGENTS.md` configuration file — it can contain project-specific architectural rules, terminology, and constraints that override or supplement the global identity.
-
-> [!IMPORTANT]
-> `AGENTS.md` is protected by the tool security layer. The agent cannot read or modify it via tools (`_resolve_path` blocks it). It only enters the context via prompt injection at boot.
-
-### The Scratchpad
-
-A live environment anchor at `.citrine/sessions/{session_id}/scratchpad.yaml`. It is maintained by the system and written out at the start of every turn by `turn_bootstrap.py`.
-
-The scratchpad's content is injected into the system prompt via `<scratchpad>` tags. It provides the temporal grounding context.
-
-### File Caching
-
-`PromptBuilder` caches file reads keyed by `(path, mtime)`. If a file hasn't changed since the last turn, its content is returned from cache. YAML frontmatter is automatically stripped before injection.
+The agent reads a listed file with `file_system_op` when its topic matches the current task. Nothing writes to these directories automatically — memory files are curated, either by the user or explicitly by the agent via file tools.
 
 ---
 
 ## Level 1: Session Timeline
 
-Every turn produces structured artifacts managed by `MemoryScribe`:
+`MemoryScribe` owns the session directory layout. Every turn produces:
 
-### Turn Lifecycle
-
-```text
-execute_turn() calls scribe.create_turn_context(turn_id)
-    │
-    ├──► Creates: .citrine/sessions/{session_id}/turns/turn_{timestamp}_{uuid}/
-    │         ├── tool_results/
-    │         └── Artifacts/
-    │
-    ├──► Raw log: session_raw.log gets user goal + model responses appended
-    │
-    └──► At turn end: scribe.write_turn() writes:
-              ├── turn.md           (formatted markdown, this turn only)
-              ├── chat_history.json (full cumulative JSON)
-              └── FTS5 entry in citrine_memory.db
-              
-> [!NOTE]
-> `MemoryScribe.write_turn()` offloads heavy JSON serialization and file I/O to background OS threads using `asyncio.to_thread`. This guarantees the main Textual event loop never blocks during the end-of-turn transition.
-```
-
-### `turn.md` vs `chat_history.json`
-
-These serve different purposes:
-
-| File | Content | Used By |
+| File | Contents | Used by |
 | --- | --- | --- |
-| `turn.md` | Only messages from *this* turn, formatted as readable markdown | Humans reviewing sessions, DreamLoop |
-| `chat_history.json` | Full cumulative history as a versioned `SessionLog` event document | Session restoration, `get_session_chronology()` |
+| `turn.md` | Only messages from *this* turn, formatted as readable markdown | Humans reviewing sessions |
+| `chat_history.json` | Full cumulative history as a versioned `SessionLog` event document | Session restoration |
+| `session_raw.log` | Raw model I/O stream | Debugging model behavior |
 
-The `turn.md` file filters messages by checking `msg["turn"] == max_turn`. Tool outputs longer than 500 characters are truncated.
+### FTS5 Search Index
 
-### `session_raw.log`
-
-Appended during the turn with raw model output including thinking blocks and tool call JSON. This is the unfiltered stream — useful for debugging model behavior. It's deleted by the DreamLoop after successful consolidation, or archived as `.bak` if the dream produced no output.
-
-### Full-Text Search (FTS5)
-
-Every turn is also inserted into the `turns_fts` SQLite FTS5 virtual table:
+Every turn is also inserted into the `turns_fts` SQLite FTS5 virtual table (and artifacts into `artifacts_fts`):
 
 ```sql
 CREATE VIRTUAL TABLE IF NOT EXISTS turns_fts USING fts5(
@@ -203,373 +116,34 @@ CREATE VIRTUAL TABLE IF NOT EXISTS turns_fts USING fts5(
 );
 ```
 
-The `query_past_sessions` tool's `search` action queries this table with ranked snippet extraction:
+The agent searches it through the `query_past_sessions` tool (`action="search"`):
 
 ```sql
 SELECT turn_id, timestamp, snippet(turns_fts, -1, '[', ']', '...', 64) as snippet
 FROM turns_fts WHERE turns_fts MATCH ? ORDER BY rank LIMIT ?;
 ```
 
-This gives the agent cross-session keyword search without reading every session directory.
-
-### Session Chronology
-
-`MemoryScribe.get_session_chronology()` reads all `chat_history.json` files in order and serializes them into XML:
-
-```xml
-<turn id="1">
-    <user_goal><![CDATA[Fix the memory system]]></user_goal>
-    <assistant_response><![CDATA[I'll start by...]]></assistant_response>
-</turn>
-```
-
-This is the format consumed by the DreamLoop for consolidation. Responses are capped at 1500 characters.
+Because inserts happen per-turn inside `write_turn()` / `write_artifact()`, the index is always fresh — there is no indexing daemon to fall behind or crash.
 
 ---
 
 ## Level 2: Instant Memory
 
-Two tools give the agent the ability to write durable state that survives session boundaries:
+Two tool-mediated stores:
 
-### `update_user_profile` → `USER.md`
-
-The persistent user profile. This is the agent's "dossier" on the user — preferences, working style, project context, etc.
-
-**Location**: `{install_dir}/.citrine/memory/USER.md` (lives in the Citrine installation, not the workspace — it follows the user across projects).
-
-**Mechanics**:
-
-- **Actions**: `add` (append a line), `replace` (swap an existing line), `remove` (delete a line).
-- **Character budget**: `memory.user_profile_max_chars` (default 4096). When an `add` would exceed the budget, the tool returns the current content and tells the agent to consolidate via `replace`. This forces curation — the agent must actively decide what to keep.
-- **Backup**: `WorkspaceManager.backup_file()` copies the current `USER.md` to `.sys_backup/memory/USER.md` before every edit.
-- **Visibility**: Changes are immediate on disk but noted as "visible next session" because `USER.md` is injected at turn start, not mid-turn.
-- **Matching**: `replace` and `remove` use substring matching. Ambiguous matches (multiple entries containing the search text) are rejected.
-
-### `plan` → `plan.md`
-
-A full-overwrite tool for the session's live to-do list. Unlike `update_user_profile` (which is line-based), this replaces the entire plan content. Used to write out an execution plan or track complex tasks.
-
-**Location**: `.citrine/sessions/{session_id}/plan.md`.
+- **`USER.md`** — the persistent user profile, edited via the `update_user_profile` tool. Hard-capped at `memory.user_profile_max_chars` (default 4096) to force curation. A `.bak` backup is written before each edit.
+- **`plan.md`** — the live plan document, written by the `plan` tool.
 
 ---
 
-## Level 3: Semantic Auto-Injection
+## Exit-Time Consolidation
 
-On every turn, before the ReAct loop starts, the agent's query is silently embedded and compared against the workspace's vector index. The top-K results are injected ephemerally into the `system_content` at the very top of the context window (not persisted to `chat_history` or appended as a user message). This preserves the conversational recency of the user's actual prompt while still providing background knowledge.
-
-### The Pipeline
-
-```text
-IdleDaemon.run()  (background, every check_interval seconds)
-    │
-    └──► SemanticSearchManager.sync_index()     ← Update embeddings for changed files
-             │
-             ├── Scan workspace for .py and .md files
-             ├── Compare mtimes against indexed_files table
-             ├── Chunk changed files (AST for Python, paragraphs for Markdown)
-             ├── Batch-embed chunks via LiteLLM → Ollama
-             └── Store in sqlite-vec virtual table
-
-execute_turn()
-    │
-    └──► SemanticSearchManager.search(query, top_k=3)
-             │
-             ├── Embed the user's query
-             ├── KNN search against vec_chunks
-             └── Return ranked results
-                    │
-                    ▼
-             Injected ephemerally into the system_content (acts as background knowledge):
-             <semantic_memory_injection>
-             === SEMANTIC SEARCH RESULTS FOR: 'query' ===
-             [1] src/memory/memory_scribe.py (Line 45) [Distance: 0.234]
-               class MemoryScribe in memory_scribe.py: Manages writes...
-             </semantic_memory_injection>
-```
-
-### File Chunking
-
-Different file types are chunked differently:
-
-**Python files** (`_chunk_python_file`):
-
-- Module docstring → one chunk
-- Each `class` definition → one chunk (class name + docstring)
-- Each `def` function → one chunk (signature + docstring)
-- Format: `"def name(args) in filename.py: docstring text"`
-
-**Markdown files** (`_chunk_markdown_file`):
-
-- Split on `\n\n` (paragraph boundaries)
-- Filter paragraphs shorter than 50 characters
-- Format: `"From filename.md:\n{paragraph}"`
-
-### The Database Schema
-
-Three tables work together:
-
-```sql
--- Tracks which files are indexed and their modification times
-CREATE TABLE indexed_files (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    path TEXT UNIQUE NOT NULL,
-    mtime REAL NOT NULL
-);
-
--- The actual text chunks with their source file and line number
-CREATE TABLE semantic_chunks (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    file_id INTEGER NOT NULL REFERENCES indexed_files(id) ON DELETE CASCADE,
-    chunk_text TEXT NOT NULL,
-    line_number INTEGER
-);
-
--- Vector embeddings stored in sqlite-vec (768-dim for nomic-embed-text)
--- Used for zero-service, local-first vector search without external DB dependencies.
-CREATE VIRTUAL TABLE vec_chunks USING vec0(
-    chunk_embedding float[768]
-);
-
--- Cascade trigger: deleting a chunk also deletes its embedding
-CREATE TRIGGER cascade_vec_chunks
-AFTER DELETE ON semantic_chunks
-BEGIN DELETE FROM vec_chunks WHERE rowid = OLD.id; END;
-```
-
-### Sync Strategy
-
-`sync_index()` is incremental:
-
-1. Reads all current `(path, mtime)` pairs from `indexed_files`.
-2. Walks the workspace for matching extensions.
-3. Skips files whose `mtime` hasn't changed.
-4. For changed files: deletes old records (cascade clears chunks + vectors), re-chunks, re-embeds, re-inserts.
-5. For deleted files: removes their records.
-6. File cap: `memory.semantic.max_indexed_files` (default 500). Stops scanning after this many files.
-
-### Embedding
-
-Uses `litellm.aembedding()` with the configured embedding model (default: `nomic-embed-text:latest` via Ollama). Chunks are batched in groups of `memory.semantic.embedding_batch_size` (default 50).
-
-### Search
-
-`search()` embeds the query, serializes it to bytes (`struct.pack`), and runs a KNN query against `vec_chunks`:
-
-```sql
-SELECT s.path, c.chunk_text, c.line_number, v.distance
-FROM vec_chunks v
-JOIN semantic_chunks c ON c.id = v.rowid
-JOIN indexed_files s ON s.id = c.file_id
-WHERE v.chunk_embedding MATCH ? AND k = ?
-ORDER BY v.distance
-```
-
-Results include path, line number, chunk text (capped at `result_display_max_chars`), and cosine distance.
-
----
-
-## Level 4: Dream Loop & Daemon
-
-When the user steps away, a background daemon detects the idle period and triggers an LLM-powered consolidation pass. Running on idle rather than session-end prevents blocking the UI and avoids redundant processing from rapid starts/stops.
-
-### The Daemon (`daemon.py`)
-
-`IdleDaemon` is an asyncio task that runs alongside the TUI:
-
-```text
-Every check_interval seconds (default 10):
-    │
-    ├── Scan .citrine/sessions/ for unconsolidated sessions
-    │   (directories that have turns/ but no .dreamed marker)
-    │
-    ├── Find the most recently modified file across all sessions
-    │
-    ├── If idle for > dream_idle_timeout (default 600s / 10 min):
-    │
-    │   ├── Try to acquire .dream_lock (exclusive file lock)
-    │   ├── Clear stale locks older than stale_lock_timeout (default 1hr)
-    │   │
-    │   ├── Run DreamLoop.run(sessions)
-    │   │
-    │   ├── Check for promotion candidates (staging files > threshold lines)
-    │   ├── If any: Run DreamLoop.run_librarian(candidates)
-    │   │
-    │   ├── If wiki_enabled: Run WorkspaceWikiLoop.run()
-    │   │   (Scans codebase → generates/updates domain/workspace_overview.md)
-    │   │
-    │   └── Release lock, set status back to "Idle"
-    │
-    └── Otherwise: continue sleeping
-```
-
-> [!IMPORTANT]
-> The daemon uses a file-based lock (`.dream_lock`), not a process lock. This prevents concurrent dreams but also means a crash can leave a stale lock. The daemon auto-clears locks older than `stale_lock_timeout` (default 3600s).
-
-### The DreamLoop (`dream_loop.py`)
-
-Inherits from `BackgroundAgent` (`src/agents/background_agent.py`), which provides shared scaffolding for all background maintenance agents: single `KernelAdapter` instantiation, standard tool-call parsing via `_extract_tool_calls()`, and the `_call_with_tools()` helper that sends a prompt with tool schemas and returns parsed results.
-
-A single-pass LLM call that reads raw session logs and produces structured memory artifacts.
-
-#### Step 1: Orient
-
-Reads the current state of all memory:
-
-- `MEMORY.md` — the existing semantic router
-- `USER.md` — the current user profile
-- All existing staging files (`.citrine/memory/{domain,tools,workflows}/*.md`) — so the LLM can *merge* rather than duplicate
-
-#### Step 2: Consolidate
-
-Reads raw session logs using `MemoryScribe.get_session_chronology()`, which produces XML-formatted turn summaries from `chat_history.json` files.
-
-#### Step 3: Synthesize
-
-Sends everything to the LLM with:
-
-- The `dream.md` system prompt
-- Three tools for output:
-
-| Tool | Purpose |
-| --- | --- |
-| `update_user_profile` | Overwrite `USER.md` entirely (rejected if < 50 chars to prevent accidental wipes) |
-| `append_user_profile` | Append new observations to `USER.md` without overwriting (preferred) |
-| `append_staging_memory` | Append topic-specific knowledge to a staging file (e.g., `domain/react_patterns.md`) |
-| `update_staging_memory` | Rewrite an existing staging file in-place for dedup/pruning (creates `.bak` backup automatically) |
-
-**Key design decisions:**
-
-- **Append-first philosophy**: The dream prompt explicitly tells the LLM to "prefer appending new observations to USER.md using the append_user_profile tool rather than completely overwriting it." This prevents the LLM from accidentally wiping accumulated knowledge.
-
-- **Staging over direct artifacts**: The Dreamer appends to staging files rather than creating final artifacts. This allows incremental accumulation over multiple sessions before the Librarian performs a final synthesis.
-
-- **Thinking enabled**: `enable_thinking=True` — the dreamer is allowed to reason through the consolidation in its thinking block, producing higher-quality synthesis.
-
-- **Higher temperature**: `dreamer_temperature` (default 0.7) vs the main agent's `chat_temperature` (default 0.5). The dreamer benefits from slightly more creative synthesis.
-
-- **Path validation**: `append_staging_memory` validates that the target path starts with a configured staging directory and doesn't escape `memory_dir` via traversal.
-
-- **Safety on USER.md**: Full overwrites (`update_user_profile`) are rejected if the new content is suspiciously short (< 50 chars). A backup is always created first.
-
-#### Step 4: Cleanup
-
-After the dream completes:
-
-- `.dreamed` marker is touched in each processed session directory.
-- If the dream produced output: `session_raw.log` is deleted (the knowledge has been extracted).
-- If the dream produced no output: `session_raw.log` is archived as `.bak` (preserving evidence for debugging).
-
-### The Librarian
-
-A second LLM pass that runs only when staging files exceed a line count threshold.
-
-#### Triggering
-
-After every dream, `get_promotion_candidates()` scans staging directories for `.md` files exceeding `memory.promotion_threshold` lines (default 100). This is measured efficiently using `itertools.islice` — it reads at most `threshold` lines rather than loading the entire file.
-
-#### The Promotion Flow
-
-```text
-Librarian reads:
-    ├── All flagged staging files (batched into one prompt)
-    ├── All existing permanent artifacts (for merge decisions)
-    ├── librarian.md system prompt
-    │
-    └── Calls one of:
-            ├── promote_memory_artifact(destination, filename, content)
-            │       Creates a new permanent artifact with frontmatter metadata
-            │
-            └── merge_into_artifact(path, content)
-                    Updates an existing permanent artifact with new knowledge
-                    (backup created before merge)
-                │
-                └── After all promotions/merges:
-                    ├── Replace staging files with pointer stubs
-                    └── Git commit the new artifacts
-```
-
-**Key design decisions:**
-
-- **Batched processing**: All flagged files are sent in a single LLM call to allow cross-file synthesis. Related staging files can be merged into a single coherent artifact.
-
-- **Non-destructive promotion**: The staging file isn't deleted — it's replaced with a pointer stub noting the promotion. This prevents data loss if the promotion is poor quality.
-
-- **Incremental merges**: When staging content covers the same topic as an existing permanent artifact, the Librarian can merge the new knowledge into the existing file via `merge_into_artifact`, rather than creating `_v2` files. Existing artifact content is provided in the Librarian's prompt for merge decisions.
-
-- **Provenance metadata**: Promoted artifacts include YAML frontmatter with `promoted:` timestamp and `source_staging:` paths. Merged artifacts track `last_merged:` timestamps.
-
-- **Version safety**: If a target filename already exists and the Librarian chooses to promote (not merge), it writes to `{stem}_v2{suffix}` rather than overwriting.
-
-- **Git versioning**: After promotion, the entire memory directory is committed:
-
-  ```text
-  DreamLoop: Consolidated staging memories to permanent domain artifacts
-  ```
-
-  This means `git log` in `.citrine/memory/` shows the agent's complete knowledge evolution.
-
-### The Workspace Wiki Loop
-
-While the DreamLoop and Librarian consolidate *conversational* memory (what you talked about), the Wiki Loop consolidates *codebase* memory (what the project actually looks like).
-
-Triggered during idle cycles (or immediately, bypassing the idle timeout, if the `workspace_overview.md` file is missing in a brand new workspace), it scans `FILE_TREE.md`, `git log`, and key files to synthesize a high-level `workspace_overview.md`. This provides instant orientation on the tech stack for new sessions.
-
-Unlike the Librarian (which outputs multiple conversational insight files), the Wiki Loop maintains exactly one architectural overview file. The Librarian can merge chat-derived architectural insights directly into this file, and the Wiki Loop strictly enforces content preservation rules during its updates to prevent overwriting human or Librarian-merged notes.
-
----
-
-## Git-Versioned Memory
-
-The `.citrine/memory/` directory is a nested Git repository. Commits are created automatically at two levels:
-
-### Tool-Level Commits
-
-Any file write/patch/delete to files under `.citrine/memory/` via the tool system triggers `_maybe_commit_memory()`:
+`main.py` routes every quit path (`/exit`, Ctrl+C, palette) through `_consolidate_and_exit()`, which calls `MemoryScribe.consolidate()`:
 
 ```python
-git add .
-git commit -m "Auto-memory: {action} {relative_path}"
+def consolidate(self) -> None:
+    """Deterministic: rebuild the MEMORY.md index. No LLM calls."""
+    self.rebuild_index()
 ```
 
-This captures agent-driven edits (e.g., updating a domain knowledge file via `file_system_op`).
-
-### Dream-Level Commits
-
-The Librarian creates a summary commit after promoting artifacts:
-
-```text
-DreamLoop: Consolidated staging memories to permanent domain artifacts
-```
-
-### What This Gives You
-
-- **`git log`** shows when and why every piece of knowledge was created.
-- **`git diff`** shows exactly what changed in a consolidation pass.
-- **`git revert`** can undo a bad dream that corrupted knowledge.
-- Knowledge evolution is fully auditable without any external tooling.
-
----
-
-## The `query_past_sessions` Tool
-
-The agent's primary interface for recalling past work:
-
-| Action | Behavior |
-| --- | --- |
-| `list` | Lists recent session IDs (newest first). Configurable `limit`. |
-| `read` | Reads a session by offset (`1` = most recent) or exact session ID. Shows scratchpad, user goals, and artifacts. |
-| `search` | FTS5 keyword search across all past turns. Returns ranked snippets. |
-
-**Key design decisions:**
-
-- **Blind to current session**: The active `session_id` is filtered from all results. The agent cannot read its own ongoing session via this tool.
-
-- **Structured output**: `read` returns scratchpad content, extracted user goals (from telemetry JSONL), and artifact summaries — not raw chat logs.
-
-- **Search precision**: Uses SQLite FTS5's ranked matching with bracket-delimited snippet extraction, limited by `memory.session_search_limit` (default 5).
-
----
-
-## Configuration Reference
-
-For all memory-related configuration options (including DreamLoop timeouts, daemon intervals, embedding models, and semantic index limits), please see the unified **[Configuration Guide](CONFIG.md)**.
+That is the entire consolidation pipeline. If richer synthesis is ever needed again, it belongs in an explicit, user-invoked tool — not a background daemon.

@@ -3,14 +3,6 @@
 # Purpose: Owns the 3-second memory-status polling timer and filesystem reads.
 #          Pushes data into AgentStatePanel via update_memory_status().
 #
-# Owns:
-#   - Memory status polling interval and timer lifecycle.
-#   - Filesystem I/O for MEMORY.md, USER.md, and .dream_lock.
-#   - Pushing aggregated memory stats to the panel widget.
-#
-# Does NOT own:
-#   - Widget layout or rendering (agent_panel.py is a pure renderer).
-#   - Session state or agent logic.
 
 from __future__ import annotations
 
@@ -33,7 +25,7 @@ logger = logging.getLogger("citrine.memory_status")
 class MemoryStatusMixin(BaseClass):
     """Mixin that owns the periodic memory-status filesystem polling.
 
-    Reads MEMORY.md, USER.md, and .dream_lock from disk every 3 seconds
+    Reads MEMORY.md and USER.md from disk every 3 seconds
     and pushes the data into AgentStatePanel via update_memory_status().
 
     This replaces the old refresh_memory_status() @work method that lived
@@ -102,13 +94,11 @@ class MemoryStatusMixin(BaseClass):
             except OSError:
                 self._memory_last_user_mtime = 0.0
 
-            dream_lock = (workspace_memory_dir / ".dream_lock").exists()
-
             # Push into the panel widget from the Textual thread
             panel = getattr(self, "_panel", None)
             if panel is not None:
                 self.call_from_thread(
-                    panel.update_memory_status, index_lines, user_lines, dream_lock
+                    panel.update_memory_status, index_lines, user_lines
                 )
         except Exception as e:
             logger.debug("Memory status poll failed: %s", e)

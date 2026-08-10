@@ -5,15 +5,6 @@
 #          v4: Converted from polling I/O actor to pure renderer.
 #          I/O (filesystem reads) moved to MemoryStatusMixin in the app shell.
 #
-# Owns:
-#   - AgentStatePanel widget: layout, reactive properties, and watch methods
-#     for turn count, skill label, memory stats, recent tools, tool budget.
-#   - Visual rendering of all sidebar sections (Agent, Context, Tools).
-#
-# Does NOT own:
-#   - Filesystem I/O for memory stats (MemoryStatusMixin pushes data here).
-#   - Agent logic or session state.
-#   - Theme tokens (imports from theme.py).
 
 from textual.app import ComposeResult
 from textual.containers import Vertical, Grid
@@ -35,7 +26,6 @@ class AgentStatePanel(Vertical):
     tools_used = reactive(0)
     turn_tool_count = reactive(0)
     turn_tool_errors = reactive(0)
-    dream_lock = reactive(False)
     def compose(self) -> ComposeResult:
         # ── AGENT ────────────────────────────────────────
         with Vertical(classes="sidebar-section"):
@@ -72,8 +62,6 @@ class AgentStatePanel(Vertical):
                 yield Label("User", classes="sidebar-label")
                 yield Label("—", id="panel-usr", classes="sidebar-value")
 
-            yield Label("", id="panel-dreamlock", classes="sidebar-row")
-
         # ── TOOLS ────────────────────────────────────────
         with Vertical(classes="sidebar-section tools-section"):
             yield Label(
@@ -94,7 +82,7 @@ class AgentStatePanel(Vertical):
                 classes="sidebar-value",
             )
 
-    def update_memory_status(self, index_lines: int, user_lines: int, dream_lock: bool) -> None:
+    def update_memory_status(self, index_lines: int, user_lines: int) -> None:
         """Push updated memory stats into the panel's reactive properties.
 
         Called by MemoryStatusMixin (in the app shell) on a 3-second interval.
@@ -102,7 +90,6 @@ class AgentStatePanel(Vertical):
         """
         self.index_lines = index_lines
         self.user_lines = user_lines
-        self.dream_lock = dream_lock
 
     def watch_turn_count(self, turn: int) -> None:
         self.query_one("#panel-turn", Label).update(f"{turn:02d}")
@@ -130,10 +117,6 @@ class AgentStatePanel(Vertical):
             text = f"[{theme.TEXT_DIM}]empty[/{theme.TEXT_DIM}]"
         self.query_one("#panel-usr-icon", Label).update(icon)
         self.query_one("#panel-usr", Label).update(text)
-
-    def watch_dream_lock(self, locked: bool) -> None:
-        text = f"  [{theme.THINKING}]🔒 Dream lock held[/{theme.THINKING}]" if locked else ""
-        self.query_one("#panel-dreamlock", Label).update(text)
 
     def watch_tools_used(self, used: int) -> None:
         self._update_budget_bar()

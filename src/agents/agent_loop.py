@@ -3,29 +3,6 @@
 # Purpose: Bounded ReAct execution loop — iterates LLM ↔ tool dispatch until
 #          the model calls `final_answer` or the budget is exhausted.
 #
-# Owns:
-#   - The iteration cycle (stream → parse → dispatch → persist → repeat).
-#   - Budget enforcement (TurnBudget), stuck-agent recovery, and iteration
-#     message preparation (soft/hard limit notices).
-#   - Delegating per-tool results to MemoryScribe for archival.
-#   - Composing _handle_final_answer as two sub-steps:
-#     parse → persist (protocol invariant). Presentation is delegated
-#     to the bridge via present_turn_response().
-#
-# Does NOT own:
-#   - Turn setup (turn_bootstrap.py): directory creation, tool-unlock replay,
-#     semantic memory injection, and system prompt assembly.
-#   - Stagnation detection (stagnation.py): hashing, signature windows,
-#     repeat-count thresholds.
-#   - JSON argument sanitization (tool_parser.py): validating tool_call args.
-#   - Stream content filtering (stream_filters.py): TTS fence tracking,
-#     inline <think> tag reclassification.
-#   - Prompt policy text: loaded from .citrine/prompts/ files by
-#     prompt_builder.py — no hardcoded prompt literals live here.
-#   - UI orchestration: work group lifecycle, response mounting, and
-#     scroll are handled by the bridge (present_turn_response/prepare_turn).
-#   - Session state lifecycle: callers bind sessions via
-#     tool_executor.bind_session(), not raw field mutation.
 
 import json
 import asyncio
@@ -157,7 +134,6 @@ class ReActAgent:
         # NOTE: final_answer_chunk_size config removed in v6 — fake streaming
         # was replaced by instant rendering with CSS fade-in.
         self.max_tool_result_chars_base = int(config.get("agent.max_tool_result_chars", 12000))
-        self.semantic_auto_inject_top_k = int(config.get("agent.semantic_auto_inject_top_k", 3))
         self.payload_token_threshold = int(config.get("agent.payload_token_threshold", 2000))
 
         def on_stream_begin(title, kind, style):
@@ -192,7 +168,6 @@ class ReActAgent:
         self,
         session_log: 'SessionLog',
         prompt_builder: Any,
-        tool_executor: Any,
         turn_count: int,
         workspace_root: Path,
         install_dir: Path,
@@ -206,13 +181,11 @@ class ReActAgent:
             self.tool_registry,
             session_log,
             prompt_builder,
-            tool_executor.semantic_manager,
             user_goal,
             workspace_root=workspace_root,
             install_dir=install_dir,
             session_id=self.scribe.session_id,
             active_mode=active_mode,
-            semantic_top_k=self.semantic_auto_inject_top_k,
             ui=self.ui,
         )
 
@@ -231,7 +204,6 @@ class ReActAgent:
             telemetry,
             session_log,
             setup.system_content,
-            injected_memory=setup.injected_memory,
             active_mode=active_mode,
         )
 
@@ -317,7 +289,6 @@ class ReActAgent:
         telemetry: TelemetryEmitter,
         session_log: 'SessionLog',
         system_content: str,
-        injected_memory: bool = False,
         active_mode: str = "agent",
     ) -> None:
         """ReAct-style tool-aware chat agent loop."""
@@ -338,9 +309,6 @@ class ReActAgent:
 
         self.ui.update_tool_budget(budget.tools_used, budget.soft_limit)
         self.ui.prepare_turn(turn_number=0)
-
-        if injected_memory:
-            self.ui.info("🧠 Citrine recalled relevant memories based on your prompt.")
 
         try:
             for iteration in range(budget.max_iterations):
@@ -700,9 +668,9 @@ class ReActAgent:
         """Append the protocol-required session log events for a final_answer call.
 
         Without these two events the final text never reaches the session log:
-        restore/copy-last/dream-chronology all lose the response, and the
-        assistant's final_answer tool_call dangles with no role:tool reply on
-        every subsequent request (protocol violation).
+        restore/copy-last lose the response, and the assistant's final_answer
+        tool_call dangles with no role:tool reply on every subsequent request
+        (protocol violation).
         """
         session_log.append(
             "tool", "Final answer delivered to the user.", timestamp, current_turn,

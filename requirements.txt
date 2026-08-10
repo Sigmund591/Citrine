@@ -26,9 +26,7 @@ tiktoken>=0.7.0
 trafilatura>=1.9.0
 
 # Database and Memory
-sqlite-vec>=0.1.9
 aiosqlite>=0.20.0
-numpy>=1.24.0
 
 # ── Optional Dependencies ──────────────────────────────────────────────────────
 ollama>=0.5.0

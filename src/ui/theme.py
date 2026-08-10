@@ -3,15 +3,6 @@
 # Purpose: Centralized design tokens for the Textual TUI and Rich markup.
 #          All color values live here — widgets and TCSS reference these tokens.
 #
-# Owns:
-#   - Raw palette constants (Tokyo Night–inspired).
-#   - Semantic role aliases (PRIMARY, ACCENT, SUCCESS, etc.).
-#   - Semantic icon constants (ICON_SUCCESS, ICON_TOOL, etc.).
-#   - status_color() and phase_style() helpers.
-#
-# Does NOT own:
-#   - TCSS stylesheet (citrine.tcss).
-#   - Widget composition or layout.
 
 # ─── Raw Palette (Tokyo Night–inspired, refined) ───────────────────────────
 _DEEP = "#13111c"          # Deepest background — darker for contrast
@@ -101,8 +92,6 @@ def phase_style(phase: str) -> tuple[str, str]:
     p = phase.lower().strip()
     if p == "idle":
         return SUCCESS, ICON_IDLE
-    if p == "dreaming":
-        return THINKING, "✦"
     if p.startswith("streaming") or p.startswith("generating"):
         return ACCENT, ICON_STREAMING
     if p.startswith("thinking"):
@@ -115,8 +104,6 @@ def phase_style(phase: str) -> tuple[str, str]:
         return THINKING, "◑"
     if p.startswith("connecting") or p.startswith("loading"):
         return ACCENT_DIM, "◑"
-    if p.startswith("summarizing"):
-        return THINKING, "◑"
     if p.startswith("surveying"):
         return PRIMARY, "◑"
     return PRIMARY, "◑"

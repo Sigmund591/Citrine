@@ -3,20 +3,6 @@
 # Purpose: Session filesystem layout and structured data persistence.
 # Primary: MemoryScribe
 #
-# Owns:
-#   - Session directory structure (.citrine/sessions/<id>/turns/turn_*/).
-#   - Session state flags (.dreamed, .failed, .dream_retries).
-#   - Turn context creation (create_turn_context → directory + metadata).
-#   - Writing turn data to disk (write_turn, log_raw_request/response).
-#   - Tool result archival (archive_if_large — truncate + save full output).
-#   - Artifact file writes (write_artifact).
-#   - Session chronology retrieval (get_session_chronology).
-#
-# Does NOT own:
-#   - Session log event storage or projection (session_log.py).
-#   - Context budget or trimming (history.py).
-#   - Agent loop iteration or tool dispatch (agent_loop.py).
-#   - Session state binding on ToolExecutor (callers use bind_session).
 
 import asyncio
 import os
@@ -63,13 +49,22 @@ class MemoryScribe:
             pass
         await asyncio.to_thread(self.rebuild_index)
 
+    def consolidate(self) -> None:
+        """Deterministic exit-time consolidation: rebuild the MEMORY.md index.
+
+        FTS tables are maintained per-turn in write_turn/write_artifact, so
+        no other work is needed — no LLM calls, no failure modes, instant
+        shutdown.
+        """
+        self.rebuild_index()
+
     def rebuild_index(self) -> None:
         """Instance method that delegates to the static implementation."""
         MemoryScribe.rebuild_memory_index(self.global_memory_dir, self.staging_dirs)
 
     @staticmethod
     def rebuild_memory_index(global_memory_dir: Path, staging_dirs: list[str]) -> None:
-        """Dynamically rebuilds MEMORY.md acting as a semantic routing table.
+        """Dynamically rebuilds MEMORY.md as an index of the staging dirs.
 
         Can be called without a MemoryScribe instance — only needs the memory
         directory path and the list of staging subdirectory names.
@@ -282,118 +277,6 @@ class MemoryScribe:
             logging.getLogger(__name__).error(f"Failed to log artifact to FTS: {e}")
 
         return artifact_path
-
-    def get_session_chronology(self) -> str:
-        """Reads structured chat_history.json files chronologically and serializes directly to XML."""
-        if not self.turns_dir.exists():
-            return "No turns recorded."
-
-        turn_dirs = sorted(self.turns_dir.glob("turn_*"))
-        if not turn_dirs:
-            return "No turns recorded."
-
-        digest_parts = []
-        for idx, td in enumerate(turn_dirs):
-            json_file = td / "chat_history.json"
-            if not json_file.exists():
-                continue
-
-            try:
-                from src.agents.session_log import SessionLog
-
-                log = SessionLog.from_disk(json_file)
-
-                # chat_history.json is cumulative — each turn's file contains
-                # ALL events from turn 1 through turn N.  To extract THIS
-                # turn's goal we filter by the highest turn number (same
-                # pattern used by write_turn).
-                if not log.events:
-                    continue
-
-                max_turn = max(e.turn for e in log.events)
-                this_turn_events = [e for e in log.events if e.turn == max_turn]
-
-                user_goals = [
-                    e.content for e in this_turn_events if e.kind == "user"
-                ]
-                assistant_responses = [
-                    e.content
-                    for e in this_turn_events
-                    if e.kind == "assistant" and e.content
-                ]
-
-                goal = (
-                    user_goals[0].strip()
-                    if user_goals
-                    else "Unknown Goal"
-                )
-                response = (
-                    assistant_responses[-1].strip()
-                    if assistant_responses
-                    else "No response recorded."
-                )
-
-                response = llm_utils.truncate_head(response, 1500)
-
-                digest_parts.append(
-                    f'<turn id="{idx + 1}">\n'
-                    f"    <user_goal><![CDATA[{goal}]]></user_goal>\n"
-                    f"    <assistant_response><![CDATA[{response}]]></assistant_response>\n"
-                    f"</turn>"
-                )
-            except Exception as e:
-                digest_parts.append(
-                    f'<turn id="{idx + 1}">\n    <error>Error reading turn state: {e}</error>\n</turn>'
-                )
-
-        return "\n".join(digest_parts)
-
-    # ── Session state flags ─────────────────────────────────────────────────
-
-    def mark_session_dreamed(self) -> None:
-        """Touch .dreamed and remove the disposable raw log.
-
-        Called by DreamLoop after a successful dream pass to mark the session
-        as consolidated so the daemon won't re-process it.
-        """
-        try:
-            (self.session_dir / ".dreamed").touch()
-            raw_log = self.session_dir / "session_raw.log"
-            if raw_log.exists():
-                raw_log.unlink()
-        except OSError:
-            import logging
-            logging.getLogger(__name__).warning(
-                f"Failed to mark session {self.session_id} as dreamed"
-            )
-
-    def increment_dream_retries(self, max_retries: int = 3) -> None:
-        """Bump the retry counter; touch .failed when the limit is reached.
-
-        Called by DreamLoop for sessions that produced empty or failed dream
-        results. After *max_retries* attempts the session is permanently
-        marked as failed so the daemon stops retrying.
-        """
-        retry_file = self.session_dir / ".dream_retries"
-        retries = 0
-        if retry_file.exists():
-            try:
-                retries = int(retry_file.read_text(encoding="utf-8").strip())
-            except ValueError:
-                pass
-        retries += 1
-        try:
-            if retries >= max_retries:
-                (self.session_dir / ".failed").touch()
-                if retry_file.exists():
-                    retry_file.unlink()
-            else:
-                retry_file.write_text(str(retries), encoding="utf-8")
-        except OSError:
-            import logging
-            logging.getLogger(__name__).warning(
-                f"Failed to update dream retries for session {self.session_id}"
-            )
 
     async def log_raw_request(self, user_goal: str, turn_count: int) -> None:
         """Appends the user request to session_raw.log in a background thread."""

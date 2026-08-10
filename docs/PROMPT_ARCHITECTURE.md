@@ -74,7 +74,6 @@ All layers except `<success_criteria>`/`<failure_conditions>` are purely optiona
 
 ### Context Compaction & Dynamic Retrieval
 
-* **`<semantic_memory_injection>`:** Auto-retrieved context containing the top-K semantic search results for the user's query, injected *only* if the user query is >5 chars.
 * **Positional Mitigation:** Accounting for causal masking ("Lost in the Middle") by placing large payloads in the middle trough, while keeping execution tasks at the end.
 
 ---
@@ -121,9 +120,9 @@ This layer governs how an agent's text generation securely binds to external too
 
 The layer that orchestrates multi-turn, multi-step execution flows using modular configuration units.
 
-### The Three Prompt Personas
+### The Prompt Persona
 
-Citrine defines distinct personas to segment complex systems:
+Citrine defines a single interactive persona:
 
 1. **The Agent — `identity.md`**
    * Core operating system for the interactive ReAct agent.
@@ -135,18 +134,6 @@ Citrine defines distinct personas to segment complex systems:
      <memory_architecture>   ← How to navigate persistent storage and session tracking
      <system_workflow>       ← Execution limits, tool ingestion, and terminal response protocols
      ```
-
-2. **The Dreamer — `dream.md`**
-   * Background consolidation daemon — synthesize session logs into durable knowledge.
-   * **Opinionated stances:**
-     * **USER.md is NOT an event log.** Only persistent psychological traits.
-     * **Append-first, don't rewrite.** Do not re-emit state if nothing is new.
-
-3. **The Librarian — `librarian.md`**
-   * Adversarial editor — forge staging files into permanent reference documents.
-   * **Opinionated stances:**
-     * Removes duplicates ruthlessly.
-     * Conflict resolution is chronological (newer overwrites older).
 
 ### Execution Flow Components
 
