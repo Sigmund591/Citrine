@@ -2,23 +2,7 @@
 # main.py
 # Purpose: Textual TUI entry point — thin orchestration layer.
 #
-# Owns:
-#   - Textual App lifecycle (on_mount, compose, CSS, keybindings).
-#   - Wiring: kernel, tool_executor, agent, scribe, daemon instantiation.
-#   - Session lifecycle transitions (on_mount, action_home, /home command).
-#     All session state mutations go through tool_executor.bind_session().
-#   - Slash command dispatch table and input routing.
-#   - Exit handler delegates to session_summarizer.summarize_session().
-#
-# Does NOT own:
-#   - Agent logic or ReAct loop (agent_loop.py).
-#   - Prompt assembly (prompt_builder.py + .citrine/prompts/ files).
-#   - LLM request construction (agent_loop, session_summarizer, background agents).
-#   - Tool dispatch or tool-call parsing (tool_executor.py, tool_parser.py).
-#   - Session log storage or projection (session_log.py).
-#
-# Extract self-contained features (50+ lines) into
-# mixins under src/ui/mixins/ (see AGENTS.md "Main.py Discipline").
+# Self-contained features (50+ lines) live in mixins under src/ui/mixins/.
 
 from pathlib import Path
 from typing import Any
@@ -43,7 +27,6 @@ from rich import box
 from rich.table import Table
 from src.ui import theme
 
-from src.daemon import IdleDaemon
 from src.audio.tts_engine import tts
 from src.kernel.kernel_adapter import KernelAdapter
 from src.memory.memory_scribe import MemoryScribe
@@ -117,7 +100,7 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, MurmurMixin, MemoryStatusMi
         from src.tools.tool_executor import registry, ToolExecutor
 
         self.tool_executor = ToolExecutor(
-            WORKSPACE_ROOT, CITRINE_INSTALL_DIR, kernel=self.kernel
+            WORKSPACE_ROOT, CITRINE_INSTALL_DIR
         )
         self.tool_registry: Any = registry
         self.tool_registry.discover_builtin_tools()
@@ -215,20 +198,6 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, MurmurMixin, MemoryStatusMi
         # Delayed focus to ensure CSS :focus-within triggers after mount
         self.set_timer(0.1, self._focus_prompt)
 
-        # IdleDaemon
-        daemon_interval = int(citrine_config.get("memory.daemon_check_interval", 10))
-        self.daemon_task = IdleDaemon(
-            workspace_root=WORKSPACE_ROOT,
-            install_dir=CITRINE_INSTALL_DIR,
-            check_interval=daemon_interval,
-            status_callback=self.update_status,
-            semantic_manager=self.tool_executor.semantic_manager,
-            get_last_activity=lambda: self._last_activity_time,
-            is_agent_busy=lambda: self._agent_busy,
-            get_active_session_id=lambda: self.session_id,
-        )
-        self.daemon_task.start()
-
     async def on_unmount(self) -> None:
         # 1. Kill the STT and TTS engines first
         try:
@@ -248,10 +217,6 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, MurmurMixin, MemoryStatusMi
             await self.tool_registry.shutdown()
         except Exception as e:
             logger.error(f"Failed to cleanly shutdown tool registry: {e}")
-
-        # 2. Existing cleanups
-        if hasattr(self, "daemon_task") and self.daemon_task:
-            await self.daemon_task.stop()
 
     @work(thread=True)
     def _prewarm_markdown(self) -> None:
@@ -326,9 +291,7 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, MurmurMixin, MemoryStatusMi
 
     def action_quit(self) -> None:
         """Every quit path (Ctrl+C, /exit, palette) shares one graceful route:
-        abort any in-flight turn first, then always write the session summary.
-        Previously Ctrl+C bypassed _summarize_and_exit() entirely, silently
-        dropping the session summary that /exit always produced.
+        abort any in-flight turn first, then run deterministic consolidation.
         """
         if self._agent_busy and self._active_worker and not self._active_worker.is_cancelled:
             self.action_abort()
@@ -538,38 +501,19 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, MurmurMixin, MemoryStatusMi
         self.info("Mode: Conversational — direct response, no tools.")
 
     def _cmd_exit(self, _arg: str) -> None:
-        self.update_status("Summarizing session before exit...", None, None)
-        self._summarize_and_exit()
+        self._consolidate_and_exit()
 
-    @work(exclusive=True)
-    async def _summarize_and_exit(self) -> None:
+    def _consolidate_and_exit(self) -> None:
+        """Deterministic exit hook: rebuild the MEMORY.md index and exit.
+
+        No LLM call — FTS tables are already maintained per-turn by the
+        scribe, so shutdown is instant and cannot fail on the network.
+        """
         try:
-            if not self.session_log.events:
-                return
-
-            if self.scribe is not None:
-                from src.agents.session_summarizer import summarize_session
-
-                model = (
-                    self.agent.citrine_model
-                    if self.agent
-                    else self.kernel.config.get("citrine_model", "gpt-4o")
-                )
-                exit_max_chars = int(citrine_config.get("memory.exit_summary_max_chars", 60000))
-
-                summary_text = await summarize_session(
-                    self.kernel,
-                    self.scribe,
-                    self.session_log,
-                    model=model,
-                    max_chars=exit_max_chars,
-                )
-
-                summary_file = self.scribe.session_dir / "session_summary.md"
-                summary_file.parent.mkdir(parents=True, exist_ok=True)
-                summary_file.write_text(summary_text, encoding="utf-8")
+            if self.scribe is not None and self.session_log.events:
+                self.scribe.consolidate()
         except Exception as e:
-            logger.error("Failed to summarize session: %s", e)
+            logger.error("Failed to consolidate session: %s", e)
         finally:
             self.exit()
 
@@ -757,19 +701,12 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, MurmurMixin, MemoryStatusMi
     async def run_orchestrator_turn(self) -> None:
         """Delegates execution entirely to the agent's core engine, keeping the TUI thin."""
         assert self.agent is not None
-        # Propagate the ToolExecutor ContextVar into the worker thread.
-        # ContextVars don't cross thread boundaries, so the worker starts
-        # with an empty context.  Without this, every tool dispatch raises
-        # "ToolExecutor not initialized".
-        from src.tools.tool_executor import _executor_var
-        _executor_var.set(self.tool_executor)
         self._agent_busy = True
         self.update_status("Working", None, None)
         try:
             await self.agent.execute_turn(
                 session_log=self.session_log,
                 prompt_builder=self.prompt_builder,
-                tool_executor=self.tool_executor,
                 turn_count=self.turn_count,
                 workspace_root=WORKSPACE_ROOT,
                 install_dir=CITRINE_INSTALL_DIR,
@@ -783,9 +720,8 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, MurmurMixin, MemoryStatusMi
             self.error(f"System Error: {e}\n{tb}")
         finally:
             self._agent_busy = False
-            # A finished turn counts as activity: without this, a long
-            # autonomous turn leaves the input-based idle clock expired and
-            # the daemon fires seconds after the turn ends.
+            # A finished turn counts as activity so the idle clock used by
+            # ambient murmurs doesn't fire immediately after a long turn.
             self._last_activity_time = time.time()
             self._safe_finalize_stream()
             self.update_status("Idle")

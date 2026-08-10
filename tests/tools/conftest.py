@@ -3,30 +3,20 @@
 # Purpose: Shared pytest fixtures for tests/tools/.
 #
 # Provides:
-#   - tool_executor: a fresh ToolExecutor bound to a temp workspace,
-#     using contextvars.copy_context() isolation so each test sees its
-#     own executor without polluting the module-level state.
+#   - tool_executor: a fresh ToolExecutor bound to a temp workspace.
+#     Constructing it rebinds the module-level singleton; the previous
+#     executor is restored on teardown so test order doesn't matter.
 
 import pytest
 from pathlib import Path
-from unittest.mock import MagicMock
 
 
 @pytest.fixture
 def tool_executor(tmp_path: Path):
-    """Provide a fresh ToolExecutor scoped to a temp workspace.
+    """Provide a fresh ToolExecutor scoped to a temp workspace."""
+    import src.tools.tool_executor as te
 
-    Uses the ContextVar token reset pattern to ensure the executor is
-    cleaned up after the test, restoring whatever state existed before.
-    This makes tests safe to run in parallel or in any order.
-    """
-    from src.tools.tool_executor import ToolExecutor, _executor_var
-
-    # Provide a mock kernel so SemanticSearchManager doesn't need a real one
-    mock_kernel = MagicMock()
-    mock_kernel.config = {"citrine_model": "test-model"}
-
-    executor = ToolExecutor(tmp_path, tmp_path, kernel=mock_kernel)
-    token = _executor_var.set(executor)
+    previous = te._executor
+    executor = te.ToolExecutor(tmp_path, tmp_path)
     yield executor
-    _executor_var.reset(token)
+    te._executor = previous

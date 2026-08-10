@@ -1,32 +1,8 @@
 # Citrine v0.2.0
 # src/tools/tool_executor.py
 # Purpose: Workspace-confined tool registry and execution context.
-#
-# Owns:
-#   - CitrineToolBox: typed Pydantic tool registry with @toolbox.tool()
-#     decorator, schema generation (get_litellm_tools), and dispatch.
-#   - ToolExecutor: workspace path resolution, sandbox enforcement,
-#     protected-file access control, and service accessors (ast_manager,
-#     semantic_manager).
-#   - bind_session(session_id): single mutation point for session_id.
-#     All callers (main.py on_mount, action_home, session_mixin) go
-#     through this method. Per-turn output routing is handled directly
-#     in agent_loop.execute_turn (self.output_folder).
-#
-# Does NOT own:
-#   - Tool implementations (src/tools/builtin/*.py).
-#   - Agent loop iteration or turn lifecycle (agent_loop.py).
-#   - Session directory layout (memory_scribe.py creates directories).
-#   - Tool-call parsing or JSON sanitization (tool_parser.py).
-#   - Per-turn output folder routing (agent_loop.execute_turn owns that).
-#
-# TODO(refactor): ToolExecutor is a god-object — see Workstream H in the
-# separation-of-concerns plan. A holistic split into WorkspaceContext /
-# SessionContext / service accessors should be performed now that the ToolRegistry
-# provider architecture and MCP integration are complete.
 
 import inspect
-import contextvars
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -115,17 +91,16 @@ class CitrineToolBox:
 # across src/tools/builtin/.
 toolbox = CitrineToolBox("Citrine Core Tools")
 
-# ContextVar-backed executor: safe for parallel test contexts and future
-# async task isolation. The ContextVar approach is backward-compatible with
-# single-threaded usage; the only observable change is testability.
-_executor_var: contextvars.ContextVar["ToolExecutor"] = contextvars.ContextVar("_executor_var")
+# Module-level singleton: exactly one workspace context per process.
+# Module globals are visible from worker threads (unlike ContextVars),
+# so no propagation is needed in main.py's @work(thread=True) worker.
+_executor: "ToolExecutor | None" = None
 
 
 def get_executor() -> "ToolExecutor":
-    try:
-        return _executor_var.get()
-    except LookupError:
+    if _executor is None:
         raise RuntimeError("ToolExecutor not initialized")
+    return _executor
 
 
 class NativeProvider(ToolProvider):
@@ -340,19 +315,15 @@ def discover_builtin_tools():
 class ToolExecutor:
     """Workspace-confined file-system context. Passed to tools as ``context``."""
 
-    def __init__(
-        self, workspace_root: "str | Path", install_dir: "str | Path", kernel=None
-    ):
+    def __init__(self, workspace_root: "str | Path", install_dir: "str | Path"):
         self.workspace_root = Path(workspace_root).resolve()
         self.install_dir = Path(install_dir).resolve()
         self.session_id: str | None = None
 
         self.ast_manager = ASTManager(self.workspace_root)
-        from src.memory.semantic_search import SemanticSearchManager
 
-        self.semantic_manager = SemanticSearchManager(self.workspace_root, kernel)
-
-        _executor_var.set(self)
+        global _executor
+        _executor = self
 
     def bind_session(self, session_id: str) -> None:
         """Single mutation point for session_id.

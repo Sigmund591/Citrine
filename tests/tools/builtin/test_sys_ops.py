@@ -8,15 +8,10 @@ from src.tools.tool_executor import ToolExecutor
 
 @pytest.fixture(autouse=True)
 def setup_executor(tmp_path):
-    # Provide a mock kernel since it's now required
-    mock_kernel = MagicMock()
-    mock_kernel.config = {"citrine_model": "test-model"}
-    
     # Initialize a temporary ToolExecutor
     executor = ToolExecutor(
         workspace_root=tmp_path,
         install_dir=tmp_path,
-        kernel=mock_kernel
     )
     return executor
 

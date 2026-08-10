@@ -19,7 +19,7 @@ The ReAct system spans several files:
 | File | Responsibility |
 | --- | --- |
 | [`agent_loop.py`](src/agents/agent_loop.py) | The `ReActAgent` class: turn setup delegation, the main loop, tool dispatch, budget enforcement, stuck-agent recovery. Uses `DispatchResult` / `TurnContext` dataclasses for structured state flow. |
-| [`turn_bootstrap.py`](src/agents/turn_bootstrap.py) | `bootstrap_turn()`: turn directory creation, tool-unlock replay (`replay_tool_unlocks()`), system prompt assembly, and semantic auto-injection — everything `execute_turn` needs before the loop can start. |
+| [`turn_bootstrap.py`](src/agents/turn_bootstrap.py) | `bootstrap_turn()`: turn directory creation, tool-unlock replay (`replay_tool_unlocks()`), and system prompt assembly — everything `execute_turn` needs before the loop can start. |
 | [`stagnation.py`](src/agents/stagnation.py) | `StagnationDetector`: signature-hash based repeat-call loop detection, one stateful instance per turn. |
 | [`interfaces.py`](src/agents/interfaces.py) | Defines `AgentUIBridge` protocol establishing the formal typing boundary between the agent and the TUI |
 | [`session_log.py`](src/agents/session_log.py) | Owns typed turn events, v1 session migration, and projection into an LLM-compatible request without mutating stored history. |
@@ -28,7 +28,6 @@ The ReAct system spans several files:
 | [`streaming.py`](src/agents/streaming.py) | `StreamHandler`: real-time streaming, thinking/agent panel management, TTS routing |
 | [`stream_filters.py`](src/agents/stream_filters.py) | `TTSContentFilter` (code-fence-aware TTS text filtering) and `ThinkTagAbsorber` (inline `<think>` tag reclassification), both stateful per-stream. |
 | [`tool_parser.py`](src/kernel/tool_parser.py) | Regex-based XML tool-call extraction from raw text output, plus `sanitize_json_arguments()` for tool-call argument validation. |
-| [`session_summarizer.py`](src/agents/session_summarizer.py) | `summarize_session()`: the exit-time LLM summarization pipeline used by `main.py`. |
 | [`schemas.py`](src/core/schemas.py) | `KernelRequest` / `KernelResponse`: Pydantic-validated payloads for all LLM communication |
 
 ### Dependency Flow
@@ -40,7 +39,7 @@ User Message
 execute_turn()          ◄── Delegates setup to bootstrap_turn()
     │
     ├──► bootstrap_turn()                 ◄── Turn dir creation, tool-unlock replay,
-    │                                          system prompt assembly, semantic injection
+    │                                          system prompt assembly
     │
     ▼
 run_loop()              ◄── The bounded ReAct loop (max N iterations)
@@ -91,11 +90,6 @@ Every user message initiates a **turn**. A turn is the full lifecycle from user 
    | `<mode>` block (`mode_chat.md` / `mode_plan.md`) | — | ✓ | ✓ |
 
    All of these prompt fragments live under `.citrine/prompts/` (see [Prompt Architecture](PROMPT_ARCHITECTURE.md)) and are optional except `<success_criteria>`, which falls back to a hard-coded default if its file is missing — the `final_answer` terminal-contract instruction must always reach the model.
-
-6. **Semantic Auto-Injection (Level 3 Memory)**: If the user's message is longer than 5 characters and a `SemanticSearchManager` is available:
-   - The top-K most relevant memory chunks are retrieved.
-   - These are injected into the system prompt inside `<semantic_memory_injection>` tags.
-   - This is invisible to the user and happens on every turn.
 
 ### Phase 2: The Loop (`run_loop`)
 
@@ -324,7 +318,7 @@ When the hard budget is hit mid-iteration (some tool calls in a batch succeed, o
 The agent's `run_loop` executes inside a Textual `@work(thread=True)` worker thread, not on the main event loop. All UI updates from the agent (status changes, stream chunks, widget mounts) are routed through `UIBridgeMixin` as strongly-typed messages (e.g. `StreamChunk`, `TurnResponse`) sent to the UI event loop via `post_message()`. This means UI calls are non-blocking fire-and-forget dispatches. 
 
 > [!IMPORTANT]
-> The `ContextVar` propagation in `run_orchestrator_turn` is explicitly maintained because the worker continues to run on a real OS thread (`thread=True`). This "Hybrid Model" preserves zero-latency UI queue posting while avoiding event loop blocking during heavy synchronous agent execution.
+> The worker runs on a real OS thread (`thread=True`), so module-level state (e.g. the `ToolExecutor` singleton in `tool_executor.py`) is shared directly — no propagation needed. Only UI mutations require marshaling. This "Hybrid Model" preserves zero-latency UI queue posting while avoiding event loop blocking during heavy synchronous agent execution.
 
 `await` expressions inside the worker thread (LLM streaming, async tool dispatch, file I/O) are transparently bridged back to the event loop by Textual's worker infrastructure.
 

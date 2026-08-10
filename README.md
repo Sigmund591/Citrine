@@ -20,7 +20,7 @@ The name "Citrine" bridges geology, linguistics, and ancient mysticism, with mea
 - **The Linguistic Root:** Derived from the Latin *citrus* or French *citron* (lemon), the stone was originally just called "yellow quartz" before being officially named in 1556.
 - **The Metaphysical Gemstone:** Ancient healers believed yellow quartz stimulated mental faculties and acted as an antidote to poison. This parallels the context hygiene pipeline (`history.py`, `session_log.py`), which aggressively sanitizes the context window to filter out stale tool outputs and bad tool loops—acting as a digital digestive system warding off poisoned context.
 - **The Alchemical Stage (Citrinitas):** In classical alchemy, the creation of the Philosopher's Stone passes through *Nigredo* (blackness/chaos), *Albedo* (whiteness/purification), *Citrinitas* (yellowness/the dawning of solar light), and *Rubedo* (redness/ultimate wholeness). Citrine represents this dawning of clarity and structured architectural reasoning in chaotic development environments.
-- **The Jungian Integration:** Psychologist Carl Jung mapped *Citrinitas* to the integration of purified insights into conscious life. This perfectly mirrors the system's asynchronous background daemon (`DreamLoop`), which takes raw, chaotic session logs (Nigredo), cleans them (Albedo), and synthesizes them into structured, permanent semantic memory (Citrinitas).
+- **The Jungian Integration:** Psychologist Carl Jung mapped *Citrinitas* to the integration of purified insights into conscious life. This mirrors how raw session logs (Nigredo) are indexed into a searchable timeline (Albedo) and distilled into curated, permanent memory files (Citrinitas).
 
 ## Overview
 
@@ -46,7 +46,7 @@ Instead of relying on single-pass stochastic text generation, the agent relies o
 
 ---
 
-- 🛡️ **Native Tooling Engine**: Utilizes LiteLLM's native JSON Schema validation and `role: tool` message structures. The `ToolExecutor` is scoped via `contextvars.ContextVar` for test isolation and safe concurrent use. Tool dispatch lifecycle events flow directly to the UI bridge, avoiding excessive protocol layers while still supporting headless runs.
+- 🛡️ **Native Tooling Engine**: Utilizes LiteLLM's native JSON Schema validation and `role: tool` message structures. The `ToolExecutor` workspace context is a module-level singleton (one per process), reachable from any thread. Tool dispatch lifecycle events flow directly to the UI bridge, avoiding excessive protocol layers while still supporting headless runs.
 
 ---
 
@@ -61,13 +61,11 @@ Instead of relying on single-pass stochastic text generation, the agent relies o
 
 ### Memory Architecture
 
-![Citrine Five Layer Memory Architecture](docs/images/Citrine_Five_Layer_Memory_Architecture.png)
-
-- 💉 **Level 0 (System Prompt Injection)**: Dynamically constructs "working memory" every turn by injecting the semantic routing table, active scratchpad, and a background-generated **Workspace Wiki** that gives the agent instant architectural orientation without parsing ASTs on cold starts.
-- 📜 **Level 1 (Session Timeline)**: Features continuous timeline logging (`MemoryScribe`) that writes raw turns to disk and indexes them in a SQLite FTS5 database for instantaneous cross-session keyword search.
+- 💉 **Level 0 (System Prompt Injection)**: Dynamically constructs "working memory" every turn by injecting the memory index (`MEMORY.md`), the active scratchpad, and the permanent user profile.
+- 📜 **Level 1 (Session Timeline)**: Features continuous timeline logging (`MemoryScribe`) that writes raw turns to disk and indexes them in a SQLite FTS5 database for instantaneous cross-session keyword search via the `query_past_sessions` tool.
 - 🕰️ **Level 2 (Instant Memory)**: The model uses a robust `update_user_profile` tool to instantly edit its permanent user profile (`USER.md`) with character budgets forcing manual curation.
-- 🧠 **Level 3 (Semantic Auto-Injection)**: The system silently embeds your query and uses `sqlite-vec` to dynamically inject the top-K most relevant codebase and documentation chunks directly into the context window during the ReAct loop.
-- 🗄️ **Level 4 (Dream Loop Consolidation)**: An asynchronous daemon acts as an automated "coffee break" janitor—synthesizing raw session logs into permanent, **Git-versioned** domain knowledge the moment you step away for 10 minutes, allowing you to track or revert her structural knowledge over time.
+
+Consolidation is deterministic: on app exit, `MemoryScribe.consolidate()` rebuilds the `MEMORY.md` index — no background daemons, no LLM calls, instant shutdown.
 
 ## Quickstart / Installation
 >
@@ -75,11 +73,7 @@ Instead of relying on single-pass stochastic text generation, the agent relies o
 > The system requires **Python 3.11+**.
 
 1. Ensure Python 3.11+ is installed.
-2. **Option A: Local (Ollama)** — Install [Ollama](https://ollama.ai) locally and ensure it's running. Pull the required embedding model:
-
-   ```bash
-   ollama pull nomic-embed-text:latest
-   ```
+2. **Option A: Local (Ollama)** — Install [Ollama](https://ollama.ai) locally and ensure it's running. The configured `citrine_model` must be available (see the Modelfiles in `modelfiles/`).
 
    **Option B: Cloud (OpenRouter / Gemini)** — Create a `.env` file in the project root with your API key:
 
@@ -129,7 +123,7 @@ Inside the unified cognitive shell, use standard natural language or try the sla
 
 - `/home` - Returns to the initial dashboard and generates a fresh session.
 - `/clear` - Wipes the active timeline memory.
-- `/exit` - Shuts down the agent and daemon.
+- `/exit` - Shuts down the agent (runs deterministic memory consolidation first).
 
 ### Execution Modes
 
@@ -154,12 +148,10 @@ Controls the LLM transport layer, model selection, and generation parameters.
 | `backend` | `str` | `ollama` | LLM provider (`ollama`, `gemini`, `openai`, `openrouter`) |
 | `base_url` | `str` | `http://127.0.0.1:11434` | Backend API URL |
 | `citrine_model` | `str` | `qwen3.5_9b_citrine:latest` | Target model for main chat agent |
-| `model_embedding` | `str` | `nomic-embed-text:latest` | Target model for semantic embeddings |
 | `context_window` | `int` | `262144` | Default context window passed to model |
 | `max_output_tokens` | `int` | `32768` | Reference output-token budget |
 | `timeout_seconds` | `int` | `300` | Per-request network timeout in seconds |
 | `chat_temperature` | `float` | `0.5` | Creativity limit for main chat agent |
-| `dreamer_temperature` | `float` | `0.7` | Creativity limit for Dream Loop daemon |
 | `enable_model_thinking` | `bool` | `true` | Passes 'think=True' for compatible models |
 | `turn_tool_budget` | `int` | `15` | Maximum tool calls per conversational turn |
 | `turn_max_iterations` | `int` | `20` | Maximum ReAct loop iterations per turn |
@@ -180,40 +172,22 @@ Tuning knobs for the agent execution loop, streaming UI, and context management.
 | :--- | :--- | :--- | :--- |
 | `max_thinking_chars` | `int` | `8000` | Max chars of thinking blocks preserved |
 | `max_tool_result_chars` | `int` | `12000` | Hard cap on tool output chars before truncation |
-| `semantic_auto_inject_top_k` | `int` | `3` | Number of semantic memory results auto-injected |
 | `stream_flush_ms` | `int` | `150` | Min interval (ms) between UI flushes |
 | `stream_telemetry_interval` | `int` | `10` | Frequency of tok/s recalculation during stream |
 | `payload_token_threshold` | `int` | `2000` | Max tokens in user msg before Auto-Framing |
 | `block_python_network` | `bool` | `true` | Blocks network access for run_python_snippet |
 
-### `memory:` (Memory Pipeline)
+### `memory:` (Memory)
 
-Controls the DreamLoop, daemon, session management, and user profile.
+Controls session search, the memory index, loop detection, and the user profile.
 
 | Key | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `git_versioning` | `bool` | `false` | Auto-commits to .citrine/memory/ |
-| `dream_idle_timeout` | `int` | `600` | Seconds of silence before DreamLoop triggers |
-| `promotion_threshold` | `int` | `100` | Line count for Librarian promotion |
-| `wiki_enabled` | `bool` | `true` | Enable workspace wiki generation |
-| `wiki_max_source_chars` | `int` | `15000` | Max chars of source fed to wiki generator |
-| `wiki_max_retries` | `int` | `3` | Failed wiki attempts before missing-wiki trigger pauses |
-| `staging_dirs` | `list` | `[tools, domain, workflows]` | Dirs scanned for promotion candidates |
+| `staging_dirs` | `list` | `[tools, domain, workflows]` | Dirs scanned for the MEMORY.md index |
 | `repeat_intercept_threshold` | `int` | `2` | Identical tool-calls before loop detection |
-| `daemon_check_interval` | `int` | `10` | Seconds between daemon checks |
-| `stale_lock_timeout` | `int` | `3600` | Age before a dream lock file is cleared |
 | `user_profile_max_chars` | `int` | `4096` | Hard cap on USER.md character count |
 | `session_search_limit` | `int` | `5` | FTS results returned by session search |
-
-**`memory.semantic:`**
-
-| Key | Type | Default | Description |
-| :--- | :--- | :--- | :--- |
-| `max_indexed_files` | `int` | `500` | Cap on files indexed |
-| `embedding_batch_size` | `int` | `50` | Batching for embedding API calls |
-| `default_top_k` | `int` | `5` | Default number of semantic search results |
-| `indexed_extensions` | `list` | `[.py, .md]` | File extensions indexed for semantic search |
-| `result_display_max_chars` | `int` | `1500` | Max chars shown per search result |
 
 ### `murmurs:` (Ambient Idle Thoughts)
 
@@ -261,7 +235,7 @@ Citrine/
 │   ├── images/                                    # Diagrams and visual aids for docs
 │   ├── CONFIG.md                                  # Detailed reference for Citrine's configuration schema
 │   ├── KERNEL.md                                  # Documentation for the LLM kernel adapter and generation pipeline
-│   ├── MEMORY_SYSTEM.md                           # Explains the vector database, semantic memory loop, and background processes
+│   ├── MEMORY_SYSTEM.md                           # Explains the session timeline, FTS5 search, and exit-time consolidation
 │   ├── PROMPT_ARCHITECTURE.md                     # Guidelines on system prompt construction and constraints
 │   ├── REACT_LOOP.md                              # Explains the core ReAct agent execution model
 │   ├── STT_ENGINE.md                              # Whisper Speech-to-Text integration — real-time transcription, daemon process isolation
@@ -284,20 +258,15 @@ Citrine/
 │   ├── research/
 │   └── software-development/
 ├── src/                                           # Source code for Citrine
-│   ├── daemon.py                                  # Idle daemon orchestrating background tasks
 │   ├── agents/                                    # Core agent execution loops
 │   │   ├── agent_loop.py                          # Bounded ReAct iteration loop — stream → parse → dispatch → persist
-│   │   ├── background_agent.py                    # Abstract base class for background agents
-│   │   ├── dream_loop.py                          # Background consolidation daemon for memory
 │   │   ├── history.py                             # Context budget management (two-phase hollow + trim)
 │   │   ├── interfaces.py                          # AgentUIBridge protocol
 │   │   ├── session_log.py                         # Typed session events and request projection pipeline
-│   │   ├── session_summarizer.py                  # Exit-time LLM session summarization
 │   │   ├── stagnation.py                          # Hash-based tool-call loop detection
 │   │   ├── stream_filters.py                      # TTSContentFilter and ThinkTagAbsorber for streaming
 │   │   ├── streaming.py                           # Panel lifecycle, chunk batching, and stream routing
-│   │   ├── turn_bootstrap.py                      # Pre-loop turn setup (dir creation, unlock replay, prompt assembly)
-│   │   └── wiki_loop.py                           # Background worker for summarizing workspace state
+│   │   └── turn_bootstrap.py                      # Pre-loop turn setup (dir creation, unlock replay, prompt assembly)
 │   ├── audio/                                     # Speech synthesis and recognition
 │   │   ├── stt_engine.py                          # Speech-to-text recognition system
 │   │   ├── stt_server.py                          # RealtimeSTT daemon process for STT
@@ -316,15 +285,14 @@ Citrine/
 │   │   ├── prompt_builder.py                      # Assembles system prompts from .citrine/prompts/ files
 │   │   └── tool_parser.py                         # JSON argument sanitization and XML tool-call extraction
 │   ├── memory/                                    # Persistent context management
-│   │   ├── database.py                            # SQLite wrapper for persistent history
-│   │   ├── memory_scribe.py                       # Session filesystem layout, turn writes, and tool result archival
-│   │   └── semantic_search.py                     # Vector indexing and retrieval logic
+│   │   ├── database.py                            # SQLite FTS5 storage for the session timeline
+│   │   └── memory_scribe.py                       # Session filesystem layout, turn writes, and tool result archival
 │   ├── tools/                                     # Subsystem for executing discrete actions
 │   │   ├── builtin/                               # Standard filesystem and reasoning tools
 │   │   ├── code_intelligence.py                   # Code navigation and inspection tools
 │   │   ├── subprocess_utils.py                    # Helpers for running bash commands
 │   │   ├── tool_allowlist.py                      # Default unlocked tool set (includes list_skills and load_skill at startup)
-│   │   └── tool_executor.py                       # ContextVar-scoped tool registry, workspace sandbox, and session binding
+│   │   └── tool_executor.py                       # Singleton tool registry, workspace sandbox, and session binding
 │   ├── ui/                                        # Textual UI components
 │   │   ├── bridge.py                              # Thread-safe event bus between UI and Agent
 │   │   ├── mixins/                                # UI component mixins (bridge, murmur, session, memory status)
@@ -336,14 +304,13 @@ Citrine/
 │       ├── file_utils.py                          # Filesystem helpers
 │       └── llm_utils.py                           # Token estimation and encoding tools (single source of truth)
 └── tests/                                         # Pytest suite mimicking src structure
-    ├── test_daemon_logic.py                       # Tests for the idle daemon
     ├── agents/
     ├── audio/
     ├── core/
     ├── kernel/
     ├── memory/
     ├── tools/
-    │   └── conftest.py                            # ContextVar-aware ToolExecutor test fixture
+    │   └── conftest.py                            # ToolExecutor test fixture (temp workspace singleton)
     └── ui/
 ```
 
@@ -355,7 +322,7 @@ Each subsystem has its own deep-dive document in `docs/`:
 | --- | --- |
 | [ReAct Loop](docs/REACT_LOOP.md) | The orchestration engine — turn lifecycle, tool dispatch, budget enforcement, stuck-agent recovery, streaming, context hygiene |
 | [Tool System](docs/TOOL_SYSTEM.md) | Pydantic-based tool registry, built-in tool catalog, skill playbooks, security model, authoring guide |
-| [Memory System](docs/MEMORY_SYSTEM.md) | Five-level memory architecture, semantic search, DreamLoop background task, Librarian promotion, and Workspace Wiki generation |
+| [Memory System](docs/MEMORY_SYSTEM.md) | Memory architecture — prompt injection, session timeline with FTS5 search, and deterministic exit-time consolidation |
 | [Kernel](docs/KERNEL.md) | LLM transport — request/response schemas, backend preparation, streaming, token telemetry, config system |
 | [Prompt Architecture](docs/PROMPT_ARCHITECTURE.md) | Prompt philosophy — the Attention Tax, three prompt personas, runtime injection taxonomy, murmurs, XML conventions |
 | [Configuration](docs/CONFIG.md) | Unified config reference — every key, type, default, consumer, tuning guides |

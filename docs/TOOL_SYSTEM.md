@@ -26,7 +26,7 @@ src/tools/
     ├── __init__.py
     ├── file_ops.py          ← file_system_op, patch_file, apply_edits
     ├── code_ops.py          ← parse_ast, get_symbol_definition, type_check_file
-    ├── search_ops.py        ← semantic index, list_skills, load_skill
+    ├── search_ops.py        ← list_skills, load_skill
     ├── memory_ops.py        ← query_past_sessions, update_user_profile, plan
     ├── sys_ops.py           ← run_python_snippet, run_bash_command, get_env, final_answer, list_workspaces
     └── web_ops.py           ← web_search, read_urls
@@ -100,13 +100,12 @@ Parses JSON arguments, calls `toolbox.call_tool(name, args)`, and extracts the t
 
 ### `ToolExecutor`
 
-The `ToolExecutor` class is *not* a tool dispatcher. It's the **workspace context** — the security boundary that tools operate within. It is scoped via `contextvars.ContextVar` rather than a module-level global, enabling test isolation and safe concurrent use:
+The `ToolExecutor` class is *not* a tool dispatcher. It's the **workspace context** — the security boundary that tools operate within. It is a module-level singleton — exactly one workspace context per process — so tools can reach it from any thread:
 
 - `workspace_root`: The resolved project root. All relative paths are resolved against this.
 - `install_dir`: The Citrine installation directory (where `skills/`, `identity.md`, etc. live).
 - `session_id`: Set per-session through the single mutation point `bind_session(session_id)`. Every caller that (re)points the executor at a session — `main.py` (mount / home reset) and `SessionMixin.load_session` — goes through this method rather than assigning `session_id` directly, so `grep bind_session` is a complete inventory of who changes session state. Per-turn output folder routing is handled directly in `agent_loop.execute_turn`.
 - `ast_manager`: The `ASTManager` instance for Python structural analysis.
-- `semantic_manager`: The `SemanticSearchManager` for vector-based code search.
 
 **Path resolution (`_resolve_path`)** is the primary security mechanism:
 
@@ -119,7 +118,7 @@ Every file-touching tool calls `get_executor()._resolve_path(path)` before doing
 
 ### The `get_executor()` Pattern
 
-Tools access the `ToolExecutor` via a module-level `get_executor()` function. This works because `ToolExecutor.__init__` sets a module-global `_global_executor`. It's a deliberate singleton — there's exactly one workspace context per process.
+Tools access the `ToolExecutor` via a module-level `get_executor()` function. `ToolExecutor.__init__` rebinds the module global, so constructing a new executor (e.g. in tests) automatically repoints `get_executor()`. It's a deliberate singleton — there's exactly one workspace context per process.
 
 ---
 
@@ -131,7 +130,7 @@ Historically, Citrine used the FastMCP library to wrap its native tools. However
 - **Native Tools** (`file_ops`, `search_ops`) run entirely in-process for speed and deep workspace integration, managed by `NativeProvider`.
 - **External Tools** (Git, Docker, etc.) are dynamically loaded from standard MCP servers using the official Python `mcp` SDK, managed by `MCPProvider`s.
 
-This gives Citrine the best of both worlds: strict in-process control over workspace safety and semantic memory, while effortlessly scaling its capabilities via the open-source MCP ecosystem.
+This gives Citrine the best of both worlds: strict in-process control over workspace safety, while effortlessly scaling its capabilities via the open-source MCP ecosystem.
 
 > [!NOTE]
 > Tool discovery imports each built-in module once so its `@toolbox.tool()` decorators register functions on the shared CitrineToolBox instance. `ToolRegistry` then controls visibility independently of registration.
@@ -152,11 +151,10 @@ This gives Citrine the best of both worlds: strict in-process control over works
 - **Atomic two-pass writes:** `apply_edits` validates all SEARCH blocks before any writes occur, preventing partial edits.
 - **Git-versioned memory commits:** Any write/patch/delete to files under `.citrine/memory/` triggers an automatic `git add . && git commit`.
 
-#### Search & Discovery (`search_ops.py`)
+#### Skill Discovery (`search_ops.py`)
 
-- **Strict `Literal` typing:** `codebase_search` uses strict typing (`path_glob`, `regex_pattern`, `semantic`) to programmatically enforce valid choices.
-- **rg over grep:** Auto-detects and prefers `ripgrep` for speed, falling back silently to `grep`.
-- **Path glob auto-wraps:** If the query doesn't contain `*` or `?`, it's wrapped as `*{query}*` for convenience.
+- `list_skills` / `load_skill`: discover and unlock capability packs from the workspace manifest.
+- Loading a skill unlocks its `allowed-tools` in the `ToolRegistry` for the current turn.
 
 #### Memory Operations (`memory_ops.py`)
 
@@ -181,7 +179,7 @@ This gives Citrine the best of both worlds: strict in-process control over works
 
 ### Locked Tools (Require Skill Loading)
 
-Tools like Code Intelligence (`code_ops.py`), Semantic Search (`semantic_search`), and Environment Access (`get_env`) exist in `CitrineToolBox` but are invisible to the LLM until unlocked via the `load_skill` tool. See `src/tools/builtin/` for their explicit capabilities.
+Tools like Code Intelligence (`code_ops.py`) and Environment Access (`get_env`) exist in `CitrineToolBox` but are invisible to the LLM until unlocked via the `load_skill` tool. See `src/tools/builtin/` for their explicit capabilities.
 
 ---
 
