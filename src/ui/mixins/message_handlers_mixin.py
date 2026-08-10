@@ -178,10 +178,10 @@ class MessageHandlersMixin(BaseClass):
             for container in timeline.query(".next-steps-container"):
                 container.remove()
 
-        pending_steps: set[str] = getattr(self, "_pending_next_steps", set())
+        pending_steps: list = getattr(self, "_pending_next_steps", [])
         next_steps = event.next_steps
         if next_steps:
-            pending_steps = set(next_steps)
+            pending_steps = list(next_steps)
         elif pending_steps:
             next_steps = list(pending_steps)
         setattr(self, "_pending_next_steps", pending_steps)

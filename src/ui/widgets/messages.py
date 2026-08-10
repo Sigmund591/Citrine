@@ -277,8 +277,10 @@ class ToolTerminalWidget(Collapsible):
 
     def __init__(self, tool_name: str, target: str, **kwargs):
         # The title shows the tool name and target (e.g., "⚙ run_bash_command → pip install")
-        target_display = f" → {target}" if target else ""
-        title = f" {theme.ICON_TOOL}  {tool_name}{target_display}"
+        self._tool_name = tool_name
+        self._target = target
+
+        title = self._build_title(theme.ICON_TOOL)
 
         # Create the log instance attached to this specific tool execution
         self.terminal_log = RichLog(
@@ -288,9 +290,16 @@ class ToolTerminalWidget(Collapsible):
             max_lines=500,
             classes="inline-terminal",
         )
-        self._tool_name = tool_name
-        self._target = target
         super().__init__(self.terminal_log, title=title, collapsed=True, **kwargs)
+
+    def _build_title(self, icon: str) -> str:
+        """Build a clean, truncated title string for the collapsible header."""
+        if self._target:
+            clean = self._target.replace('\n', ' ')
+            if len(clean) > 60:
+                clean = clean[:57] + "..."
+            return f" {icon}  {self._tool_name} → {clean}"
+        return f" {icon}  {self._tool_name}"
 
     def write_line(self, text: str) -> None:
         """Pipes a line of streaming stdout directly into this widget's console log."""
@@ -298,12 +307,10 @@ class ToolTerminalWidget(Collapsible):
 
     def mark_success(self) -> None:
         """Add a visual success indicator to the collapsed title."""
-        target_display = f" → {self._target}" if self._target else ""
-        self.title = f" {theme.ICON_SUCCESS}  {self._tool_name}{target_display}"
+        self.title = self._build_title(theme.ICON_SUCCESS)
         self.add_class("tool-terminal-success")
 
     def mark_error(self) -> None:
         """Add a visual error indicator to the collapsed title."""
-        target_display = f" → {self._target}" if self._target else ""
-        self.title = f" {theme.ICON_ERROR}  {self._tool_name}{target_display}"
+        self.title = self._build_title(theme.ICON_ERROR)
         self.add_class("tool-terminal-error")
