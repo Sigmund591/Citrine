@@ -111,12 +111,6 @@ class PromptBuilder:
 
 
         # 2. Stable Context (Cache-Aware) - Invariants and protocols
-        # AGENTS.md contains workspace-specific agent architecture rules — not needed
-        # in conversational mode where tool use and agentic behavior are disabled.
-        if active_mode != "chat":
-            system_content += self._read_optional(
-                workspace_root / "AGENTS.md", tag_name="AGENTS.md"
-            )
         
         if required_context is None:
             required_context = []

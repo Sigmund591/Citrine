@@ -54,9 +54,8 @@ Prompt caching is a critical latency and cost optimization. In Citrine, `PromptB
 ┌─────────────────────────────────────────────────┐
 │ STABLE CONTEXT (Maximized Cache Hits)           │
 │ 1. identity.md                    (primacy)     │
-│ 2. <system_file name="AGENTS.md">               │
-│ 3. required_context (additional prompt files)   │
-│ 4. <success_criteria> / <failure_conditions>    │
+│ 2. required_context (additional prompt files)   │
+│ 3. <success_criteria> / <failure_conditions>    │
 │    (success_criteria*.md, hard-coded fallback)  │
 ├─────────────────────────────────────────────────┤
 │ VOLATILE CONTEXT (Cache-Busting, Placed Last)   │

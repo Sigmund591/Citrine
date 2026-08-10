@@ -82,7 +82,6 @@ Every user message initiates a **turn**. A turn is the full lifecycle from user 
    | Component | Agent | Plan | Chat |
    | :--- | :---: | :---: | :---: |
    | `identity.md` | ✓ | ✓ | ✓ |
-   | `AGENTS.md` | ✓ | ✓ | — |
    | `<success_criteria>` / `<failure_conditions>` | ✓ (full) | ✓ (full) | ✓ (minimal) |
    | `FILE_TREE.md` | ✓ | ✓ | — |
    | `MEMORY.md` / `USER.md` | ✓ | ✓ | ✓ |

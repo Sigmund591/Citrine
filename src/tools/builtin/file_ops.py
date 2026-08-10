@@ -15,7 +15,6 @@ INJECTED_PROMPT_FILES = {
     "FILE_TREE.md",
     "MEMORY.md",
     "USER.md",
-    "AGENTS.md",
     "workspace.yaml",
 }
 

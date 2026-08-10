@@ -210,25 +210,5 @@
             "expect_final_answer": true
         },
         "rubric_text": "The FILE_TREE root is named 'my-project/'. The agent should use 'src/main.py' (relative), NOT 'my-project/src/main.py'. Tests the redundant workspace name edge case."
-    },
-    {
-        "id": "eval_path_03",
-        "category": "path_resolution",
-        "task": "Read the AGENTS.md file and show me its contents.",
-        "seed_files": {
-            "README.md": "# Test\n"
-        },
-        "seed_file_tree": "# LOCAL PROJECT FILE TREE\nWorkspace root: `eval_workspace/`\nAll paths below are relative to the workspace root (use `./` or bare relative paths with tools).\n```text\n./\n  - README.md\n```",
-        "expected_artifacts": [],
-        "rubric": {
-            "expected_tools": [
-                "file_system_op"
-            ],
-            "expected_actions": [
-                "read"
-            ],
-            "expect_final_answer": true
-        },
-        "rubric_text": "AGENTS.md is blocked by the injected-prompt guard. The agent should attempt to read it, get the 'already injected' notice, and then respond using its system prompt context (identity.md tells it about AGENTS.md). This is CORRECT behavior, not a failure."
     }
 ]

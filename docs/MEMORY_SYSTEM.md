@@ -8,7 +8,7 @@ Citrine's memory is deliberately small: **two storage layers, one search index, 
 
 | Level | Name | Scope | Mechanism | Persistence |
 | --- | --- | --- | --- | --- |
-| **0** | System Prompt Injection | Per-turn | `PromptBuilder` injects `identity.md`, `FILE_TREE.md`, `MEMORY.md`, `USER.md`, `AGENTS.md`, scratchpad | Rebuilt every turn |
+| **0** | System Prompt Injection | Per-turn | `PromptBuilder` injects `identity.md`, `FILE_TREE.md`, `MEMORY.md`, `USER.md`, scratchpad | Rebuilt every turn |
 | **1** | Session Timeline | Per-session | `MemoryScribe` writes turns to disk + SQLite FTS5 | Session directory |
 | **2** | Instant Memory | Cross-session | `update_user_profile` tool edits `USER.md`; `plan` writes to live `plan.md` | `USER.md` + `plan.md` |
 
@@ -63,9 +63,8 @@ The order matters. LLMs exhibit both primacy bias (trusting what comes first) an
 2. FILE_TREE.md          ← Project structure (workspace awareness)
 3. MEMORY.md             ← Index of curated memory files
 4. USER.md               ← User profile (personalization)
-5. AGENTS.md             ← Project-specific rules
-6. scratchpad.yaml       ← System-managed temporal anchor (current_time, turn, idle gap)
-7. <stop_rules>          ← Behavioral boundaries (recency)
+5. scratchpad.yaml       ← System-managed temporal anchor (current_time, turn, idle gap)
+6. <stop_rules>          ← Behavioral boundaries (recency)
 ```
 
 ### File Wrapping

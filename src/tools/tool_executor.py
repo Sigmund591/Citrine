@@ -412,12 +412,6 @@ class ToolExecutor:
             rel_to_workspace = resolved.relative_to(self.workspace_root)
             parts = rel_to_workspace.parts
 
-            # Block AGENTS.md at root (we don't want agents modifying project rules arbitrarily)
-            if parts and len(parts) == 1 and parts[0] == "AGENTS.md":
-                raise ValueError(
-                    f"Access denied: '{rel_path}' is a protected system file invisible to the agent."
-                )
-
             # Block writes to the global installation if somehow they escape
             if resolved.is_relative_to(
                 self.install_dir

@@ -33,7 +33,7 @@ When constraints are absolutely necessary, isolate them into explicit `<success_
 
 ### 3. Cache-Aware Context Layout (Prefix Stability)
 Prompt caching requires prefix stability. Always place stable, unchanging instructions at the beginning of the prompt and highly volatile data at the end.
-- **Stable Prefix (First):** Identity, AGENTS.md constraints, core skills/tools, success/failure criteria.
+- **Stable Prefix (First):** Identity, core skills/tools, success/failure criteria.
 - **Volatile Suffix (Last):** File contents, active scratchpads, conversation history, user query.
 
 ### 4. Spotlighting (Dynamic Delimiters)

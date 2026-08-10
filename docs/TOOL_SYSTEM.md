@@ -111,8 +111,7 @@ The `ToolExecutor` class is *not* a tool dispatcher. It's the **workspace contex
 
 1. Resolves the path relative to `workspace_root`.
 2. Checks `is_relative_to(workspace_root)` — blocks path traversal.
-3. Blocks `AGENTS.md` at workspace root (prevents agent self-modification).
-4. Blocks writes to `install_dir` if it's outside the workspace.
+3. Blocks writes to `install_dir` if it's outside the workspace.
 
 Every file-touching tool calls `get_executor()._resolve_path(path)` before doing anything.
 
@@ -333,8 +332,7 @@ All methods use `iter_ast_trees()` from `file_utils.py`, which yields `(path, tr
 | Layer | Mechanism | Protects Against |
 | --- | --- | --- |
 | **Path traversal** | `_resolve_path()` checks `is_relative_to(workspace_root)` | Escaping the workspace via `../` |
-| **System file protection** | `AGENTS.md` blocked at workspace root | Agent modifying its own rules |
-| **Installation protection** | Blocks writes to `install_dir` if outside workspace | Agent tampering with Citrine itself |
+| **System file protection** | Writes to install directory blocked | Agent corrupting its own code |
 | **Prompt file blocking** | `_is_system_prompt()` check on read/write/patch | Redundant reads, unauthorized prompt edits |
 | **Command blocklist** | `run_bash_command` rejects `rm -rf`, `sudo`, etc. | Destructive shell commands |
 | **Directory blocklist** | `_delete_file` rejects paths containing `.git`, `.citrine` | Deleting critical system directories |

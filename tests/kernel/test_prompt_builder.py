@@ -53,12 +53,8 @@ def test_prompt_still_includes_identity_and_agents_md(tmp_path):
         "<success_criteria>\nMock criteria.\n</success_criteria>", encoding="utf-8"
     )
 
-    agents_md = workspace_root / "AGENTS.md"
-    agents_md.write_text("---\n---\nWorkspace rules here", encoding="utf-8")
-
     builder = PromptBuilder()
     prompt = builder.build_master_index_prompt(workspace_root, install_dir)
 
     assert "You are Citrine." in prompt
-    assert "Workspace rules here" in prompt
     assert "<success_criteria>" in prompt
