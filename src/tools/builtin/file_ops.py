@@ -24,6 +24,16 @@ def _is_system_prompt(path: str | Path) -> bool:
     return Path(path).name in INJECTED_PROMPT_FILES
 
 
+# Read-only workspace rules: the agent may read AGENTS.md (for explicit
+# rule discovery) but must never rewrite its own operating constraints.
+READ_ONLY_FILES = {"AGENTS.md"}
+
+
+def _is_read_only(path: str | Path) -> bool:
+    """True for files the agent can read but not modify."""
+    return Path(path).name in READ_ONLY_FILES
+
+
 async def _maybe_commit_memory(resolved_path: Path, action: str):
     """If the operation modified the memory repository, create an atomic commit.
 
@@ -143,6 +153,8 @@ async def _write_file(
 ) -> str:
     if _is_system_prompt(path):
         return "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed by the framework. Manual edits aborted.</error>"
+    if _is_read_only(path):
+        return "[SYSTEM NOTICE] <error>AGENTS.md is read-only. The agent may read it for rule discovery but cannot modify project rules.</error>"
     try:
         resolved = get_executor()._resolve_path(path)
 
@@ -205,6 +217,8 @@ async def file_system_op(
             
         if _is_system_prompt(path):
             return "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed by the framework. Manual edits aborted.</error>"
+        if _is_read_only(path):
+            return "[SYSTEM NOTICE] <error>AGENTS.md is read-only. The agent may read it for rule discovery but cannot modify project rules.</error>"
             
         try:
             resolved = get_executor().resolve_file(path)
