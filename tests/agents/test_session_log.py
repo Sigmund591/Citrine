@@ -147,7 +147,7 @@ def test_to_request_counts_system_prompt_against_budget():
 
     tool_msgs = [m for m in messages if m["role"] == "tool"]
     assert tool_msgs, "tool message should be hollowed, not dropped"
-    assert "[Cleared]" in tool_msgs[0]["content"]
+    assert "[Cleared" in tool_msgs[0]["content"]
     # System message survives trimming (pinned) and stays first.
     assert messages[0]["role"] == "system"
     assert messages[0]["content"].startswith(big_system)

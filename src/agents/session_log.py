@@ -62,7 +62,20 @@ class SessionLog(_BaseSessionLog):
         if system_content:
             payload.insert(0, {"role": "system", "content": system_content})
 
-        manage_context_budget(payload, context_window, reserve_tokens)
+        evicted = manage_context_budget(payload, context_window, reserve_tokens)
+
+        if evicted:
+            capped = evicted[-15:]
+            ledger = "<evicted_history>\n" + "\n".join(capped) + "\n</evicted_history>"
+            insert_idx = 1 if payload and payload[0].get("role") == "system" else 0
+            payload.insert(
+                insert_idx,
+                {
+                    "role": "user",
+                    "content": f"<system_notice>\n{ledger}\n</system_notice>",
+                    "_kind": "notice",
+                },
+            )
 
         self._stamp_metadata(payload)
         self._auto_frame_large_payloads(payload, payload_token_threshold)

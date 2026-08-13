@@ -31,9 +31,67 @@ def estimate_tokens(msg: dict) -> int:
     return tokens
 
 
+def _build_hollow_stub(tool_name: str, content: str) -> str:
+    """Build an informative stub from a tool result being hollowed.
+
+    Extracts the first meaningful line and content size so the model
+    retains awareness of what was cleared without re-running the tool.
+    Cost: ~15-25 tokens vs thousands for the original content.
+    """
+    lines = content.splitlines()
+    line_count = len(lines)
+
+    # Extract first non-empty, non-XML-tag line as a preview
+    preview = ""
+    for line in lines[:10]:
+        stripped = line.strip()
+        if stripped and not stripped.startswith("<") and not stripped.startswith("["):
+            preview = stripped[:120]
+            break
+
+    # Detect error signals in first ~500 chars
+    head = content[:500].lower()
+    had_error = any(kw in head for kw in ("error", "traceback", "exception", "failed", "fatal"))
+    status = "Error" if had_error else "OK"
+
+    parts = [f"[Cleared | {tool_name} | {line_count} lines | {status}"]
+    if preview:
+        parts.append(f' | "{preview}"')
+    parts.append("]")
+    return "".join(parts)
+
+
+def _eviction_summary(msg: dict) -> str | None:
+    """Extract a 1-line summary from a message being evicted in Phase 2.
+
+    Returns None for tool messages (they're paired with their assistant
+    and the assistant message carries the action description).
+    """
+    role = msg.get("role", "")
+    content = str(msg.get("content", ""))
+
+    if role == "tool":
+        return None
+
+    if role == "assistant":
+        tool_calls = msg.get("tool_calls", [])
+        if tool_calls:
+            names = [tc.get("function", {}).get("name", "?") for tc in tool_calls if isinstance(tc, dict)]
+            if names:
+                return f"[Assistant called: {', '.join(names)}]"
+        preview = content.strip().replace("\n", " ")[:80]
+        return f'[Assistant: "{preview}"]' if preview else None
+
+    if role == "user":
+        preview = content.strip().replace("\n", " ")[:80]
+        return f'[User: "{preview}"]' if preview else None
+
+    return None
+
+
 def manage_context_budget(
     messages: list[dict], context_window: int, reserve_tokens: int = 1500
-) -> None:
+) -> list[str]:
     """Single-pass, in-place context window management.
 
     Replaces the former ``clear_old_tool_uses`` + ``trim_request_messages``
@@ -51,6 +109,9 @@ def manage_context_budget(
           • The system message (index 0, if present).
           • The first user message (the original task anchor).
 
+    Returns:
+        A list of 1-line eviction summaries for messages dropped in Phase 2.
+
     Args:
         messages:       The live request_messages list (mutated in-place).
         context_window: The model's total context window size in tokens.
@@ -63,7 +124,7 @@ def manage_context_budget(
     budget = max(4000, context_window - max(1500, reserve_tokens))
     total = sum(estimate_tokens(m) for m in messages)
     if total <= budget:
-        return
+        return []
 
     # ── Phase 1: hollow old tool results ─────────────────────────────────────
     last_asst = max(
@@ -83,14 +144,14 @@ def manage_context_budget(
         if tool_name == "load_skill":
             stub = "[Playbook Cleared]"
         else:
-            stub = "[Cleared]"
+            stub = _build_hollow_stub(tool_name, m.get("content", ""))
 
         m["content"] = stub
         m.pop("_tokens", None)
         total -= old_tokens - estimate_tokens(m)
 
     if total <= budget:
-        return
+        return []
 
     # ── Phase 2: drop oldest messages ────────────────────────────────────────
     # Identify anchors to preserve.
@@ -107,15 +168,21 @@ def manage_context_budget(
 
     pinned = {idx for idx in (system_idx, first_user_idx) if idx is not None}
 
+    evicted: list[str] = []
     i = 0
     while total > budget and i < len(messages):
         if i not in pinned:
             removed = messages.pop(i)
             total -= estimate_tokens(removed)
+            summary = _eviction_summary(removed)
+            if summary:
+                evicted.append(summary)
             # Adjust pinned indices for removed element
             pinned = {p - 1 if p > i else p for p in pinned}
         else:
             i += 1
+
+    return evicted
 
 
 

@@ -16,7 +16,11 @@ logger = logging.getLogger(__name__)
 #   3. litellm.token_counter silently falls back to len//4 for unknown models.
 #   4. Consistency matters more than precision for budget management.
 #
-# The //4 ratio is the standard industry heuristic (1 token ≈ 4 chars).
+# Uses a two-tier density model:
+#   - Plain prose / natural language:  ~4.0 chars/token (standard heuristic)
+#   - Code / JSON / structured output: ~3.0 chars/token (punctuation-dense)
+
+_DENSE_PUNCT = frozenset('{}[]();:"\',.<>!=+-*/%&|^~@#$\\')
 
 
 def estimate_tokens(text: str) -> int:
@@ -25,7 +29,14 @@ def estimate_tokens(text: str) -> int:
     Returns an integer estimate. Callers should add their own overhead
     constants for structural tokens (role headers, tool_calls, etc.).
     """
-    return len(text) // 4
+    if not text:
+        return 0
+    length = len(text)
+    sample = text[:2000] if length > 2000 else text
+    punct_count = sum(1 for c in sample if c in _DENSE_PUNCT)
+    density = punct_count / len(sample)
+    chars_per_token = 3.0 if density > 0.12 else 4.0
+    return int(length / chars_per_token)
 
 def truncate_output(
     text: str, max_lines: int | None = None, max_chars: int | None = None

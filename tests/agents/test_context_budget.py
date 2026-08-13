@@ -87,7 +87,7 @@ def test_phase1_hollows_old_tool_results():
 
     # The old read_file result should have been stubbed
     old_tool = messages[3]
-    assert "[Cleared]" in old_tool["content"] or "Playbook" in old_tool["content"]
+    assert "[Cleared" in old_tool["content"] or "Playbook" in old_tool["content"]
 
     # The current run_command result (after last assistant) should be untouched
     current_tool = messages[5]
@@ -259,3 +259,101 @@ def test_tokens_always_decrease_or_stay_same():
     manage_context_budget(messages, context_window=context_window)
     total_after = sum(estimate_tokens(m) for m in messages)
     assert total_after <= total_before
+
+
+# ── Tests: Smart stubs & Eviction summaries & Density estimation ────────────
+
+def test_smart_stub_contains_tool_name():
+    """Smart stub should contain the name of the tool cleared."""
+    large_content = "def foo():\n    pass\n" * 800
+    messages = [
+        user_msg("Test"),
+        asst_msg("Running tool"),
+        tool_msg("file_system_op", large_content),
+        asst_msg("Finished tool"),
+    ]
+    context_window = _trigger_budget(messages)
+    manage_context_budget(messages, context_window=context_window)
+    assert "[Cleared | file_system_op |" in messages[2]["content"]
+
+
+def test_smart_stub_detects_error():
+    """Smart stub should report Error when tool output contains failure signals."""
+    large_content = "Traceback (most recent call last):\n  File 'main.py', line 10\nSyntaxError: invalid syntax\n" * 200
+    messages = [
+        user_msg("Run code"),
+        asst_msg("Executing"),
+        tool_msg("python_runner", large_content),
+        asst_msg("Done"),
+    ]
+    context_window = _trigger_budget(messages)
+    manage_context_budget(messages, context_window=context_window)
+    assert "| Error |" in messages[2]["content"]
+
+
+def test_smart_stub_includes_preview():
+    """Smart stub should include the first non-XML preview line."""
+    large_content = "Line 1: Important findings here.\nLine 2: More info.\n" * 300
+    messages = [
+        user_msg("Find info"),
+        asst_msg("Searching"),
+        tool_msg("grep_search", large_content),
+        asst_msg("Results collected"),
+    ]
+    context_window = _trigger_budget(messages)
+    manage_context_budget(messages, context_window=context_window)
+    assert "Line 1: Important findings here." in messages[2]["content"]
+
+
+def test_eviction_returns_summaries():
+    """Phase 2 should return a non-empty list of eviction summaries."""
+    messages = []
+    filler = "x = 1;\n" * 100
+    for i in range(10):
+        messages.append(user_msg(f"User turn {i} " + filler))
+        messages.append(asst_msg(f"Agent turn {i} " + filler))
+
+    total = sum(estimate_tokens(m) for m in messages)
+    budget = total // 3
+    context_window = budget + 1500
+    evicted = manage_context_budget(messages, context_window=context_window)
+    assert len(evicted) > 0
+    assert any("[User:" in s or "[Assistant:" in s for s in evicted)
+
+
+def test_eviction_skips_tool_messages():
+    """Tool messages should not produce standalone eviction summary lines."""
+    from src.agents.history import _eviction_summary
+    assert _eviction_summary(tool_msg("grep", "results")) is None
+
+
+def test_eviction_captures_tool_call_names():
+    """Assistant messages with tool_calls should format tool names in eviction summary."""
+    from src.agents.history import _eviction_summary
+    msg = {
+        "role": "assistant",
+        "content": "",
+        "tool_calls": [{"function": {"name": "read_file"}}, {"function": {"name": "run_command"}}],
+    }
+    summary = _eviction_summary(msg)
+    assert summary == "[Assistant called: read_file, run_command]"
+
+
+def test_density_estimator_prose_vs_code():
+    """Code/JSON should estimate higher token count than prose of same length."""
+    from src.utils.llm_utils import estimate_tokens as est
+    prose = "The quick brown fox jumps over the lazy dog. " * 10
+    code = "if (x == 1) { obj['key'] = (a + b) / c; return true; }\n" * 10
+    min_len = min(len(prose), len(code))
+    prose_sample = prose[:min_len]
+    code_sample = code[:min_len]
+
+    assert est(code_sample) > est(prose_sample)
+
+
+def test_no_eviction_when_under_budget():
+    """No eviction summaries returned when under budget."""
+    messages = [system_msg(), user_msg(), asst_msg()]
+    evicted = manage_context_budget(messages, context_window=128_000)
+    assert evicted == []
+
