@@ -72,6 +72,37 @@ def replay_tool_unlocks(tool_registry: Any, session_log: Any) -> None:
     tool_registry.drain_unlock_events()
 
 
+def _get_git_info(workspace_root: Path) -> tuple[Optional[str], Optional[int]]:
+    """Returns (branch_name, dirty_file_count) or (None, None) if not a git repo."""
+    git_dir = workspace_root / ".git"
+    if not git_dir.exists():
+        return None, None
+    try:
+        branch = None
+        head_file = git_dir / "HEAD"
+        if head_file.exists():
+            head_content = head_file.read_text(encoding="utf-8").strip()
+            if head_content.startswith("ref: refs/heads/"):
+                branch = head_content[16:]
+            else:
+                branch = head_content[:8]
+
+        import subprocess
+        res = subprocess.run(
+            ["git", "status", "--porcelain"],
+            cwd=str(workspace_root),
+            capture_output=True,
+            text=True,
+            timeout=1.0,
+        )
+        if res.returncode == 0:
+            dirty_count = len([line for line in res.stdout.splitlines() if line.strip()])
+            return branch, dirty_count
+        return branch, 0
+    except Exception:
+        return None, None
+
+
 async def bootstrap_turn(
     scribe: Any,
     tool_registry: Any,
@@ -102,6 +133,7 @@ async def bootstrap_turn(
         from zoneinfo import ZoneInfo
         import yaml
         from src.core import config as _cfg
+        from src.utils import llm_utils
 
         tz_setting = str(_cfg.get("agent.timezone", "local")).strip()
         if tz_setting.lower() == "local":
@@ -119,14 +151,11 @@ async def bootstrap_turn(
 
         scratchpad_data = {
             "current_time": now_iso,
-            "current_turn": current_turn,
             "session_id": session_id,
+            "current_turn": current_turn,
         }
 
-        # Surface the tokenless idle gap since the last activity of any kind, so
-        # the model can perceive "the user was away a while" — the one temporal
-        # signal the token-clock cannot recover. Measured in the events' own
-        # naive-local clock (see _humanize_idle_gap).
+        # Surface the tokenless idle gap since the last activity of any kind
         if session_log.events:
             gap_threshold = int(_cfg.get("agent.gap_annotation_threshold_seconds", 900))
             idle = _humanize_idle_gap(
@@ -134,6 +163,31 @@ async def bootstrap_turn(
             )
             if idle:
                 scratchpad_data["time_since_last_activity"] = idle
+
+        # Context Budget & Token Utilization
+        context_limit = int(_cfg.get("kernel.context_window", 65535))
+        approx_tokens = llm_utils.estimate_tokens(str(session_log.to_disk())) if session_log else 0
+        pct = min(100, round((approx_tokens / max(1, context_limit)) * 100))
+
+        scratchpad_data["context_tokens_used"] = approx_tokens
+        scratchpad_data["context_window_limit"] = context_limit
+        scratchpad_data["context_utilization_pct"] = f"{pct}%"
+
+        # Runtime & Model Backend Info
+        scratchpad_data["active_backend"] = str(_cfg.get("kernel.backend", "ollama"))
+        scratchpad_data["active_model"] = str(_cfg.get("kernel.citrine_model", "qwen3.5_9b_citrine:latest"))
+
+        # Unlocked Skills
+        unlocked = sorted(list(getattr(tool_registry, "discovered_skills", [])))
+        if unlocked:
+            scratchpad_data["unlocked_skills"] = unlocked
+
+        # Git Status Anchor
+        branch, dirty_cnt = _get_git_info(workspace_root)
+        if branch:
+            scratchpad_data["git_branch"] = branch
+            if dirty_cnt is not None:
+                scratchpad_data["git_dirty_files_count"] = dirty_cnt
         
         session_dir = workspace_root / ".citrine" / "sessions" / session_id
         session_dir.mkdir(parents=True, exist_ok=True)
