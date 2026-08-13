@@ -3,6 +3,7 @@
 # Purpose: Tools for interacting with Citrine's persistent memory and past sessions.
 
 from typing import Annotated
+from pathlib import Path
 from src.tools.tool_executor import toolbox, get_executor
 from pydantic import Field
 from src.core import config as citrine_config
@@ -11,9 +12,73 @@ import asyncio
 from src.utils import llm_utils
 
 
+def _get_session_summary(session_dir: Path) -> tuple[int, str]:
+    """Returns (turn_count, first_prompt_title) for a given session directory."""
+    turns_dir = session_dir / "turns"
+    if not turns_dir.exists():
+        return 0, "No turns recorded"
+
+    turn_subdirs = sorted([sub for sub in turns_dir.iterdir() if sub.is_dir()], key=lambda x: x.name)
+    turn_count = len(turn_subdirs)
+    if turn_count == 0:
+        return 0, "No turns recorded"
+
+    first_title = ""
+    first_turn_dir = turn_subdirs[0]
+    first_turn_md = first_turn_dir / "turn.md"
+    if first_turn_md.exists():
+        try:
+            content = first_turn_md.read_text(encoding="utf-8")
+            import re
+            m = re.search(r"\*\*User Goal:\*\*\s*(.+)", content)
+            if m:
+                first_title = m.group(1).strip()
+            else:
+                m_user = re.search(r"###\s*\[TURN\s*01\][^\n]*User\n([^\n]+)", content)
+                if m_user:
+                    first_title = m_user.group(1).strip()
+        except Exception:
+            pass
+
+    if not first_title:
+        telemetry_files = sorted(list(first_turn_dir.glob("*_telemetry.jsonl")))
+        if telemetry_files:
+            try:
+                for line in telemetry_files[0].read_text(encoding="utf-8").splitlines():
+                    data = json.loads(line)
+                    if data.get("event") == "TURN_START":
+                        first_title = data.get("data", {}).get("user_goal", "").strip()
+                        if first_title:
+                            break
+            except Exception:
+                pass
+
+    if not first_title:
+        chat_json = first_turn_dir / "chat_history.json"
+        if chat_json.exists():
+            try:
+                data = json.loads(chat_json.read_text(encoding="utf-8"))
+                events = data.get("events", [])
+                for ev in events:
+                    if ev.get("role") == "user" or ev.get("kind") == "user":
+                        first_title = ev.get("content", "").strip()
+                        if first_title:
+                            break
+            except Exception:
+                pass
+
+    if not first_title:
+        first_title = "Untitled Session"
+
+    if len(first_title) > 80:
+        first_title = first_title[:77] + "..."
+
+    return turn_count, first_title
+
+
 @toolbox.tool(
     name="query_past_sessions",
-    description="Manage and recall past sessions. Actions: 'list' (see past session IDs), 'read' (read specific session by offset/id), or 'search' (keyword search across past turns).",
+    description="Manage and recall past sessions. Actions: 'list' (see past session IDs, turn counts, and prompt titles), 'read' (read specific session by offset/id), or 'search' (keyword search across past turns).",
 )
 async def query_past_sessions(
     action: Annotated[
@@ -101,12 +166,13 @@ async def query_past_sessions(
                 return "[SYSTEM NOTICE] No previous sessions found."
 
             if action == "list":
-                # List the most recent 'limit' sessions
+                # List the most recent 'limit' sessions with prompt titles and turn counts
                 recent_sessions = session_dirs[-limit:]
                 output = f"--- Past Sessions (Most Recent {len(recent_sessions)}) ---\n"
-                # Show the most recent at the top
                 for d in reversed(recent_sessions):
-                    output += f"- {d.name}\n"
+                    turn_cnt, prompt_title = _get_session_summary(d)
+                    turn_label = f"{turn_cnt} turn" if turn_cnt == 1 else f"{turn_cnt} turns"
+                    output += f"- {d.name} ({turn_label}): \"{prompt_title}\"\n"
                 return output
 
             elif action == "read":
@@ -138,54 +204,55 @@ async def query_past_sessions(
                         f"--- Plan ---\n{plan_file.read_text(encoding='utf-8')}\n\n"
                     )
 
-                # Read the telemetry/turns to get the final goal
+                # Read actual turn history from turns/ directory
                 turns_dir = target_session / "turns"
                 if turns_dir.exists():
-                    turns = sorted(list(turns_dir.rglob("*_telemetry.jsonl")))
-                    if turns:
-                        goals = []
-                        for turn_file in turns:
-                            try:
-                                lines = turn_file.read_text(encoding="utf-8").splitlines()
-                                for line in lines:
-                                    data = json.loads(line)
-                                    if data.get("event") == "TURN_START":
-                                        goal = data.get("data", {}).get("user_goal")
-                                        if goal:
-                                            goals.append(goal)
-                            except Exception:
-                                pass
-
-                        if goals:
-                            output += "--- User Goals From Session ---\n"
-                            for i, goal in enumerate(goals):
-                                output += f"{i + 1}. {goal}\n"
-                            output += "\n"
-
-                # Also check output artifacts
-                artifacts = []
-                if turns_dir.exists():
-                    artifacts = sorted([f for f in turns_dir.rglob("Artifacts/*") if f.is_file()])
-                    if artifacts:
-                        output += "--- Generated Outputs/Chat Logs ---\n"
-                        for art in artifacts:
-                            if art.name.startswith("chat_"):
+                    turn_subdirs = sorted([d for d in turns_dir.iterdir() if d.is_dir()], key=lambda x: x.name)
+                    if turn_subdirs:
+                        output += "--- Session Conversational History ---\n"
+                        for idx, turn_sub in enumerate(turn_subdirs, start=1):
+                            turn_md = turn_sub / "turn.md"
+                            if turn_md.exists():
                                 try:
-                                    chat_lines = art.read_text(encoding="utf-8").splitlines()
-                                    last_msg = (
-                                        "\n".join(chat_lines[-5:])
-                                        if len(chat_lines) > 5
-                                        else "\n".join(chat_lines)
-                                    )
-                                    output += (
-                                        f"Artifact [{art.name}] ending with:\n{last_msg}\n\n"
-                                    )
+                                    turn_text = turn_md.read_text(encoding="utf-8").strip()
+                                    output += f"\n--- [Turn {idx}] ---\n{turn_text}\n"
                                 except Exception:
                                     pass
                             else:
-                                output += (
-                                    f"Artifact [{art.name}]: {len(art.read_bytes())} bytes\n"
-                                )
+                                # Fallback: read chat_history.json if turn.md is missing
+                                json_history = turn_sub / "chat_history.json"
+                                if json_history.exists():
+                                    try:
+                                        data = json.loads(json_history.read_text(encoding="utf-8"))
+                                        events = data.get("events", [])
+                                        turn_lines = [f"\n--- [Turn {idx}] ---"]
+                                        for ev in events:
+                                            role = ev.get("role", ev.get("kind", ""))
+                                            content = ev.get("content", "")
+                                            if role and content:
+                                                turn_lines.append(f"[{role.capitalize()}]: {content}")
+                                        output += "\n".join(turn_lines) + "\n"
+                                    except Exception:
+                                        pass
+
+                # Also check output artifacts
+                if turns_dir.exists():
+                    artifacts = sorted([f for f in turns_dir.rglob("Artifacts/*") if f.is_file()])
+                    if artifacts:
+                        output += "\n--- Session Output Artifacts ---\n"
+                        for art in artifacts:
+                            output += (
+                                f"- Artifact [{art.name}]: {len(art.read_bytes())} bytes ({art.relative_to(target_session)})\n"
+                            )
+
+                # Budget truncation
+                budget_chars = int(citrine_config.get("agent.max_tool_result_chars", 12000))
+                if len(output) > budget_chars:
+                    output = llm_utils.truncate_head(
+                        output,
+                        budget_chars - 200,
+                        suffix="\n\n... [TRUNCATED: Past session history truncated to fit budget] ...",
+                    )
 
                 return output
             else:
