@@ -3,7 +3,7 @@
     "type": "function",
     "function": {
       "name": "file_system_op",
-      "description": "Read, write, or edit files. For listing, stat, mkdir, rename, delete \u2014 use run_bash_command instead.",
+      "description": "Read, write, edit, or search files. For listing, stat, mkdir, rename, delete \u2014 use run_bash_command instead.",
       "parameters": {
         "properties": {
           "action": {
@@ -11,12 +11,13 @@
             "enum": [
               "read",
               "write",
-              "edit"
+              "edit",
+              "search"
             ],
             "type": "string"
           },
           "path": {
-            "description": "Workspace-relative path to the target file.",
+            "description": "Workspace-relative path to the target file or directory.",
             "type": "string"
           },
           "content": {
@@ -38,6 +39,18 @@
           "end_line": {
             "type": "integer",
             "description": "Optional for 'read'. 1-indexed line number to stop reading at (inclusive)."
+          },
+          "pattern": {
+            "type": "string",
+            "description": "Optional for 'search'. Glob pattern (e.g., '*.py', 'src/**/*.md') or search query term."
+          },
+          "search_type": {
+            "enum": [
+              "filename",
+              "content"
+            ],
+            "type": "string",
+            "description": "Optional for 'search'. 'filename' (matches path names) or 'content' (matches text inside files). Defaults to 'filename'."
           }
         },
         "required": [
@@ -242,7 +255,7 @@
     "type": "function",
     "function": {
       "name": "query_past_sessions",
-      "description": "Manage and recall past sessions. Actions: 'list' (see past session IDs), 'read' (read specific session by offset/id), or 'search' (keyword search across past turns).",
+      "description": "Manage and recall past sessions. Actions: 'list' (see past session IDs, turn counts, and prompt titles), 'read' (read specific session by offset/id), or 'search' (keyword search across past turns).",
       "parameters": {
         "properties": {
           "action": {

@@ -169,18 +169,196 @@ async def _write_file(
         return f"[ERROR] Could not write file: {e}"
 
 
+IGNORED_DIRECTORIES = {
+    ".git",
+    ".venv",
+    "__pycache__",
+    ".pytest_cache",
+    ".import_linter_cache",
+    "node_modules",
+    "sessions",
+    ".sys_backup",
+}
+
+
+async def _search_files(
+    path: str = ".",
+    pattern: str | None = None,
+    search_type: str | None = "filename",
+) -> str:
+    def _blocking_search():
+        try:
+            workspace_root = get_executor().workspace_root
+            search_target = path if path else "."
+            try:
+                resolved = get_executor().resolve_file(search_target)
+            except FileNotFoundError:
+                resolved = (workspace_root / search_target).resolve()
+
+            if not resolved.exists():
+                return f"[ERROR] Search target path does not exist: {path}"
+
+            target_dir = resolved if resolved.is_dir() else resolved.parent
+            budget_chars = int(citrine_config.get("agent.max_tool_result_chars", 12000))
+
+            search_kind = (search_type or "filename").lower()
+            query = pattern.strip() if pattern else "*"
+
+            import fnmatch
+            import os
+            import re
+
+            results = []
+
+            if search_kind == "filename":
+                is_glob = any(c in query for c in "*?[")
+
+                for root, dirs, files in os.walk(target_dir):
+                    # Prune ignored directories IN-PLACE so os.walk never enters .venv, .git, etc.
+                    dirs[:] = [
+                        d for d in dirs
+                        if d not in IGNORED_DIRECTORIES and not d.startswith(".")
+                    ]
+
+                    for fname in files:
+                        fpath = Path(root) / fname
+                        try:
+                            rel_p = fpath.relative_to(workspace_root)
+                        except ValueError:
+                            rel_p = fpath
+
+                        rel_str = str(rel_p)
+
+                        if is_glob:
+                            if fnmatch.fnmatch(fname, query) or fnmatch.fnmatch(rel_str, query):
+                                results.append(f"- {rel_str}")
+                        else:
+                            if query.lower() in rel_str.lower():
+                                results.append(f"- {rel_str}")
+
+                header = f"--- Search Results (Filename: '{query}' in {path}) ---\n"
+                if not results:
+                    return f"{header}No matching files found."
+
+                output = header + "\n".join(results)
+                if len(output) > budget_chars:
+                    truncated_count = len(results)
+                    lines_to_keep = []
+                    curr_len = len(header)
+                    for r in results:
+                        if curr_len + len(r) + 1 > budget_chars - 200:
+                            break
+                        lines_to_keep.append(r)
+                        curr_len += len(r) + 1
+
+                    stub = f"\n... [TRUNCATED: Showing {len(lines_to_keep)} of {truncated_count} matching files] ..."
+                    return header + "\n".join(lines_to_keep) + stub
+                return output
+
+            elif search_kind == "content":
+                if not pattern:
+                    return "[ERROR] 'pattern' is required when search_type='content'."
+
+                regex = None
+                lower_query = query.lower()
+                try:
+                    regex = re.compile(query, re.IGNORECASE)
+                except re.error:
+                    regex = None
+
+                ignored_extensions = {
+                    ".png",
+                    ".jpg",
+                    ".jpeg",
+                    ".gif",
+                    ".ico",
+                    ".pdf",
+                    ".zip",
+                    ".tar",
+                    ".gz",
+                    ".pyc",
+                    ".db",
+                    ".sqlite",
+                    ".bin",
+                    ".gguf",
+                    ".lock",
+                }
+
+                for root, dirs, files in os.walk(target_dir):
+                    # Prune ignored directories IN-PLACE
+                    dirs[:] = [
+                        d for d in dirs
+                        if d not in IGNORED_DIRECTORIES and not d.startswith(".")
+                    ]
+
+                    for fname in files:
+                        fpath = Path(root) / fname
+                        if fpath.suffix.lower() in ignored_extensions:
+                            continue
+
+                        try:
+                            rel_p = fpath.relative_to(workspace_root)
+                        except ValueError:
+                            rel_p = fpath
+
+                        try:
+                            text = fpath.read_text(encoding="utf-8", errors="ignore")
+                        except Exception:
+                            continue
+
+                        for line_num, line in enumerate(text.splitlines(), start=1):
+                            matched = False
+                            if regex is not None:
+                                if regex.search(line):
+                                    matched = True
+                            else:
+                                if lower_query in line.lower():
+                                    matched = True
+
+                            if matched:
+                                snippet = line.strip()
+                                if len(snippet) > 150:
+                                    snippet = snippet[:147] + "..."
+                                results.append(f"{rel_p}:{line_num}: {snippet}")
+
+                header = f"--- Search Results (Content: '{query}' in {path}) ---\n"
+                if not results:
+                    return f"{header}No matching text found."
+
+                output = header + "\n".join(results)
+                if len(output) > budget_chars:
+                    truncated_count = len(results)
+                    lines_to_keep = []
+                    curr_len = len(header)
+                    for r in results:
+                        if curr_len + len(r) + 1 > budget_chars - 200:
+                            break
+                        lines_to_keep.append(r)
+                        curr_len += len(r) + 1
+
+                    stub = f"\n... [TRUNCATED: Showing {len(lines_to_keep)} of {truncated_count} content matches] ..."
+                    return header + "\n".join(lines_to_keep) + stub
+                return output
+            else:
+                return f"[ERROR] Invalid search_type: '{search_type}'. Valid options: 'filename', 'content'."
+        except Exception as e:
+            return f"[ERROR] Search failed: {e}"
+
+    return await asyncio.to_thread(_blocking_search)
+
+
 @toolbox.tool(
     name="file_system_op",
-    description="Read, write, or edit files. For listing, stat, mkdir, rename, delete — use run_bash_command instead.",
+    description="Read, write, edit, or search files. For listing, stat, mkdir, rename, delete — use run_bash_command instead.",
 )
 async def file_system_op(
     action: Annotated[
-        Literal["read", "write", "edit"],
+        Literal["read", "write", "edit", "search"],
         Field(description="The operation to perform."),
     ],
     path: Annotated[
         str,
-        Field(description="Workspace-relative path to the target file."),
+        Field(description="Workspace-relative path to the target file or directory."),
     ],
     content: Annotated[
         str | None,
@@ -201,6 +379,14 @@ async def file_system_op(
     end_line: Annotated[
         int | None,
         Field(description="Optional for 'read'. 1-indexed line number to stop reading at (inclusive)."),
+    ] = None,
+    pattern: Annotated[
+        str | None,
+        Field(description="Optional for 'search'. Glob pattern (e.g., '*.py', 'src/**/*.md') or search query term."),
+    ] = None,
+    search_type: Annotated[
+        Literal["filename", "content"] | None,
+        Field(description="Optional for 'search'. 'filename' (matches path names) or 'content' (matches text inside files). Defaults to 'filename'."),
     ] = None,
 ) -> str:
     if action == "read":
@@ -254,6 +440,9 @@ async def file_system_op(
         if err: return err
         await _maybe_commit_memory(resolved, "edit")
         return f"[SYSTEM SUCCESS] Applied edit to {path}\n\n```diff\n{diff_text}\n```"
+    elif action == "search":
+        return await _search_files(path=path, pattern=pattern, search_type=search_type)
     else:
-        return f"[ERROR] Unknown action: {action}. Valid actions: read, write, edit."
+        return f"[ERROR] Unknown action: {action}. Valid actions: read, write, edit, search."
+
 
