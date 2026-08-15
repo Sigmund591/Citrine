@@ -27,7 +27,7 @@ from src.kernel.tool_parser import sanitize_json_arguments  # noqa: E402
 
 
 from src.agents.interfaces import AgentUIBridge  # noqa: E402
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 @dataclass
 class TurnBudget:
@@ -74,25 +74,6 @@ class TurnBudget:
         return self.stranded_count > 3
 
 
-@dataclass
-class DispatchResult:
-    """Result of a single tool dispatch iteration."""
-    is_final_answer: bool = False
-    budget_blown: bool = False
-    any_errors: bool = False
-
-@dataclass
-class TurnContext:
-    """Per-iteration state bag passed to _dispatch_tool_calls."""
-    budget: TurnBudget = field(default_factory=TurnBudget)
-    iteration: int = 0
-    timestamp: str = ""
-    current_turn: int = 0
-    turn_id: str = ""
-    telemetry: TelemetryEmitter | None = None
-    stagnation: StagnationDetector = field(default_factory=StagnationDetector)
-
-
 class ReActAgent:
     def __init__(
         self,
@@ -136,29 +117,11 @@ class ReActAgent:
         self.max_tool_result_chars_base = int(config.get("agent.max_tool_result_chars", 12000))
         self.payload_token_threshold = int(config.get("agent.payload_token_threshold", 2000))
 
-        def on_stream_begin(title, kind, style):
-            self.ui.stream_begin(title, kind=kind, style=style)
-
-        def on_stream_chunk(text):
-            self.ui.stream_chunk(text)
-
-        def on_stream_finalize():
-            self.ui.stream_finalize()
-
-        def on_status_change(state=None, tps=None):
-            if state is not None:
-                self.ui.update_status(state=state)
-            if tps is not None:
-                self.ui.update_status(tps=tps)
-
         self.stream_handler = StreamHandler(
             kernel=self.kernel,
+            ui=self.ui,
             citrine_model=self.citrine_model,
             context_window=self.context_window,
-            on_stream_begin=on_stream_begin,
-            on_stream_chunk=on_stream_chunk,
-            on_stream_finalize=on_stream_finalize,
-            on_status_change=on_status_change,
             on_tts_speak=lambda text: self._speak(text, from_stream=True),
             stream_flush_ms=int(config.get("agent.stream_flush_ms", 150)),
             stream_telemetry_interval=int(config.get("agent.stream_telemetry_interval", 10)),
@@ -300,12 +263,7 @@ class ReActAgent:
             max_iterations=self.turn_max_iterations,
         )
 
-        ctx = TurnContext(
-            budget=budget,
-            turn_id=turn_id,
-            telemetry=telemetry,
-            stagnation=StagnationDetector(threshold=self.repeat_intercept_threshold),
-        )
+        stagnation = StagnationDetector(threshold=self.repeat_intercept_threshold)
 
         self.ui.update_tool_budget(budget.tools_used, budget.soft_limit)
         self.ui.prepare_turn(turn_number=0)
@@ -377,18 +335,17 @@ class ReActAgent:
 
                 if tool_calls and not budget.hard_exhausted:
                     self.ui.update_status(state="Executing")
-                    ctx.iteration = iteration
-                    ctx.timestamp = timestamp
-                    ctx.current_turn = current_turn
 
-                    result = await self._dispatch_tool_calls(
-                        ctx, session_log, tool_calls, clean_text, budget, timestamp, current_turn, turn_id
+                    is_final_answer, budget_blown, any_errors = await self._dispatch_tool_calls(
+                        session_log, tool_calls, clean_text,
+                        budget, stagnation, iteration,
+                        timestamp, current_turn, turn_id, telemetry
                     )
 
-                    if result.is_final_answer or result.budget_blown:
+                    if is_final_answer or budget_blown:
                         break
 
-                    if result.any_errors:
+                    if any_errors:
                         err_content = (
                             "TOOL EXECUTION FAILED. "
                             "One or more tools returned an error. Think carefully about WHY it failed. "
@@ -473,14 +430,23 @@ class ReActAgent:
         return loop_messages, budget_exhausted
 
     async def _dispatch_tool_calls(
-        self, ctx: TurnContext, session_log: 'SessionLog',
-        tool_calls: list[dict], clean_text: str, budget: TurnBudget,
-        timestamp: str, current_turn: int, turn_id: str
-    ) -> DispatchResult:
-        iteration = ctx.iteration
-        telemetry = ctx.telemetry
-        stagnation = ctx.stagnation
+        self,
+        session_log: 'SessionLog',
+        tool_calls: list[dict],
+        clean_text: str,
+        budget: TurnBudget,
+        stagnation: StagnationDetector,
+        iteration: int,
+        timestamp: str,
+        current_turn: int,
+        turn_id: str,
+        telemetry: Optional[TelemetryEmitter] = None,
+    ) -> tuple[bool, bool, bool]:
+        """Dispatch a list of tool calls, updating budget, stagnation, and session log.
 
+        Returns:
+            tuple[bool, bool, bool]: (is_final_answer, budget_blown, any_errors)
+        """
         tool_calls = sanitize_json_arguments(tool_calls)
 
         # Always persist the assistant message that triggered tool calls.
@@ -554,11 +520,7 @@ class ReActAgent:
                 self.ui.warn("Stagnant multi-tool loop detected.")
                 session_log.append("notice", warning, timestamp, current_turn)
 
-        return DispatchResult(
-            is_final_answer=is_final_answer,
-            budget_blown=budget_blown,
-            any_errors=any_errors,
-        )
+        return is_final_answer, budget_blown, any_errors
 
     async def _execute_single_tool_call(
         self, tc: dict, tool_name: str, arguments_raw: Any, budget: TurnBudget,
@@ -626,8 +588,8 @@ class ReActAgent:
 
         Two callers:
         - StreamHandler.on_tts_speak: streams agent plain-text → call with
-          from_stream=True so _present_final_answer can skip redundant TTS.
-        - _present_final_answer: voices the final_answer tool args (only
+          from_stream=True so _handle_final_answer can skip redundant TTS.
+        - _handle_final_answer: voices the final_answer tool args (only
           fires if the stream handler hasn't already spoken this turn).
         """
         try:
@@ -645,8 +607,21 @@ class ReActAgent:
         except Exception:
             pass
 
-    def _parse_final_answer_args(self, arguments_raw: Any) -> tuple[str, list[str]]:
-        """Extract (final_text, next_steps) from the final_answer tool call's arguments."""
+    def _handle_final_answer(
+        self,
+        arguments_raw: Any,
+        session_log: 'SessionLog',
+        timestamp: str,
+        current_turn: int,
+        tool_call_id: Optional[str] = None,
+    ) -> None:
+        """Parse, persist, and present a final_answer response.
+
+        Enforces the protocol invariant that the final_answer tool event and the
+        assistant message are always persisted together in the session log before
+        presentation to the UI and TTS.
+        """
+        # 1. Parse arguments
         try:
             args = json.loads(arguments_raw) if isinstance(arguments_raw, str) else arguments_raw
             if isinstance(args, dict):
@@ -662,41 +637,18 @@ class ReActAgent:
         except Exception:
             final_text = str(arguments_raw)
             next_steps = []
-        return final_text, next_steps
 
-    def _persist_final_answer(self, session_log: 'SessionLog', final_text: str, timestamp: str, current_turn: int, tool_call_id: str | None) -> None:
-        """Append the protocol-required session log events for a final_answer call.
-
-        Without these two events the final text never reaches the session log:
-        restore/copy-last lose the response, and the assistant's final_answer
-        tool_call dangles with no role:tool reply on every subsequent request
-        (protocol violation).
-        """
+        # 2. Persist protocol events in session log
         session_log.append(
             "tool", "Final answer delivered to the user.", timestamp, current_turn,
             name="final_answer", tool_call_id=tool_call_id,
         )
         session_log.append("assistant", final_text, timestamp, current_turn)
 
-    def _present_final_answer(self, final_text: str, next_steps: list[str]) -> None:
-        """UI rendering and TTS for a final_answer — no protocol/history side effects.
-
-        Delegates all presentation to the bridge via present_turn_response().
-        The bridge handles work group closing, response mounting, and scrolling.
-        """
+        # 3. Present in UI & TTS
         self.ui.present_turn_response(final_text, title=self.citrine_model, next_steps=next_steps)
-        # Skip TTS if the streaming handler already voiced text this turn.
-        # The stream handler sets _stream_spoke=True when it calls _speak(from_stream=True),
-        # which means the agent streamed its response as plain text and the final_answer
-        # tool args are redundant. If _stream_spoke is False the model went straight to
-        # a tool call without streaming, so we must voice the final_answer here.
         if not self._stream_spoke:
             self._speak(final_text)
-
-    def _handle_final_answer(self, arguments_raw: Any, session_log: 'SessionLog', timestamp: str, current_turn: int, tool_call_id: str | None = None):
-        final_text, next_steps = self._parse_final_answer_args(arguments_raw)
-        self._persist_final_answer(session_log, final_text, timestamp, current_turn, tool_call_id)
-        self._present_final_answer(final_text, next_steps)
 
     def _resolve_target(self, arguments_raw: Any) -> str:
         try:

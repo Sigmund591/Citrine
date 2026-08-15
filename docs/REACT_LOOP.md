@@ -18,7 +18,7 @@ The ReAct system spans several files:
 
 | File | Responsibility |
 | --- | --- |
-| [`agent_loop.py`](src/agents/agent_loop.py) | The `ReActAgent` class: turn setup delegation, the main loop, tool dispatch, budget enforcement, stuck-agent recovery. Uses `DispatchResult` / `TurnContext` dataclasses for structured state flow. |
+| [`agent_loop.py`](src/agents/agent_loop.py) | The `ReActAgent` class: turn setup delegation, the main loop, tool dispatch, budget enforcement, stuck-agent recovery. |
 | [`turn_bootstrap.py`](src/agents/turn_bootstrap.py) | `bootstrap_turn()`: turn directory creation, tool-unlock replay (`replay_tool_unlocks()`), and system prompt assembly — everything `execute_turn` needs before the loop can start. |
 | [`stagnation.py`](src/agents/stagnation.py) | `StagnationDetector`: signature-hash based repeat-call loop detection, one stateful instance per turn. |
 | [`interfaces.py`](src/agents/interfaces.py) | Defines `AgentUIBridge` protocol establishing the formal typing boundary between the agent and the TUI |

@@ -11,29 +11,24 @@ import asyncio
 from src.core.schemas import KernelRequest
 from src.kernel.kernel_adapter import KernelAdapter
 from src.audio.tts_filter import TTSContentFilter
+from src.agents.interfaces import AgentUIBridge
 
 
 class StreamHandler:
     def __init__(
         self,
         kernel: KernelAdapter,
+        ui: AgentUIBridge,
         citrine_model: str,
         context_window: int,
-        on_stream_begin: Callable[[str, str, str], None],
-        on_stream_chunk: Callable[[str], None],
-        on_stream_finalize: Callable[[], None],
-        on_status_change: Callable[[Optional[str], Optional[float]], None],
-        on_tts_speak: Callable[[str], None],
+        on_tts_speak: Optional[Callable[[str], None]] = None,
         stream_flush_ms: int = 150,
         stream_telemetry_interval: int = 10,
     ):
         self.kernel = kernel
+        self.ui = ui
         self.citrine_model = citrine_model
         self.context_window = context_window
-        self.on_stream_begin = on_stream_begin
-        self.on_stream_chunk = on_stream_chunk
-        self.on_stream_finalize = on_stream_finalize
-        self.on_status_change = on_status_change
         self.on_tts_speak = on_tts_speak
         self.stream_flush_ms = stream_flush_ms
         self.stream_telemetry_interval = stream_telemetry_interval
@@ -67,19 +62,19 @@ class StreamHandler:
         def open_panel(kind: str) -> None:
             if kind == "thinking":
                 title, style = "Thinking", "dim"
-                self.on_status_change("Thinking", None)
+                self.ui.update_status(state="Thinking")
             elif kind == "tool_call":
                 title, style = "Preparing Tool", "yellow"
-                self.on_status_change("Preparing Tool", None)
+                self.ui.update_status(state="Preparing Tool")
             else:
                 title, style = self.citrine_model, "cyan"
-                self.on_status_change("Generating", None)
-            self.on_stream_begin(title, kind, style)
+                self.ui.update_status(state="Generating")
+            self.ui.stream_begin(title, kind=kind, style=style)
 
         def flush_pending() -> None:
             nonlocal pending_text, pending_kind, last_flush
             if pending_text and pending_kind is not None and pending_kind != "hidden":
-                self.on_stream_chunk(pending_text)
+                self.ui.stream_chunk(pending_text)
                 pending_text = ""
             last_flush = time.monotonic()
 
@@ -100,7 +95,8 @@ class StreamHandler:
                     flush_pending()
 
                     if current_kind == "agent" and tts_buffer.strip():
-                        self.on_tts_speak(tts_buffer)
+                        if self.on_tts_speak:
+                            self.on_tts_speak(tts_buffer)
                         tts_buffer = ""
 
                     if current_kind == "tool_call":
@@ -108,14 +104,14 @@ class StreamHandler:
                         flush_pending()
 
                     if current_kind is not None and current_kind != "hidden":
-                        self.on_stream_finalize()
+                        self.ui.stream_finalize()
 
                     if kind != "hidden":
                         open_panel(kind)
                         if kind == "tool_call":
                             pending_text = "```json\n"
                     else:
-                        self.on_status_change("Formatting Tool Call...", None)
+                        self.ui.update_status(state="Formatting Tool Call...")
 
                     current_kind = kind
                     pending_kind = kind
@@ -177,19 +173,19 @@ class StreamHandler:
                     elapsed = time.monotonic() - start_time
                     if elapsed > 0:
                         tps = chunks_seen / elapsed if elapsed > 0 else 0.0
-                        self.on_status_change(None, tps)
+                        self.ui.update_status(tps=tps)
 
                 await asyncio.sleep(0)
 
             # End of stream — flush.
             flush_pending()
 
-            if tts_buffer.strip():
+            if tts_buffer.strip() and self.on_tts_speak:
                 self.on_tts_speak(tts_buffer)
                 tts_buffer = ""
 
             if current_kind is not None and current_kind != "hidden":
-                self.on_stream_finalize()
+                self.ui.stream_finalize()
 
         except Exception as e:
             # If streaming fails partway through, finalize whatever's in the
@@ -197,7 +193,7 @@ class StreamHandler:
             try:
                 flush_pending()
                 if current_kind is not None and current_kind != "hidden":
-                    self.on_stream_finalize()
+                    self.ui.stream_finalize()
             except Exception:
                 pass
                 
