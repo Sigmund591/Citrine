@@ -9,9 +9,9 @@ import os
 import uuid
 from pathlib import Path
 from datetime import datetime
-from typing import Optional
+from typing import Optional, Any
 from src.memory.database import DatabaseManager
-from src.core.schemas import SessionLog
+from src.core.schemas import TurnEvent
 from src.utils import llm_utils
 
 
@@ -162,7 +162,7 @@ class MemoryScribe:
         turn_dir: Path,
         turn_id: str,
         user_goal: str,
-        session_log: Optional[SessionLog] = None,
+        session_log: Optional[Any] = None,
     ) -> None:
         """Writes the turn state to a markdown log file."""
         now = datetime.now()

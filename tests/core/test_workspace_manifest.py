@@ -214,11 +214,11 @@ skills:
         assert m.skills[0]["name"] == "new-skill"
 
 
-# ── Caching ──────────────────────────────────────────────────────────────
+# ── Direct Loading ─────────────────────────────────────────────────────────
 
-class TestCaching:
+class TestDirectLoading:
 
-    def test_same_path_returns_cached_instance(self, tmp_path: Path):
+    def test_same_path_returns_consistent_data(self, tmp_path: Path):
         _write_yaml(tmp_path / ".citrine" / "workspace.yaml", """
 skills:
   - name: cached
@@ -227,9 +227,9 @@ skills:
 """)
         m1 = load(tmp_path)
         m2 = load(tmp_path)
-        assert m1 is m2  # Same object reference
+        assert m1 == m2
 
-    def test_reload_clears_cache(self, tmp_path: Path):
+    def test_reload_reflects_disk_changes(self, tmp_path: Path):
         _write_yaml(tmp_path / ".citrine" / "workspace.yaml", """
 skills:
   - name: first
@@ -245,7 +245,7 @@ skills:
 """)
         m2 = reload(tmp_path)
         assert m2.skills[0]["name"] == "second"
-        assert m1 is not m2
+        assert m1 != m2
 
 
 # ── Malformed input ──────────────────────────────────────────────────────

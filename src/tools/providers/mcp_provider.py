@@ -3,29 +3,41 @@
 # Purpose: Dynamic provider that loads tools from an external MCP server via stdio.
 
 import asyncio
+from dataclasses import dataclass
 import logging
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
 from mcp.client.stdio import stdio_client, StdioServerParameters
 from mcp.client.session import ClientSession
 
-from src.tools.providers.base import ToolProvider, ProviderToolDef
+
+@dataclass
+class MCPToolDef:
+    name: str
+    description: str
+    parameters: dict[str, Any]
 
 
-class MCPProvider(ToolProvider):
+class MCPProvider:
     """Provides tools by connecting to an MCP server over stdio."""
 
     def __init__(self, name: str, command: str, args: list[str]):
         self.provider_name = name
         self.command = command
         self.args = args
-        self._tools: list[ProviderToolDef] = []
+        self._tools: list[MCPToolDef] = []
         self.session: ClientSession | None = None
-        
+
         self._stop_event = asyncio.Event()
         self._ready_event = asyncio.Event()
         self._task: asyncio.Task | None = None
+
+    @property
+    def tool_names(self) -> set[str]:
+        """Return the set of tool names provided by this server."""
+        return {t.name for t in self._tools}
 
     async def initialize(self) -> None:
         """Connect to the MCP server and fetch its tools."""
@@ -42,19 +54,19 @@ class MCPProvider(ToolProvider):
                 async with ClientSession(read, write) as session:
                     await session.initialize()
                     self.session = session
-                    
+
                     # Fetch tools
                     tools_response = await session.list_tools()
                     for t in tools_response.tools:
                         self._tools.append(
-                            ProviderToolDef(
+                            MCPToolDef(
                                 name=t.name,
                                 description=t.description or "",
-                                parameters=t.inputSchema
+                                parameters=t.inputSchema,
                             )
                         )
                     self._ready_event.set()
-                    
+
                     # Wait for shutdown signal
                     await self._stop_event.wait()
         except Exception as e:
@@ -70,7 +82,7 @@ class MCPProvider(ToolProvider):
             except Exception as e:
                 logger.error(f"[ERROR] MCPProvider '{self.provider_name}' failed to shutdown cleanly: {e}")
 
-    def list_tools(self) -> list[ProviderToolDef]:
+    def list_tools(self) -> list[MCPToolDef]:
         """Return the cached tools from the MCP server."""
         return self._tools
 
@@ -78,18 +90,16 @@ class MCPProvider(ToolProvider):
         """Call the tool on the MCP server."""
         if not self.session:
             return f"[ERROR] MCP server '{self.provider_name}' is not connected."
-            
+
         try:
             result = await self.session.call_tool(name, arguments=args)
-            # The result is a CallToolResult which has a `content` list
-            # We join the text content to return a single string
             output = []
             for content in result.content:
                 if content.type == "text":
                     output.append(content.text)
                 else:
                     output.append(f"[Non-text content: {content.type}]")
-                    
+
             if result.isError:
                 return "[MCP ERROR] " + "\n".join(output)
             return "\n".join(output)

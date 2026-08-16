@@ -3,9 +3,8 @@
 # Purpose: Assembles the master system prompt from .citrine/prompts/ files.
 #
 
-import os
 from pathlib import Path
-from typing import Optional, Any
+from typing import Optional
 import yaml
 
 class PromptBuilder:
@@ -42,22 +41,11 @@ class PromptBuilder:
         "</success_criteria>\n\n"
     )
 
-    def __init__(self):
-        self._file_cache: dict[str, tuple[float, Any]] = {}
-
     def _read_config(self, path: Path) -> dict:
-        """Reads a yaml config file, caching the parsed dictionary."""
+        """Reads a yaml config file directly."""
         try:
-            mtime = os.path.getmtime(path)
-            cache_key = str(path) + "_yaml"
-            cached = self._file_cache.get(cache_key)
-            if cached and cached[0] == mtime:
-                return cached[1]
-            
             content = path.read_text(encoding="utf-8")
-            parsed = yaml.safe_load(content) or {}
-            self._file_cache[cache_key] = (mtime, parsed)
-            return parsed
+            return yaml.safe_load(content) or {}
         except (OSError, UnicodeDecodeError, yaml.YAMLError):
             return {}
 
@@ -72,18 +60,10 @@ class PromptBuilder:
 
     def _read_optional(self, path: Path, tag_name: Optional[str] = None) -> str:
         """Read a file, optionally wrapping its content in a <system_file> tag.
-        Returns empty string on any I/O or encoding failure. Caches based on mtime."""
+        Returns empty string on any I/O or encoding failure."""
         try:
-            mtime = os.path.getmtime(path)
-            cache_key = str(path)
-            cached = self._file_cache.get(cache_key)
-            if cached and cached[0] == mtime:
-                content = cached[1]
-            else:
-                raw_content = path.read_text(encoding="utf-8")
-                content = self._strip_frontmatter(raw_content)
-                self._file_cache[cache_key] = (mtime, content)
-
+            raw_content = path.read_text(encoding="utf-8")
+            content = self._strip_frontmatter(raw_content)
             if tag_name:
                 return f'<system_file name="{tag_name}">\n{content}\n</system_file>\n\n'
             return content + "\n\n"

@@ -42,6 +42,7 @@ from src.ui.mixins.murmur_mixin import MurmurMixin
 from src.ui.mixins.memory_status_mixin import MemoryStatusMixin
 from src.ui.mixins.session_mixin import SessionMixin
 from src.ui.mixins.message_handlers_mixin import MessageHandlersMixin
+from src.ui.mixins.stt_mixin import STTMixin
 from src.ui.widgets.slash_hints import SlashHints
 from src.ui.widgets.session_panel import SessionPanel
 from src.ui.command_provider import SlashCommandProvider
@@ -58,7 +59,7 @@ WORKSPACE_ROOT = Path.cwd().resolve()
 # ─── The App ─────────────────────────────────────────────────────────────────
 
 
-class CitrineOS(UIBridgeMixin, MessageHandlersMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, App):
+class CitrineOS(UIBridgeMixin, MessageHandlersMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, STTMixin, App):
     CSS_PATH = "citrine.tcss"
 
     # Adds /commands to Textual's built-in ctrl+p palette (System commands stay too).
@@ -125,7 +126,7 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, MurmurMixin, MemoryStatusMi
         self._user_scrolled_up = False
         self._banner_widget: Any = None
         self._active_work_group: Any = None
-        self._pending_next_steps: set[str] = set()
+        self._pending_next_steps: list[str] = []
         self._active_mode: str = "agent"
         self._agent_busy: bool = False
         self._last_scroll_time: float = 0.0
@@ -578,55 +579,8 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, MurmurMixin, MemoryStatusMi
             return
 
         if event.button.id == "stt-toggle":
-            from src.audio.stt_engine import get_stt
-
-            log = logging.getLogger("citrine.stt_debug")
-            stt = get_stt()
-            log.info(f"Button pressed. Current is_listening: {stt._is_listening}")
-
-            if stt._is_listening:
-                log.info("Attempting to stop listening...")
-                stt.stop_listening()
-                if self._stt_pulse_timer:
-                    self._stt_pulse_timer.stop()
-                    self._stt_pulse_timer = None
-                event.button.variant = "default"
-                event.button.label = "🎙️"
-                event.button.remove_class("stt-recording")
-                event.button.remove_class("stt-recording-pulse")
-                self.update_status("Idle")
-                log.info("UI updated to Idle.")
-            else:
-                log.info("Attempting to start listening...")
-                event.button.variant = "error"
-                event.button.label = "🛑"
-                event.button.add_class("stt-recording")
-                
-                def toggle_pulse():
-                    try:
-                        btn = self.query_one("#stt-toggle")
-                        if btn.has_class("stt-recording-pulse"):
-                            btn.remove_class("stt-recording-pulse")
-                        else:
-                            btn.add_class("stt-recording-pulse")
-                    except Exception:
-                        pass
-
-                self._stt_pulse_timer = self.set_interval(0.75, toggle_pulse)
-                self.update_status("Listening...")
-
-                def on_transcription(text: str):
-                    self.call_from_thread(self._handle_transcription, text)
-
-                stt.start_listening(on_transcription)
-                log.info("UI updated to Listening.")
-
-    def _handle_transcription(self, text: str):
-        logger.debug(f"Received transcription in UI thread: '{text}'")
-        if self._history_input:
-            current = self._history_input.value
-            self._history_input.value = f"{current} {text}".strip()
-            self._history_input.action_cursor_line_end()
+            self._handle_stt_toggle(event.button)
+            return
 
     def on_mouse_scroll_down(self, event) -> None:
         self._last_activity_time = time.time()

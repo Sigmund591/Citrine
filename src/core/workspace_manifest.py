@@ -2,7 +2,6 @@
 # src/core/workspace_manifest.py
 # Purpose: Single reader for .citrine/workspace.yaml — the per-workspace
 #          capability manifest that declares skills, MCP servers, and tool policies.
-#
 
 from __future__ import annotations
 
@@ -15,11 +14,13 @@ import yaml
 
 logger = logging.getLogger(__name__)
 
+
 # ---------------------------------------------------------------------------
 # Data classes
 # ---------------------------------------------------------------------------
 
-@dataclass(frozen=True)
+
+@dataclass
 class ToolPolicy:
     """Per-workspace tool allow/deny policy.
 
@@ -29,25 +30,16 @@ class ToolPolicy:
         "deny"    — remove these tools from DEFAULT_UNLOCKED_TOOLS.
     """
     mode: str = "default"
-    names: frozenset[str] = field(default_factory=frozenset)
+    names: set[str] | frozenset[str] = field(default_factory=set)
 
 
-@dataclass(frozen=True)
+@dataclass
 class WorkspaceManifest:
     """Parsed .citrine/workspace.yaml contents."""
 
     skills: list[dict[str, Any]] = field(default_factory=list)
     mcp_servers: list[dict[str, Any]] = field(default_factory=list)
     tool_policy: ToolPolicy = field(default_factory=ToolPolicy)
-
-
-# Sentinel for "not yet loaded"
-_EMPTY = WorkspaceManifest()
-
-# ---------------------------------------------------------------------------
-# Cache (keyed by resolved workspace root)
-# ---------------------------------------------------------------------------
-_cache: dict[Path, WorkspaceManifest] = {}
 
 
 def _parse_tool_policy(raw: dict[str, Any] | None) -> ToolPolicy:
@@ -69,13 +61,13 @@ def _parse_tool_policy(raw: dict[str, Any] | None) -> ToolPolicy:
         if not isinstance(allow, list):
             logger.warning("workspace.yaml: 'tools.allow' must be a list. Ignoring.")
             return ToolPolicy()
-        return ToolPolicy(mode="allow", names=frozenset(allow))
+        return ToolPolicy(mode="allow", names=set(allow))
 
     if deny:
         if not isinstance(deny, list):
             logger.warning("workspace.yaml: 'tools.deny' must be a list. Ignoring.")
             return ToolPolicy()
-        return ToolPolicy(mode="deny", names=frozenset(deny))
+        return ToolPolicy(mode="deny", names=set(deny))
 
     return ToolPolicy()
 
@@ -113,7 +105,7 @@ def _parse_manifest(data: dict[str, Any], source: str) -> WorkspaceManifest:
 
 
 def load(workspace_root: Path) -> WorkspaceManifest:
-    """Load the workspace manifest, with caching.
+    """Load the workspace manifest directly from disk.
 
     Resolution order:
         1. .citrine/workspace.yaml  (preferred)
@@ -121,30 +113,18 @@ def load(workspace_root: Path) -> WorkspaceManifest:
         3. Empty manifest           (all defaults)
     """
     resolved = workspace_root.resolve()
-    if resolved in _cache:
-        return _cache[resolved]
+    ws_path = resolved / ".citrine" / "workspace.yaml"
+    legacy_path = resolved / ".citrine" / "skills.yaml"
 
-    manifest = _load_uncached(resolved)
-    _cache[resolved] = manifest
-    return manifest
-
-
-def _load_uncached(workspace_root: Path) -> WorkspaceManifest:
-    """Load without caching."""
-    ws_path = workspace_root / ".citrine" / "workspace.yaml"
-    legacy_path = workspace_root / ".citrine" / "skills.yaml"
-
-    # Preferred: workspace.yaml
     if ws_path.exists():
         try:
             raw = ws_path.read_text(encoding="utf-8")
             data = yaml.safe_load(raw) or {}
         except Exception as e:
             logger.error("Failed to parse workspace.yaml: %s", e)
-            return _EMPTY
+            return WorkspaceManifest()
         return _parse_manifest(data, "workspace.yaml")
 
-    # Legacy fallback: skills.yaml → skills-only manifest
     if legacy_path.exists():
         logger.info(
             "No workspace.yaml found — falling back to legacy skills.yaml. "
@@ -155,23 +135,21 @@ def _load_uncached(workspace_root: Path) -> WorkspaceManifest:
             data = yaml.safe_load(raw) or {}
         except Exception as e:
             logger.error("Failed to parse skills.yaml: %s", e)
-            return _EMPTY
+            return WorkspaceManifest()
         skills = data.get("skills", [])
         if not isinstance(skills, list):
             logger.warning("skills.yaml: 'skills' must be a list. Ignoring.")
             skills = []
         return WorkspaceManifest(skills=skills)
 
-    return _EMPTY
+    return WorkspaceManifest()
 
 
 def reload(workspace_root: Path) -> WorkspaceManifest:
-    """Force-reload the manifest from disk (e.g., after user edits)."""
-    resolved = workspace_root.resolve()
-    _cache.pop(resolved, None)
+    """Reload the manifest from disk."""
     return load(workspace_root)
 
 
 def clear_cache() -> None:
-    """Clear all cached manifests (useful for tests)."""
-    _cache.clear()
+    """No-op retained for backward compatibility."""
+    pass

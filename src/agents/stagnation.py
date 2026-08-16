@@ -3,7 +3,6 @@
 # Purpose: Stagnant tool-call loop detection.
 #
 
-import hashlib
 import json
 import re
 from dataclasses import dataclass, field
@@ -11,7 +10,7 @@ from typing import Any, Optional
 
 
 def _sig(name: str, args: Any) -> str:
-    """Stable hash of (tool_name, args) for repeat-call detection."""
+    """Stable string key of (tool_name, args) for repeat-call detection."""
     if isinstance(args, str):
         try:
             args = json.loads(args) if args else {}
@@ -19,8 +18,7 @@ def _sig(name: str, args: Any) -> str:
             args = {"_raw": args}
     if not isinstance(args, dict):
         args = {"_value": str(args)}
-    payload = f"{name}|{json.dumps(args, sort_keys=True, default=str)}"
-    return hashlib.sha1(payload.encode()).hexdigest()
+    return f"{name}|{json.dumps(args, sort_keys=True, default=str)}"
 
 
 @dataclass
@@ -45,9 +43,8 @@ class StagnationDetector:
     def record_call(self, tool_name: str, args: Any, result: str) -> None:
         """Record a (name, args, result) signature for the current iteration."""
         sig = _sig(tool_name, args)
-        normalized_result = re.sub(r"\d+", "", result)
-        result_hash = hashlib.sha1(normalized_result.encode("utf-8", errors="ignore")).hexdigest()
-        self._current_sigs.append(f"{sig}|{result_hash}")
+        normalized_result = re.sub(r"\d+", "", result)[:500]
+        self._current_sigs.append(f"{sig}|{normalized_result}")
 
     def check_iteration(self) -> Optional[str]:
         """After all calls in an iteration, return a warning message or None."""

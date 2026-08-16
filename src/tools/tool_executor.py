@@ -2,21 +2,26 @@
 # src/tools/tool_executor.py
 # Purpose: Workspace-confined tool registry and execution context.
 
+from __future__ import annotations
+
+import asyncio
 import inspect
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
 from pydantic import create_model
 
 from src.tools.code_intelligence import ASTManager
 from src.tools.tool_allowlist import DEFAULT_UNLOCKED_TOOLS
-from src.tools.providers.base import ToolProvider, ProviderToolDef
 from src.core.workspace_manifest import ToolPolicy
+
+if TYPE_CHECKING:
+    from src.tools.providers.mcp_provider import MCPProvider
 
 
 # ---------------------------------------------------------------------------
-# Tool wrapper + Registry Proxy
+# Tool definition + Registry
 # ---------------------------------------------------------------------------
 
 
@@ -34,20 +39,30 @@ class _ToolDef:
         return self.args_model.model_json_schema()
 
 
-class CitrineToolBox:
-    """Minimal in-process tool registry: @tool decorator, pydantic argument
-    validation, and JSON schema generation.
+class ToolRegistry:
+    """In-process tool registry managing native tools and optional MCP providers.
 
-    This handles native python implementations of tools. It is wrapped by
-    NativeProvider to sit alongside external MCP servers in the ToolRegistry.
+    Native tools are first-class and registered via `@toolbox.tool(...)` (or `@registry.tool(...)`).
+    Dispatches native tools in O(1) time and falls back to MCP servers when unmatched.
     """
 
-    def __init__(self, title: str):
+    def __init__(self, title: str = "Citrine Core Tools"):
         self.title = title
-        self._tools: dict[str, _ToolDef] = {}
+        self._native_tools: dict[str, _ToolDef] = {}
+        self._mcp_providers: list[MCPProvider] = []
+
+        # _base_unlocked is the effective starting set after applying workspace
+        # tool policy. It is computed once in initialize() and used by
+        # clear_discovered_tools() to reset between turns.
+        self._base_unlocked: set[str] = set(DEFAULT_UNLOCKED_TOOLS)
+        # Mutable per-session copy: unlock_tool() adds to this at runtime.
+        self.unlocked_tools: set[str] = set(DEFAULT_UNLOCKED_TOOLS)
+        # Newly unlocked tool names since the last drain_unlock_events() call.
+        self._unlock_events: list[str] = []
+        self._initialized = False
 
     def tool(self, name: str, description: str = ""):
-        """Decorator: register a (sync or async) function as a tool."""
+        """Decorator: register a (sync or async) function as a native tool."""
 
         def decorator(fn: Callable) -> Callable:
             fields: dict[str, Any] = {}
@@ -64,7 +79,7 @@ class CitrineToolBox:
                 )
                 fields[pname] = (annotation, default)
             args_model = create_model(f"{name}Arguments", **fields)
-            self._tools[name] = _ToolDef(
+            self._native_tools[name] = _ToolDef(
                 name=name, description=description, fn=fn, args_model=args_model
             )
             return fn
@@ -72,11 +87,12 @@ class CitrineToolBox:
         return decorator
 
     def list_tools(self) -> list[_ToolDef]:
-        return list(self._tools.values())
+        """List all native tool definitions."""
+        return list(self._native_tools.values())
 
     async def call_tool(self, name: str, args: dict) -> str:
-        """Validate args against the tool's pydantic model and invoke it."""
-        tool = self._tools.get(name)
+        """Validate args against the native tool's pydantic model and invoke it."""
+        tool = self._native_tools.get(name)
         if tool is None:
             raise ValueError(f"Unknown tool: {name}")
         validated = tool.args_model(**(args or {}))
@@ -86,77 +102,15 @@ class CitrineToolBox:
             result = await result
         return str(result)
 
+    def register_mcp_provider(self, provider: MCPProvider) -> None:
+        """Register an external MCP tool provider."""
+        self._mcp_providers.append(provider)
 
-# NOTE: keeps the historical name `toolbox` for the `@toolbox.tool(...)` registrations
-# across src/tools/builtin/.
-toolbox = CitrineToolBox("Citrine Core Tools")
+    # Backward-compatible alias
+    register_provider = register_mcp_provider
 
-# Module-level singleton: exactly one workspace context per process.
-# Module globals are visible from worker threads (unlike ContextVars),
-# so no propagation is needed in main.py's @work(thread=True) worker.
-_executor: "ToolExecutor | None" = None
-
-
-def get_executor() -> "ToolExecutor":
-    if _executor is None:
-        raise RuntimeError("ToolExecutor not initialized")
-    return _executor
-
-
-class NativeProvider(ToolProvider):
-    """Provider that wraps CitrineToolBox for natively implemented tools."""
-    
-    def __init__(self, toolbox: CitrineToolBox):
-        self.toolbox = toolbox
-        
-    def list_tools(self) -> list[ProviderToolDef]:
-        return [
-            ProviderToolDef(
-                name=t.name,
-                description=t.description,
-                parameters=t.parameters
-            )
-            for t in self.toolbox.list_tools()
-        ]
-        
-    async def execute(self, name: str, args: dict) -> str:
-        return await self.toolbox.call_tool(name, args)
-
-
-class ToolRegistry:
-    """In-process tool registry over multiple ToolProviders.
-
-    The `unlocked_tools` set is initialized from DEFAULT_UNLOCKED_TOOLS (the canonical
-    allowlist in tool_allowlist.py) and can be narrowed per-workspace via the tool
-    policy in .citrine/workspace.yaml.  Runtime skill unlocking expands it further.
-    """
-
-    def __init__(self):
-        # _base_unlocked is the effective starting set after applying workspace
-        # tool policy.  It is computed once in initialize() and used by
-        # clear_discovered_tools() to reset between turns.
-        self._base_unlocked: set[str] = set(DEFAULT_UNLOCKED_TOOLS)
-        # Mutable per-session copy: unlock_tool() adds to this at runtime.
-        self.unlocked_tools: set[str] = set(DEFAULT_UNLOCKED_TOOLS)
-        # Newly unlocked tool names since the last drain_unlock_events() call.
-        # The agent loop drains this after each dispatch to attach unlocks to
-        # the tool's history entry as structured data (no text-marker parsing).
-        self._unlock_events: list[str] = []
-        
-        self.providers: list[ToolProvider] = []
-        self._initialized = False
-        
-    def register_provider(self, provider: ToolProvider):
-        """Register a new tool provider."""
-        self.providers.append(provider)
-
-    async def initialize(self, workspace_root: "Path | None" = None) -> None:
-        """Initialize all providers and load workspace manifest.
-
-        MCP servers are read from .citrine/workspace.yaml first, falling back
-        to the global config.yaml ``mcp.servers`` key when the workspace
-        manifest has no ``mcp:`` section.
-        """
+    async def initialize(self, workspace_root: Path | None = None) -> None:
+        """Initialize all MCP providers and load workspace manifest."""
         if self._initialized:
             return
 
@@ -182,20 +136,19 @@ class ToolRegistry:
             command = server.get("command")
             args = server.get("args", [])
             if name and command:
-                self.register_provider(MCPProvider(name, command, args))
-                
-        # Initialize all registered providers
-        import asyncio
-        await asyncio.gather(*(p.initialize() for p in self.providers))
+                self.register_mcp_provider(MCPProvider(name, command, args))
+
+        # Initialize all registered MCP providers
+        if self._mcp_providers:
+            await asyncio.gather(*(p.initialize() for p in self._mcp_providers))
         self._initialized = True
 
     def apply_tool_policy(self, policy: ToolPolicy) -> None:
         """Apply a workspace tool policy to narrow the default unlocked set.
 
-        Called once during initialize().  final_answer is always included
+        Called once during initialize(). final_answer is always included
         as a safety invariant (the agent must be able to terminate).
         """
-
         if policy.mode == "allow":
             base = set(policy.names) | {"final_answer"}
         elif policy.mode == "deny":
@@ -208,14 +161,14 @@ class ToolRegistry:
         self.unlocked_tools = set(base)
 
     async def shutdown(self) -> None:
-        """Shutdown all providers."""
+        """Shutdown all MCP providers."""
         if not self._initialized:
             return
-        import asyncio
-        await asyncio.gather(*(p.shutdown() for p in self.providers))
+        if self._mcp_providers:
+            await asyncio.gather(*(p.shutdown() for p in self._mcp_providers))
         self._initialized = False
 
-    def unlock_tool(self, name: str):
+    def unlock_tool(self, name: str) -> None:
         if name not in self.unlocked_tools:
             self._unlock_events.append(name)
         self.unlocked_tools.add(name)
@@ -231,8 +184,8 @@ class ToolRegistry:
         self.unlocked_tools = set(self._base_unlocked)
         self._unlock_events.clear()
 
-    def get_litellm_tools(self):
-        def _clean_schema(schema, is_root=False):
+    def get_litellm_tools(self) -> list[dict]:
+        def _clean_schema(schema: Any, is_root: bool = False) -> Any:
             if not isinstance(schema, dict):
                 return schema
             cleaned = {}
@@ -255,7 +208,20 @@ class ToolRegistry:
             return cleaned
 
         all_tools = []
-        for provider in self.providers:
+        # 1. Native tools
+        for name, t in self._native_tools.items():
+            if name in self.unlocked_tools:
+                all_tools.append({
+                    "type": "function",
+                    "function": {
+                        "name": t.name,
+                        "description": t.description or "",
+                        "parameters": _clean_schema(t.parameters, is_root=True),
+                    },
+                })
+
+        # 2. MCP tools
+        for provider in self._mcp_providers:
             for t in provider.list_tools():
                 if t.name in self.unlocked_tools:
                     all_tools.append({
@@ -266,9 +232,14 @@ class ToolRegistry:
                             "parameters": _clean_schema(t.parameters, is_root=True),
                         },
                     })
+
         return all_tools
 
     async def dispatch(self, name: str, raw_args: dict | str) -> str:
+        """Dispatch a tool invocation.
+
+        Checks native tools in O(1) time first, then falls back to MCP providers.
+        """
         if isinstance(raw_args, str):
             import json
 
@@ -278,26 +249,35 @@ class ToolRegistry:
                 return f"[TOOL ERROR] Invalid JSON arguments: {e}"
         if not isinstance(raw_args, dict):
             raw_args = {}
-            
-        for provider in self.providers:
-            for t in provider.list_tools():
-                if t.name == name:
-                    try:
-                        return await provider.execute(name, raw_args)
-                    except Exception as e:
-                        return f"[ERROR] Execution failed: {e}"
-                        
+
+        # 1. O(1) lookup for native tools
+        if name in self._native_tools:
+            try:
+                return await self.call_tool(name, raw_args)
+            except Exception as e:
+                return f"[ERROR] Execution failed: {e}"
+
+        # 2. Fall back to MCP providers
+        for provider in self._mcp_providers:
+            if name in provider.tool_names:
+                try:
+                    return await provider.execute(name, raw_args)
+                except Exception as e:
+                    return f"[ERROR] Execution failed: {e}"
+
         return f"[ERROR] Unknown tool: {name}"
 
-    def discover_builtin_tools(self):
+    def discover_builtin_tools(self) -> None:
         discover_builtin_tools()
 
 
-registry = ToolRegistry()
-# Register the native provider which wraps all @toolbox.tool decorated functions
-registry.register_provider(NativeProvider(toolbox))
+# Historical aliases for decorator and singleton access
+CitrineToolBox = ToolRegistry
+registry = ToolRegistry("Citrine Core Tools")
+toolbox = registry
 
-def discover_builtin_tools():
+
+def discover_builtin_tools() -> None:
     """Dynamically imports everything in src/tools/builtin/"""
     import importlib
     import pkgutil
@@ -305,6 +285,18 @@ def discover_builtin_tools():
 
     for _, module_name, _ in pkgutil.iter_modules(getattr(src.tools.builtin, "__path__", [])):
         importlib.import_module(f"src.tools.builtin.{module_name}")
+
+
+# Module-level singleton: exactly one workspace context per process.
+# Module globals are visible from worker threads (unlike ContextVars),
+# so no propagation is needed in main.py's @work(thread=True) worker.
+_executor: ToolExecutor | None = None
+
+
+def get_executor() -> ToolExecutor:
+    if _executor is None:
+        raise RuntimeError("ToolExecutor not initialized")
+    return _executor
 
 
 # ---------------------------------------------------------------------------
@@ -315,7 +307,7 @@ def discover_builtin_tools():
 class ToolExecutor:
     """Workspace-confined file-system context. Passed to tools as ``context``."""
 
-    def __init__(self, workspace_root: "str | Path", install_dir: "str | Path"):
+    def __init__(self, workspace_root: str | Path, install_dir: str | Path):
         self.workspace_root = Path(workspace_root).resolve()
         self.install_dir = Path(install_dir).resolve()
         self.session_id: str | None = None
@@ -381,13 +373,13 @@ class ToolExecutor:
     def _resolve_path(self, rel_path: str) -> Path:
         if not rel_path:
             raise ValueError("Path argument must not be empty.")
-            
+
         # 1. Strip bash-escaped spaces (common LLM hallucination)
         rel_path = rel_path.replace(r"\ ", " ")
-        
+
         # 2. Fix stray spaces around directory separators (e.g. "Folder / File.md")
         rel_path = rel_path.replace(" / ", "/")
-        
+
         try:
             p = Path(rel_path)
             # 3. If it's an absolute path inside the workspace, make it relative

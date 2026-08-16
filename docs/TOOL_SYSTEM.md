@@ -123,16 +123,16 @@ Tools access the `ToolExecutor` via a module-level `get_executor()` function. `T
 
 ## Native vs. External MCP Tools
 
-Historically, Citrine used the FastMCP library to wrap its native tools. However, using an external protocol SDK purely for in-process Python functions was inefficient. The core value of FastMCP for native tools was generating JSON schemas from Python type hints. This was replaced by a minimal `CitrineToolBox` (`NativeProvider`) that leverages `pydantic.create_model()` directly, reducing dependencies while keeping the exact same schema structure.
+Historically, Citrine used the FastMCP library to wrap its native tools. However, using an external protocol SDK purely for in-process Python functions was inefficient. The core value of FastMCP for native tools was generating JSON schemas from Python type hints. This was replaced by direct schema generation in `ToolRegistry` via `pydantic.create_model()`, providing $O(1)$ dispatch for native tools.
 
 **Today, Citrine uses a hybrid architecture:**
-- **Native Tools** (`file_ops`, `search_ops`) run entirely in-process for speed and deep workspace integration, managed by `NativeProvider`.
+- **Native Tools** (`file_ops`, `search_ops`) run entirely in-process for speed and deep workspace integration, managed directly by `ToolRegistry`.
 - **External Tools** (Git, Docker, etc.) are dynamically loaded from standard MCP servers using the official Python `mcp` SDK, managed by `MCPProvider`s.
 
-This gives Citrine the best of both worlds: strict in-process control over workspace safety, while effortlessly scaling its capabilities via the open-source MCP ecosystem.
+This gives Citrine the best of both worlds: strict in-process control over workspace safety with $O(1)$ dispatch, while effortlessly scaling its capabilities via the open-source MCP ecosystem.
 
 > [!NOTE]
-> Tool discovery imports each built-in module once so its `@toolbox.tool()` decorators register functions on the shared CitrineToolBox instance. `ToolRegistry` then controls visibility independently of registration.
+> Tool discovery imports each built-in module once so its `@toolbox.tool()` decorators register functions directly on the shared `ToolRegistry` instance. `ToolRegistry` controls visibility and unlocking independently of registration.
 
 ---
 
