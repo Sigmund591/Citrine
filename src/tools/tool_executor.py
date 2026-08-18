@@ -33,10 +33,11 @@ class _ToolDef:
     description: str
     fn: Callable
     args_model: Any  # pydantic model class built from the function signature
+    parameters: dict | None = None  # JSON schema, computed once at registration time
 
-    @property
-    def parameters(self) -> dict:
-        return self.args_model.model_json_schema()
+    def __post_init__(self):
+        if self.parameters is None:
+            self.parameters = self.args_model.model_json_schema()
 
 
 class ToolRegistry:
