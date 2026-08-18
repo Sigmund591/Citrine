@@ -103,8 +103,6 @@ class ReActAgent:
         self.turn_hard_tool_budget = config.get("agent.turn_hard_tool_budget", self.turn_tool_budget * 2)
         self.turn_max_iterations = config.get("agent.turn_max_iterations", 20)
         self.chat_temperature = self.kernel.config.get("chat_temperature", 0.5)
-        
-        self._stream_spoke = False
 
         self.repeat_intercept_threshold = int(
             config.get("memory.repeat_intercept_threshold", 2)
@@ -122,7 +120,7 @@ class ReActAgent:
             ui=self.ui,
             citrine_model=self.citrine_model,
             context_window=self.context_window,
-            on_tts_speak=lambda text: self._speak(text, from_stream=True),
+            on_tts_speak=lambda text: self._speak(text),
             stream_flush_ms=int(config.get("agent.stream_flush_ms", 150)),
             stream_telemetry_interval=int(config.get("agent.stream_telemetry_interval", 10)),
         )
@@ -270,7 +268,6 @@ class ReActAgent:
 
         try:
             for iteration in range(budget.max_iterations):
-                self._stream_spoke = False
                 
                 request_messages = session_log.to_request(
                     system_content,
@@ -583,14 +580,12 @@ class ReActAgent:
     def _append_tool_error(self, session_log: 'SessionLog', tc: dict, tool_name: str, result: str, timestamp: str, current_turn: int):
         session_log.append("tool", result, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"))
 
-    def _speak(self, text: str, *, from_stream: bool = False) -> None:
-        """Single clean-and-speak pipeline (see docs/TTS_CONVENTIONS.md).
+    def _speak(self, text: str) -> None:
+        """Clean and queue text for TTS playback (see docs/TTS_CONVENTIONS.md).
 
-        Two callers:
-        - StreamHandler.on_tts_speak: streams agent plain-text → call with
-          from_stream=True so _handle_final_answer can skip redundant TTS.
-        - _handle_final_answer: voices the final_answer tool args (only
-          fires if the stream handler hasn't already spoken this turn).
+        Called from two sites:
+        - StreamHandler.on_tts_speak: voices agent commentary as it streams.
+        - _handle_final_answer: voices the final_answer content.
         """
         try:
             from src.audio.tts_engine import tts
@@ -599,9 +594,6 @@ class ReActAgent:
             clean_text = sanitize_text(text)
             if not clean_text:
                 return
-
-            if from_stream:
-                self._stream_spoke = True
 
             tts.speak_raw(clean_text)
         except Exception:
@@ -647,8 +639,7 @@ class ReActAgent:
 
         # 3. Present in UI & TTS
         self.ui.present_turn_response(final_text, title=self.citrine_model, next_steps=next_steps)
-        if not self._stream_spoke:
-            self._speak(final_text)
+        self._speak(final_text)
 
     def _resolve_target(self, arguments_raw: Any) -> str:
         try:
