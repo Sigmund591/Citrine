@@ -153,6 +153,7 @@ async def bootstrap_turn(
             "current_time": now_iso,
             "session_id": session_id,
             "current_turn": current_turn,
+            "current_workspace": str(workspace_root),
         }
 
         # Surface the tokenless idle gap since the last activity of any kind

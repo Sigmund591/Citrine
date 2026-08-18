@@ -53,6 +53,7 @@ async def test_bootstrap_turn_scratchpad_enrichment(tmp_path):
 
     assert data["session_id"] == "test_session_456"
     assert data["current_turn"] == 0
+    assert data["current_workspace"] == str(tmp_path)
     assert "context_tokens_used" in data
     assert "context_window_limit" in data
     assert "context_utilization_pct" in data

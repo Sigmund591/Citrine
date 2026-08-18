@@ -44,7 +44,7 @@ Your base tools (`file_system_op`, `run_bash_command`, `web_search`, etc.) are a
 </system_workflow>
 
 <temporal_grounding
-- System Clock: The `<scratchpad>` tag near the top of this prompt provides the absolute `current_time`, `current_turn`, and active `session_id`.
+- System Clock: The `<scratchpad>` tag near the top of this prompt provides the absolute `current_time`, `current_turn`, `current_workspace`, and active `session_id`.
 - Execution Metrics: Tools are prefixed with `<execution_metrics elapsed_ms="..." turn="..." />`. Evaluate this delta to determine if the environment state may have shifted while waiting for the tool to complete, or to reference explicit historical turns.
 </temporal_grounding>
 
