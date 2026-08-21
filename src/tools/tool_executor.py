@@ -186,24 +186,30 @@ class ToolRegistry:
         self._unlock_events.clear()
 
     def get_litellm_tools(self) -> list[dict]:
-        def _clean_schema(schema: Any, is_root: bool = False) -> Any:
+        def _clean_schema(schema: Any, is_root: bool = False, defs: dict | None = None) -> Any:
             if not isinstance(schema, dict):
                 return schema
+            if is_root:
+                defs = schema.get("$defs", {})
             cleaned = {}
             for k, v in schema.items():
-                if k in ("title", "default"):
+                if k in ("title", "default", "$defs"):
                     continue
                 if is_root and k == "type" and v == "object":
                     continue
+                if k == "$ref" and isinstance(v, str) and defs:
+                    ref_name = v.split("/")[-1]
+                    if ref_name in defs:
+                        return _clean_schema(defs[ref_name], is_root=False, defs=defs)
                 if k == "anyOf" and isinstance(v, list):
                     non_null = [t for t in v if isinstance(t, dict) and t.get("type") != "null"]
                     if len(non_null) == 1:
-                        cleaned.update(_clean_schema(non_null[0], is_root=False))
+                        cleaned.update(_clean_schema(non_null[0], is_root=False, defs=defs))
                         continue
                 if isinstance(v, dict):
-                    cleaned[k] = _clean_schema(v, is_root=False)
+                    cleaned[k] = _clean_schema(v, is_root=False, defs=defs)
                 elif isinstance(v, list):
-                    cleaned[k] = [_clean_schema(i, is_root=False) if isinstance(i, dict) else i for i in v]
+                    cleaned[k] = [_clean_schema(i, is_root=False, defs=defs) if isinstance(i, dict) else i for i in v]
                 else:
                     cleaned[k] = v
             return cleaned

@@ -12,6 +12,8 @@
 DEFAULT_UNLOCKED_TOOLS: frozenset[str] = frozenset(
     {
         "file_system_op",
+        "multi_edit",
+        "grep",
         "run_bash_command",
         "query_past_sessions",
         "update_user_profile",

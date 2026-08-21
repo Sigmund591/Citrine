@@ -2,7 +2,7 @@
 # src/tools/builtin/memory_ops.py
 # Purpose: Tools for interacting with Citrine's persistent memory and past sessions.
 
-from typing import Annotated
+from typing import Annotated, Literal
 from pathlib import Path
 from src.tools.tool_executor import toolbox, get_executor
 from pydantic import Field
@@ -82,7 +82,7 @@ def _get_session_summary(session_dir: Path) -> tuple[int, str]:
 )
 async def query_past_sessions(
     action: Annotated[
-        str,
+        Literal["list", "read", "search"],
         Field(
             description="The action to perform: 'list', 'read', or 'search'."
         ),
@@ -269,7 +269,8 @@ async def query_past_sessions(
 )
 async def update_user_profile(
     action: Annotated[
-        str, Field(description="Action to perform: 'add', 'replace', or 'remove'.")
+        Literal["add", "replace", "remove"],
+        Field(description="Action to perform: 'add', 'replace', or 'remove'."),
     ],
     fact: Annotated[str, Field(description="The new fact to add or replace.")] = "",
     old_text: Annotated[

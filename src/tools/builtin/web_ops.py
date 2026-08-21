@@ -3,6 +3,8 @@
 # Purpose: Built-in tools for web operations.
 # Primary: web_search, fetch_url.
 
+from typing import Annotated
+from pydantic import Field
 from src.tools.tool_executor import toolbox
 from src.utils import llm_utils
 import asyncio
@@ -146,8 +148,10 @@ async def _fetch_urls(
     description="Perform a web search. Append the current year for 'latest' information.",
 )
 async def web_search(
-    query: str,
-    max_results: int = 5,
+    query: Annotated[str, Field(description="Search query string.")],
+    max_results: Annotated[
+        int, Field(description="Maximum number of search results to return (default: 5).")
+    ] = 5,
 ) -> str:
     if not query:
         return "[ERROR] 'query' is required for search."
@@ -159,7 +163,9 @@ async def web_search(
     description="Fetch and extract text content from a list of URLs.",
 )
 async def read_urls(
-    urls: list[str],
+    urls: Annotated[
+        list[str], Field(description="List of HTTP/HTTPS URLs to fetch and extract text from.")
+    ],
 ) -> str:
     if not urls:
         return "[ERROR] 'urls' list is required for fetch."

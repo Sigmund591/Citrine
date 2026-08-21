@@ -3,7 +3,7 @@
 # Purpose: Built-in tools for file system operations.
 
 from src.tools.tool_executor import toolbox, get_executor
-from pydantic import Field
+from pydantic import BaseModel, Field
 from typing import Annotated, Literal
 import asyncio
 from src.tools.subprocess_utils import run_async_subprocess
@@ -444,5 +444,262 @@ async def file_system_op(
         return await _search_files(path=path, pattern=pattern, search_type=search_type)
     else:
         return f"[ERROR] Unknown action: {action}. Valid actions: read, write, edit, search."
+
+
+class EditOperation(BaseModel):
+    old_str: str = Field(
+        description="The exact existing text to find (must match uniquely, including whitespace and indentation)."
+    )
+    new_str: str = Field(
+        description="The replacement text (use empty string to delete)."
+    )
+
+
+@toolbox.tool(
+    name="multi_edit",
+    description="Apply multiple exact search-and-replace edits to a single file atomically. All edits are validated before any writes occur.",
+)
+async def multi_edit(
+    path: Annotated[
+        str,
+        Field(description="Workspace-relative path to the target file to edit."),
+    ],
+    edits: Annotated[
+        list[EditOperation],
+        Field(description="List of search/replace edits to apply atomically in order."),
+    ],
+) -> str:
+    if not edits:
+        return "[ERROR] 'edits' list must not be empty."
+    if _is_system_prompt(path):
+        return "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed by the framework. Manual edits aborted.</error>"
+    if _is_read_only(path):
+        return "[SYSTEM NOTICE] <error>AGENTS.md is read-only. The agent may read it for rule discovery but cannot modify project rules.</error>"
+
+    try:
+        resolved = get_executor().resolve_file(path)
+    except FileNotFoundError as e:
+        return str(e)
+
+    def _blocking_multi_edit():
+        try:
+            original_content = resolved.read_text(encoding="utf-8")
+        except OSError as e:
+            return None, f"[ERROR] Could not read {path}: {e}"
+
+        current_content = original_content
+
+        # Pass 1: Validation and simulation
+        for i, edit_op in enumerate(edits, start=1):
+            if isinstance(edit_op, dict):
+                old_str = edit_op.get("old_str")
+                new_str = edit_op.get("new_str")
+            else:
+                old_str = getattr(edit_op, "old_str", None)
+                new_str = getattr(edit_op, "new_str", None)
+
+            if old_str is None:
+                return None, f"[ERROR] Edit #{i} is missing 'old_str'. No edits were applied."
+            if new_str is None:
+                return None, f"[ERROR] Edit #{i} is missing 'new_str'. No edits were applied."
+            if not old_str:
+                return None, f"[ERROR] Edit #{i}: 'old_str' cannot be empty. No edits were applied."
+
+            if old_str not in current_content:
+                return (
+                    None,
+                    f"[ERROR] Edit #{i} failed: Could not find `old_str` in {path}. "
+                    f"Exact match failed — ensure spacing, indentation, and line breaks match perfectly. "
+                    f"No edits were applied.\nRequested old_str:\n{old_str}\n"
+                )
+
+            count = current_content.count(old_str)
+            if count > 1:
+                return (
+                    None,
+                    f"[ERROR] Edit #{i} failed: Ambiguous match. `old_str` appears {count} times in {path}. "
+                    f"Include more surrounding context to make the match unique. No edits were applied."
+                )
+
+            current_content = current_content.replace(old_str, new_str, 1)
+
+        # Pass 2: Write to disk
+        try:
+            resolved.write_text(current_content, encoding="utf-8")
+        except OSError as e:
+            return None, f"[ERROR] Could not write to {path}: {e}"
+
+        import difflib
+        old_lines = original_content.splitlines(keepends=True)
+        new_lines = current_content.splitlines(keepends=True)
+        diff_lines = list(difflib.unified_diff(
+            old_lines, new_lines,
+            fromfile=f"a/{path}", tofile=f"b/{path}",
+            n=3,
+        ))
+        diff_text = "".join(diff_lines).rstrip()
+        return diff_text, None
+
+    diff_text, err = await asyncio.to_thread(_blocking_multi_edit)
+    if err:
+        return err
+    await _maybe_commit_memory(resolved, "multi_edit")
+    return f"[SYSTEM SUCCESS] Applied {len(edits)} edit(s) to {path}\n\n```diff\n{diff_text}\n```"
+
+
+@toolbox.tool(
+    name="grep",
+    description="Search file contents for a pattern (string or regex). Returns matches with line numbers and surrounding context lines.",
+)
+async def grep(
+    pattern: Annotated[
+        str,
+        Field(description="Search pattern (substring or regular expression)."),
+    ],
+    path: Annotated[
+        str,
+        Field(description="Workspace-relative file or directory path to search in (default: '.')."),
+    ] = ".",
+    context_lines: Annotated[
+        int,
+        Field(description="Number of context lines before and after each match (default: 2)."),
+    ] = 2,
+    is_regex: Annotated[
+        bool,
+        Field(description="Treat pattern as a regular expression (default: False)."),
+    ] = False,
+) -> str:
+    if not pattern:
+        return "[ERROR] 'pattern' is required for grep."
+
+    def _blocking_grep():
+        try:
+            workspace_root = get_executor().workspace_root
+            search_target = path if path else "."
+            try:
+                resolved = get_executor().resolve_file(search_target)
+            except FileNotFoundError:
+                resolved = (workspace_root / search_target).resolve()
+
+            if not resolved.exists():
+                return f"[ERROR] Search target path does not exist: {path}"
+
+            import re
+            import os
+
+            compiled_regex = None
+            lower_query = None
+            if is_regex:
+                try:
+                    compiled_regex = re.compile(pattern, re.MULTILINE)
+                except re.error as e:
+                    return f"[ERROR] Invalid regular expression '{pattern}': {e}"
+            else:
+                lower_query = pattern.lower()
+
+            ctx = max(0, min(context_lines, 20))
+            budget_chars = int(citrine_config.get("agent.max_tool_result_chars", 12000))
+
+            ignored_extensions = {
+                ".png", ".jpg", ".jpeg", ".gif", ".ico", ".pdf", ".zip",
+                ".tar", ".gz", ".pyc", ".db", ".sqlite", ".bin", ".gguf", ".lock",
+            }
+
+            # Gather target files
+            target_files: list[Path] = []
+            if resolved.is_file():
+                target_files.append(resolved)
+            else:
+                for root, dirs, files in os.walk(resolved):
+                    dirs[:] = [
+                        d for d in dirs
+                        if d not in IGNORED_DIRECTORIES and not d.startswith(".")
+                    ]
+                    for fname in files:
+                        fpath = Path(root) / fname
+                        if fpath.suffix.lower() not in ignored_extensions:
+                            target_files.append(fpath)
+
+            file_matches: list[str] = []
+            total_match_count = 0
+
+            for fpath in target_files:
+                try:
+                    rel_p = fpath.relative_to(workspace_root)
+                except ValueError:
+                    rel_p = fpath
+
+                try:
+                    text = fpath.read_text(encoding="utf-8", errors="ignore")
+                except Exception:
+                    continue
+
+                lines = text.splitlines()
+                matching_indices = []
+                for idx, line in enumerate(lines):
+                    matched = False
+                    if compiled_regex is not None:
+                        if compiled_regex.search(line):
+                            matched = True
+                    elif lower_query is not None:
+                        if lower_query in line.lower():
+                            matched = True
+                    if matched:
+                        matching_indices.append(idx)
+
+                if not matching_indices:
+                    continue
+
+                total_match_count += len(matching_indices)
+
+                # Group adjacent/overlapping context ranges
+                ranges: list[tuple[int, int]] = []
+                for idx in matching_indices:
+                    start = max(0, idx - ctx)
+                    end = min(len(lines) - 1, idx + ctx)
+                    if ranges and start <= ranges[-1][1] + 1:
+                        ranges[-1] = (ranges[-1][0], max(ranges[-1][1], end))
+                    else:
+                        ranges.append((start, end))
+
+                # Build snippet for this file
+                match_set = set(matching_indices)
+                file_blocks: list[str] = [f"--- {rel_p} ---"]
+                for r_start, r_end in ranges:
+                    for l_idx in range(r_start, r_end + 1):
+                        marker = ">" if l_idx in match_set else " "
+                        file_blocks.append(f"{marker} {l_idx + 1:4d} | {lines[l_idx]}")
+                    file_blocks.append("  ...")
+
+                if file_blocks[-1] == "  ...":
+                    file_blocks.pop()
+
+                file_matches.append("\n".join(file_blocks))
+
+            header = f"=== Grep Results for '{pattern}' in '{path}' ({total_match_count} matches) ===\n\n"
+            if not file_matches:
+                return f"{header}No matches found."
+
+            output = header + "\n\n".join(file_matches)
+            if len(output) > budget_chars:
+                kept_blocks = []
+                curr_len = len(header)
+                for block in file_matches:
+                    if curr_len + len(block) + 2 > budget_chars - 300:
+                        break
+                    kept_blocks.append(block)
+                    curr_len += len(block) + 2
+
+                stub = (
+                    f"\n\n... [TRUNCATED: Showing {len(kept_blocks)} of {len(file_matches)} matching files "
+                    f"({total_match_count} total matches). Narrow your search path or query.] ..."
+                )
+                return header + "\n\n".join(kept_blocks) + stub
+
+            return output
+        except Exception as e:
+            return f"[ERROR] Grep failed: {e}"
+
+    return await asyncio.to_thread(_blocking_grep)
 
 

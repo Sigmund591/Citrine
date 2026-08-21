@@ -198,6 +198,36 @@
   {
     "type": "function",
     "function": {
+      "name": "grep",
+      "description": "Search file contents for a pattern (string or regex). Returns matches with line numbers and surrounding context lines.",
+      "parameters": {
+        "properties": {
+          "pattern": {
+            "description": "Search pattern (substring or regular expression).",
+            "type": "string"
+          },
+          "path": {
+            "description": "Workspace-relative file or directory path to search in (default: '.').",
+            "type": "string"
+          },
+          "context_lines": {
+            "description": "Number of context lines before and after each match (default: 2).",
+            "type": "integer"
+          },
+          "is_regex": {
+            "description": "Treat pattern as a regular expression (default: False).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "pattern"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
       "name": "list_skills",
       "description": "List available skills that unlock additional tools. Call before working to discover capabilities.",
       "parameters": {
@@ -236,6 +266,46 @@
   {
     "type": "function",
     "function": {
+      "name": "multi_edit",
+      "description": "Apply multiple exact search-and-replace edits to a single file atomically. All edits are validated before any writes occur.",
+      "parameters": {
+        "properties": {
+          "path": {
+            "description": "Workspace-relative path to the target file to edit.",
+            "type": "string"
+          },
+          "edits": {
+            "description": "List of search/replace edits to apply atomically in order.",
+            "items": {
+              "properties": {
+                "old_str": {
+                  "description": "The exact existing text to find (must match uniquely, including whitespace and indentation).",
+                  "type": "string"
+                },
+                "new_str": {
+                  "description": "The replacement text (use empty string to delete).",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "old_str",
+                "new_str"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "path",
+          "edits"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
       "name": "plan",
       "description": "Structure your approach BEFORE acting on multi-step tasks. Write a step-by-step plan to plan.md. This persists across turns (unlike spoken plans which get truncated). Use this instead of narrating your plan in prose.",
       "parameters": {
@@ -260,6 +330,11 @@
         "properties": {
           "action": {
             "description": "The action to perform: 'list', 'read', or 'search'.",
+            "enum": [
+              "list",
+              "read",
+              "search"
+            ],
             "type": "string"
           },
           "offset": {
@@ -313,6 +388,7 @@
       "parameters": {
         "properties": {
           "urls": {
+            "description": "List of HTTP/HTTPS URLs to fetch and extract text from.",
             "items": {
               "type": "string"
             },
@@ -388,6 +464,11 @@
         "properties": {
           "action": {
             "description": "Action to perform: 'add', 'replace', or 'remove'.",
+            "enum": [
+              "add",
+              "replace",
+              "remove"
+            ],
             "type": "string"
           },
           "fact": {
@@ -413,9 +494,11 @@
       "parameters": {
         "properties": {
           "query": {
+            "description": "Search query string.",
             "type": "string"
           },
           "max_results": {
+            "description": "Maximum number of search results to return (default: 5).",
             "type": "integer"
           }
         },
