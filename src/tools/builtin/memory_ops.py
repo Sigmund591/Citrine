@@ -339,7 +339,7 @@ async def update_user_profile(
 
 @toolbox.tool(
     name="plan",
-    description="Structure your approach BEFORE acting on multi-step tasks. Write a step-by-step plan to plan.md. This persists across turns (unlike spoken plans which get truncated). Use this instead of narrating your plan in prose.",
+    description="Structure your approach BEFORE acting on multi-step tasks (3+ edits, or research-then-act). Writes to plan.md which persists across turns. Use instead of narrating plans in prose (prose plans get truncated).",
 )
 async def plan(
     content: Annotated[
