@@ -2,6 +2,14 @@
 # src/kernel/tool_parser.py
 # Purpose: Tool-call input validation and extraction.
 #
+# Provides defensive extraction and sanitization of LLM tool calls.
+#
+# Fallback Tiers:
+# 1. Native Function Calling: Standard structured JSON tool_calls parsed directly by LiteLLM.
+# 2. Hermes / Mythos XML: Handles models (e.g. `qwmythos`, Hermes-2/3) emitting `<function=name>`
+#    or `<parameter=key>value</parameter>` XML blocks.
+# 3. Generic XML / JSON Intercepts: Handles local models (DeepSeek R1, QwQ, etc.) that emit tool
+#    wrappers (`<tool_call>`, `<invoke>`, etc.) or embed tool calls inside thinking blocks (`<think>`).
 
 import copy
 import re
@@ -40,14 +48,21 @@ def extract_xml_tools(
     thinking_text: str,
     tool_calls: Optional[List[dict]] = None
 ) -> Tuple[Optional[List[dict]], str, str]:
-    """
-    Self-healing intercept for model quirk: extract tool calls wrapped in XML tags.
-    This is purely to support `qwmythos` which emits Hermes-style XML function calling.
-    We match code blocks first and ignore them, so that if the model is just 
-    "talking about" tools in markdown code, it doesn't accidentally execute them.
+    """Self-healing intercept for model quirks: extract tool calls wrapped in XML tags.
+
+    Supports local models that do not reliably use OpenAI-format function calling
+    or emit tool calls within markdown or `<think>` channels.
+
+    Parsing Strategy (3 Fallback Tiers):
+    - Code Block Shield: Pre-filters markdown backticks (``` or `) so tool demonstrations
+      or discussions in code blocks are never accidentally executed.
+    - Tier 1 (Wrapper JSON): Matches wrapper tags (`<tool_call>`, `<tool_code>`, `<invoke>`,
+      etc.) containing standard JSON payloads or flattened JSON (`{"action": ...}`).
+    - Tier 2 (Hermes/Mythos): Matches `<function=name>` with `<parameter=key>value</parameter>`.
+    - Tier 3 (Generic XML): Parses nested child tags via ElementTree as key-value pairs.
 
     Returns:
-        (tool_calls, cleaned_agent_text, cleaned_thinking_text)
+        Tuple of (tool_calls, cleaned_agent_text, cleaned_thinking_text)
     """
     if tool_calls is not None:
         tool_calls = list(tool_calls) # Copy

@@ -3,7 +3,7 @@
 # Purpose: Sidebar showing live agent state with improved visual hierarchy,
 #          tool budget progress bar, and cleaner recent tools display.
 #          v4: Converted from polling I/O actor to pure renderer.
-#          I/O (filesystem reads) moved to MemoryStatusMixin in the app shell.
+#          I/O (filesystem reads) moved to MemoryStatusController in the app shell.
 #
 
 from textual.app import ComposeResult
@@ -85,7 +85,7 @@ class AgentStatePanel(Vertical):
     def update_memory_status(self, index_lines: int, user_lines: int) -> None:
         """Push updated memory stats into the panel's reactive properties.
 
-        Called by MemoryStatusMixin (in the app shell) on a 3-second interval.
+        Called by MemoryStatusController (in the app shell) on a 3-second interval.
         The widget itself never performs filesystem I/O — it is a pure renderer.
         """
         self.index_lines = index_lines

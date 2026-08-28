@@ -18,7 +18,9 @@ All tools run **in-process** through `ToolRegistry`, which exposes the pydantic-
 
 ```text
 src/tools/
-├── tool_executor.py        ← CitrineToolBox instance, ToolRegistry, ToolExecutor
+├── registry.py             ← ToolRegistry, CitrineToolBox instance, tool decorators, dispatch
+├── workspace_context.py    ← WorkspaceContext (formerly ToolExecutor), path sandbox, session binding
+├── tool_executor.py        ← Backward-compatible facade re-exporting registry & workspace_context
 ├── tool_allowlist.py       ← DEFAULT_UNLOCKED_TOOLS and skill-based unlock logic
 ├── code_intelligence.py    ← ASTManager (Python structural analysis)
 ├── subprocess_utils.py     ← Async subprocess runner with timeouts
@@ -38,7 +40,7 @@ src/tools/
 @toolbox.tool() decorators in builtin/*.py
     │
     ▼
-CitrineToolBox instance (tool_executor.py)
+CitrineToolBox instance (registry.py)
     │
     ├──► ToolRegistry.get_litellm_tools()  → JSON Schema for LiteLLM
     │         │
@@ -49,11 +51,11 @@ CitrineToolBox instance (tool_executor.py)
 
 ---
 
-## The Registry (`tool_executor.py`)
+## The Registry (`registry.py`)
 
 ### The CitrineToolBox Singleton
 
-A single `CitrineToolBox("Citrine Core Tools")` instance is created at module load:
+A single `CitrineToolBox("Citrine Core Tools")` instance is created at module load in `src/tools/registry.py`:
 
 ```python
 toolbox = CitrineToolBox("Citrine Core Tools")
@@ -99,13 +101,17 @@ The `_clean_schema()` interceptor is a critical component that aggressively mini
 
 Parses JSON arguments, calls `toolbox.call_tool(name, args)`, and extracts the text content. All errors are caught and returned as `[ERROR]` strings — dispatch never throws.
 
-### `ToolExecutor`
+---
 
-The `ToolExecutor` class is *not* a tool dispatcher. It's the **workspace context** — the security boundary that tools operate within. It is a module-level singleton — exactly one workspace context per process — so tools can reach it from any thread:
+## The Workspace Context (`workspace_context.py`)
+
+### `WorkspaceContext` (and `ToolExecutor` alias)
+
+The `WorkspaceContext` class (aliased as `ToolExecutor` for backward compatibility) is the **security boundary** that tools operate within. It is a module-level singleton — exactly one workspace context per process — so tools can reach it from any thread:
 
 - `workspace_root`: The resolved project root. All relative paths are resolved against this.
 - `install_dir`: The Citrine installation directory (where `skills/`, `identity.md`, etc. live).
-- `session_id`: Set per-session through the single mutation point `bind_session(session_id)`. Every caller that (re)points the executor at a session — `main.py` (mount / home reset) and `SessionMixin.load_session` — goes through this method rather than assigning `session_id` directly, so `grep bind_session` is a complete inventory of who changes session state. Per-turn output folder routing is handled directly in `agent_loop.execute_turn`.
+- `session_id`: Set per-session through the single mutation point `bind_session(session_id)`. Every caller that (re)points the executor at a session — `main.py` (mount / home reset) and `SessionController.load_session` — goes through this method rather than assigning `session_id` directly, so `grep bind_session` is a complete inventory of who changes session state. Per-turn output folder routing is handled directly in `agent_loop.execute_turn`.
 - `ast_manager`: The `ASTManager` instance for Python structural analysis.
 
 **Path resolution (`_resolve_path`)** is the primary security mechanism:
@@ -114,11 +120,11 @@ The `ToolExecutor` class is *not* a tool dispatcher. It's the **workspace contex
 2. Checks `is_relative_to(workspace_root)` — blocks path traversal.
 3. Blocks writes to `install_dir` if it's outside the workspace.
 
-Every file-touching tool calls `get_executor()._resolve_path(path)` before doing anything.
+Every file-touching tool calls `get_executor()._resolve_path(path)` (or `get_workspace_context()._resolve_path(path)`) before doing anything.
 
 ### The `get_executor()` Pattern
 
-Tools access the `ToolExecutor` via a module-level `get_executor()` function. `ToolExecutor.__init__` rebinds the module global, so constructing a new executor (e.g. in tests) automatically repoints `get_executor()`. It's a deliberate singleton — there's exactly one workspace context per process.
+Tools access the `WorkspaceContext` via module-level `get_executor()` / `get_workspace_context()` functions. `WorkspaceContext.__init__` rebinds the module global, so constructing a new context (e.g. in tests) automatically repoints `get_executor()`. It's a deliberate singleton — there's exactly one workspace context per process.
 
 ---
 

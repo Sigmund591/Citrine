@@ -47,6 +47,23 @@ class KernelAdapter:
         )
         self.timeout = self.config.get("timeout_seconds", 300)
 
+    def _think_kwarg(self, request: KernelRequest) -> bool | None:
+        """Resolve the think boolean flag for models supporting think-channel toggles.
+
+        Returns:
+            True if thinking is explicitly enabled for this request.
+            False if the model is thinking-capable but thinking is disabled (e.g. recovery turn).
+            None if thinking is not configured / not applicable.
+        """
+        if request.enable_thinking:
+            return True
+        if self.config.get("enable_model_thinking", False):
+            # Model is thinking-capable but this request forces the think
+            # channel OFF (forced finalization / stranded recovery). Never
+            # sent to non-thinking models, which reject the parameter.
+            return False
+        return None
+
     def _prepare_litellm_kwargs(
         self, request: KernelRequest, stream: bool = False
     ) -> tuple[dict, list]:
@@ -89,13 +106,9 @@ class KernelAdapter:
                     continue  # Citrine-only; already resolved in __init__
                 kwargs[k] = v
             kwargs["num_predict"] = request.max_output_tokens
-            if request.enable_thinking:
-                kwargs["think"] = True
-            elif self.config.get("enable_model_thinking", False):
-                # Model is thinking-capable but this request forces the think
-                # channel OFF (forced finalization / stranded recovery). Never
-                # sent to non-thinking models, which reject the parameter.
-                kwargs["think"] = False
+            think = self._think_kwarg(request)
+            if think is not None:
+                kwargs["think"] = think
 
         elif self.backend == "gemini":
             if "api_base" in kwargs:
@@ -152,10 +165,9 @@ class KernelAdapter:
 
             # Thinking support: llama-server with --jinja respects
             # "think": true/false in the request body for <think>-capable models.
-            if request.enable_thinking:
-                extra["think"] = True
-            elif self.config.get("enable_model_thinking", False):
-                extra["think"] = False
+            think = self._think_kwarg(request)
+            if think is not None:
+                extra["think"] = think
 
             if extra:
                 kwargs["extra_body"] = extra

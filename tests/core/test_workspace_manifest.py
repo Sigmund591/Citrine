@@ -9,20 +9,10 @@ from src.core.workspace_manifest import (
     WorkspaceManifest,
     ToolPolicy,
     load,
-    reload,
-    clear_cache,
     _parse_tool_policy,
     _parse_manifest,
 )
 from src.tools.tool_allowlist import DEFAULT_UNLOCKED_TOOLS
-
-
-@pytest.fixture(autouse=True)
-def _clear_manifest_cache():
-    """Ensure each test starts with a clean cache."""
-    clear_cache()
-    yield
-    clear_cache()
 
 
 def _write_yaml(path: Path, content: str) -> None:
@@ -229,7 +219,7 @@ skills:
         m2 = load(tmp_path)
         assert m1 == m2
 
-    def test_reload_reflects_disk_changes(self, tmp_path: Path):
+    def test_reloading_reflects_disk_changes(self, tmp_path: Path):
         _write_yaml(tmp_path / ".citrine" / "workspace.yaml", """
 skills:
   - name: first
@@ -243,7 +233,7 @@ skills:
     description: "test"
     path: test/SKILL.md
 """)
-        m2 = reload(tmp_path)
+        m2 = load(tmp_path)
         assert m2.skills[0]["name"] == "second"
         assert m1 != m2
 

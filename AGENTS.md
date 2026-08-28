@@ -112,7 +112,7 @@ These rules codify anti-patterns that were identified and resolved. Do not reint
 
 ### Main.py Discipline
 
-- **Extract, don't expand:** `main.py` (`CitrineOS`) should stay lean. If adding a self-contained feature, extract it into a mixin under `src/ui/mixins/` and add it to the `CitrineOS` MRO. Existing mixins: `UIBridgeMixin`, `MurmurMixin`, `SessionMixin`, `MemoryStatusMixin`, `MessageHandlersMixin`.
+- **Extract, don't expand:** `main.py` (`CitrineOS`) should stay lean. Feature logic is encapsulated into dedicated composition controllers under `src/ui/controllers/` (`self.sessions`, `self.memory_status`, `self.murmurs`, `self.stt`) attached to `CitrineOS`. The app class itself inherits only from `UIBridgeMixin` (the thread-safety boundary) and `MessageHandlersMixin` (the Textual message router).
 - **Worker thread for the agent loop (CRITICAL):** `run_orchestrator_turn` runs inside a `@work(exclusive=True, thread=True)` worker — a real OS thread, NOT an async task on the event loop. All UI mutations from the worker MUST go through `src/ui/bridge.py` using `self.ui._invoke()`, which detects the worker thread and marshals via `call_from_thread()`. Never mutate widgets, reactives, or DOM directly from the worker thread.
 
 ### History Management

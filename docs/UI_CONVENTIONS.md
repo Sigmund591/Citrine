@@ -6,11 +6,13 @@ This document captures the current User Interface (UI) conventions and patterns 
 
 - **Framework**: Citrine uses the `textual` framework for Python.
 - **Entry Point**: `main.py` is the orchestrator and defines the root `App` subclass (`CitrineOS`).
-- **Mixins**: `CitrineOS` inherits from several mixins that extract self-contained feature groups:
+- **Mixins & Controllers**: `CitrineOS` maintains a clean separation between UI routing and domain controllers:
   - `UIBridgeMixin` (`src/ui/bridge.py`) — thread-safe UI update routing (message dispatcher).
   - `MessageHandlersMixin` (`src/ui/mixins/message_handlers_mixin.py`) — widget lifecycle and message handlers.
-  - `MurmurMixin` (`src/ui/mixins/murmur_mixin.py`) — ambient idle murmur display + optional TTS.
-  - `SessionMixin` (`src/ui/mixins/session_mixin.py`) — session loading and chat timeline restoration. Uses a `Protocol` type (`_SessionHost`) for type-safe attribute access.
+  - `SessionController` (`src/ui/controllers/session_controller.py`) — session loading and chat timeline restoration.
+  - `MemoryStatusController` (`src/ui/controllers/memory_status_controller.py`) — 3-second background polling for memory stats.
+  - `MurmurController` (`src/ui/controllers/murmur_controller.py`) — ambient idle murmur display + optional TTS.
+  - `STTController` (`src/ui/controllers/stt_controller.py`) — speech-to-text recording state machine and input bridging.
 - **Widgets**: All custom widgets are located in `src/ui/widgets/`.
 - **CSS**: Global styles are defined in `citrine.tcss`.
 

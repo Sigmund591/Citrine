@@ -143,13 +143,3 @@ def load(workspace_root: Path) -> WorkspaceManifest:
         return WorkspaceManifest(skills=skills)
 
     return WorkspaceManifest()
-
-
-def reload(workspace_root: Path) -> WorkspaceManifest:
-    """Reload the manifest from disk."""
-    return load(workspace_root)
-
-
-def clear_cache() -> None:
-    """No-op retained for backward compatibility."""
-    pass

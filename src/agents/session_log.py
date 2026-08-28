@@ -8,9 +8,21 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import re
-from typing import Any, Literal, Self
+from typing import Any, Literal, Self, TypedDict
 
 from src.core.schemas import TurnEvent
+
+
+class _PipelineMsg(TypedDict, total=False):
+    role: str
+    content: str
+    name: str | None
+    tool_calls: list[dict] | None
+    tool_call_id: str | None
+    _kind: Literal["user", "assistant", "tool", "notice"]
+    _tokens: int
+    _elapsed_ms: int | None
+    _turn: int | None
 
 
 class SessionLog:
@@ -177,7 +189,7 @@ class SessionLog:
 
         return payload
 
-    def _project_to_messages(self) -> list[dict]:
+    def _project_to_messages(self) -> list[dict[str, Any]]:
         """Convert each TurnEvent into its base Litellm message dict.
 
         One message per event, same order, no metadata stamping and no
@@ -189,7 +201,7 @@ class SessionLog:
         """
         payload: list[dict[str, Any]] = []
         for e in self.events:
-            msg: dict[str, Any]
+            msg: _PipelineMsg
             if e.kind == "notice":
                 msg = {
                     "role": "user",
@@ -225,11 +237,11 @@ class SessionLog:
             else:
                 continue
 
-            payload.append(msg)
+            payload.append(dict(msg))
 
         return payload
 
-    def _stamp_metadata(self, payload: list[dict]) -> None:
+    def _stamp_metadata(self, payload: list[dict[str, Any]]) -> None:
         """Wrap tool content in `<tool_result>` tags and prepend `<execution_metrics>` if elapsed_ms is present.
         User, notice, and assistant messages carry no stamp and are left untouched."""
         for msg in payload:
@@ -245,7 +257,7 @@ class SessionLog:
                 elapsed_tag = f'<execution_metrics {" ".join(metrics_attrs)} />\n' if metrics_attrs else ""
                 msg["content"] = f"{elapsed_tag}<tool_result>\n{msg['content']}\n</tool_result>"
 
-    def _auto_frame_large_payloads(self, payload: list[dict], payload_token_threshold: int) -> None:
+    def _auto_frame_large_payloads(self, payload: list[dict[str, Any]], payload_token_threshold: int) -> None:
         """Wrap oversized `user`-kind messages in a `<context_document>` block.
 
         Must run AFTER `_stamp_metadata` (frames the fully-stamped content)
@@ -270,7 +282,7 @@ class SessionLog:
             else:
                 msg["_tokens"] = tokens
 
-    def _cleanup_internal_fields(self, payload: list[dict]) -> None:
+    def _cleanup_internal_fields(self, payload: list[dict[str, Any]]) -> None:
         """Strip transient pipeline-only keys before the payload is returned."""
         for msg in payload:
             msg.pop("_tokens", None)

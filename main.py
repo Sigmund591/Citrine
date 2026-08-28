@@ -38,11 +38,13 @@ from src.ui.widgets.history_input import HistoryInput
 from src.ui.widgets.status_bar import StatusBar
 from src.ui.widgets.banner import create_banner_widget
 from src.ui.bridge import UIBridgeMixin
-from src.ui.mixins.murmur_mixin import MurmurMixin
-from src.ui.mixins.memory_status_mixin import MemoryStatusMixin
-from src.ui.mixins.session_mixin import SessionMixin
 from src.ui.mixins.message_handlers_mixin import MessageHandlersMixin
-from src.ui.mixins.stt_mixin import STTMixin
+from src.ui.controllers import (
+    SessionController,
+    MemoryStatusController,
+    MurmurController,
+    STTController,
+)
 from src.ui.widgets.slash_hints import SlashHints
 from src.ui.widgets.session_panel import SessionPanel
 from src.ui.command_provider import SlashCommandProvider
@@ -59,7 +61,7 @@ WORKSPACE_ROOT = Path.cwd().resolve()
 # ─── The App ─────────────────────────────────────────────────────────────────
 
 
-class CitrineOS(UIBridgeMixin, MessageHandlersMixin, MurmurMixin, MemoryStatusMixin, SessionMixin, STTMixin, App):
+class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
     CSS_PATH = "citrine.tcss"
 
     # Adds /commands to Textual's built-in ctrl+p palette (System commands stay too).
@@ -83,8 +85,13 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, MurmurMixin, MemoryStatusMi
     def __init__(self):
         super().__init__()
         self.ui_bridge = self
-        # Needed by MurmurMixin to locate murmurs.yaml
         self._install_dir = CITRINE_INSTALL_DIR
+
+        # Composition Controllers
+        self.sessions = SessionController(self)
+        self.memory_status = MemoryStatusController(self)
+        self.murmurs = MurmurController(self, CITRINE_INSTALL_DIR)
+        self.stt = STTController(self)
 
         from src.core.commands import COMMAND_REGISTRY
 
@@ -162,7 +169,7 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, MurmurMixin, MemoryStatusMi
 
         self._last_activity_time = time.time()
         murmur_interval = float(citrine_config.get("murmurs.check_interval", 60))
-        self.set_interval(murmur_interval, self._check_ambient_murmur)
+        self.set_interval(murmur_interval, self.murmurs.check_ambient)
         self._timeline = self.query_one("#chat-timeline", VerticalScroll)
         self._panel = self.query_one(AgentStatePanel)
         self._panel.display = False  # Hidden until first prompt
@@ -172,8 +179,8 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, MurmurMixin, MemoryStatusMi
         self._slash_hints = self.query_one("#slash-hints", SlashHints)
         self._slash_hints.display = False
 
-        # Start memory status polling (MemoryStatusMixin)
-        self._start_memory_status_polling(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
+        # Start memory status polling (MemoryStatusController)
+        self.memory_status.start_polling(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
 
         # Eager Session Initialization
         self.session_id = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -579,7 +586,7 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, MurmurMixin, MemoryStatusMi
             return
 
         if event.button.id == "stt-toggle":
-            self._handle_stt_toggle(event.button)
+            self.stt.toggle(event.button)
             return
 
     def on_mouse_scroll_down(self, event) -> None:
@@ -707,7 +714,11 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, MurmurMixin, MemoryStatusMi
     async def on_session_panel_session_selected(
         self, message: SessionPanel.SessionSelected
     ) -> None:
-        await self.load_session(message.session_id)
+        await self.sessions.load_session(message.session_id)
+
+    async def load_session(self, session_id: str) -> None:
+        """Backward-compatible helper delegating to SessionController."""
+        await self.sessions.load_session(session_id)
 
 
 def main() -> None:

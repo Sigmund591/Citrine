@@ -1,19 +1,6 @@
 # Citrine v0.2.0
-# src/ui/mixins/murmur_mixin.py
-# Purpose: Ambient murmur UI logic extracted from CitrineOS to keep the god
-#          class smaller and this self-contained feature independently testable.
-#
-# Usage:
-#   class CitrineOS(UIBridgeMixin, MurmurMixin, App):
-#       ...
-#
-# Requirements — the host class MUST provide these attributes:
-#   self._status_bar    StatusBar widget (or None)
-#   self._timeline      VerticalScroll widget (or None)
-#   self._last_activity_time  float (updated by input handlers)
-#   self.ui_bridge      UIBridgeMixin instance (usually self)
-#   citrine_config      The src.core.config module
-#   tts                 The src.audio.tts_engine.tts singleton
+# src/ui/controllers/murmur_controller.py
+# Purpose: Ambient murmur UI logic and optional TTS controller.
 
 from __future__ import annotations
 
@@ -25,26 +12,20 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    pass  # Avoid circular imports from Textual
+    from main import CitrineOS
 
 logger = logging.getLogger("citrine.murmur")
 
 
-class MurmurMixin:
-    """Mixin that handles ambient murmur display and optional TTS.
+class MurmurController:
+    """Controls ambient murmur display and optional TTS when the UI is idle."""
 
-    Pull this into ``CitrineOS`` via the MRO:
-        class CitrineOS(UIBridgeMixin, MurmurMixin, App): ...
+    def __init__(self, app: CitrineOS, install_dir: Path):
+        self.app = app
+        self.install_dir = install_dir
+        self._cached_murmurs: list[str] = []
 
-    The mixin accesses the following attributes that are expected to be set by
-    CitrineOS.__init__ / on_mount before any interval fires:
-      - ``self._status_bar`` — the StatusBar widget
-      - ``self._timeline``   — the VerticalScroll chat timeline
-      - ``self._last_activity_time``  — float timestamp of last user action
-      - ``self.ui_bridge``   — the UIBridgeMixin instance (usually self)
-    """
-
-    def _check_ambient_murmur(self) -> None:
+    def check_ambient(self) -> None:
         """Play a subtle murmur if the UI is idle for the configured threshold."""
         from src.core import config as citrine_config
 
@@ -53,16 +34,15 @@ class MurmurMixin:
             return
 
         idle_threshold = int(citrine_config.get("murmurs.idle_threshold", 180))
-        status_bar = getattr(self, "_status_bar", None)
+        status_bar = getattr(self.app, "_status_bar", None)
         if status_bar is not None and status_bar.state == "Idle":
-            if time.time() - getattr(self, "_last_activity_time", time.time()) > idle_threshold:
-                if not hasattr(self, "_cached_murmurs"):
-                    self._cached_murmurs = []
+            last_activity = getattr(self.app, "_last_activity_time", time.time())
+            if time.time() - last_activity > idle_threshold:
+                if not self._cached_murmurs:
                     try:
                         import yaml
 
-                        install_dir: Path = getattr(self, "_install_dir", Path("."))
-                        murmurs_file = install_dir / ".citrine" / "murmurs.yaml"
+                        murmurs_file = self.install_dir / ".citrine" / "murmurs.yaml"
                         if murmurs_file.exists():
                             with open(murmurs_file, "r", encoding="utf-8") as f:
                                 data = yaml.safe_load(f)
@@ -88,13 +68,13 @@ class MurmurMixin:
 
                 murmur_msg = ThinkingMessage(content=clean_text, title="Citrine (Ambient)")
 
-                # We are in the main UI thread (via set_interval), so mount directly
-                timeline = getattr(self, "_timeline", None)
+                # Mount directly on UI thread
+                timeline = getattr(self.app, "_timeline", None)
                 if timeline is not None:
                     timeline.mount(murmur_msg)
                 murmur_msg.finalize_stream()
 
-                ui_bridge = getattr(self, "ui_bridge", None)
+                ui_bridge = getattr(self.app, "ui_bridge", None)
                 if ui_bridge is not None:
                     ui_bridge._throttled_scroll(force=True)
 

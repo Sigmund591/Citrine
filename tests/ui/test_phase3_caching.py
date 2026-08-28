@@ -23,50 +23,37 @@ class DummyApp:
         self.ui_bridge = Mock()
 
 
-def test_murmur_yaml_caching():
-    """Verify that _check_ambient_murmur caches the loaded murmurs yaml."""
-    app = DummyApp()
+from src.ui.controllers.murmur_controller import MurmurController
 
-    # Mock yaml module or file exists checking
-    with patch("main.citrine_config") as mock_cfg, \
-         patch("main.os.environ.get") as mock_env, \
-         patch("main.CITRINE_INSTALL_DIR") as mock_dir:
-        
-        mock_cfg.get.side_effect = lambda key, default: {
+
+def test_murmur_yaml_caching(tmp_path: Path):
+    """Verify that MurmurController caches the loaded murmurs yaml."""
+    app = DummyApp()
+    controller = MurmurController(cast(Any, app), install_dir=tmp_path)
+
+    with patch("src.core.config.get") as mock_cfg:
+        mock_cfg.side_effect = lambda key, default: {
             "murmurs.enabled": True,
             "murmurs.idle_threshold": 10,
         }.get(key, default)
-        
-        mock_env.return_value = "false"
-        
-        # Make the yaml file mock
-        mock_path = MagicMock()
-        mock_path.exists.return_value = True
-        mock_dir.__truediv__.return_value.__truediv__.return_value = mock_path
-        
-        # Mock open
-        mock_data = {"murmurs": ["Murmur 1", "Murmur 2"]}
-        with patch("builtins.open") as mock_open, \
-             patch("yaml.safe_load", return_value=mock_data):
-            
-            # First execution
-            CitrineOS._check_ambient_murmur(cast(CitrineOS, app))
-            
-            # The app instance should now have _cached_murmurs
-            assert hasattr(app, "_cached_murmurs")
-            assert app._cached_murmurs == ["Murmur 1", "Murmur 2"]
-            
-            # Modify cached murmurs to verify it reads from cache instead of open
-            app._cached_murmurs = ["Cached Murmur"]
-            
-            # Reset open call mock count
-            mock_open.reset_mock()
-            
-            # Second execution
-            CitrineOS._check_ambient_murmur(cast(CitrineOS, app))
-            
-            # Ensure open was NOT called again
-            mock_open.assert_not_called()
+
+        # Make the yaml file
+        citrine_dir = tmp_path / ".citrine"
+        citrine_dir.mkdir(parents=True, exist_ok=True)
+        murmurs_file = citrine_dir / "murmurs.yaml"
+        murmurs_file.write_text("murmurs:\n  - Murmur 1\n  - Murmur 2\n", encoding="utf-8")
+
+        # First execution
+        controller.check_ambient()
+        assert controller._cached_murmurs == ["Murmur 1", "Murmur 2"]
+
+        # Modify cached murmurs to verify it reads from cache instead of disk
+        controller._cached_murmurs = ["Cached Murmur"]
+        murmurs_file.write_text("murmurs:\n  - New Murmur\n", encoding="utf-8")
+
+        # Second execution
+        controller.check_ambient()
+        assert controller._cached_murmurs == ["Cached Murmur"]
 
 
 def test_session_title_caching():

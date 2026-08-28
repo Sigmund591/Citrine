@@ -68,10 +68,14 @@ class TurnBudget:
         """Set tools_used to the hard limit to prevent further dispatch."""
         self.tools_used = self.hard_limit
 
-    def strand(self) -> bool:
-        """Increment stranded count. Returns True if terminally stuck (> 3)."""
+    def record_strand_and_check_terminal(self) -> bool:
+        """Increment stranded count and return True if terminally stuck (> 3)."""
         self.stranded_count += 1
         return self.stranded_count > 3
+
+    def strand(self) -> bool:
+        """Increment stranded count. Backward-compatible alias for record_strand_and_check_terminal()."""
+        return self.record_strand_and_check_terminal()
 
 
 class ReActAgent:
@@ -366,7 +370,7 @@ class ReActAgent:
                     thought_failure = True
 
                 if failed_to_progress:
-                    if budget.strand():
+                    if budget.record_strand_and_check_terminal():
                         self.ui.warn("Agent terminally stuck. Breaking loop.")
                         break
 
