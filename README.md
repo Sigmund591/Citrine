@@ -38,6 +38,10 @@ Instead of relying on single-pass stochastic text generation, the agent relies o
 
 ---
 
+- 🌐 **Modern Web Interface (FastAPI + React)**: A browser-based interface running alongside or as an alternative to the TUI. Built with React 19, TypeScript, Tailwind CSS, Tokyo Night design system, Radix UI collapsibles, live stdout streaming, and multi-session concurrency (one session per browser tab).
+
+---
+
 - 🗣️ **Seamless Zero-Latency TTS**: A fully localized, non-blocking audio engine powered by Kokoro. Enjoy real-time, gapless voice synthesis featuring smart markdown-stripping, background PyTorch throttling, and intelligent punctuation boundaries to deliver a perfectly natural voice.
 
 ---
@@ -113,13 +117,25 @@ pip install -r requirements-voice.txt
 
 ## Usage
 
+### Option A: Terminal TUI
+
 To boot into the Citrine shell:
 
 ```bash
 python main.py
 ```
 
-Inside the unified cognitive shell, use standard natural language or try the slash commands:
+### Option B: Web Interface
+
+To boot into the browser interface:
+
+```bash
+python -m web
+```
+
+Then navigate to **`http://127.0.0.1:8000`** in your browser.
+
+Inside either cognitive shell, use standard natural language or try the slash commands:
 
 - `/home` - Returns to the initial dashboard and generates a fresh session.
 - `/clear` - Wipes the active timeline memory.
@@ -303,6 +319,11 @@ Citrine/
 │   └── utils/                                     # Cross-cutting utilities
 │       ├── file_utils.py                          # Filesystem helpers
 │       └── llm_utils.py                           # Token estimation and encoding tools (single source of truth)
+├── web/                                           # FastAPI backend & React frontend interface
+│   ├── bridge.py                                  # WebUIBridge translating agent calls to WebSocket events
+│   ├── session.py                                 # WebSession state and task lifecycle
+│   ├── server.py                                  # FastAPI WebSocket endpoint and static asset server
+│   └── frontend/                                  # React + Vite + Tailwind + TypeScript SPA
 └── tests/                                         # Pytest suite mimicking src structure
     ├── agents/
     ├── audio/
@@ -311,7 +332,8 @@ Citrine/
     ├── memory/
     ├── tools/
     │   └── conftest.py                            # ToolExecutor test fixture (temp workspace singleton)
-    └── ui/
+    ├── ui/
+    └── web/                                       # WebUIBridge unit tests
 ```
 
 ## Architecture & Documentation
@@ -327,6 +349,7 @@ Each subsystem has its own deep-dive document in `docs/`:
 | [Prompt Architecture](docs/PROMPT_ARCHITECTURE.md) | Prompt philosophy — the Attention Tax, three prompt personas, runtime injection taxonomy, murmurs, XML conventions |
 | [Configuration](docs/CONFIG.md) | Unified config reference — every key, type, default, consumer, tuning guides |
 | [UI Conventions](docs/UI_CONVENTIONS.md) | Widget rules, key binding priorities, theme tokens |
+| [Web Architecture](docs/WEB_ARCHITECTURE.md) | FastAPI WebSocket bridge, React SPA, Radix collapsibles, Tokyo Night design tokens, event protocol |
 | [TTS Conventions](docs/TTS_CONVENTIONS.md) | Kokoro TTS — three-thread architecture, 19-stage normalization pipeline, pronunciation overrides, streaming integration, interrupt mechanism |
 | [STT Engine](docs/STT_ENGINE.md) | Whisper Speech-to-Text integration — real-time transcription, daemon process isolation |
 

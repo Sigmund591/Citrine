@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 # Mock heavy modules before any imports happen in the test
 mock_torch = MagicMock()
 mock_np = MagicMock()
+mock_np.bool_ = bool
 mock_sd = MagicMock()
 mock_kokoro = MagicMock()
 

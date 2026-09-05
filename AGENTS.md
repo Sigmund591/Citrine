@@ -5,7 +5,7 @@
 # Citrine: Agentic Rulebook
 
 **Target:** AI Coding Agents (like yourself) modifying the Citrine repository.
-**Framework:** Textual (Async TUI), LiteLLM.
+**Framework:** Textual (Async TUI), FastAPI + React (Web UI), LiteLLM.
 </project_identity>
 
 <workspace_skills>
@@ -29,6 +29,7 @@ Always verify system behavior before making assumptions. If you need deep archit
 - **Prompting Conventions:** `docs/PROMPT_ARCHITECTURE.md` (Read for "Less is More" and XML boundary constraints)
 - **ReAct Loop & Streaming:** `docs/REACT_LOOP.md` (Read for the execution pipeline, stuck-agent recovery, and UI bridge)
 - **UI Conventions:** `docs/UI_CONVENTIONS.md` (Read before touching any widgets in `src/ui/`)
+- **Web Architecture:** `docs/WEB_ARCHITECTURE.md` (Read before modifying `web/` or the WebSocket event bridge)
 - **Memory Architecture:** `docs/MEMORY_SYSTEM.md` (Read for the session timeline, FTS5 search, and exit-time consolidation)
 - **Tool Registry (CitrineToolBox):** `docs/TOOL_SYSTEM.md` (Read before modifying tool definitions or the dispatch pipeline)
 - **Kernel & Telemetry:** `docs/KERNEL.md` (Read for LiteLLM adapters and metric emissions)
@@ -50,7 +51,7 @@ Always verify system behavior before making assumptions. If you need deep archit
 
 1. **Preserve the API:** When refactoring core modules (`kernel_adapter.py`, `agent_loop.py`), ensure external method signatures remain identical unless explicitly requested by the user.
 2. **Prompt Refactoring:** If refactoring `.citrine/prompts/*.md`, you MUST explicitly isolate boundaries into `<success_criteria>` and `<failure_conditions>` tags. Try to use Affirmative Redirection when writing success criteria, though negative framing is perfectly acceptable in failure conditions.
-3. **Verify Execution:** Run the TUI (`python main.py`) after a major refactor to verify the UI event loop isn't frozen or crashing on startup.
+3. **Verify Execution:** Run the TUI (`python main.py`) or web server (`python -m web`) after a major refactor to verify the UI event loop isn't frozen or crashing on startup.
 </refactoring_rules>
 
 <testing_protocol>
@@ -130,6 +131,10 @@ Keep modules cohesive: one clear purpose per file, stated in its one-line `# Pur
 ### Tool Sandboxing & Paths
 
 - **File System Operations:** Do not manually sanitize paths (e.g., stripping bash escapes or converting to relative). `file_system_op` and `ToolExecutor` automatically handle bash-escaped spaces (`\`), convert absolute paths into workspace-relative paths, and strip redundant workspace folder names. Do not hallucinate nested workspace folders.
+
+### Web Subsystem Discipline
+
+- **Preserve the AgentUIBridge Protocol:** `web/` lives at the workspace root outside `src/` to respect `import-linter` architecture boundaries. It integrates with Citrine exclusively via `WebUIBridge(AgentUIBridge)` and `WebSession`. Never import internal Textual TUI widgets into `web/` or mutate agent state directly outside the bridge abstraction.
 
 ### Workspace Indexing
 

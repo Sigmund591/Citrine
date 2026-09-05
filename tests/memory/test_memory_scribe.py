@@ -154,4 +154,4 @@ title: Missing Type
     assert len(report["non_conformant"]) == 2
     assert "domain/legacy.md" in report["non_conformant"]
     assert "tools/missing_type.md" in report["non_conformant"]
-    assert report["conformance_rate"] == pytest.approx(1 / 3)
+    assert abs(report["conformance_rate"] - (1 / 3)) < 1e-6

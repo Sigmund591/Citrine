@@ -21,7 +21,7 @@ The ReAct system spans several files:
 | [`agent_loop.py`](src/agents/agent_loop.py) | The `ReActAgent` class: turn setup delegation, the main loop, tool dispatch, budget enforcement, stuck-agent recovery. |
 | [`turn_bootstrap.py`](src/agents/turn_bootstrap.py) | `bootstrap_turn()`: turn directory creation, tool-unlock replay (`replay_tool_unlocks()`), and system prompt assembly — everything `execute_turn` needs before the loop can start. |
 | [`stagnation.py`](src/agents/stagnation.py) | `StagnationDetector`: signature-hash based repeat-call loop detection, one stateful instance per turn. |
-| [`interfaces.py`](src/agents/interfaces.py) | Defines `AgentUIBridge` protocol establishing the formal typing boundary between the agent and the TUI |
+| [`interfaces.py`](src/agents/interfaces.py) | Defines `AgentUIBridge` protocol establishing the formal typing boundary between the agent and UI adapters (`UIBridgeMixin` for Textual TUI, `WebUIBridge` for FastAPI WebSockets) |
 | [`session_log.py`](src/agents/session_log.py) | Owns typed turn events, v1 session migration, and projection into an LLM-compatible request without mutating stored history. |
 | [`history.py`](src/agents/history.py) | Context hygiene: unified `manage_context_budget()` (two-phase hollowing + trimming), history append |
 | [`llm_utils.py`](src/core/llm_utils.py) | Canonical `estimate_tokens()` function (all callers route here), plus `truncate_output()` / `truncate_head()` |
@@ -314,10 +314,10 @@ When the hard budget is hit mid-iteration (some tool calls in a batch succeed, o
 
 ### Threading Model
 
-The agent's `run_loop` executes inside a Textual `@work(thread=True)` worker thread, not on the main event loop. All UI updates from the agent (status changes, stream chunks, widget mounts) are routed through `UIBridgeMixin` as strongly-typed messages (e.g. `StreamChunk`, `TurnResponse`) sent to the UI event loop via `post_message()`. This means UI calls are non-blocking fire-and-forget dispatches. 
+The agent's `run_loop` executes inside a Textual `@work(thread=True)` worker thread when running the TUI, not on the main event loop. All UI updates from the agent (status changes, stream chunks, widget mounts) are routed through `UIBridgeMixin` as strongly-typed messages (e.g. `StreamChunk`, `TurnResponse`) sent to the UI event loop via `post_message()`. This means UI calls are non-blocking fire-and-forget dispatches. In contrast, under the Web UI (`WebSession`), turns run directly inside native `asyncio.Task` coroutines where `WebUIBridge` non-blockingly pushes serialized events into an `asyncio.Queue` without needing thread marshaling.
 
 > [!IMPORTANT]
-> The worker runs on a real OS thread (`thread=True`), so module-level state (e.g. the `ToolExecutor` singleton in `tool_executor.py`) is shared directly — no propagation needed. Only UI mutations require marshaling. This "Hybrid Model" preserves zero-latency UI queue posting while avoiding event loop blocking during heavy synchronous agent execution.
+> In the TUI, the worker runs on a real OS thread (`thread=True`), so module-level state (e.g. the `ToolExecutor` singleton in `tool_executor.py`) is shared directly — no propagation needed. Only UI mutations require marshaling. This "Hybrid Model" preserves zero-latency UI queue posting while avoiding event loop blocking during heavy synchronous agent execution.
 
 `await` expressions inside the worker thread (LLM streaming, async tool dispatch, file I/O) are transparently bridged back to the event loop by Textual's worker infrastructure.
 
