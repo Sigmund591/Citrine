@@ -1,0 +1,206 @@
+// Citrine Web UI — DashboardBanner Component
+// Authentic boot dashboard with ASCII art, system identity, ambient murmurs,
+// capabilities summary, quick-action prompts, and keyboard shortcut reference.
+// Mirrors src/ui/widgets/banner.py from the Textual TUI.
+
+import { useState, useEffect } from 'react'
+import type { SystemInfo } from '../types'
+
+// WE DO NOT CHANGE THIS HEADER. 
+// THIS IS THE 'WELCOME HEADER' FROM src/ui/widgets/banner.py
+const WELCOME_HEADER = `   █████████   ███   █████               ███                     
+  ███░░░░░███ ░░░   ░░███               ░░░                      
+ ███     ░░░  ████  ███████   ████████  ████  ████████    ██████ 
+░███         ░░███ ░░░███░   ░░███░░███░░███ ░░███░░███  ███░░███
+░███          ░███   ░███     ░███ ░░░  ░███  ░███ ░███ ░███████ 
+░░███     ███ ░███   ░███ ███ ░███      ░███  ░███ ░███ ░███░░░  
+ ░░█████████  █████  ░░█████  █████     █████ ████ █████░░██████ 
+  ░░░░░░░░░  ░░░░░    ░░░░░  ░░░░░     ░░░░░ ░░░░ ░░░░░  ░░░░░░  `
+
+const SUGGESTIONS = [
+  {
+    title: 'Explore Workspace',
+    prompt: 'Explore the workspace file tree and summarize the project structure.',
+    icon: '📂',
+  },
+  {
+    title: 'Git Status & Commits',
+    prompt: 'Check recent git commits and git status for pending changes.',
+    icon: '🌿',
+  },
+  {
+    title: 'Memory Architecture',
+    prompt: "Explain Citrine's 5-layer memory architecture and how notes are consolidated.",
+    icon: '🧠',
+  },
+  {
+    title: 'Code Review',
+    prompt: 'Run a code review on recently modified files and check for potential issues.',
+    icon: '✨',
+  },
+]
+
+const SHORTCUTS = [
+  { key: 'Ctrl+B', desc: 'Toggle sidebar' },
+  { key: 'Ctrl+K', desc: 'Command palette' },
+  { key: 'Ctrl+I', desc: 'Agent inspector' },
+  { key: 'Shift+Enter', desc: 'New line' },
+  { key: 'Esc', desc: 'Abort run' },
+  { key: '/', desc: 'Slash commands' },
+]
+
+interface DashboardBannerProps {
+  onSelectPrompt: (prompt: string) => void
+}
+
+export default function DashboardBanner({ onSelectPrompt }: DashboardBannerProps) {
+  const [info, setInfo] = useState<SystemInfo | null>(null)
+  const [murmurIndex, setMurmurIndex] = useState(0)
+
+  useEffect(() => {
+    let mounted = true
+    fetch('/api/system/info')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: SystemInfo | null) => {
+        if (mounted && data) {
+          setInfo(data)
+          if (data.murmurs && data.murmurs.length > 0) {
+            setMurmurIndex(Math.floor(Math.random() * data.murmurs.length))
+          }
+        }
+      })
+      .catch((err) => console.error('[Citrine] Failed to fetch system info:', err))
+    return () => {
+      mounted = false
+    }
+  }, [])
+
+  const currentMurmur =
+    info?.murmurs && info.murmurs.length > 0
+      ? info.murmurs[murmurIndex % info.murmurs.length]
+      : 'Citrine is ready. Standing by for instructions.'
+
+  const handleNextMurmur = () => {
+    if (info?.murmurs && info.murmurs.length > 1) {
+      setMurmurIndex((prev) => (prev + 1) % info.murmurs.length)
+    }
+  }
+
+  return (
+    <div className="flex flex-col items-center justify-center min-h-full py-8 px-4 max-w-4xl mx-auto animate-fade-in text-text">
+      {/* ASCII Logo for medium+ displays */}
+      <div className="hidden sm:block text-center select-none mb-3">
+        <pre className="font-mono text-primary text-[10px] sm:text-[11px] md:text-xs leading-none drop-shadow-sm inline-block text-left">
+          {WELCOME_HEADER}
+        </pre>
+      </div>
+
+      {/* Fallback Header for small mobile displays */}
+      <div className="sm:hidden text-center select-none mb-3">
+        <div className="text-2xl text-primary font-bold tracking-wider font-mono flex items-center justify-center gap-2">
+          <span>◆</span> CITRINE
+        </div>
+        <p className="text-xs text-dim mt-0.5">Unified Agentic Framework</p>
+      </div>
+
+      {/* Model & Workspace badge */}
+      <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-mono mb-4 text-center">
+        <span className="px-2.5 py-1 rounded bg-primary/10 text-primary border border-primary/20 font-medium">
+          {info?.model || 'Loading model…'}
+        </span>
+        <span
+          className="px-2.5 py-1 rounded bg-surface border border-rule text-dim hover:text-text transition-colors truncate max-w-xs sm:max-w-md"
+          title={info?.workspace || ''}
+        >
+          workspace: {info?.workspace_name || 'Citrine'}
+        </span>
+      </div>
+
+      {/* Ambient Murmur Quote Card */}
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={handleNextMurmur}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') handleNextMurmur()
+        }}
+        title="Click to cycle ambient murmur"
+        className="group cursor-pointer w-full max-w-xl px-4 py-2.5 rounded-lg bg-surface/70 hover:bg-surface border border-rule/80 hover:border-accent/40 transition-all flex items-center justify-between gap-3 text-xs shadow-xs mb-6"
+      >
+        <span className="text-accent/70 group-hover:text-accent transition-colors select-none text-sm">
+          ✦
+        </span>
+        <span className="italic flex-1 text-center font-serif text-xs sm:text-sm text-text-bright/90">
+          “{currentMurmur}”
+        </span>
+        <span className="text-dim/60 group-hover:text-dim text-[11px] font-mono select-none transition-transform group-hover:rotate-45">
+          ↻
+        </span>
+      </div>
+
+      {/* Capabilities Overview Strip */}
+      <div className="grid grid-cols-3 gap-2.5 w-full max-w-xl mb-6 text-center">
+        <div className="p-2.5 rounded-lg bg-surface/50 border border-rule/60">
+          <div className="text-base sm:text-lg font-mono font-bold text-text-bright">
+            {info?.tools.length ?? '—'}
+          </div>
+          <div className="text-[11px] text-dim uppercase tracking-wider font-mono">Tools Ready</div>
+        </div>
+        <div className="p-2.5 rounded-lg bg-surface/50 border border-rule/60">
+          <div className="text-base sm:text-lg font-mono font-bold text-accent">
+            {info?.skills.length ?? '—'}
+          </div>
+          <div className="text-[11px] text-dim uppercase tracking-wider font-mono">Skills Loaded</div>
+        </div>
+        <div className="p-2.5 rounded-lg bg-surface/50 border border-rule/60">
+          <div className="text-base sm:text-lg font-mono font-bold text-thinking">
+            {info?.memory.docs_count ?? '—'}
+          </div>
+          <div className="text-[11px] text-dim uppercase tracking-wider font-mono">Memory Docs</div>
+        </div>
+      </div>
+
+      {/* Suggested Quick Actions */}
+      <div className="w-full max-w-2xl mb-6">
+        <div className="text-[11px] font-mono uppercase tracking-wider text-dim text-center mb-2.5">
+          Suggested Starters
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {SUGGESTIONS.map((s) => (
+            <button
+              key={s.title}
+              type="button"
+              onClick={() => onSelectPrompt(s.prompt)}
+              className="p-3 rounded-lg bg-surface/60 hover:bg-surface-hover border border-rule/80 hover:border-primary/40 text-left transition-all flex items-start space-x-3 group"
+            >
+              <span className="text-lg select-none group-hover:scale-110 transition-transform">
+                {s.icon}
+              </span>
+              <div className="flex-1 min-w-0">
+                <div className="text-xs font-medium text-text-bright group-hover:text-primary transition-colors">
+                  {s.title}
+                </div>
+                <div className="text-[11px] text-dim line-clamp-1 mt-0.5">{s.prompt}</div>
+              </div>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Keyboard Shortcuts Reference */}
+      <div className="w-full max-w-xl pt-4 border-t border-rule/40">
+        <div className="text-[10px] font-mono uppercase tracking-wider text-dim/80 text-center mb-2">
+          Shortcuts
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-1.5 text-[11px] font-mono">
+          {SHORTCUTS.map((sc) => (
+            <div key={sc.key} className="flex items-center justify-between gap-1 text-dim">
+              <span className="text-primary/90 font-semibold">{sc.key}</span>
+              <span className="text-dim/80 text-[10px]">{sc.desc}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}

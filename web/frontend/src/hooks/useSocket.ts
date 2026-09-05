@@ -38,6 +38,8 @@ export function useSocket({ sessionId, dispatch }: UseSocketOptions) {
             type: 'CONNECTED',
             sessionId: event.session_id,
             model: event.model,
+            commands: event.commands,
+            memory: event.memory,
           })
         }
 

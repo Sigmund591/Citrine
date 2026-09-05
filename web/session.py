@@ -290,6 +290,95 @@ def delete_session(workspace_root: Path, session_id: str) -> bool:
     return True
 
 
+def get_memory_metrics(workspace_root: Path) -> dict:
+    """Calculate line counts and document counts from the memory subsystem."""
+    mem_dir = workspace_root / ".citrine" / "memory"
+    index_lines = 0
+    user_lines = 0
+    docs_count = 0
+
+    idx_file = mem_dir / "MEMORY.md"
+    if idx_file.exists():
+        try:
+            with open(idx_file, "r", encoding="utf-8") as f:
+                index_lines = sum(1 for _ in f)
+        except Exception:
+            pass
+
+    user_file = mem_dir / "USER.md"
+    if user_file.exists():
+        try:
+            with open(user_file, "r", encoding="utf-8") as f:
+                user_lines = sum(1 for _ in f)
+        except Exception:
+            pass
+
+    domain_dir = mem_dir / "domain"
+    if domain_dir.exists():
+        docs_count += len(list(domain_dir.glob("*.md")))
+
+    tools_dir = mem_dir / "tools"
+    if tools_dir.exists():
+        docs_count += len(list(tools_dir.glob("*.md")))
+
+    return {
+        "index_lines": index_lines,
+        "user_lines": user_lines,
+        "docs_count": docs_count,
+    }
+
+
+def get_system_info(workspace_root: Path, install_dir: Path) -> dict:
+    """Retrieve system identity, murmurs, skills, and tools for dashboard/inspector."""
+    import yaml
+
+    # Murmurs
+    murmurs_file = workspace_root / ".citrine" / "murmurs.yaml"
+    if not murmurs_file.exists():
+        murmurs_file = install_dir / ".citrine" / "murmurs.yaml"
+
+    murmurs: list[str] = []
+    if murmurs_file.exists():
+        try:
+            raw = yaml.safe_load(murmurs_file.read_text(encoding="utf-8"))
+            if raw and isinstance(raw, dict) and "murmurs" in raw:
+                for m in raw["murmurs"]:
+                    cleaned = re.sub(r"\[/?dim\]|[✦⚙⚡✿]", "", m).strip()
+                    if cleaned:
+                        murmurs.append(cleaned)
+        except Exception as e:
+            logger.error("Failed to load murmurs: %s", e)
+
+    if not murmurs:
+        murmurs = ["Citrine is ready. Standing by for instructions."]
+
+    # Skills
+    skills: list[str] = []
+    skills_dir = workspace_root / "skills"
+    if skills_dir.exists():
+        skills = sorted(list({p.parent.name for p in skills_dir.rglob("SKILL.md")}))
+        if not skills:
+            skills = sorted([p.name for p in skills_dir.iterdir() if p.is_dir()])
+
+    # Tools
+    from src.tools.tool_executor import registry
+    registry.discover_builtin_tools()
+    tools = sorted(list(registry.unlocked_tools))
+
+    # Model
+    model = citrine_config.get("kernel.citrine_model") or citrine_config.get("citrine_model", "Citrine")
+
+    return {
+        "model": model,
+        "workspace": str(workspace_root),
+        "workspace_name": workspace_root.name,
+        "tools": tools,
+        "skills": skills,
+        "murmurs": murmurs,
+        "memory": get_memory_metrics(workspace_root),
+    }
+
+
 class WebSession:
     """Encapsulates all per-connection runtime state.
 

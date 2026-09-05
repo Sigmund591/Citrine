@@ -14,6 +14,9 @@ export const initialState: SessionState = {
   agentBusy: false,
   commands: [],
   activeMode: 'agent',
+  skill: '—',
+  memory: { index_lines: 0, user_lines: 0, docs_count: 0 },
+  recentTools: [],
 }
 
 function createEmptyTurn(turnNumber: number, userMessage: string): Turn {
@@ -71,6 +74,7 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
         sessionId: event.session_id,
         model: event.model,
         commands: event.commands || state.commands,
+        memory: event.memory || state.memory,
         connected: true,
         status: { ...state.status, state: 'Idle' },
       }
@@ -85,7 +89,6 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
       return state
 
     case 'turn_start':
-      // The turn was already created in USER_MESSAGE; just mark agent as busy
       return { ...state, agentBusy: true }
 
     case 'block_start': {
@@ -107,7 +110,6 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
     }
 
     case 'chunk': {
-      // Append to the last thinking or agent block
       const turn = getCurrentTurn(state)
       if (!turn) return state
       const blocks = turn.workGroup.blocks
@@ -151,8 +153,15 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
       return state
     }
 
-    case 'tool_start':
-      return appendBlock(state, {
+    case 'tool_start': {
+      const newToolLog = {
+        name: event.name,
+        target: event.target,
+        status: 'running' as const,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      }
+      const updatedRecent = [newToolLog, ...state.recentTools.slice(0, 14)]
+      const nextState = appendBlock(state, {
         kind: 'tool',
         toolCallId: event.tool_call_id,
         name: event.name,
@@ -160,6 +169,11 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
         stdout: '',
         status: 'running',
       })
+      return {
+        ...nextState,
+        recentTools: updatedRecent,
+      }
+    }
 
     case 'tool_stdout': {
       return updateCurrentTurn(state, (turn) => {
@@ -173,14 +187,23 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
     }
 
     case 'tool_end': {
-      return updateCurrentTurn(state, (turn) => {
+      const updatedRecent = state.recentTools.map((t) =>
+        t.name === event.name && t.status === 'running'
+          ? { ...t, status: (event.status === 'success' ? 'success' : 'error') as 'success' | 'error' }
+          : t,
+      )
+      const nextState = updateCurrentTurn(state, (turn) => {
         const blocks = turn.workGroup.blocks.map((b) =>
           b.kind === 'tool' && b.toolCallId === event.tool_call_id
-            ? { ...b, status: event.status === 'success' ? 'success' as const : 'error' as const }
+            ? { ...b, status: event.status === 'success' ? ('success' as const) : ('error' as const) }
             : b,
         )
         return { ...turn, workGroup: { ...turn.workGroup, blocks } }
       })
+      return {
+        ...nextState,
+        recentTools: updatedRecent,
+      }
     }
 
     case 'turn_response':
@@ -254,7 +277,10 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
       })
 
     case 'set_turn':
-      return state
+      return {
+        ...state,
+        skill: event.skill || state.skill,
+      }
 
     default:
       return state
@@ -270,6 +296,7 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
         sessionId: action.sessionId,
         model: action.model,
         commands: action.commands || state.commands,
+        memory: action.memory || state.memory,
         status: { ...state.status, state: 'Idle' },
       }
 
@@ -315,6 +342,18 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
       return {
         ...state,
         activeMode: action.mode,
+      }
+
+    case 'SET_MEMORY':
+      return {
+        ...state,
+        memory: action.memory,
+      }
+
+    case 'SET_SKILL':
+      return {
+        ...state,
+        skill: action.skill,
       }
 
     case 'SERVER_EVENT':

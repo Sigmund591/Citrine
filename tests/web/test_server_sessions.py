@@ -15,6 +15,8 @@ from web.session import (
     list_sessions,
     load_session_history,
     delete_session,
+    get_memory_metrics,
+    get_system_info,
 )
 
 
@@ -268,3 +270,69 @@ class TestRestEndpoints:
     def test_session_delete_not_found(self, client: TestClient):
         response = client.delete("/api/sessions/nonexistent_session_999")
         assert response.status_code == 404
+
+    def test_get_system_info(self, client: TestClient):
+        response = client.get("/api/system/info")
+        assert response.status_code == 200
+        data = response.json()
+        assert "model" in data
+        assert "workspace" in data
+        assert "tools" in data
+        assert "skills" in data
+        assert "murmurs" in data
+        assert len(data["murmurs"]) > 0
+        assert "memory" in data
+        assert "index_lines" in data["memory"]
+        assert "user_lines" in data["memory"]
+        assert "docs_count" in data["memory"]
+
+    def test_get_system_state(self, client: TestClient):
+        response = client.get("/api/system/state")
+        assert response.status_code == 200
+        data = response.json()
+        assert "memory" in data
+        assert "index_lines" in data["memory"]
+        assert "user_lines" in data["memory"]
+        assert "docs_count" in data["memory"]
+
+    def test_websocket_session_init_includes_memory(self, client: TestClient):
+        with client.websocket_connect("/ws") as ws:
+            init_msg = ws.receive_json()
+            assert init_msg["type"] == "session_init"
+            assert "session_id" in init_msg
+            assert "commands" in init_msg
+            assert "memory" in init_msg
+            assert isinstance(init_msg["memory"]["index_lines"], int)
+            assert isinstance(init_msg["memory"]["user_lines"], int)
+            assert isinstance(init_msg["memory"]["docs_count"], int)
+
+
+class TestMemoryAndSystemInfoDirect:
+    def test_get_memory_metrics_with_custom_dir(self, tmp_path: Path):
+        mem_dir = tmp_path / ".citrine" / "memory"
+        mem_dir.mkdir(parents=True)
+        (mem_dir / "MEMORY.md").write_text("line 1\nline 2\nline 3\n", encoding="utf-8")
+        (mem_dir / "USER.md").write_text("name: Test\ninterest: coding\n", encoding="utf-8")
+        domain_dir = mem_dir / "domain"
+        domain_dir.mkdir()
+        (domain_dir / "topic1.md").write_text("content", encoding="utf-8")
+        (domain_dir / "topic2.md").write_text("content", encoding="utf-8")
+
+        metrics = get_memory_metrics(tmp_path)
+        assert metrics["index_lines"] == 3
+        assert metrics["user_lines"] == 2
+        assert metrics["docs_count"] == 2
+
+    def test_get_memory_metrics_empty(self, tmp_path: Path):
+        metrics = get_memory_metrics(tmp_path)
+        assert metrics["index_lines"] == 0
+        assert metrics["user_lines"] == 0
+        assert metrics["docs_count"] == 0
+
+    def test_get_system_info_fallback_murmurs(self, tmp_path: Path):
+        info = get_system_info(tmp_path, tmp_path)
+        assert "murmurs" in info
+        assert len(info["murmurs"]) > 0
+        for m in info["murmurs"]:
+            assert "[dim]" not in m
+            assert "[/dim]" not in m

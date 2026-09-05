@@ -20,6 +20,7 @@ interface CommandPaletteProps {
   onRunCommand: (command: string) => void
   onNewSession: () => void
   onToggleSidebar: () => void
+  onToggleInspector?: () => void
 }
 
 export default function CommandPalette({
@@ -29,6 +30,7 @@ export default function CommandPalette({
   onRunCommand,
   onNewSession,
   onToggleSidebar,
+  onToggleInspector,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState('')
   const [selectedIndex, setSelectedIndex] = useState(0)
@@ -63,6 +65,17 @@ export default function CommandPalette({
         category: 'Actions',
         action: () => {
           onToggleSidebar()
+          onClose()
+        },
+      },
+      {
+        id: 'toggle_inspector',
+        label: 'Toggle Agent Inspector',
+        description: 'Show or hide agent state and memory panel',
+        shortcut: 'Ctrl+I',
+        category: 'Actions',
+        action: () => {
+          onToggleInspector?.()
           onClose()
         },
       },

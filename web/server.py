@@ -18,9 +18,12 @@ from src.core.commands import COMMAND_REGISTRY
 from web.session import (
     WebSession,
     WORKSPACE_ROOT,
+    CITRINE_INSTALL_DIR,
     list_sessions,
     load_session_history,
     delete_session,
+    get_system_info,
+    get_memory_metrics,
 )
 
 logger = logging.getLogger("citrine.web.server")
@@ -95,6 +98,20 @@ async def api_list_commands():
     ]
 
 
+@app.get("/api/system/info")
+async def api_get_system_info():
+    """System information, murmurs, tools, and skills for dashboard banner."""
+    return get_system_info(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
+
+
+@app.get("/api/system/state")
+async def api_get_system_state():
+    """Live system state including memory metrics."""
+    return {
+        "memory": get_memory_metrics(WORKSPACE_ROOT),
+    }
+
+
 # ── WebSocket endpoint ───────────────────────────────────────────────────
 
 @app.websocket("/ws")
@@ -124,7 +141,7 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
         await ws.close()
         return
 
-    # Send the session ID and command list back so the client knows which session it's in
+    # Send the session ID, command list, and memory state back
     await ws.send_json({
         "type": "session_init",
         "session_id": session.session_id,
@@ -137,6 +154,7 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
             }
             for cmd in COMMAND_REGISTRY
         ],
+        "memory": get_memory_metrics(WORKSPACE_ROOT),
     })
 
     # Two concurrent tasks:

@@ -7,6 +7,7 @@ import { useAutoScroll } from '../hooks/useAutoScroll'
 import UserMessage from './UserMessage'
 import WorkGroup from './WorkGroup'
 import AgentMessage from './AgentMessage'
+import DashboardBanner from './DashboardBanner'
 
 interface ChatTimelineProps {
   turns: Turn[]
@@ -22,18 +23,8 @@ export default function ChatTimeline({ turns, onNextStep }: ChatTimelineProps) {
       onScroll={handleScroll}
       className="flex-1 overflow-y-auto overflow-x-hidden"
     >
-      {/* Welcome state */}
-      {turns.length === 0 && (
-        <div className="flex items-center justify-center h-full">
-          <div className="text-center">
-            <div className="text-4xl mb-4 select-none">◆</div>
-            <h1 className="text-xl font-semibold text-text-bright mb-2">Citrine</h1>
-            <p className="text-sm text-dim max-w-md">
-              Unified Agentic System — ask anything to get started.
-            </p>
-          </div>
-        </div>
-      )}
+      {/* Welcome state — Dashboard Banner */}
+      {turns.length === 0 && <DashboardBanner onSelectPrompt={onNextStep} />}
 
       {/* Render turns */}
       {turns.map((turn) => (

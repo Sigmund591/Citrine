@@ -9,11 +9,13 @@ import PromptBar from './components/PromptBar'
 import StatusBar from './components/StatusBar'
 import SessionSidebar from './components/SessionSidebar'
 import CommandPalette from './components/CommandPalette'
+import AgentStatePanel from './components/AgentStatePanel'
 
 export default function App() {
   const [state, dispatch] = useReducer(sessionReducer, initialState)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [paletteOpen, setPaletteOpen] = useState(false)
+  const [inspectorOpen, setInspectorOpen] = useState(false)
 
   // Determine initial session ID from URL query params
   const initialSessionId = new URLSearchParams(window.location.search).get('session_id') || undefined
@@ -35,7 +37,7 @@ export default function App() {
     }
   }, [initialSessionId])
 
-  // Global keyboard shortcuts (Ctrl+B, Ctrl+K, Ctrl+P)
+  // Global keyboard shortcuts (Ctrl+B, Ctrl+K, Ctrl+P, Ctrl+I)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
@@ -45,6 +47,10 @@ export default function App() {
       if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'k' || e.key.toLowerCase() === 'p')) {
         e.preventDefault()
         setPaletteOpen((prev) => !prev)
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'i') {
+        e.preventDefault()
+        setInspectorOpen((prev) => !prev)
       }
     }
     window.addEventListener('keydown', handleKeyDown)
@@ -175,6 +181,23 @@ export default function App() {
 
             <button
               type="button"
+              onClick={() => setInspectorOpen((prev) => !prev)}
+              title="Toggle Agent Inspector (Ctrl+I)"
+              className={`flex items-center space-x-1.5 px-2.5 py-1 rounded border text-xs transition-colors ${
+                inspectorOpen
+                  ? 'bg-accent/20 text-accent border-accent/40 font-medium'
+                  : 'bg-bg/70 hover:bg-surface-hover text-dim hover:text-text border-rule-subtle'
+              }`}
+            >
+              <span className="text-sm select-none">◇</span>
+              <span className="hidden sm:inline">Inspector</span>
+              <kbd className="hidden md:inline-block text-[10px] font-mono px-1 bg-surface rounded border border-rule">
+                ⌘I
+              </kbd>
+            </button>
+
+            <button
+              type="button"
               onClick={handleNewSession}
               className="px-2.5 py-1 rounded bg-primary/15 text-primary hover:bg-primary/25 border border-primary/30 text-xs font-medium transition-colors flex items-center gap-1"
             >
@@ -206,6 +229,14 @@ export default function App() {
         />
       </div>
 
+      {/* Agent State & Context Inspector Panel */}
+      <AgentStatePanel
+        isOpen={inspectorOpen}
+        onClose={() => setInspectorOpen(false)}
+        state={state}
+        dispatch={dispatch}
+      />
+
       {/* Command Palette Modal (Ctrl+K / Ctrl+P) */}
       <CommandPalette
         isOpen={paletteOpen}
@@ -214,6 +245,7 @@ export default function App() {
         onRunCommand={handleSubmit}
         onNewSession={handleNewSession}
         onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
+        onToggleInspector={() => setInspectorOpen((prev) => !prev)}
       />
     </div>
   )

@@ -17,8 +17,31 @@ export interface SessionItemInfo {
   created_at: string
 }
 
+export interface MemoryMetrics {
+  index_lines: number
+  user_lines: number
+  docs_count: number
+}
+
+export interface SystemInfo {
+  model: string
+  workspace: string
+  workspace_name: string
+  tools: string[]
+  skills: string[]
+  murmurs: string[]
+  memory: MemoryMetrics
+}
+
+export interface ToolExecutionLog {
+  name: string
+  target: string
+  status: 'running' | 'success' | 'error'
+  timestamp?: string
+}
+
 export type ServerEvent =
-  | { type: 'session_init'; session_id: string; model: string; commands?: SlashCommandDef[] }
+  | { type: 'session_init'; session_id: string; model: string; commands?: SlashCommandDef[]; memory?: MemoryMetrics }
   | { type: 'block_start'; title: string; kind: string; style: string }
   | { type: 'chunk'; text: string }
   | { type: 'block_end' }
@@ -123,12 +146,15 @@ export interface SessionState {
   agentBusy: boolean
   commands: SlashCommandDef[]
   activeMode: 'agent' | 'chat' | 'plan'
+  skill: string
+  memory: MemoryMetrics
+  recentTools: ToolExecutionLog[]
 }
 
 // ── Reducer Actions ─────────────────────────────────────────────────────
 
 export type SessionAction =
-  | { type: 'CONNECTED'; sessionId: string; model: string; commands?: SlashCommandDef[] }
+  | { type: 'CONNECTED'; sessionId: string; model: string; commands?: SlashCommandDef[]; memory?: MemoryMetrics }
   | { type: 'DISCONNECTED' }
   | { type: 'USER_MESSAGE'; content: string }
   | { type: 'SERVER_EVENT'; event: ServerEvent }
@@ -136,3 +162,5 @@ export type SessionAction =
   | { type: 'CLEAR_TIMELINE' }
   | { type: 'SET_COMMANDS'; commands: SlashCommandDef[] }
   | { type: 'SET_MODE'; mode: 'agent' | 'chat' | 'plan' }
+  | { type: 'SET_MEMORY'; memory: MemoryMetrics }
+  | { type: 'SET_SKILL'; skill: string }
