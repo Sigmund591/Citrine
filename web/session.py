@@ -5,10 +5,13 @@
 #
 
 import asyncio
+import json
 import logging
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+import re
+import shutil
+from typing import Optional, Any
 
 from src.core.boot import setup_environment
 
@@ -28,6 +31,263 @@ logger = logging.getLogger("citrine.web.session")
 # Resolved once at import time — same as main.py's module-level constants.
 CITRINE_INSTALL_DIR = Path(__file__).resolve().parent.parent
 WORKSPACE_ROOT = Path.cwd().resolve()
+
+
+def _relative_time(session_name: str) -> str:
+    """Convert a session ID (YYYYMMDD_HHMMSS) to a relative time string."""
+    try:
+        dt = datetime.strptime(session_name, "%Y%m%d_%H%M%S")
+        now = datetime.now()
+        delta = now - dt
+
+        if delta.days > 30:
+            months = delta.days // 30
+            return f"{months}mo ago"
+        elif delta.days > 0:
+            return f"{delta.days}d ago"
+        elif delta.seconds > 3600:
+            hours = delta.seconds // 3600
+            return f"{hours}h ago"
+        elif delta.seconds > 60:
+            minutes = delta.seconds // 60
+            return f"{minutes}m ago"
+        else:
+            return "just now"
+    except ValueError:
+        return session_name
+
+
+def reconstruct_turns_from_events(events: list[Any]) -> list[dict]:
+    """Convert raw session events (TurnEvent or dict) into the Turn structure expected by the Web UI."""
+    turns: dict[int, dict] = {}
+
+    for raw_event in events:
+        if hasattr(raw_event, "to_dict"):
+            event = raw_event.to_dict()
+        elif isinstance(raw_event, dict):
+            event = raw_event
+        else:
+            continue
+
+        turn_num = event.get("turn", 1)
+        if turn_num not in turns:
+            turns[turn_num] = {
+                "turnNumber": turn_num,
+                "userMessage": "",
+                "workGroup": {"blocks": [], "finalized": True},
+                "response": None,
+            }
+        turn = turns[turn_num]
+        kind = event.get("kind")
+        content = event.get("content", "")
+
+        if kind == "user":
+            if content.strip().startswith("<system_notice>"):
+                turn["workGroup"]["blocks"].append({
+                    "kind": "notice",
+                    "text": content,
+                    "level": "info",
+                })
+            else:
+                turn["userMessage"] = content
+
+        elif kind == "assistant":
+            tool_calls = event.get("tool_calls", []) or []
+            has_final_answer = False
+            for tc in tool_calls:
+                fn = tc.get("function", {})
+                name = fn.get("name", "")
+                args_str = fn.get("arguments", "{}")
+                try:
+                    args = json.loads(args_str) if isinstance(args_str, str) else args_str
+                except Exception:
+                    args = {}
+                if name == "final_answer":
+                    has_final_answer = True
+                    turn["response"] = {
+                        "content": args.get("content", ""),
+                        "title": "Agent",
+                        "nextSteps": args.get("next_steps", []),
+                    }
+                else:
+                    target = (
+                        args.get("path")
+                        or args.get("command")
+                        or args.get("query")
+                        or args.get("action")
+                        or ""
+                    )
+                    turn["workGroup"]["blocks"].append({
+                        "kind": "tool",
+                        "toolCallId": tc.get("id", ""),
+                        "name": name,
+                        "target": str(target),
+                        "stdout": "",
+                        "status": "success",
+                    })
+
+            if content.strip() and not has_final_answer:
+                if not tool_calls:
+                    if turn["response"] is None:
+                        turn["response"] = {
+                            "content": content,
+                            "title": "Agent",
+                            "nextSteps": [],
+                        }
+                    elif not turn["response"].get("content"):
+                        turn["response"]["content"] = content
+                else:
+                    turn["workGroup"]["blocks"].append({
+                        "kind": "agent",
+                        "title": "Thought / Plan",
+                        "style": "default",
+                        "content": content,
+                        "finalized": True,
+                    })
+            elif content.strip() and has_final_answer and turn["response"] is None:
+                turn["response"] = {
+                    "content": content,
+                    "title": "Agent",
+                    "nextSteps": [],
+                }
+
+        elif kind == "tool":
+            tc_id = event.get("tool_call_id")
+            t_name = event.get("name")
+            if t_name != "final_answer":
+                matched = False
+                for b in turn["workGroup"]["blocks"]:
+                    if b.get("kind") == "tool" and b.get("toolCallId") == tc_id:
+                        b["stdout"] = content
+                        is_err = "[TOOL ERROR]" in content or "<error>" in content
+                        b["status"] = "error" if is_err else "success"
+                        matched = True
+                        break
+                if not matched and t_name:
+                    is_err = "[TOOL ERROR]" in content or "<error>" in content
+                    turn["workGroup"]["blocks"].append({
+                        "kind": "tool",
+                        "toolCallId": tc_id or "",
+                        "name": t_name,
+                        "target": "",
+                        "stdout": content,
+                        "status": "error" if is_err else "success",
+                    })
+
+        elif kind == "notice":
+            turn["workGroup"]["blocks"].append({
+                "kind": "notice",
+                "text": content,
+                "level": event.get("level", "info"),
+            })
+
+    return list(turns.values())
+
+
+def list_sessions(workspace_root: Path) -> list[dict]:
+    """List all available sessions with metadata, sorted newest first."""
+    sessions_dir = workspace_root / ".citrine" / "sessions"
+    if not sessions_dir.exists():
+        return []
+
+    result = []
+    session_dirs = sorted(
+        [d for d in sessions_dir.iterdir() if d.is_dir()],
+        key=lambda x: x.name,
+        reverse=True,
+    )
+
+    for s in session_dirs:
+        turns_dir = s / "turns"
+        turn_count = 0
+        title = s.name
+        if turns_dir.exists():
+            turns = sorted(list(turns_dir.glob("turn_*")))
+            turn_count = len(turns)
+            if turns:
+                first_turn_md = turns[0] / "turn.md"
+                if first_turn_md.exists():
+                    try:
+                        content = first_turn_md.read_text(encoding="utf-8")
+                        goal_match = re.search(r"\*\*User Goal:\*\*\s*(.*)", content)
+                        if goal_match:
+                            goal = goal_match.group(1).strip()
+                            if goal and goal != "Chat":
+                                title = goal[:60] + ("…" if len(goal) > 60 else "")
+                    except Exception:
+                        pass
+
+        created_at = s.name
+        try:
+            dt = datetime.strptime(s.name, "%Y%m%d_%H%M%S")
+            created_at = dt.isoformat()
+        except ValueError:
+            pass
+
+        result.append({
+            "id": s.name,
+            "title": title,
+            "relative_time": _relative_time(s.name),
+            "turn_count": turn_count,
+            "created_at": created_at,
+        })
+
+    return result
+
+
+def load_session_history(workspace_root: Path, session_id: str) -> list[dict]:
+    """Load and reconstruct turns for a session from disk."""
+    if not re.match(r"^[a-zA-Z0-9_\-]+$", session_id):
+        raise ValueError("Invalid session ID format")
+
+    sessions_dir = (workspace_root / ".citrine" / "sessions").resolve()
+    session_dir = (sessions_dir / session_id).resolve()
+
+    if not session_dir.is_relative_to(sessions_dir) or not session_dir.exists():
+        return []
+
+    turns_dir = session_dir / "turns"
+    if not turns_dir.exists():
+        return []
+
+    turns = sorted(list(turns_dir.glob("turn_*")))
+    if not turns:
+        return []
+
+    history_file = None
+    for turn_dir in reversed(turns):
+        candidate = turn_dir / "chat_history.json"
+        if candidate.exists():
+            history_file = candidate
+            break
+
+    if not history_file:
+        return []
+
+    try:
+        session_log = SessionLog.from_disk(history_file)
+        return reconstruct_turns_from_events(session_log.events)
+    except Exception as e:
+        logger.error("Failed to load session history for %s: %s", session_id, e)
+        return []
+
+
+def delete_session(workspace_root: Path, session_id: str) -> bool:
+    """Safely delete a session directory from disk."""
+    if not re.match(r"^[a-zA-Z0-9_\-]+$", session_id):
+        raise ValueError("Invalid session ID format")
+
+    sessions_dir = (workspace_root / ".citrine" / "sessions").resolve()
+    target_dir = (sessions_dir / session_id).resolve()
+
+    if not target_dir.is_relative_to(sessions_dir):
+        raise ValueError("Path traversal attempt detected")
+
+    if not target_dir.exists():
+        return False
+
+    shutil.rmtree(target_dir)
+    return True
 
 
 class WebSession:
@@ -64,6 +324,26 @@ class WebSession:
         self.scribe = MemoryScribe(WORKSPACE_ROOT, self.session_id)
         await self.scribe.initialize()
 
+        # If this is an existing session on disk, load its chat history
+        if self.scribe.turns_dir.exists():
+            turns = sorted(list(self.scribe.turns_dir.glob("turn_*")))
+            for turn_dir in reversed(turns):
+                history_file = turn_dir / "chat_history.json"
+                if history_file.exists():
+                    try:
+                        self.session_log = SessionLog.from_disk(history_file)
+                        if self.session_log.events:
+                            self.turn_count = self.session_log.events[-1].turn
+                            logger.info(
+                                "Loaded %d events from disk for session %s (turn %d)",
+                                len(self.session_log.events),
+                                self.session_id,
+                                self.turn_count,
+                            )
+                        break
+                    except Exception as e:
+                        logger.error("Failed to load chat_history.json for session %s: %s", self.session_id, e)
+
         self.tool_executor.bind_session(self.session_id)
 
         self.agent = ReActAgent(
@@ -84,12 +364,7 @@ class WebSession:
         logger.info("WebSession %s initialized", self.session_id)
 
     async def submit_message(self, user_input: str) -> None:
-        """Submit a user message and run the agent turn.
-
-        This is the web equivalent of CitrineOS.on_history_input_submitted +
-        run_orchestrator_turn, collapsed into a single async call (no OS
-        thread needed — we're already in an asyncio task).
-        """
+        """Submit a user message and run the agent turn."""
         assert self.agent is not None, "Session not initialized"
 
         if self.session_log.events:
@@ -117,8 +392,6 @@ class WebSession:
             self.bridge.error(f"System Error: {e}")
         finally:
             self.bridge.update_status(state="Idle")
-            # Signal that the turn is fully complete so the drain loop can
-            # flush any remaining events before waiting for the next message.
             self.bridge._put({"type": "turn_complete"})
 
     def abort(self) -> None:
@@ -133,13 +406,14 @@ class WebSession:
         """Handle slash commands server-side. Returns True if handled."""
         cmd = command.strip().lower().split(maxsplit=1)[0]
 
-        if cmd in ("/clear", "/c"):
+        if cmd in ("/clear", "/c", "/cls"):
             self.session_log = SessionLog()
             self.turn_count = 1
+            self.bridge.clear_timeline()
             self.bridge.info("Cognitive timeline cleared.")
             return True
 
-        if cmd in ("/agent",):
+        if cmd in ("/agent", "/a"):
             self._active_mode = "agent"
             self.bridge.info("Mode: Agent — full agentic execution with tools.")
             return True
@@ -149,9 +423,26 @@ class WebSession:
             self.bridge.info("Mode: Conversational — direct response, no tools.")
             return True
 
-        if cmd in ("/plan",):
+        if cmd in ("/plan", "/p"):
             self._active_mode = "plan"
             self.bridge.info("Mode: Planning — produce a structured plan before acting.")
+            return True
+
+        if cmd in ("/sidebar", "/sb"):
+            self.bridge.toggle_sidebar()
+            return True
+
+        if cmd in ("/help", "/h", "/?"):
+            help_text = (
+                "Available Slash Commands:\n"
+                "  /agent (or /a) - Switch to full agentic mode with tools\n"
+                "  /chat - Switch to conversational mode without tools\n"
+                "  /plan (or /p) - Switch to planning mode\n"
+                "  /clear (or /c) - Clear timeline & turn counter\n"
+                "  /sidebar (or /sb) - Toggle sessions sidebar\n"
+                "  /help (or /h, /?) - Show this command reference"
+            )
+            self.bridge.info(help_text)
             return True
 
         return False

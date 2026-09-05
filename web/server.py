@@ -6,14 +6,22 @@
 
 import asyncio
 import logging
+from datetime import datetime
 from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 
-from web.session import WebSession
+from src.core.commands import COMMAND_REGISTRY
+from web.session import (
+    WebSession,
+    WORKSPACE_ROOT,
+    list_sessions,
+    load_session_history,
+    delete_session,
+)
 
 logger = logging.getLogger("citrine.web.server")
 
@@ -35,6 +43,56 @@ async def serve_spa():
 # Mount static assets (JS, CSS, images) under /assets
 if FRONTEND_DIST.exists():
     app.mount("/assets", StaticFiles(directory=FRONTEND_DIST / "assets"), name="assets")
+
+
+# ── REST API: Sessions & Commands ─────────────────────────────────────────
+
+@app.get("/api/sessions")
+async def api_list_sessions():
+    """List all available past sessions with summary metadata."""
+    return {"sessions": list_sessions(WORKSPACE_ROOT)}
+
+
+@app.get("/api/sessions/{session_id}/history")
+async def api_get_session_history(session_id: str):
+    """Retrieve reconstructed turn history for a past session."""
+    try:
+        turns = load_session_history(WORKSPACE_ROOT, session_id)
+        return {"sessionId": session_id, "turns": turns}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/sessions")
+async def api_create_session():
+    """Generate a new session ID for a fresh conversation."""
+    new_id = datetime.now().strftime("%Y%m%d_%H%M%S")
+    return {"sessionId": new_id}
+
+
+@app.delete("/api/sessions/{session_id}")
+async def api_delete_session(session_id: str):
+    """Delete a past session folder from disk."""
+    try:
+        deleted = delete_session(WORKSPACE_ROOT, session_id)
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Session not found")
+        return {"success": True, "sessionId": session_id}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/commands")
+async def api_list_commands():
+    """List registered slash commands with description and aliases."""
+    return [
+        {
+            "name": cmd.name,
+            "description": cmd.description,
+            "aliases": list(cmd.aliases),
+        }
+        for cmd in COMMAND_REGISTRY
+    ]
 
 
 # ── WebSocket endpoint ───────────────────────────────────────────────────
@@ -66,11 +124,19 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
         await ws.close()
         return
 
-    # Send the session ID back so the client knows which session it's in
+    # Send the session ID and command list back so the client knows which session it's in
     await ws.send_json({
         "type": "session_init",
         "session_id": session.session_id,
         "model": session.kernel.config.get("citrine_model", "unknown"),
+        "commands": [
+            {
+                "name": cmd.name,
+                "description": cmd.description,
+                "aliases": list(cmd.aliases),
+            }
+            for cmd in COMMAND_REGISTRY
+        ],
     })
 
     # Two concurrent tasks:

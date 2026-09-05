@@ -3,8 +3,22 @@
 
 // ── Server → Client Events ─────────────────────────────────────────────
 
+export interface SlashCommandDef {
+  name: string
+  description: string
+  aliases: string[]
+}
+
+export interface SessionItemInfo {
+  id: string
+  title: string
+  relative_time: string
+  turn_count: number
+  created_at: string
+}
+
 export type ServerEvent =
-  | { type: 'session_init'; session_id: string; model: string }
+  | { type: 'session_init'; session_id: string; model: string; commands?: SlashCommandDef[] }
   | { type: 'block_start'; title: string; kind: string; style: string }
   | { type: 'chunk'; text: string }
   | { type: 'block_end' }
@@ -21,6 +35,8 @@ export type ServerEvent =
   | { type: 'set_turn'; turn_id: string; skill: string }
   | { type: 'telemetry'; telemetry: Record<string, unknown> }
   | { type: 'directory_tree'; path: string; content: string }
+  | { type: 'clear_timeline' }
+  | { type: 'toggle_sidebar' }
   | { type: 'error'; text: string }
 
 // ── Client → Server Messages ────────────────────────────────────────────
@@ -105,12 +121,18 @@ export interface SessionState {
   toolBudget: ToolBudgetState
   connected: boolean
   agentBusy: boolean
+  commands: SlashCommandDef[]
+  activeMode: 'agent' | 'chat' | 'plan'
 }
 
 // ── Reducer Actions ─────────────────────────────────────────────────────
 
 export type SessionAction =
-  | { type: 'CONNECTED'; sessionId: string; model: string }
+  | { type: 'CONNECTED'; sessionId: string; model: string; commands?: SlashCommandDef[] }
   | { type: 'DISCONNECTED' }
   | { type: 'USER_MESSAGE'; content: string }
   | { type: 'SERVER_EVENT'; event: ServerEvent }
+  | { type: 'LOAD_SESSION'; sessionId: string; turns: Turn[] }
+  | { type: 'CLEAR_TIMELINE' }
+  | { type: 'SET_COMMANDS'; commands: SlashCommandDef[] }
+  | { type: 'SET_MODE'; mode: 'agent' | 'chat' | 'plan' }

@@ -12,6 +12,8 @@ export const initialState: SessionState = {
   toolBudget: { used: 0, total: 15 },
   connected: false,
   agentBusy: false,
+  commands: [],
+  activeMode: 'agent',
 }
 
 function createEmptyTurn(turnNumber: number, userMessage: string): Turn {
@@ -68,9 +70,19 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
         ...state,
         sessionId: event.session_id,
         model: event.model,
+        commands: event.commands || state.commands,
         connected: true,
         status: { ...state.status, state: 'Idle' },
       }
+
+    case 'clear_timeline':
+      return {
+        ...state,
+        turns: [],
+      }
+
+    case 'toggle_sidebar':
+      return state
 
     case 'turn_start':
       // The turn was already created in USER_MESSAGE; just mark agent as busy
@@ -172,15 +184,26 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
     }
 
     case 'turn_response':
-      return updateCurrentTurn(state, (turn) => ({
-        ...turn,
-        workGroup: { ...turn.workGroup, finalized: true },
-        response: {
-          content: event.content,
-          title: event.title,
-          nextSteps: event.next_steps || [],
-        },
-      }))
+      return updateCurrentTurn(state, (turn) => {
+        const trimmedResponse = event.content.trim()
+        const blocks = turn.workGroup.blocks.filter((b) => {
+          if (b.kind !== 'agent') return true
+          const trimmedBlock = b.content.trim()
+          if (trimmedBlock === trimmedResponse) return false
+          // Strip raw tool call wrappers or final_answer JSON that may have streamed into an agent block
+          if (trimmedBlock.includes('final_answer')) return false
+          return true
+        })
+        return {
+          ...turn,
+          workGroup: { ...turn.workGroup, blocks, finalized: true },
+          response: {
+            content: event.content,
+            title: event.title,
+            nextSteps: event.next_steps || [],
+          },
+        }
+      })
 
     case 'turn_complete':
       return { ...state, agentBusy: false }
@@ -231,7 +254,6 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
       })
 
     case 'set_turn':
-      // Could update a skill display — for now, just pass through
       return state
 
     default:
@@ -247,6 +269,7 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
         connected: true,
         sessionId: action.sessionId,
         model: action.model,
+        commands: action.commands || state.commands,
         status: { ...state.status, state: 'Idle' },
       }
 
@@ -267,6 +290,32 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
         agentBusy: true,
       }
     }
+
+    case 'LOAD_SESSION':
+      return {
+        ...state,
+        sessionId: action.sessionId,
+        turns: action.turns,
+        agentBusy: false,
+      }
+
+    case 'CLEAR_TIMELINE':
+      return {
+        ...state,
+        turns: [],
+      }
+
+    case 'SET_COMMANDS':
+      return {
+        ...state,
+        commands: action.commands,
+      }
+
+    case 'SET_MODE':
+      return {
+        ...state,
+        activeMode: action.mode,
+      }
 
     case 'SERVER_EVENT':
       return handleServerEvent(state, action.event)

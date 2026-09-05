@@ -55,6 +55,14 @@ class WebUIBridge:
     def error(self, msg: str) -> None:
         self._put({"type": "notice", "text": msg, "level": "error"})
 
+    def clear_timeline(self) -> None:
+        """Signal the frontend to clear its visual timeline."""
+        self._put({"type": "clear_timeline"})
+
+    def toggle_sidebar(self) -> None:
+        """Signal the frontend to toggle the session sidebar."""
+        self._put({"type": "toggle_sidebar"})
+
     # ── Status updates ───────────────────────────────────────────────────
 
     def update_status(self, state: Optional[str] = None, tps: Optional[float] = None, ctx_pct: Optional[float] = None) -> None:

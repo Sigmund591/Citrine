@@ -1,24 +1,109 @@
 // Citrine Web UI — Main App Component
-// Assembles StatusBar + ChatTimeline + PromptBar and wires up the WebSocket.
+// Assembles Header + SessionSidebar + ChatTimeline + StatusBar + PromptBar + CommandPalette.
 
-import { useReducer, useCallback } from 'react'
+import { useReducer, useCallback, useState, useEffect } from 'react'
 import { sessionReducer, initialState } from './reducer'
 import { useSocket } from './hooks/useSocket'
 import ChatTimeline from './components/ChatTimeline'
 import PromptBar from './components/PromptBar'
 import StatusBar from './components/StatusBar'
+import SessionSidebar from './components/SessionSidebar'
+import CommandPalette from './components/CommandPalette'
 
 export default function App() {
   const [state, dispatch] = useReducer(sessionReducer, initialState)
-  const { send } = useSocket({ dispatch })
+  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [paletteOpen, setPaletteOpen] = useState(false)
+
+  // Determine initial session ID from URL query params
+  const initialSessionId = new URLSearchParams(window.location.search).get('session_id') || undefined
+  const [currentSessionId, setCurrentSessionId] = useState<string | undefined>(initialSessionId)
+
+  const { send } = useSocket({ sessionId: currentSessionId, dispatch })
+
+  // Load history if launched with an existing session_id
+  useEffect(() => {
+    if (initialSessionId) {
+      fetch(`/api/sessions/${encodeURIComponent(initialSessionId)}/history`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data && data.turns) {
+            dispatch({ type: 'LOAD_SESSION', sessionId: initialSessionId, turns: data.turns })
+          }
+        })
+        .catch((err) => console.error('[Citrine] Failed to load initial session:', err))
+    }
+  }, [initialSessionId])
+
+  // Global keyboard shortcuts (Ctrl+B, Ctrl+K, Ctrl+P)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+        e.preventDefault()
+        setSidebarOpen((prev) => !prev)
+      }
+      if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'k' || e.key.toLowerCase() === 'p')) {
+        e.preventDefault()
+        setPaletteOpen((prev) => !prev)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [])
+
+  const handleSelectSession = useCallback(async (sessionId: string) => {
+    try {
+      const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/history`)
+      if (res.ok) {
+        const data = await res.json()
+        dispatch({ type: 'LOAD_SESSION', sessionId, turns: data.turns || [] })
+      }
+    } catch (err) {
+      console.error('[Citrine] Failed to load session history:', err)
+    }
+    setCurrentSessionId(sessionId)
+    const url = new URL(window.location.href)
+    url.searchParams.set('session_id', sessionId)
+    window.history.replaceState(null, '', url.toString())
+  }, [])
+
+  const handleNewSession = useCallback(async () => {
+    try {
+      const res = await fetch('/api/sessions', { method: 'POST' })
+      if (res.ok) {
+        const data = await res.json()
+        const newId = data.sessionId
+        setCurrentSessionId(newId)
+        dispatch({ type: 'LOAD_SESSION', sessionId: newId, turns: [] })
+        const url = new URL(window.location.href)
+        url.searchParams.set('session_id', newId)
+        window.history.replaceState(null, '', url.toString())
+      }
+    } catch (err) {
+      console.error('[Citrine] Failed to create new session:', err)
+    }
+  }, [])
 
   const handleSubmit = useCallback(
     (content: string) => {
-      // If it's a slash command, send as command
+      // Check for slash commands
       if (content.startsWith('/')) {
+        const cmd = content.toLowerCase().split(' ')[0]
+        if (cmd === '/clear' || cmd === '/c') {
+          dispatch({ type: 'CLEAR_TIMELINE' })
+        } else if (cmd === '/sidebar' || cmd === '/sb') {
+          setSidebarOpen((prev) => !prev)
+        } else if (cmd === '/agent' || cmd === '/a') {
+          dispatch({ type: 'SET_MODE', mode: 'agent' })
+        } else if (cmd === '/chat') {
+          dispatch({ type: 'SET_MODE', mode: 'chat' })
+        } else if (cmd === '/plan' || cmd === '/p') {
+          dispatch({ type: 'SET_MODE', mode: 'plan' })
+        }
         send({ type: 'command', command: content })
         return
       }
+
       // Optimistically add the user message to the timeline
       dispatch({ type: 'USER_MESSAGE', content })
       send({ type: 'user_message', content })
@@ -39,25 +124,96 @@ export default function App() {
   )
 
   return (
-    <div className="flex flex-col h-screen bg-bg">
-      {/* Chat timeline — takes up all available space */}
-      <ChatTimeline turns={state.turns} onNextStep={handleNextStep} />
-
-      {/* Status bar */}
-      <StatusBar
-        status={state.status}
-        toolBudget={state.toolBudget}
-        connected={state.connected}
-        agentBusy={state.agentBusy}
-        model={state.model}
+    <div className="flex h-screen bg-bg overflow-hidden">
+      {/* Session Management Sidebar */}
+      <SessionSidebar
+        isOpen={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+        activeSessionId={state.sessionId || currentSessionId || null}
+        onSelectSession={handleSelectSession}
+        onNewSession={handleNewSession}
       />
 
-      {/* Prompt bar */}
-      <PromptBar
-        onSubmit={handleSubmit}
-        onAbort={handleAbort}
-        disabled={!state.connected || state.agentBusy}
-        agentBusy={state.agentBusy}
+      {/* Main chat column */}
+      <div className="flex-1 flex flex-col h-full min-w-0">
+        {/* Top Header Bar */}
+        <header className="flex items-center justify-between px-3 py-2 bg-surface/90 border-b border-rule backdrop-blur-sm z-20">
+          <div className="flex items-center space-x-2.5">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen((prev) => !prev)}
+              title="Toggle Sessions Sidebar (Ctrl+B)"
+              className="p-1.5 rounded-md hover:bg-surface-hover text-dim hover:text-text-bright transition-colors"
+            >
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h7" />
+              </svg>
+            </button>
+
+            <div className="flex items-center space-x-2">
+              <span className="font-bold text-sm tracking-tight text-text-bright flex items-center gap-1.5">
+                <span className="text-primary font-mono text-base">◆</span> Citrine
+              </span>
+              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-bright text-accent border border-rule-subtle uppercase">
+                {state.activeMode}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center space-x-2">
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              className="flex items-center space-x-2 px-2.5 py-1 rounded bg-bg/70 hover:bg-surface-hover text-dim hover:text-text border border-rule-subtle text-xs transition-colors"
+              title="Open Command Palette (Ctrl+K)"
+            >
+              <span className="text-xs">Search commands…</span>
+              <kbd className="hidden sm:inline-block text-[10px] font-mono px-1 bg-surface rounded border border-rule">
+                ⌘K
+              </kbd>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleNewSession}
+              className="px-2.5 py-1 rounded bg-primary/15 text-primary hover:bg-primary/25 border border-primary/30 text-xs font-medium transition-colors flex items-center gap-1"
+            >
+              <span>+</span>
+              <span className="hidden sm:inline">New Chat</span>
+            </button>
+          </div>
+        </header>
+
+        {/* Chat timeline — takes up all available space */}
+        <ChatTimeline turns={state.turns} onNextStep={handleNextStep} />
+
+        {/* Status bar */}
+        <StatusBar
+          status={state.status}
+          toolBudget={state.toolBudget}
+          connected={state.connected}
+          agentBusy={state.agentBusy}
+          model={state.model}
+        />
+
+        {/* Prompt bar with integrated slash hints */}
+        <PromptBar
+          onSubmit={handleSubmit}
+          onAbort={handleAbort}
+          disabled={!state.connected || state.agentBusy}
+          agentBusy={state.agentBusy}
+          commands={state.commands}
+        />
+      </div>
+
+      {/* Command Palette Modal (Ctrl+K / Ctrl+P) */}
+      <CommandPalette
+        isOpen={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        commands={state.commands}
+        onRunCommand={handleSubmit}
+        onNewSession={handleNewSession}
+        onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
       />
     </div>
   )
