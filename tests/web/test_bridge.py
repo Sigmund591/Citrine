@@ -1,0 +1,173 @@
+# Citrine v0.2.0
+# tests/web/test_bridge.py
+# Purpose: Verify that WebUIBridge translates every AgentUIBridge method
+#          into the correct JSON event shape.
+
+import asyncio
+import pytest
+from web.bridge import WebUIBridge
+
+
+@pytest.fixture
+def bridge():
+    return WebUIBridge()
+
+
+class TestNotifications:
+    def test_info(self, bridge: WebUIBridge):
+        bridge.info("hello")
+        event = bridge.drain_nowait()
+        assert event == {"type": "notice", "text": "hello", "level": "info"}
+
+    def test_warn(self, bridge: WebUIBridge):
+        bridge.warn("careful")
+        event = bridge.drain_nowait()
+        assert event == {"type": "notice", "text": "careful", "level": "warning"}
+
+    def test_error(self, bridge: WebUIBridge):
+        bridge.error("oops")
+        event = bridge.drain_nowait()
+        assert event == {"type": "notice", "text": "oops", "level": "error"}
+
+
+class TestStatusUpdates:
+    def test_update_status_state(self, bridge: WebUIBridge):
+        bridge.update_status(state="Thinking")
+        event = bridge.drain_nowait()
+        assert event["type"] == "status"
+        assert event["state"] == "Thinking"
+
+    def test_update_status_tps(self, bridge: WebUIBridge):
+        bridge.update_status(tps=42.678)
+        event = bridge.drain_nowait()
+        assert event["type"] == "status"
+        assert event["tps"] == 42.7
+
+    def test_set_turn(self, bridge: WebUIBridge):
+        bridge.set_turn("turn_001", "code-review")
+        event = bridge.drain_nowait()
+        assert event == {"type": "set_turn", "turn_id": "turn_001", "skill": "code-review"}
+
+    def test_update_tool_budget(self, bridge: WebUIBridge):
+        bridge.update_tool_budget(5, 15)
+        event = bridge.drain_nowait()
+        assert event == {"type": "tool_budget", "used": 5, "total": 15}
+
+
+class TestTurnLifecycle:
+    def test_prepare_turn(self, bridge: WebUIBridge):
+        bridge.prepare_turn(turn_number=3)
+        event = bridge.drain_nowait()
+        assert event == {"type": "turn_start", "turn_number": 3}
+
+    def test_present_turn_response(self, bridge: WebUIBridge):
+        bridge.present_turn_response("Here's the answer.", title="model-x", next_steps=["Do X", "Do Y"])
+        event = bridge.drain_nowait()
+        assert event["type"] == "turn_response"
+        assert event["content"] == "Here's the answer."
+        assert event["title"] == "model-x"
+        assert event["next_steps"] == ["Do X", "Do Y"]
+
+    def test_present_turn_response_defaults(self, bridge: WebUIBridge):
+        bridge.present_turn_response("Answer")
+        event = bridge.drain_nowait()
+        assert event["title"] == "Agent"
+        assert event["next_steps"] == []
+
+
+class TestToolTerminals:
+    def test_create_streaming_terminal(self, bridge: WebUIBridge):
+        bridge.create_streaming_terminal("call_abc", "read_file", "src/main.py")
+        event = bridge.drain_nowait()
+        assert event == {
+            "type": "tool_start",
+            "tool_call_id": "call_abc",
+            "name": "read_file",
+            "target": "src/main.py",
+        }
+
+    def test_stream_to_terminal(self, bridge: WebUIBridge):
+        bridge.stream_to_terminal("call_abc", "file contents here")
+        event = bridge.drain_nowait()
+        assert event == {
+            "type": "tool_stdout",
+            "tool_call_id": "call_abc",
+            "text": "file contents here",
+        }
+
+    def test_print_tool_call(self, bridge: WebUIBridge):
+        bridge.print_tool_call("read_file", "src/main.py", "success", "call_abc")
+        event = bridge.drain_nowait()
+        assert event == {
+            "type": "tool_end",
+            "name": "read_file",
+            "target": "src/main.py",
+            "status": "success",
+            "tool_call_id": "call_abc",
+        }
+
+
+class TestStreamingPanels:
+    def test_stream_begin(self, bridge: WebUIBridge):
+        bridge.stream_begin("Thinking", kind="thinking", style="dim")
+        event = bridge.drain_nowait()
+        assert event == {"type": "block_start", "title": "Thinking", "kind": "thinking", "style": "dim"}
+
+    def test_stream_chunk(self, bridge: WebUIBridge):
+        bridge.stream_chunk("Hello ")
+        event = bridge.drain_nowait()
+        assert event == {"type": "chunk", "text": "Hello "}
+
+    def test_stream_finalize(self, bridge: WebUIBridge):
+        bridge.stream_finalize()
+        event = bridge.drain_nowait()
+        assert event == {"type": "block_end"}
+
+
+class TestMiscellaneous:
+    def test_end_work_group(self, bridge: WebUIBridge):
+        bridge.end_work_group()
+        event = bridge.drain_nowait()
+        assert event == {"type": "work_group_end"}
+
+    def test_print_directory_tree(self, bridge: WebUIBridge):
+        bridge.print_directory_tree("/home/user/project", "src/\n  main.py\n  utils.py")
+        event = bridge.drain_nowait()
+        assert event["type"] == "directory_tree"
+        assert event["path"] == "/home/user/project"
+        assert "main.py" in event["content"]
+
+    def test_print_simple_telemetry(self, bridge: WebUIBridge):
+        bridge.print_simple_telemetry({"tps": 12.5, "duration": 3.2})
+        event = bridge.drain_nowait()
+        assert event["type"] == "telemetry"
+        assert event["telemetry"]["tps"] == 12.5
+
+    def test_queue_empty_returns_none(self, bridge: WebUIBridge):
+        assert bridge.drain_nowait() is None
+
+
+class TestStatusContextManager:
+    def test_status_pushes_and_pops(self, bridge: WebUIBridge):
+        bridge.update_status(state="Idle")
+        bridge.drain_nowait()  # consume the Idle event
+
+        with bridge.status("Indexing"):
+            ev1 = bridge.drain_nowait()
+            assert ev1["state"] == "Indexing"
+
+        ev2 = bridge.drain_nowait()
+        assert ev2["state"] == "Idle"
+
+
+class TestAsyncDrain:
+    @pytest.mark.asyncio
+    async def test_drain_blocks_until_event(self, bridge: WebUIBridge):
+        async def _put_later():
+            await asyncio.sleep(0.05)
+            bridge.info("delayed")
+
+        asyncio.create_task(_put_later())
+        event = await bridge.drain()
+        assert event["type"] == "notice"
+        assert event["text"] == "delayed"

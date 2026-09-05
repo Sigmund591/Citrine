@@ -22,6 +22,8 @@ dependencies = [
     "ddgs>=9.14.0",              # Web search
     "mcp>=1.28.1",
     "fastapi>=0.100.0",          # Required at runtime by litellm's MCP response handler
+    "uvicorn>=0.30.0",            # ASGI server for web UI
+    "websockets>=12.0",           # WebSocket support for uvicorn
     "orjson>=3.11.9",
 ]
 

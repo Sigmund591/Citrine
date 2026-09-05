@@ -40,4 +40,8 @@ Plan.md
 *.diff
 /archived/*
 /evals/results/*
-/evals/traces/* 
+/evals/traces/*
+
+# Web Frontend
+web/frontend/node_modules/
+web/frontend/dist/
