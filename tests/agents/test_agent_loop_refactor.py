@@ -1,0 +1,190 @@
+# tests/agents/test_agent_loop_refactor.py
+# Purpose: Regression tests for agent loop error finalization, hot path imports,
+#          UI budget synchronization, and mid-batch final_answer precedence.
+
+import json
+import pytest
+from unittest.mock import AsyncMock, MagicMock, patch
+from pathlib import Path
+
+from src.agents.agent_loop import ReActAgent, TurnBudget
+from src.agents.session_log import SessionLog
+from src.agents.stagnation import StagnationDetector
+
+TS = "2026-09-05 00:00:00"
+
+
+def _make_agent() -> ReActAgent:
+    kernel = MagicMock()
+    kernel.config = {"citrine_model": "test-model"}
+    ui = MagicMock()
+    scribe = MagicMock()
+    scribe.session_id = "test-session"
+    scribe.write_turn = AsyncMock()
+    scribe.log_raw_request = AsyncMock()
+    tool_registry = MagicMock()
+    return ReActAgent(
+        kernel=kernel,
+        ui=ui,
+        scribe=scribe,
+        tool_registry=tool_registry,
+    )
+
+
+@pytest.mark.asyncio
+async def test_final_answer_honored_when_budget_exhausted():
+    """final_answer must be honored even if budget.is_exhausted(iteration) is True."""
+    agent = _make_agent()
+    session_log = SessionLog()
+    budget = TurnBudget(soft_limit=1, hard_limit=1)
+    budget.force_exhaust()  # hard limit reached
+    stagnation = StagnationDetector()
+
+    tool_calls = [
+        {
+            "id": "call_exhausted",
+            "type": "function",
+            "function": {"name": "file_system_op", "arguments": "{}"},
+        },
+        {
+            "id": "call_fa",
+            "type": "function",
+            "function": {
+                "name": "final_answer",
+                "arguments": json.dumps({"content": "Terminal answer delivered."}),
+            },
+        },
+    ]
+
+    # Dispatch tool calls on iteration 0 where budget is exhausted
+    is_final_answer, budget_blown, any_errors = await agent._dispatch_tool_calls(
+        session_log=session_log,
+        tool_calls=tool_calls,
+        clean_text="",
+        budget=budget,
+        stagnation=stagnation,
+        iteration=0,
+        timestamp=TS,
+        current_turn=1,
+        turn_id="turn-1",
+    )
+
+    # First tool aborted due to exhausted budget
+    tool_events = [e for e in session_log.events if e.kind == "tool"]
+    assert len(tool_events) == 2
+    assert "[TOOL ERROR] Absolute tool budget exceeded" in tool_events[0].content
+    assert tool_events[0].name == "file_system_op"
+
+    # Second tool (final_answer) was processed and delivered, NOT aborted!
+    assert tool_events[1].name == "final_answer"
+    assert is_final_answer is True
+
+    assistant_events = [e for e in session_log.events if e.kind == "assistant" and e.content]
+    assert len(assistant_events) == 1
+    assert assistant_events[0].content == "Terminal answer delivered."
+
+
+@pytest.mark.asyncio
+async def test_execute_turn_single_write_turn_on_exception():
+    """execute_turn must invoke scribe.write_turn exactly once even when run_loop raises an unhandled error."""
+    agent = _make_agent()
+    session_log = SessionLog()
+    prompt_builder = MagicMock()
+
+    with patch("src.agents.agent_loop.bootstrap_turn") as mock_bootstrap:
+        setup_mock = MagicMock()
+        setup_mock.turn_id = "test-turn-id"
+        setup_mock.turn_dir = Path("/tmp/citrine_test_turn")
+        setup_mock.system_content = "system"
+        mock_bootstrap.return_value = setup_mock
+
+        # Make run_loop crash
+        agent.run_loop = AsyncMock(side_effect=RuntimeError("Simulated loop crash"))
+
+        with patch("src.agents.agent_loop.TelemetryEmitter") as mock_telemetry_cls:
+            mock_telemetry = MagicMock()
+            mock_telemetry_cls.return_value = mock_telemetry
+
+            with pytest.raises(RuntimeError, match="Simulated loop crash"):
+                await agent.execute_turn(
+                    session_log=session_log,
+                    prompt_builder=prompt_builder,
+                    turn_count=1,
+                    workspace_root=Path("/tmp"),
+                    install_dir=Path("/tmp"),
+                )
+
+            # write_turn called exactly once in finally block even when run_loop raises
+            assert agent.scribe.write_turn.call_count == 1
+            mock_telemetry.emit.assert_any_call("TURN_END")
+
+
+@pytest.mark.asyncio
+async def test_run_loop_internal_exception_single_write_turn():
+    """When an unhandled exception occurs inside run_loop, it recovers gracefully and write_turn is called once."""
+    agent = _make_agent()
+    session_log = SessionLog()
+    prompt_builder = MagicMock()
+
+    with patch("src.agents.agent_loop.bootstrap_turn") as mock_bootstrap:
+        setup_mock = MagicMock()
+        setup_mock.turn_id = "test-turn-id"
+        setup_mock.turn_dir = Path("/tmp/citrine_test_turn")
+        setup_mock.system_content = "system"
+        mock_bootstrap.return_value = setup_mock
+
+        # Make streaming crash inside run_loop
+        agent.stream_handler.stream_response = AsyncMock(side_effect=RuntimeError("Stream failure"))
+
+        with patch("src.agents.agent_loop.TelemetryEmitter") as mock_telemetry_cls:
+            mock_telemetry = MagicMock()
+            mock_telemetry_cls.return_value = mock_telemetry
+
+            await agent.execute_turn(
+                session_log=session_log,
+                prompt_builder=prompt_builder,
+                turn_count=1,
+                workspace_root=Path("/tmp"),
+                install_dir=Path("/tmp"),
+            )
+
+            # run_loop handled crash recovery, emitted AGENT_LOOP_ERROR, and write_turn was called once
+            mock_telemetry.emit.assert_any_call("AGENT_LOOP_ERROR", error="Stream failure")
+            assert agent.scribe.write_turn.call_count == 1
+            mock_telemetry.emit.assert_any_call("TURN_END")
+
+
+@pytest.mark.asyncio
+async def test_render_tool_error_budget_synchronization():
+    """_render_tool_error passes the already-incremented budget.tools_used to the UI."""
+    agent = _make_agent()
+    session_log = SessionLog()
+    budget = TurnBudget(soft_limit=15, hard_limit=30, tools_used=3)
+    stagnation = StagnationDetector()
+
+    tool_calls = [
+        {
+            "id": "err_call_1",
+            "type": "function",
+            "function": {"name": "bad_json_tool", "arguments": "{malformed"},
+            "_citrine_error": "Malformed JSON",
+        }
+    ]
+
+    _, _, any_errors = await agent._dispatch_tool_calls(
+        session_log=session_log,
+        tool_calls=tool_calls,
+        clean_text="",
+        budget=budget,
+        stagnation=stagnation,
+        iteration=0,
+        timestamp=TS,
+        current_turn=1,
+        turn_id="turn-1",
+    )
+
+    assert any_errors is True
+    # budget.tools_used was incremented from 3 to 4
+    assert budget.tools_used == 4
+    # The UI was notified with (4, 15), matching budget.tools_used exactly
+    agent.ui.update_tool_budget.assert_called_with(4, 15)

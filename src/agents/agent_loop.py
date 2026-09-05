@@ -6,6 +6,8 @@
 
 import json
 import asyncio
+import time
+import re
 from datetime import datetime
 from typing import Any, Optional
 
@@ -23,11 +25,13 @@ from src.agents.streaming import StreamHandler  # noqa: E402
 from src.agents.session_log import SessionLog
 from src.agents.turn_bootstrap import bootstrap_turn  # noqa: E402
 from src.agents.stagnation import StagnationDetector  # noqa: E402
-from src.kernel.tool_parser import sanitize_json_arguments  # noqa: E402
+from src.kernel.tool_parser import sanitize_json_arguments, extract_xml_tools  # noqa: E402
 
 
 from src.agents.interfaces import AgentUIBridge  # noqa: E402
 from dataclasses import dataclass
+
+_LINES_SUFFIX_RE = re.compile(r"\s*\(Lines.*?\)$")
 
 @dataclass
 class TurnBudget:
@@ -162,19 +166,20 @@ class ReActAgent:
 
         self.ui.set_turn(setup.turn_id, "")
 
-        await self.run_loop(
-            setup.turn_id,
-            setup.turn_dir,
-            user_goal,
-            telemetry,
-            session_log,
-            setup.system_content,
-            active_mode=active_mode,
-        )
-
-        # Finalize turn (single write at turn end instead of per-tool-call)
-        await self.scribe.write_turn(setup.turn_dir, setup.turn_id, user_goal, session_log)
-        telemetry.emit("TURN_END")
+        try:
+            await self.run_loop(
+                setup.turn_id,
+                setup.turn_dir,
+                user_goal,
+                telemetry,
+                session_log,
+                setup.system_content,
+                active_mode=active_mode,
+            )
+        finally:
+            # Finalize turn (single write at turn end instead of per-tool-call)
+            await self.scribe.write_turn(setup.turn_dir, setup.turn_id, user_goal, session_log)
+            telemetry.emit("TURN_END")
 
 
 
@@ -319,7 +324,6 @@ class ReActAgent:
                     clean_text,
                 ) = await self.stream_handler.stream_response(request)
 
-                from src.kernel.tool_parser import extract_xml_tools
                 tool_calls, clean_text, thinking = extract_xml_tools(
                     clean_text, thinking, tool_calls
                 )
@@ -394,10 +398,6 @@ class ReActAgent:
             self.ui.end_work_group()
             self.ui.error(f"Chat Error: {e}")
             telemetry.emit("AGENT_LOOP_ERROR", error=str(e))
-            try:
-                await self.scribe.write_turn(turn_dir, turn_id, user_goal, session_log)
-            except Exception:
-                pass
             return
 
     def _prepare_iteration_messages(
@@ -464,8 +464,19 @@ class ReActAgent:
         budget_blown = False
 
         for tc in tool_calls:
+            tool_name = tc.get("function", {}).get("name", "unknown") if isinstance(tc, dict) else "unknown"
+            arguments_raw = tc.get("function", {}).get("arguments", "{}") if isinstance(tc, dict) else "{}"
+
+            # final_answer is the terminal contract deliverable — always honor it immediately,
+            # even if preceding tool calls in the same batch exhausted the budget.
+            if tool_name == "final_answer":
+                self._handle_final_answer(
+                    arguments_raw, session_log, timestamp, current_turn, tc.get("id")
+                )
+                is_final_answer = True
+                break
+
             if budget.is_exhausted(iteration):
-                tool_name = tc.get("function", {}).get("name", "unknown") if isinstance(tc, dict) else "unknown"
                 err_msg = "[TOOL ERROR] Absolute tool budget exceeded. Call aborted."
 
                 session_log.append("tool", err_msg, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"))
@@ -474,31 +485,20 @@ class ReActAgent:
                 continue
 
             if tc.get("_citrine_error"):
-                tool_name = tc.get("function", {}).get("name", "unknown")
                 tool_result = tc["_citrine_error"]
+                budget.use_tool()
                 self._render_tool_error(tc.get("id", ""), tool_name, "JSON Parse", tool_result, budget)
                 any_errors = True
-                budget.use_tool()
                 self._append_tool_error(session_log, tc, tool_name, tool_result, timestamp, current_turn)
                 continue
                 
             if tc.get("type") == "error":
                 tool_result = f"[TOOL ERROR] {tc.get('error')}"
+                budget.use_tool()
                 self._render_tool_error(tc.get("id", ""), "system_parser", "Syntax", tool_result, budget)
                 any_errors = True
-                budget.use_tool()
                 self._append_tool_error(session_log, tc, "system_parser", tool_result, timestamp, current_turn)
                 continue
-
-            tool_name = tc.get("function", {}).get("name", "")
-            arguments_raw = tc.get("function", {}).get("arguments", "{}")
-
-            if tool_name == "final_answer":
-                self._handle_final_answer(
-                    arguments_raw, session_log, timestamp, current_turn, tc.get("id")
-                )
-                is_final_answer = True
-                break
 
             result_compact, unlocked_now, is_error, target, elapsed_ms = await self._execute_single_tool_call(
                 tc, tool_name, arguments_raw, budget, stagnation, telemetry, turn_id
@@ -538,7 +538,6 @@ class ReActAgent:
         self.ui.update_status(state=f"Executing {tool_name}")
         self.ui.create_streaming_terminal(tc.get("id", ""), tool_name, target)
 
-        import time
         start_time = time.perf_counter()
         tool_result = self.tool_registry.dispatch(tool_name, arguments_raw)  # type: ignore
         if asyncio.iscoroutine(tool_result):
@@ -674,12 +673,11 @@ class ReActAgent:
         self.ui.create_streaming_terminal(call_id, tool_name, target)
         self.ui.stream_to_terminal(call_id, result_text)
         self.ui.print_tool_call(tool_name, target, "error", tool_call_id=call_id)
-        self.ui.update_tool_budget(budget.tools_used + 1, budget.soft_limit)
+        self.ui.update_tool_budget(budget.tools_used, budget.soft_limit)
 
     def _render_special_tool_ui(self, tool_name: str, target: str, status: str, result: str, arguments_raw: Any, turn_id: str) -> None:
         """Post-tool decoration: skill label updates and directory trees."""
-        import re
-        target_clean = re.sub(r"\s*\(Lines.*?\)$", "", target)
+        target_clean = _LINES_SUFFIX_RE.sub("", target)
 
         if status == "success":
             skill_name = self._detect_skill_name(tool_name, target_clean)
