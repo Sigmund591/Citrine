@@ -15,6 +15,9 @@ from src.core.schemas import TurnEvent
 from src.utils import llm_utils
 
 
+import yaml
+
+
 class MemoryScribe:
     def __init__(self, workspace_root: Path, session_id: str):
         self.workspace_root = Path(workspace_root)
@@ -61,11 +64,41 @@ class MemoryScribe:
         MemoryScribe.rebuild_memory_index(self.global_memory_dir, self.staging_dirs)
 
     @staticmethod
+    def parse_frontmatter(content: str) -> tuple[dict[str, Any], str]:
+        """Extract YAML frontmatter and body from a markdown document.
+
+        Supports Google's Open Knowledge Format (OKF).
+        Returns a tuple of (metadata_dict, body_text). If no valid frontmatter
+        exists or YAML parsing fails, metadata_dict is empty and body_text is
+        the original content.
+        """
+        stripped = content.strip()
+        if not stripped.startswith("---"):
+            return {}, content
+
+        parts = stripped.split("---", 2)
+        if len(parts) < 3:
+            return {}, content
+
+        frontmatter_raw = parts[1]
+        body = parts[2].lstrip("\r\n")
+
+        try:
+            data = yaml.safe_load(frontmatter_raw)
+            if isinstance(data, dict):
+                return data, body
+        except Exception:
+            pass
+
+        return {}, content
+
+    @staticmethod
     def rebuild_memory_index(global_memory_dir: Path, staging_dirs: list[str]) -> None:
         """Dynamically rebuilds MEMORY.md as an index of the staging dirs.
 
-        Can be called without a MemoryScribe instance — only needs the memory
-        directory path and the list of staging subdirectory names.
+        Supports OKF-compliant concept documents with YAML frontmatter (type,
+        title, description, tags), while retaining robust fallback extraction
+        for legacy Markdown documents without frontmatter.
         """
         lines = [
             "# Citrine Memory Index",
@@ -82,32 +115,55 @@ class MemoryScribe:
                 if md_files:
                     lines.append(f"## {folder.capitalize()} (.citrine/memory/{folder}/)")
                     for f in md_files:
+                        rel_path = f.relative_to(folder_path)
+                        full_rel_path = f".citrine/memory/{folder}/{rel_path}"
                         try:
-                            rel_path = f.relative_to(folder_path)
-                            full_rel_path = f".citrine/memory/{folder}/{rel_path}"
                             content = f.read_text(encoding="utf-8").strip()
-                            content_lines = [
-                                l.strip() for l in content.split("\n") if l.strip()
-                            ]
-                            title = (
-                                content_lines[0].strip("# ").strip()
-                                if content_lines
-                                else ""
-                            )
-                            # Extract a summary: first non-heading, non-frontmatter line
+                            meta, body = MemoryScribe.parse_frontmatter(content)
+
+                            # 1. Determine Title
+                            title = ""
+                            if meta.get("title"):
+                                title = str(meta["title"]).strip()
+                            if not title:
+                                # Fallback: scan body for first markdown header
+                                search_text = body if body else content
+                                for line in search_text.splitlines():
+                                    trimmed = line.strip()
+                                    if trimmed.startswith("#"):
+                                        title = trimmed.lstrip("# ").strip()
+                                        break
+                            if not title:
+                                title = f.stem.replace("_", " ").title()
+
+                            # 2. Determine Summary/Description
                             summary = ""
-                            for cl in content_lines[1:]:
-                                if not cl.startswith("#") and not cl.startswith("---"):
-                                    summary = llm_utils.truncate_head(
-                                        cl, 120, suffix=""
-                                    )  # Cap at 120 chars
-                                    break
-                            lines.append(f"- **`{full_rel_path}`** — {title}")
+                            if meta.get("description"):
+                                summary = str(meta["description"]).strip()
+                            if not summary:
+                                # Fallback: scan body for first non-heading, non-separator line
+                                search_text = body if body else content
+                                for cl in search_text.splitlines():
+                                    cl = cl.strip()
+                                    if cl and not cl.startswith("#") and not cl.startswith("---"):
+                                        summary = llm_utils.truncate_head(
+                                            cl, 120, suffix=""
+                                        )  # Cap at 120 chars
+                                        break
+
+                            # 3. Format Entry (Option A: OKF Type badge + Title + Description + Tags)
+                            concept_type = meta.get("type")
+                            type_badge = f"`[{concept_type}]` " if concept_type else ""
+
+                            lines.append(f"- **`{full_rel_path}`** {type_badge}— {title}".strip())
                             if summary:
                                 lines.append(f"  _{summary}_")
+
+                            tags = meta.get("tags")
+                            if tags and isinstance(tags, list):
+                                tag_str = ", ".join(str(t) for t in tags)
+                                lines.append(f"  `tags: [{tag_str}]`")
                         except OSError:
-                            rel_path = f.relative_to(folder_path)
-                            full_rel_path = f".citrine/memory/{folder}/{rel_path}"
                             lines.append(f"- `{full_rel_path}`")
                     lines.append("")
 
@@ -118,6 +174,52 @@ class MemoryScribe:
             import logging
 
             logging.getLogger(__name__).error(f"Failed to rebuild MEMORY.md: {e}")
+
+    @staticmethod
+    def validate_okf_conformance(
+        global_memory_dir: Path, staging_dirs: list[str]
+    ) -> dict[str, Any]:
+        """Validates all markdown concepts in staging dirs against OKF conformance rules.
+
+        According to OKF §9, every concept file MUST have:
+        1. A parseable YAML frontmatter block.
+        2. A non-empty 'type' field.
+
+        Returns:
+            dict with 'conformant' (list of paths), 'non_conformant' (dict of path -> reason),
+            'total_files', and 'conformance_rate'.
+        """
+        conformant: list[str] = []
+        non_conformant: dict[str, str] = {}
+        total = 0
+
+        for folder in staging_dirs:
+            folder_path = global_memory_dir / folder
+            if folder_path.exists() and folder_path.is_dir():
+                for f in sorted(list(folder_path.rglob("*.md"))):
+                    if f.name in ("index.md", "log.md", "MEMORY.md"):
+                        continue
+                    total += 1
+                    rel_path = str(f.relative_to(global_memory_dir))
+                    try:
+                        content = f.read_text(encoding="utf-8").strip()
+                        meta, _ = MemoryScribe.parse_frontmatter(content)
+                        if not meta:
+                            non_conformant[rel_path] = "Missing or unparseable YAML frontmatter"
+                        elif not meta.get("type"):
+                            non_conformant[rel_path] = "Missing required 'type' field in frontmatter"
+                        else:
+                            conformant.append(rel_path)
+                    except Exception as e:
+                        non_conformant[rel_path] = f"Read error: {e}"
+
+        conformance_rate = (len(conformant) / total) if total > 0 else 1.0
+        return {
+            "total_files": total,
+            "conformant": conformant,
+            "non_conformant": non_conformant,
+            "conformance_rate": conformance_rate,
+        }
 
     def format_events(self, events: list) -> str:
         """Render TurnEvents as the human-readable ## Chat History block.
