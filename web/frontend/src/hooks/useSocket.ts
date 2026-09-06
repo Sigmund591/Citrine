@@ -77,8 +77,8 @@ export function useSocket({ sessionId, dispatch }: UseSocketOptions) {
     // If already connected to this session, don't drop the connection
     if (
       wsRef.current?.readyState === WebSocket.OPEN &&
-      sessionId &&
-      connectedSessionIdRef.current === sessionId
+      ((sessionId && connectedSessionIdRef.current === sessionId) ||
+       (!sessionId && connectedSessionIdRef.current !== null))
     ) {
       return
     }

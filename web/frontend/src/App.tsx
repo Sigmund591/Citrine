@@ -1,7 +1,7 @@
 // Citrine Web UI — Main App Component
 // Assembles Header + SessionSidebar + ChatTimeline + StatusBar + PromptBar + CommandPalette.
 
-import { useReducer, useCallback, useState, useEffect } from 'react'
+import { useReducer, useCallback, useState, useEffect, useRef } from 'react'
 import { sessionReducer, initialState } from './reducer'
 import { useSocket } from './hooks/useSocket'
 import ChatTimeline from './components/ChatTimeline'
@@ -17,17 +17,22 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [inspectorOpen, setInspectorOpen] = useState(false)
 
-  // Determine initial session ID from URL query params
-  const initialSessionId = new URLSearchParams(window.location.search).get('session_id') || undefined
-  const [currentSessionId, setCurrentSessionId] = useState<string | undefined>(initialSessionId)
+  // Determine initial session ID from URL query params once on mount
+  const initialSessionIdRef = useRef<string | undefined>(
+    new URLSearchParams(window.location.search).get('session_id') || undefined,
+  )
+  const [currentSessionId, setCurrentSessionId] = useState<string | undefined>(
+    initialSessionIdRef.current,
+  )
 
   // Whether the user is actively in a session (has a session_id in the URL)
   const inSession = Boolean(currentSessionId)
 
   const { send } = useSocket({ sessionId: currentSessionId, dispatch })
 
-  // Load history if launched with an existing session_id
+  // Load history if launched with an existing session_id on initial mount
   useEffect(() => {
+    const initialSessionId = initialSessionIdRef.current
     if (initialSessionId) {
       fetch(`/api/sessions/${encodeURIComponent(initialSessionId)}/history`)
         .then((res) => (res.ok ? res.json() : null))
@@ -38,7 +43,7 @@ export default function App() {
         })
         .catch((err) => console.error('[Citrine] Failed to load initial session:', err))
     }
-  }, [initialSessionId])
+  }, [])
 
   // Global keyboard shortcuts (Ctrl+B, Ctrl+K, Ctrl+P, Ctrl+I)
   useEffect(() => {
