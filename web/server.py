@@ -5,7 +5,10 @@
 #
 
 import asyncio
+import hashlib
 import logging
+import threading
+from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 
@@ -14,6 +17,17 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
+
+try:
+    from uvicorn.protocols.utils import ClientDisconnected
+except ImportError:
+    ClientDisconnected = WebSocketDisconnect
+
+try:
+    from websockets.exceptions import ConnectionClosed, InvalidState
+except ImportError:
+    ConnectionClosed = WebSocketDisconnect
+    InvalidState = WebSocketDisconnect
 
 from src.core.commands import COMMAND_REGISTRY
 from src.core import config as citrine_config
@@ -31,7 +45,50 @@ from web.session import (
 
 logger = logging.getLogger("citrine.web.server")
 
-app = FastAPI(title="Citrine Web UI", version="0.3.0")
+
+def _prewarm_tts() -> None:
+    """Load the Kokoro pipeline in a background thread so the first
+    /api/tts request doesn't pay the cold-start penalty."""
+    try:
+        from src.audio.tts_engine import tts
+        if tts.enabled:
+            tts._ensure_pipeline()
+            logger.info("TTS pipeline pre-warmed")
+    except Exception as e:
+        logger.debug("TTS pre-warm skipped: %s", e)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    threading.Thread(target=_prewarm_tts, daemon=True, name="TTS_Prewarm").start()
+    yield
+
+
+app = FastAPI(title="Citrine Web UI", version="0.3.0", lifespan=lifespan)
+
+# ── TTS synthesis cache ──────────────────────────────────────────────────
+# LRU-style dict keyed on SHA-256 of the input text.
+# Avoids re-synthesizing the same response when the user clicks "Read" again.
+_TTS_CACHE: dict[str, bytes] = {}
+_TTS_CACHE_MAX = 32
+_tts_cache_lock = threading.Lock()
+
+
+def _tts_cache_key(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _tts_cache_get(key: str) -> bytes | None:
+    with _tts_cache_lock:
+        return _TTS_CACHE.get(key)
+
+
+def _tts_cache_put(key: str, wav: bytes) -> None:
+    with _tts_cache_lock:
+        if len(_TTS_CACHE) >= _TTS_CACHE_MAX:
+            oldest = next(iter(_TTS_CACHE))
+            del _TTS_CACHE[oldest]
+        _TTS_CACHE[key] = wav
 
 # ── Static file serving ──────────────────────────────────────────────────
 
@@ -181,7 +238,7 @@ async def api_get_capabilities():
     active_sess = get_active_session()
     info = get_system_info(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
     disabled_tools = sorted(list(active_sess.disabled_tools)) if active_sess else info.get("disabled_tools", [])
-    disabled_skills = sorted(list(active_sess.disabled_skills)) if active_sess else []
+    disabled_skills = sorted(list(active_sess.disabled_skills)) if active_sess else info.get("disabled_skills", [])
     return {
         "tools": info.get("tools", []),
         "skills": info.get("skills", []),
@@ -203,9 +260,12 @@ async def api_toggle_capability(req: ToggleCapabilityRequest):
         elif req.kind == "skill":
             sess.toggle_skill(req.name, req.enabled)
 
-    if not ACTIVE_SESSIONS and req.kind == "tool":
+    if not ACTIVE_SESSIONS:
         from src.tools.tool_executor import registry
-        registry.set_tool_state(req.name, req.enabled)
+        if req.kind == "tool":
+            registry.set_tool_state(req.name, req.enabled)
+        elif req.kind == "skill":
+            registry.set_skill_state(req.name, req.enabled)
 
     return {"status": "ok", "kind": req.kind, "name": req.name, "enabled": req.enabled}
 
@@ -223,29 +283,47 @@ async def api_toggle_all_capabilities(req: ToggleAllCapabilitiesRequest):
         elif kind == "skill":
             sess.toggle_all_skills(req.enabled, req.items)
 
-    if not ACTIVE_SESSIONS and kind == "tool":
+    if not ACTIVE_SESSIONS:
         from src.tools.tool_executor import registry
-        if req.enabled:
-            registry.enable_all_tools()
-        else:
-            registry.disable_all_tools()
+        if kind == "tool":
+            if req.enabled:
+                registry.enable_all_tools()
+            else:
+                registry.disable_all_tools()
+        elif kind == "skill":
+            if req.enabled:
+                registry.enable_all_skills()
+            else:
+                registry.disable_all_skills(req.items)
 
     return {"status": "ok", "kind": req.kind, "enabled": req.enabled}
 
 
 @app.post("/api/tts")
 async def api_synthesize_tts(req: TTSRequest):
-    """Synthesize speech on demand using Kokoro and return WAV audio bytes."""
-    if not req.text.strip():
+    """Synthesize speech on demand using Kokoro and return WAV audio bytes.
+
+    Results are cached in-memory (keyed on SHA-256 of the input text) so that
+    repeated clicks of the "Read" button return instantly.
+    """
+    text = req.text.strip()
+    if not text:
         raise HTTPException(status_code=400, detail="Text cannot be empty")
     try:
         from src.audio.tts_engine import tts
         if not tts.enabled:
             raise HTTPException(status_code=503, detail="TTS is disabled")
 
-        wav_bytes = await asyncio.to_thread(tts.synthesize_wav, req.text)
+        cache_key = _tts_cache_key(text)
+        cached = _tts_cache_get(cache_key)
+        if cached is not None:
+            return Response(content=cached, media_type="audio/wav")
+
+        wav_bytes = await asyncio.to_thread(tts.synthesize_wav, text)
         if not wav_bytes:
             raise HTTPException(status_code=503, detail="TTS synthesis failed or unavailable")
+
+        _tts_cache_put(cache_key, wav_bytes)
         return Response(content=wav_bytes, media_type="audio/wav")
     except HTTPException:
         raise
@@ -275,69 +353,76 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
     logger.info("WebSocket connected (session_id=%s)", session_id or "<new>")
 
     session = WebSession(session_id=session_id or None)
+    drainer: asyncio.Task | None = None
+
     try:
-        await session.initialize()
-        ACTIVE_SESSIONS[session.session_id] = session
-    except Exception as e:
-        logger.error("Failed to initialize session: %s", e, exc_info=True)
-        await ws.send_json({"type": "error", "text": f"Session init failed: {e}"})
-        await ws.close()
-        return
-
-    # Send the session ID, command list, memory state, and capability states back
-    info = get_system_info(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
-    await ws.send_json({
-        "type": "session_init",
-        "session_id": session.session_id,
-        "model": session.kernel.config.get("citrine_model", "unknown"),
-        "commands": [
-            {
-                "name": cmd.name,
-                "description": cmd.description,
-                "aliases": list(cmd.aliases),
-            }
-            for cmd in COMMAND_REGISTRY
-        ],
-        "memory": get_memory_metrics(WORKSPACE_ROOT),
-        "tools": info.get("tools", []),
-        "skills": info.get("skills", []),
-        "disabled_tools": sorted(list(session.disabled_tools)),
-        "disabled_skills": sorted(list(session.disabled_skills)),
-    })
-
-    # Two concurrent tasks:
-    # 1. _reader: reads JSON messages from the browser
-    # 2. _drainer: forwards bridge events to the browser
-    #
-    # The drainer runs continuously. The reader dispatches user messages
-    # to the agent, which pushes events into the bridge queue.
-
-    async def drain_events():
-        """Continuously drain the bridge queue and send events to the client."""
-        while True:
+        try:
+            await session.initialize()
+            ACTIVE_SESSIONS[session.session_id] = session
+        except (WebSocketDisconnect, ClientDisconnected, ConnectionClosed, InvalidState):
+            raise
+        except Exception as e:
+            logger.error("Failed to initialize session: %s", e, exc_info=True)
             try:
-                event = await session.bridge.drain()
-                await ws.send_json(event)
-            except asyncio.CancelledError:
-                # Flush remaining events before exit
-                while True:
-                    remaining = session.bridge.drain_nowait()
-                    if remaining is None:
-                        break
-                    try:
-                        await ws.send_json(remaining)
-                    except Exception:
-                        break
-                raise
-            except WebSocketDisconnect:
-                raise
-            except Exception as e:
-                logger.error("Error draining event: %s", e)
-                break
+                await ws.send_json({"type": "error", "text": f"Session init failed: {e}"})
+                await ws.close()
+            except Exception:
+                pass
+            return
 
-    drainer = asyncio.create_task(drain_events())
+        # Send the session ID, command list, memory state, and capability states back
+        info = get_system_info(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
+        await ws.send_json({
+            "type": "session_init",
+            "session_id": session.session_id,
+            "model": session.kernel.config.get("citrine_model", "unknown"),
+            "commands": [
+                {
+                    "name": cmd.name,
+                    "description": cmd.description,
+                    "aliases": list(cmd.aliases),
+                }
+                for cmd in COMMAND_REGISTRY
+            ],
+            "memory": get_memory_metrics(WORKSPACE_ROOT),
+            "tools": info.get("tools", []),
+            "skills": info.get("skills", []),
+            "disabled_tools": sorted(list(session.disabled_tools)),
+            "disabled_skills": sorted(list(session.disabled_skills)),
+        })
 
-    try:
+        # Two concurrent tasks:
+        # 1. _reader: reads JSON messages from the browser
+        # 2. _drainer: forwards bridge events to the browser
+        #
+        # The drainer runs continuously. The reader dispatches user messages
+        # to the agent, which pushes events into the bridge queue.
+
+        async def drain_events():
+            """Continuously drain the bridge queue and send events to the client."""
+            while True:
+                try:
+                    event = await session.bridge.drain()
+                    await ws.send_json(event)
+                except asyncio.CancelledError:
+                    # Flush remaining events before exit
+                    while True:
+                        remaining = session.bridge.drain_nowait()
+                        if remaining is None:
+                            break
+                        try:
+                            await ws.send_json(remaining)
+                        except Exception:
+                            break
+                    raise
+                except (WebSocketDisconnect, ClientDisconnected, ConnectionClosed, InvalidState):
+                    raise
+                except Exception as e:
+                    logger.error("Error draining event: %s", e)
+                    break
+
+        drainer = asyncio.create_task(drain_events())
+
         while True:
             data = await ws.receive_json()
             msg_type = data.get("type", "")
@@ -419,17 +504,18 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
             else:
                 logger.warning("Unknown message type: %s", msg_type)
 
-    except WebSocketDisconnect:
+    except (WebSocketDisconnect, ClientDisconnected, ConnectionClosed, InvalidState):
         logger.info("WebSocket disconnected (session=%s)", session.session_id)
     except Exception as e:
         logger.error("WebSocket error: %s", e, exc_info=True)
     finally:
         ACTIVE_SESSIONS.pop(session.session_id, None)
-        drainer.cancel()
-        try:
-            await drainer
-        except asyncio.CancelledError:
-            pass
+        if drainer is not None:
+            drainer.cancel()
+            try:
+                await drainer
+            except asyncio.CancelledError:
+                pass
         await session.shutdown()
         logger.info("Session %s cleaned up", session.session_id)
 

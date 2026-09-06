@@ -11,6 +11,7 @@ interface UseSocketOptions {
 
 export function useSocket({ sessionId, dispatch }: UseSocketOptions) {
   const wsRef = useRef<WebSocket | null>(null)
+  const connectedSessionIdRef = useRef<string | null>(null)
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const connect = useCallback(() => {
@@ -34,6 +35,7 @@ export function useSocket({ sessionId, dispatch }: UseSocketOptions) {
 
         // session_init is special — we use it to confirm the connection
         if (event.type === 'session_init') {
+          connectedSessionIdRef.current = event.session_id
           dispatch({
             type: 'CONNECTED',
             sessionId: event.session_id,
@@ -57,6 +59,7 @@ export function useSocket({ sessionId, dispatch }: UseSocketOptions) {
       console.log('[Citrine] WebSocket disconnected')
       dispatch({ type: 'DISCONNECTED' })
       wsRef.current = null
+      connectedSessionIdRef.current = null
 
       // Auto-reconnect after 3 seconds
       reconnectTimerRef.current = setTimeout(() => {
@@ -71,8 +74,26 @@ export function useSocket({ sessionId, dispatch }: UseSocketOptions) {
   }, [sessionId, dispatch])
 
   useEffect(() => {
-    connect()
+    // If already connected to this session, don't drop the connection
+    if (
+      wsRef.current?.readyState === WebSocket.OPEN &&
+      sessionId &&
+      connectedSessionIdRef.current === sessionId
+    ) {
+      return
+    }
 
+    // If socket is open to a different session, close it before connecting
+    if (wsRef.current) {
+      wsRef.current.close()
+      wsRef.current = null
+      connectedSessionIdRef.current = null
+    }
+
+    connect()
+  }, [sessionId, connect])
+
+  useEffect(() => {
     return () => {
       if (reconnectTimerRef.current) {
         clearTimeout(reconnectTimerRef.current)
@@ -80,9 +101,10 @@ export function useSocket({ sessionId, dispatch }: UseSocketOptions) {
       if (wsRef.current) {
         wsRef.current.close()
         wsRef.current = null
+        connectedSessionIdRef.current = null
       }
     }
-  }, [connect])
+  }, [])
 
   const send = useCallback((message: ClientMessage) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {

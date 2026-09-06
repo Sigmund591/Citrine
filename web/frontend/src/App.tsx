@@ -21,6 +21,9 @@ export default function App() {
   const initialSessionId = new URLSearchParams(window.location.search).get('session_id') || undefined
   const [currentSessionId, setCurrentSessionId] = useState<string | undefined>(initialSessionId)
 
+  // Whether the user is actively in a session (has a session_id in the URL)
+  const inSession = Boolean(currentSessionId)
+
   const { send } = useSocket({ sessionId: currentSessionId, dispatch })
 
   // Load history if launched with an existing session_id
@@ -50,12 +53,14 @@ export default function App() {
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'i') {
         e.preventDefault()
-        setInspectorOpen((prev) => !prev)
+        if (inSession) {
+          setInspectorOpen((prev) => !prev)
+        }
       }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [])
+  }, [inSession])
 
   const handleSelectSession = useCallback(async (sessionId: string) => {
     try {
@@ -90,6 +95,15 @@ export default function App() {
     }
   }, [])
 
+  const handleGoHome = useCallback(() => {
+    setCurrentSessionId(undefined)
+    dispatch({ type: 'CLEAR_TIMELINE' })
+    setInspectorOpen(false)
+    const url = new URL(window.location.href)
+    url.searchParams.delete('session_id')
+    window.history.replaceState(null, '', url.toString())
+  }, [])
+
   const handleSubmit = useCallback(
     (content: string) => {
       // Check for slash commands
@@ -110,11 +124,19 @@ export default function App() {
         return
       }
 
+      // Transition from home into active session upon submitting a message
+      if (!currentSessionId && state.sessionId) {
+        setCurrentSessionId(state.sessionId)
+        const url = new URL(window.location.href)
+        url.searchParams.set('session_id', state.sessionId)
+        window.history.replaceState(null, '', url.toString())
+      }
+
       // Optimistically add the user message to the timeline
       dispatch({ type: 'USER_MESSAGE', content })
       send({ type: 'user_message', content })
     },
-    [send],
+    [send, currentSessionId, state.sessionId],
   )
 
   const handleAbort = useCallback(() => {
@@ -123,10 +145,16 @@ export default function App() {
 
   const handleNextStep = useCallback(
     (step: string) => {
+      if (!currentSessionId && state.sessionId) {
+        setCurrentSessionId(state.sessionId)
+        const url = new URL(window.location.href)
+        url.searchParams.set('session_id', state.sessionId)
+        window.history.replaceState(null, '', url.toString())
+      }
       dispatch({ type: 'USER_MESSAGE', content: step })
       send({ type: 'user_message', content: step })
     },
-    [send],
+    [send, currentSessionId, state.sessionId],
   )
 
   const handleSelectModel = useCallback(
@@ -180,7 +208,7 @@ export default function App() {
       <SessionSidebar
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
-        activeSessionId={state.sessionId || currentSessionId || null}
+        activeSessionId={currentSessionId || null}
         onSelectSession={handleSelectSession}
         onNewSession={handleNewSession}
       />
@@ -202,9 +230,14 @@ export default function App() {
             </button>
 
             <div className="flex items-center space-x-2">
-              <span className="font-bold text-sm tracking-tight text-text-bright flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleGoHome}
+                title="Return to home"
+                className="font-bold text-sm tracking-tight text-text-bright flex items-center gap-1.5 hover:text-primary transition-colors cursor-pointer"
+              >
                 <span className="text-primary font-mono text-base">◆</span> Citrine
-              </span>
+              </button>
               <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-bright text-accent border border-rule-subtle uppercase">
                 {state.activeMode}
               </span>
@@ -224,22 +257,24 @@ export default function App() {
               </kbd>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setInspectorOpen((prev) => !prev)}
-              title="Toggle Agent Inspector (Ctrl+I)"
-              className={`flex items-center space-x-1.5 px-2.5 py-1 rounded border text-xs transition-colors ${
-                inspectorOpen
-                  ? 'bg-accent/20 text-accent border-accent/40 font-medium'
-                  : 'bg-bg/70 hover:bg-surface-hover text-dim hover:text-text border-rule-subtle'
-              }`}
-            >
-              <span className="text-sm select-none">◇</span>
-              <span className="hidden sm:inline">Inspector</span>
-              <kbd className="hidden md:inline-block text-[10px] font-mono px-1 bg-surface rounded border border-rule">
-                ⌘I
-              </kbd>
-            </button>
+            {inSession && (
+              <button
+                type="button"
+                onClick={() => setInspectorOpen((prev) => !prev)}
+                title="Toggle Agent Inspector (Ctrl+I)"
+                className={`flex items-center space-x-1.5 px-2.5 py-1 rounded border text-xs transition-colors ${
+                  inspectorOpen
+                    ? 'bg-accent/20 text-accent border-accent/40 font-medium'
+                    : 'bg-bg/70 hover:bg-surface-hover text-dim hover:text-text border-rule-subtle'
+                }`}
+              >
+                <span className="text-sm select-none">◇</span>
+                <span className="hidden sm:inline">Inspector</span>
+                <kbd className="hidden md:inline-block text-[10px] font-mono px-1 bg-surface rounded border border-rule">
+                  ⌘I
+                </kbd>
+              </button>
+            )}
 
             <button
               type="button"
@@ -275,17 +310,19 @@ export default function App() {
         />
       </div>
 
-      {/* Agent State & Context Inspector Panel */}
-      <AgentStatePanel
-        isOpen={inspectorOpen}
-        onClose={() => setInspectorOpen(false)}
-        state={state}
-        dispatch={dispatch}
-        onToggleTool={handleToggleTool}
-        onToggleAllTools={handleToggleAllTools}
-        onToggleSkill={handleToggleSkill}
-        onToggleAllSkills={handleToggleAllSkills}
-      />
+      {/* Agent State & Context Inspector Panel (only in sessions) */}
+      {inSession && (
+        <AgentStatePanel
+          isOpen={inspectorOpen}
+          onClose={() => setInspectorOpen(false)}
+          state={state}
+          dispatch={dispatch}
+          onToggleTool={handleToggleTool}
+          onToggleAllTools={handleToggleAllTools}
+          onToggleSkill={handleToggleSkill}
+          onToggleAllSkills={handleToggleAllSkills}
+        />
+      )}
 
       {/* Command Palette Modal (Ctrl+K / Ctrl+P) */}
       <CommandPalette
@@ -295,7 +332,7 @@ export default function App() {
         onRunCommand={handleSubmit}
         onNewSession={handleNewSession}
         onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
-        onToggleInspector={() => setInspectorOpen((prev) => !prev)}
+        onToggleInspector={inSession ? () => setInspectorOpen((prev) => !prev) : undefined}
       />
     </div>
   )

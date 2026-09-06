@@ -159,3 +159,39 @@ async def test_session_capability_and_model_methods():
     assert "skill-b" in session.disabled_skills
     session.toggle_all_skills(True)
     assert len(session.disabled_skills) == 0
+
+
+@pytest.mark.asyncio
+async def test_skill_and_tool_persistence_across_sessions():
+    from src.tools.tool_executor import registry
+    from web.session import get_system_info
+
+    # Clean starting slate
+    session1 = WebSession()
+    session1.toggle_all_tools(True)
+    session1.toggle_all_skills(True)
+
+    # Disable a tool and a skill in session1
+    session1.toggle_tool("file_system_op", False)
+    session1.toggle_skill("terminal-ops", False)
+
+    # Verify global registry was updated
+    assert "file_system_op" in registry.disabled_tools
+    assert "terminal-ops" in registry.disabled_skills
+
+    # get_system_info must reflect both disabled states
+    info = get_system_info()
+    assert "file_system_op" in info["disabled_tools"]
+    assert "terminal-ops" in info["disabled_skills"]
+
+    # Create a new session (simulating page reload / new websocket)
+    session2 = WebSession()
+    assert "file_system_op" in session2.disabled_tools
+    assert "terminal-ops" in session2.disabled_skills
+
+    # Clean up
+    session2.toggle_all_tools(True)
+    session2.toggle_all_skills(True)
+    assert len(registry.disabled_tools) == 0
+    assert len(registry.disabled_skills) == 0
+

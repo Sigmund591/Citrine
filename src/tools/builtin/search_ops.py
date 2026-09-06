@@ -87,6 +87,10 @@ async def load_skill(
                 f"Registered skills: {known}"
             )
 
+        from src.tools.tool_executor import registry as _registry
+        if name.lower() in {s.lower() for s in _registry.disabled_skills}:
+            return f"[ERROR] Skill '{name}' is currently disabled in system settings."
+
         rel_path = entry.get("path", "")
         if not rel_path:
             return f"[ERROR] Skill '{name}' has no path in workspace.yaml."

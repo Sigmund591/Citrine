@@ -370,6 +370,7 @@ def get_system_info(workspace_root: Path | None = None, install_dir: Path | None
     registry.discover_builtin_tools()
     tools = sorted([t for t in registry.unlocked_tools if t != "final_answer"])
     disabled_tools = sorted([t for t in registry.disabled_tools if t != "final_answer"])
+    disabled_skills = sorted(list(registry.disabled_skills))
 
     # Model
     model = citrine_config.get("kernel.citrine_model") or citrine_config.get("citrine_model", "Citrine")
@@ -381,7 +382,7 @@ def get_system_info(workspace_root: Path | None = None, install_dir: Path | None
         "tools": tools,
         "skills": skills,
         "disabled_tools": disabled_tools,
-        "disabled_skills": [],
+        "disabled_skills": disabled_skills,
         "murmurs": murmurs,
         "memory": get_memory_metrics(workspace_root),
     }
@@ -457,9 +458,13 @@ class WebSession:
         self._active_task: Optional[asyncio.Task] = None
         self._active_mode: str = "agent"
 
-        # Session capability overrides
-        self.disabled_tools: set[str] = set()
-        self.disabled_skills: set[str] = set()
+        # Session capability overrides — seed from global registry state so that
+        # toggles survive page reloads / WebSocket reconnections.
+        from src.tools.tool_executor import registry as _global_registry
+        _global_registry.discover_builtin_tools()
+        self.tool_registry = _global_registry
+        self.disabled_tools: set[str] = set(_global_registry.disabled_tools)
+        self.disabled_skills: set[str] = set(_global_registry.disabled_skills)
 
     async def initialize(self) -> None:
         """Async initialisation — must be called after __init__."""
@@ -634,14 +639,17 @@ class WebSession:
         """Enable or disable a skill for this session."""
         if enabled:
             self.disabled_skills.discard(name)
+            self.tool_registry.enable_skill(name)
             self._unlock_skill_tools(name)
         else:
             self.disabled_skills.add(name)
+            self.tool_registry.disable_skill(name)
 
     def toggle_all_skills(self, enabled: bool, all_skills: list[str] | None = None) -> None:
         """Enable or disable all skills in bulk."""
         if enabled:
             self.disabled_skills.clear()
+            self.tool_registry.enable_all_skills()
             if all_skills:
                 for s in all_skills:
                     self._unlock_skill_tools(s)
@@ -651,6 +659,7 @@ class WebSession:
             else:
                 info = get_system_info()
                 self.disabled_skills = set(info.get("skills", []))
+            self.tool_registry.disable_all_skills(list(self.disabled_skills))
 
     def _unlock_skill_tools(self, skill_name: str) -> None:
         """Auto-unlock tools defined in a skill's allowed-tools without requiring an agent turn."""

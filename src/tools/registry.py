@@ -59,6 +59,8 @@ class ToolRegistry:
         self.unlocked_tools: set[str] = set(DEFAULT_UNLOCKED_TOOLS)
         # Tools manually disabled by the user or policy.
         self.disabled_tools: set[str] = set()
+        # Skills manually disabled by the user or policy.
+        self.disabled_skills: set[str] = set()
         # Newly unlocked tool names since the last drain_unlock_events() call.
         self._unlock_events: list[str] = []
         self._initialized = False
@@ -211,6 +213,30 @@ class ToolRegistry:
         """Disable all unlocked tools except final_answer."""
         all_unlocked = set(self.unlocked_tools) | set(self._base_unlocked)
         self.disabled_tools = {t for t in all_unlocked if t != "final_answer"}
+
+    def disable_skill(self, name: str) -> None:
+        """Disable a skill from being used or loaded."""
+        self.disabled_skills.add(name)
+
+    def enable_skill(self, name: str) -> None:
+        """Re-enable a previously disabled skill."""
+        self.disabled_skills.discard(name)
+
+    def set_skill_state(self, name: str, enabled: bool) -> None:
+        """Enable or disable a specific skill."""
+        if enabled:
+            self.enable_skill(name)
+        else:
+            self.disable_skill(name)
+
+    def enable_all_skills(self) -> None:
+        """Re-enable all skills."""
+        self.disabled_skills.clear()
+
+    def disable_all_skills(self, all_skills: list[str] | None = None) -> None:
+        """Disable all skills."""
+        if all_skills:
+            self.disabled_skills = set(all_skills)
 
     def get_litellm_tools(self) -> list[dict]:
         def _clean_schema(schema: Any, is_root: bool = False, defs: dict | None = None) -> Any:

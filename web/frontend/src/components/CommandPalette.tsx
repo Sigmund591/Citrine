@@ -68,17 +68,21 @@ export default function CommandPalette({
           onClose()
         },
       },
-      {
-        id: 'toggle_inspector',
-        label: 'Toggle Agent Inspector',
-        description: 'Show or hide agent state and memory panel',
-        shortcut: 'Ctrl+I',
-        category: 'Actions',
-        action: () => {
-          onToggleInspector?.()
-          onClose()
-        },
-      },
+      ...(onToggleInspector
+        ? [
+            {
+              id: 'toggle_inspector',
+              label: 'Toggle Agent Inspector',
+              description: 'Show or hide agent state and memory panel',
+              shortcut: 'Ctrl+I',
+              category: 'Actions' as const,
+              action: () => {
+                onToggleInspector()
+                onClose()
+              },
+            },
+          ]
+        : []),
       {
         id: 'mode_agent',
         label: 'Switch to Mode: Agent',
