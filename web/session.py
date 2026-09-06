@@ -440,6 +440,7 @@ class WebSession:
             self.bridge,
             self.scribe,
             tool_registry=self.tool_registry,
+            enable_tts=False,
         )
 
         from src.core.workspace import WorkspaceManager

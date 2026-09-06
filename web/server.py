@@ -12,7 +12,8 @@ from pathlib import Path
 import uvicorn
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel
 
 from src.core.commands import COMMAND_REGISTRY
 from web.session import (
@@ -110,6 +111,31 @@ async def api_get_system_state():
     return {
         "memory": get_memory_metrics(WORKSPACE_ROOT),
     }
+
+
+class TTSRequest(BaseModel):
+    text: str
+
+
+@app.post("/api/tts")
+async def api_synthesize_tts(req: TTSRequest):
+    """Synthesize speech on demand using Kokoro and return WAV audio bytes."""
+    if not req.text.strip():
+        raise HTTPException(status_code=400, detail="Text cannot be empty")
+    try:
+        from src.audio.tts_engine import tts
+        if not tts.enabled:
+            raise HTTPException(status_code=503, detail="TTS is disabled")
+
+        wav_bytes = await asyncio.to_thread(tts.synthesize_wav, req.text)
+        if not wav_bytes:
+            raise HTTPException(status_code=503, detail="TTS synthesis failed or unavailable")
+        return Response(content=wav_bytes, media_type="audio/wav")
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("TTS synthesis error: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 # ── WebSocket endpoint ───────────────────────────────────────────────────

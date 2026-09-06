@@ -90,11 +90,13 @@ class ReActAgent:
         scribe: MemoryScribe,
         tool_registry: Any = None,
         output_folder: str = "output",
+        enable_tts: Optional[bool] = None,
     ):
         self.kernel = kernel
         self.ui = ui
         self.scribe = scribe
         self.output_folder = output_folder
+        self.enable_tts = enable_tts if enable_tts is not None else bool(config.get("tts.auto_speak", False))
 
         if tool_registry is None:
             tool_registry = registry
@@ -128,7 +130,7 @@ class ReActAgent:
             ui=self.ui,
             citrine_model=self.citrine_model,
             context_window=self.context_window,
-            on_tts_speak=lambda text: self._speak(text),
+            on_tts_speak=(lambda text: self._speak(text)) if self.enable_tts else None,
             stream_flush_ms=int(config.get("agent.stream_flush_ms", 150)),
             stream_telemetry_interval=int(config.get("agent.stream_telemetry_interval", 10)),
         )
@@ -590,6 +592,9 @@ class ReActAgent:
         - StreamHandler.on_tts_speak: voices agent commentary as it streams.
         - _handle_final_answer: voices the final_answer content.
         """
+        if not self.enable_tts:
+            return
+
         try:
             from src.audio.tts_engine import tts
             from src.audio.tts_parser import sanitize_text
@@ -642,7 +647,8 @@ class ReActAgent:
 
         # 3. Present in UI & TTS
         self.ui.present_turn_response(final_text, title=self.citrine_model, next_steps=next_steps)
-        self._speak(final_text)
+        if self.enable_tts:
+            self._speak(final_text)
 
     def _resolve_target(self, arguments_raw: Any) -> str:
         try:

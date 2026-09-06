@@ -135,3 +135,38 @@ def test_speak_raw_disabled(clean_tts):
     assert clean_tts.text_queue.empty()
     assert clean_tts._initialized is False
 
+
+def test_synthesize_wav_disabled(clean_tts):
+    """Verify synthesize_wav returns None when disabled."""
+    clean_tts.enabled = False
+    assert clean_tts.synthesize_wav("Hello world") is None
+
+
+def test_synthesize_wav_empty(clean_tts):
+    """Verify synthesize_wav returns None for empty text."""
+    assert clean_tts.synthesize_wav("") is None
+    assert clean_tts.synthesize_wav("   \n\n  ") is None
+
+
+def test_synthesize_wav_success(clean_tts):
+    """Verify synthesize_wav produces valid WAV bytes from generator chunks."""
+    clean_tts.pipeline = MagicMock()
+    mock_chunk = MagicMock()
+    clean_tts.pipeline.return_value = [("gs", "ps", mock_chunk)]
+
+    # Setup mock_np behavior for waveform concatenation and PCM conversion
+    mock_full = MagicMock()
+    mock_full.size = 100
+    mock_np.concatenate.return_value = mock_full
+    mock_pcm = MagicMock()
+    mock_pcm.tobytes.return_value = b"\x00\x00" * 100
+    mock_clipped = MagicMock()
+    mock_clipped.__mul__.return_value.astype.return_value = mock_pcm
+    mock_np.clip.return_value = mock_clipped
+
+    wav_bytes = clean_tts.synthesize_wav("Hello world")
+
+    assert wav_bytes is not None
+    assert wav_bytes.startswith(b"RIFF")
+    assert b"WAVE" in wav_bytes
+
