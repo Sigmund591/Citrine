@@ -3,11 +3,15 @@
 # Purpose: Single entry point for all pre-loop per-turn setup.
 #
 
+import asyncio
+import logging
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
+
+logger = logging.getLogger("citrine.turn_bootstrap")
 
 
 def _humanize_idle_gap(prev_ts: str, now_local: datetime, threshold_seconds: int) -> Optional[str]:
@@ -195,6 +199,13 @@ async def bootstrap_turn(
         scratchpad_path = session_dir / "scratchpad.yaml"
         with open(scratchpad_path, "w", encoding="utf-8") as f:
             yaml.dump(scratchpad_data, f, default_flow_style=False, sort_keys=False)
+
+    # Ensure MEMORY.md index is up-to-date before assembling system prompt
+    if hasattr(scribe, "rebuild_index"):
+        try:
+            await asyncio.to_thread(scribe.rebuild_index)
+        except Exception as e:
+            logger.debug("Pre-turn memory index rebuild failed: %s", e)
 
     system_content = prompt_builder.build_master_index_prompt(
         workspace_root,

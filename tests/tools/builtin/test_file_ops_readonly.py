@@ -44,3 +44,26 @@ async def test_other_files_are_still_writable(tmp_path):
     result = await file_system_op(action="write", path="notes.md", content="hello")
     assert "SUCCESS" in result
     assert (tmp_path / "notes.md").read_text() == "hello"
+
+
+@pytest.mark.asyncio
+async def test_memory_domain_write_updates_memory_md(tmp_path):
+    domain_path = ".citrine/memory/domain/test_doc.md"
+    content = """---
+type: Guideline
+title: Test Document
+description: A document testing live memory indexing.
+---
+# Test Document
+Content
+"""
+    result = await file_system_op(action="write", path=domain_path, content=content)
+    assert "SUCCESS" in result
+
+    memory_md = tmp_path / ".citrine" / "memory" / "MEMORY.md"
+    assert memory_md.exists()
+    index_text = memory_md.read_text(encoding="utf-8")
+    assert "test_doc.md" in index_text
+    assert "Test Document" in index_text
+    assert "`[Guideline]`" in index_text
+

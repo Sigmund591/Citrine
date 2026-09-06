@@ -336,3 +336,32 @@ class TestMemoryAndSystemInfoDirect:
         for m in info["murmurs"]:
             assert "[dim]" not in m
             assert "[/dim]" not in m
+
+
+class TestWebSessionCommands:
+    def test_handle_command_consolidate(self):
+        from unittest.mock import MagicMock
+        from web.session import WebSession
+
+        sess = WebSession("test_session")
+        sess.scribe = MagicMock()
+        sess.bridge = MagicMock()
+
+        handled = sess.handle_command("/consolidate")
+        assert handled is True
+        sess.scribe.rebuild_index.assert_called_once()
+        sess.bridge.info.assert_called_once()
+        assert "consolidated" in sess.bridge.info.call_args[0][0].lower()
+
+    def test_handle_command_consolidate_alias(self):
+        from unittest.mock import MagicMock
+        from web.session import WebSession
+
+        sess = WebSession("test_session")
+        sess.scribe = MagicMock()
+        sess.bridge = MagicMock()
+
+        handled = sess.handle_command("/cons")
+        assert handled is True
+        sess.scribe.rebuild_index.assert_called_once()
+

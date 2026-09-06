@@ -24,4 +24,5 @@ COMMAND_REGISTRY = [
     CommandDef("agent", "Switch to full agentic mode with tools (default)", ("a",), "_cmd_agent"),
     CommandDef("plan", "Switch to planning mode — produce a structured plan before acting", ("p",), "_cmd_plan"),
     CommandDef("chat", "Switch to conversational mode — direct response, no tools", (), "_cmd_chat"),
+    CommandDef("consolidate", "Rebuild MEMORY.md index from memory folders", ("cons",), "_cmd_consolidate"),
 ]

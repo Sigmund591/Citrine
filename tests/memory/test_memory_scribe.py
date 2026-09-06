@@ -156,3 +156,22 @@ title: Missing Type
     assert "domain/legacy.md" in report["non_conformant"]
     assert "tools/missing_type.md" in report["non_conformant"]
     assert abs(report["conformance_rate"] - (1 / 3)) < 1e-6
+
+
+def test_rebuild_index_instance_method(tmp_path: Path):
+    scribe = MemoryScribe(tmp_path, "test_session")
+    domain_dir = tmp_path / ".citrine" / "memory" / "domain"
+    domain_dir.mkdir(parents=True, exist_ok=True)
+
+    (domain_dir / "new_guide.md").write_text(
+        "---\ntype: Guide\ntitle: New Guide\ndescription: Live test guide.\n---\n# Guide\n",
+        encoding="utf-8",
+    )
+
+    scribe.rebuild_index()
+    memory_md = tmp_path / ".citrine" / "memory" / "MEMORY.md"
+    assert memory_md.exists()
+    content = memory_md.read_text(encoding="utf-8")
+    assert "new_guide.md" in content
+    assert "New Guide" in content
+

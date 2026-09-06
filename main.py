@@ -508,6 +508,18 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
         self._active_mode = "chat"
         self.info("Mode: Conversational — direct response, no tools.")
 
+    def _cmd_consolidate(self, _arg: str) -> None:
+        """Rebuild the MEMORY.md index on demand from memory staging folders."""
+        try:
+            if self.scribe is not None:
+                self.scribe.rebuild_index()
+                self.info("Memory index (MEMORY.md) consolidated.")
+            else:
+                self.warn("Memory scribe unavailable.")
+        except Exception as e:
+            logger.error("Failed to consolidate memory index: %s", e)
+            self.error(f"Consolidation failed: {e}")
+
     def _cmd_exit(self, _arg: str) -> None:
         self._consolidate_and_exit()
 

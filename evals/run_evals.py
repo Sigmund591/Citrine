@@ -101,6 +101,9 @@ class MockScribe:
     async def write_turn(self, *args, **kwargs):
         pass
 
+    def rebuild_index(self):
+        pass
+
     async def log_raw_request(self, *args, **kwargs):
         pass
 

@@ -35,15 +35,11 @@ def _is_read_only(path: str | Path) -> bool:
 
 
 async def _maybe_commit_memory(resolved_path: Path, action: str):
-    """If the operation modified the memory repository, create an atomic commit.
+    """If the operation modified files in .citrine/memory/, rebuild MEMORY.md and optionally commit.
 
-    Disabled by default. Opt in via `memory.git_versioning: true` in config.yaml.
+    Rebuilding MEMORY.md ensures live index updates without requiring an application restart.
+    Git commit is opt-in via `memory.git_versioning: true` in config.yaml.
     """
-    # Short-circuit if git versioning is disabled (default: off).
-    # Prevents silent subprocess failures when .citrine/memory isn't a git repo.
-    if not citrine_config.get("memory.git_versioning", False):
-        return
-
     try:
         memory_dir = get_executor().workspace_root / ".citrine" / "memory"
         if not resolved_path.is_relative_to(memory_dir):
@@ -53,12 +49,23 @@ async def _maybe_commit_memory(resolved_path: Path, action: str):
         if "sessions" in parts or "turns" in parts:
             return
 
-        await run_async_subprocess(["git", "add", "."], cwd=str(memory_dir))
-        rel_name = resolved_path.relative_to(memory_dir)
-        await run_async_subprocess(
-            ["git", "commit", "-m", f"Auto-memory: {action} {rel_name}"],
-            cwd=str(memory_dir),
-        )
+        # Avoid recursive rebuild if the modified file is MEMORY.md itself
+        if resolved_path.name == "MEMORY.md":
+            return
+
+        # 1. Rebuild MEMORY.md index immediately so changes reflect in real time
+        from src.memory.memory_scribe import MemoryScribe
+        staging_dirs = citrine_config.get("memory.staging_dirs", ["domain", "tools"])
+        await asyncio.to_thread(MemoryScribe.rebuild_memory_index, memory_dir, staging_dirs)
+
+        # 2. Atomic commit if git versioning is enabled
+        if citrine_config.get("memory.git_versioning", False):
+            await run_async_subprocess(["git", "add", "."], cwd=str(memory_dir))
+            rel_name = resolved_path.relative_to(memory_dir)
+            await run_async_subprocess(
+                ["git", "commit", "-m", f"Auto-memory: {action} {rel_name}"],
+                cwd=str(memory_dir),
+            )
     except Exception:
         pass
 

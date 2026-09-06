@@ -12,7 +12,7 @@ Citrine's memory is deliberately small: **two storage layers, one search index, 
 | **1** | Session Timeline | Per-session | `MemoryScribe` writes turns to disk + SQLite FTS5 | Session directory |
 | **2** | Instant Memory | Cross-session | `update_user_profile` tool edits `USER.md`; `plan` writes to live `plan.md` | `USER.md` + `plan.md` |
 
-Consolidation is **deterministic**: on app exit, `MemoryScribe.consolidate()` rebuilds the `MEMORY.md` index. FTS tables are maintained per-turn, so there is nothing else to do — no LLM call, no background daemon, instant shutdown.
+Consolidation is **deterministic and live**: `MemoryScribe.rebuild_memory_index()` runs on boot, immediately on tool writes to memory staging folders, at the conclusion of every turn, before prompt assembly on turn bootstrap, on demand via `/consolidate`, and on app exit. FTS tables are maintained per-turn, so there is nothing else to do — no LLM call, no background daemon, instant updates and shutdown.
 
 ---
 
@@ -101,6 +101,10 @@ timestamp: 2026-08-15T00:00:00Z          # Optional (or generated.at in v0.2)
 Rebuilt deterministically by `MemoryScribe.rebuild_memory_index()`:
 
 - On boot (`MemoryScribe.initialize()`)
+- Immediately when tools write or edit files under `.citrine/memory/` (`file_ops._maybe_commit_memory`)
+- At the conclusion of every turn (`agent_loop.py` `finally` block)
+- Before turn prompt assembly (`turn_bootstrap.py`)
+- On demand via `/consolidate` slash command
 - On exit (`MemoryScribe.consolidate()`)
 
 `rebuild_memory_index()` dynamically inspects YAML frontmatter for each document to render typed entries:
@@ -152,9 +156,14 @@ Two tool-mediated stores:
 
 ---
 
-## Exit-Time Consolidation
+## Deterministic Consolidation Pipeline
 
-`main.py` routes every quit path (`/exit`, Ctrl+C, palette) through `_consolidate_and_exit()`, which calls `MemoryScribe.consolidate()`:
+Consolidation is entirely deterministic and occurs continuously across the agent's lifecycle:
+1. **On Write**: Tools modifying `.citrine/memory/` trigger immediate index rebuilds via `MemoryScribe.rebuild_memory_index()`.
+2. **On Turn Completion**: The orchestrator loop's `finally` block runs `self.scribe.rebuild_index()` alongside `write_turn()`.
+3. **On Turn Bootstrap**: Pre-turn setup refreshes `MEMORY.md` so external edits are visible before `PromptBuilder` injects context.
+4. **On Demand**: Running `/consolidate` (or `/cons`) rebuilds the index and confirms via UI notice.
+5. **On Exit**: `_consolidate_and_exit()` calls `MemoryScribe.consolidate()`.
 
 ```python
 def consolidate(self) -> None:
@@ -162,4 +171,4 @@ def consolidate(self) -> None:
     self.rebuild_index()
 ```
 
-That is the entire consolidation pipeline. If richer synthesis is ever needed again, it belongs in an explicit, user-invoked tool — not a background daemon.
+That is the entire consolidation pipeline: no background daemons, zero network overhead, and zero need to restart the application when domain files are created or modified.

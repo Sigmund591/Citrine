@@ -181,6 +181,11 @@ class ReActAgent:
         finally:
             # Finalize turn (single write at turn end instead of per-tool-call)
             await self.scribe.write_turn(setup.turn_dir, setup.turn_id, user_goal, session_log)
+            if hasattr(self.scribe, "rebuild_index"):
+                try:
+                    await asyncio.to_thread(self.scribe.rebuild_index)
+                except Exception as e:
+                    logger.debug("Turn-end memory index rebuild failed: %s", e)
             telemetry.emit("TURN_END")
 
 

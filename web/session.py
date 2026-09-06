@@ -587,6 +587,18 @@ class WebSession:
             self.bridge.toggle_sidebar()
             return True
 
+        if cmd in ("/consolidate", "/cons"):
+            try:
+                if self.scribe is not None:
+                    self.scribe.rebuild_index()
+                    self.bridge.info("Memory index (MEMORY.md) consolidated.")
+                else:
+                    self.bridge.warn("Memory scribe unavailable.")
+            except Exception as e:
+                logger.error("Failed to consolidate memory index: %s", e)
+                self.bridge.error(f"Consolidation failed: {e}")
+            return True
+
         if cmd in ("/help", "/h", "/?"):
             help_text = (
                 "Available Slash Commands:\n"
@@ -595,6 +607,7 @@ class WebSession:
                 "  /plan (or /p) - Switch to planning mode\n"
                 "  /clear (or /c) - Clear timeline & turn counter\n"
                 "  /sidebar (or /sb) - Toggle sessions sidebar\n"
+                "  /consolidate (or /cons) - Rebuild MEMORY.md index from memory folders\n"
                 "  /help (or /h, /?) - Show this command reference"
             )
             self.bridge.info(help_text)
