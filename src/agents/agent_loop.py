@@ -6,12 +6,15 @@
 
 import json
 import asyncio
+import logging
 import time
 import re
 from datetime import datetime
 from typing import Any, Optional
 
 from pathlib import Path
+
+logger = logging.getLogger("citrine.agent_loop")
 
 from src.kernel.kernel_adapter import KernelAdapter  # noqa: E402
 from src.core.schemas import KernelRequest  # noqa: E402
