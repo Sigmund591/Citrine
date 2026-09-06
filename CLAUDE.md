@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What Citrine Is
 
-A local-first, terminal-based autonomous agent environment (Python 3.11+). A Textual async TUI hosts a model-agnostic ReAct loop that drives local or cloud LLMs through LiteLLM, with a five-layer memory system, background maintenance agents, and optional local voice (Kokoro TTS / Whisper STT).
+A local-first, terminal-based autonomous agent environment (Python 3.11+). A Textual async TUI hosts a model-agnostic ReAct loop that drives local or cloud LLMs through LiteLLM, with a 3-level memory system, deterministic exit consolidation, and optional local voice (Kokoro TTS / Whisper STT).
 
 **`AGENTS.md` is the authoritative agentic rulebook for this repo — read it before making changes.** It contains architectural guardrails (token estimation, context management, XML boundaries, module ownership table) that codify resolved anti-patterns. Deep-dive docs live in `docs/` (`REACT_LOOP.md`, `TOOL_SYSTEM.md`, `MEMORY_SYSTEM.md`, `KERNEL.md`, `PROMPT_ARCHITECTURE.md`, `UI_CONVENTIONS.md`, `CONFIG.md`, `TTS_CONVENTIONS.md`, `STT_ENGINE.md`) — consult the relevant one before touching a subsystem.
 

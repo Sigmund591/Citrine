@@ -30,7 +30,7 @@ const SUGGESTIONS = [
   },
   {
     title: 'Memory Architecture',
-    prompt: "Explain Citrine's 5-layer memory architecture and how notes are consolidated.",
+    prompt: "Explain Citrine's 3-level memory architecture and how notes are consolidated.",
     icon: '🧠',
   },
   {
