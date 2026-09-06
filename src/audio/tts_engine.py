@@ -8,7 +8,7 @@ import queue
 import re
 import logging
 import threading
-from typing import Any, Optional
+from typing import Any, Optional, Iterator
 
 logger = logging.getLogger("citrine.tts")
 
@@ -29,6 +29,8 @@ class KokoroTTS:
         - _process_queue() and _playback_worker() run on dedicated daemon threads.
         - _ensure_initialized() uses a lock to prevent race conditions on startup.
     """
+
+    DEFAULT_STREAM_SPLIT_PATTERN = r"(?<=[.!?;:])\s+|\n+"
 
     def __init__(self, voice: Optional[str] = None) -> None:
         self.voice: str = voice or "af_heart"
@@ -197,6 +199,74 @@ class KokoroTTS:
             except Exception as e:
                 logger.warning(f"Could not initialize Kokoro pipeline: {e}")
                 return False
+
+    def _chunk_to_wav(self, chunk: Any) -> Optional[bytes]:
+        """Convert a single float32 audio chunk from KPipeline to 16-bit PCM WAV bytes."""
+        try:
+            import io
+            import wave
+            import numpy as np
+
+            if hasattr(chunk, "cpu"):
+                chunk = chunk.cpu().numpy()
+            elif not isinstance(chunk, np.ndarray):
+                chunk = np.array(chunk, dtype=np.float32)
+
+            if chunk.size == 0:
+                return None
+
+            clipped = np.clip(chunk, -1.0, 1.0)
+            pcm_16 = (clipped * 32767).astype(np.int16)
+
+            buf = io.BytesIO()
+            with wave.open(buf, "wb") as wav_file:
+                wav_file.setnchannels(1)  # Mono
+                wav_file.setsampwidth(2)  # 16-bit PCM = 2 bytes
+                wav_file.setframerate(self.samplerate)
+                raw_bytes = pcm_16.tobytes() if hasattr(pcm_16, "tobytes") else bytes(pcm_16)
+                wav_file.writeframes(raw_bytes)
+
+            return buf.getvalue()
+        except Exception as e:
+            logger.error(f"_chunk_to_wav failed: {e}", exc_info=True)
+            return None
+
+    def iter_synthesize_wav(
+        self, text: str, split_pattern: Optional[str] = None
+    ) -> Iterator[tuple[str, bytes]]:
+        """Yields (sentence_text, wav_bytes) for each synthesized audio chunk as it becomes available.
+
+        Uses sentence-level splitting to yield the first chunk within ~350-500ms on CPU,
+        allowing consumer clients to stream audio without waiting for the entire text.
+        """
+        if not self.enabled or not text or not text.strip():
+            return
+
+        from src.audio.tts_parser import sanitize_text
+        clean_text = sanitize_text(text)
+        if not clean_text.strip():
+            return
+
+        if not self._ensure_pipeline():
+            return
+
+        pattern = split_pattern or self.DEFAULT_STREAM_SPLIT_PATTERN
+
+        try:
+            generator = self.pipeline(
+                clean_text,
+                voice=self.voice,
+                speed=self.speed,
+                split_pattern=pattern,
+            )
+
+            for gs, _ps, chunk in generator:
+                if chunk is not None:
+                    wav_bytes = self._chunk_to_wav(chunk)
+                    if wav_bytes:
+                        yield (str(gs).strip(), wav_bytes)
+        except Exception as e:
+            logger.error(f"iter_synthesize_wav failed: {e}", exc_info=True)
 
     def synthesize_wav(self, text: str) -> Optional[bytes]:
         """Synthesize speech audio for the provided text and return WAV bytes in memory.

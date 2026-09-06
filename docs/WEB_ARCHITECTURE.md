@@ -40,6 +40,7 @@ graph TD
 ```
 
 ### Clean Layering & Zero Core Modifications
+
 - **Protocol Adherence**: The agent loop communicates exclusively through the [`AgentUIBridge`](file:///mnt/970_Evo/Projects/Citrine/src/agents/interfaces.py) protocol. Core agent logic (`ReActAgent`, `StreamHandler`, `KernelAdapter`) remains 100% untouched.
 - **Import Boundary**: The `web/` package resides at the workspace root, preserving the layered architecture boundaries enforced by `import-linter` for `src/`.
 - **Concurrency**: While the TUI runs a single session per terminal process, the web backend supports concurrent independent sessions (one per browser tab / connection).
@@ -51,23 +52,36 @@ graph TD
 The backend is composed of three core modules under `web/`:
 
 ### `web/bridge.py` — `WebUIBridge`
+
 Implements the [`AgentUIBridge`](file:///mnt/970_Evo/Projects/Citrine/src/agents/interfaces.py) protocol by transforming every semantic UI lifecycle method into a serialized JSON event dictionary and pushing it into an `asyncio.Queue`:
+
 - Non-blocking synchronous puts (`self._events.put_nowait(...)`) to seamlessly integrate with synchronous callbacks in `StreamHandler`.
 - Supports both async blocking drain (`await drain()`) and sync queue polling (`drain_nowait()`).
 - Provides a `status(...)` context manager matching the TUI's state push/pop semantics.
 
 ### `web/session.py` — `WebSession`
+
 Encapsulates runtime state for a single WebSocket connection:
+
 - Manages instances of `KernelAdapter`, `PromptBuilder`, `SessionLog`, `MemoryScribe`, `ToolExecutor`, and `ReActAgent`.
 - Handles session initialization, workspace indexing, and session memory consolidation on teardown.
 - Executes user turns asynchronously (`submit_message`) within cancelable asyncio tasks.
 - Supports server-side slash commands (`/clear`, `/agent`, `/chat`, `/plan`).
 
-### `web/server.py` — FastAPI Application & WebSocket Endpoint
-Provides the HTTP and WebSocket communication layer:
+### `web/server.py` — FastAPI Application & Endpoints
+
+Provides the HTTP, REST, and WebSocket communication layer:
+
 - **WebSocket Route (`/ws`)**: Accepts connections with optional `?session_id=` parameter. Manages concurrent reader (receiving client commands) and drainer (pushing queued bridge events) tasks.
+- **REST Endpoints**:
+  - `GET /api/sessions`: Returns list of stored sessions with timestamps, turns, and metadata.
+  - `GET /api/sessions/{session_id}`: Fetches turns and message history for an archived session.
+  - `DELETE /api/sessions/{session_id}`: Removes session log and associated checkpoints.
+  - `GET /api/system`: Returns hardware metrics, pulled models, and memory statistics.
+  - `POST /api/tts/stream`: Low-latency streaming speech synthesis. Streams NDJSON lines (`{"idx": int, "text": str, "audio": "<base64_wav>"}`) sentence-by-sentence via Kokoro. Chunk 0 arrives within ~350–400ms. Aborts background synthesis on client disconnect.
+  - `POST /api/tts`: Monolithic in-memory WAV audio synthesis backed by a SHA-256 LRU cache.
 - **Static SPA Hosting**: Serves the compiled React production bundle from `web/frontend/dist/` at the root path (`/`) and mounts static assets at `/assets`.
-- **Graceful Lifecycle**: Handles client disconnects, task cancellation on user abort, and resource cleanup.
+- **Graceful Lifecycle**: Pre-warms the Kokoro TTS pipeline in a background thread at server startup, handles client disconnects, task cancellation on user abort, and resource cleanup.
 
 ---
 
@@ -78,7 +92,7 @@ All communication between the FastAPI backend and the React frontend occurs via 
 ### Server $\to$ Client Events
 
 | Event `type` | Payload Fields | Description |
-|---|---|---|
+| --- | --- | --- |
 | `session_init` | `session_id`, `model` | Emitted upon successful WebSocket connection handshake. |
 | `turn_start` | `turn_number` | Signals start of an execution turn. |
 | `block_start` | `title`, `kind`, `style` | Initiates a content block (`thinking` or `agent`). |
@@ -100,7 +114,7 @@ All communication between the FastAPI backend and the React frontend occurs via 
 ### Client $\to$ Server Messages
 
 | Message `type` | Payload Fields | Description |
-|---|---|---|
+| --- | --- | --- |
 | `user_message` | `content` | Submits a prompt for agent execution. |
 | `command` | `command` | Dispatches a slash command (e.g. `/clear`, `/agent`, `/plan`). |
 | `abort` | — | Requests immediate cancellation of the active turn. |
@@ -111,7 +125,7 @@ All communication between the FastAPI backend and the React frontend occurs via 
 
 The web frontend is a single-page application built with **React 19**, **TypeScript**, and **Tailwind CSS v3**.
 
-```
+```text
 web/frontend/src/
 ├── main.tsx                  # Application mount point
 ├── App.tsx                   # Three-pane layout & WebSocket orchestration
@@ -133,19 +147,22 @@ web/frontend/src/
     ├── WorkGroup.tsx         # Collapsible container for turn reasoning and tool calls
     ├── ThinkingBlock.tsx     # Collapsible reasoning block (auto-collapses on finalize)
     ├── ToolTerminal.tsx      # Terminal emulator block with stdout and status badge
-    ├── AgentMessage.tsx      # Markdown response renderer with next-step pills
+    ├── AgentMessage.tsx      # Markdown response renderer, next-step pills, and streaming Web Audio TTS queue
     ├── UserMessage.tsx       # Right-aligned user chat bubble
     └── SystemNotice.tsx      # Styled alerts for info, warning, and error notices
 ```
 
 ### Design System & Tokyo Night Palette
+
 The frontend ports the semantic palette from [`src/ui/theme.py`](file:///mnt/970_Evo/Projects/Citrine/src/ui/theme.py) into Tailwind tokens:
+
 - **Backgrounds**: `bg` (`#1a1b26`), `surface` (`#24283b`), `surface-elevated` (`#292e42`), `surface-dim` (`#1f2335`)
 - **Accents**: `primary` (`#7aa2f7`), `accent` (`#bb9af7`), `cyan` (`#7dcfff`)
 - **States**: `success` (`#9ece6a`), `warning` (`#e0af68`), `error` (`#f7768e`)
 - **Typography**: Inter for UI labels; JetBrains Mono for code blocks, terminals, and status indicators.
 
 ### Component Interaction Patterns
+
 - **WorkGroup & Collapsible Panels**: Built using `@radix-ui/react-collapsible` for accessible, smooth expand/collapse transitions. The `WorkGroup` bundles intermediate thought blocks, tool executions, and notices, auto-collapsing once the agent delivers its final response.
 - **Smart Auto-Scrolling**: The `useAutoScroll` hook monitors viewport proximity to bottom. Auto-scroll is locked to bottom during generation unless the user intentionally scrolls up to review prior content.
 - **Command Palette & Discovery**: Accessible via `Ctrl+P`, allowing keyboard-first navigation and slash command invocation mirroring Textual's Command Palette.
@@ -168,6 +185,7 @@ npm run build
 cd /mnt/970_Evo/Projects/Citrine
 PYTHONPATH=. .venv/bin/python -m web
 ```
+
 The interface is served at **`http://127.0.0.1:8000`**.
 
 ### Development Mode (Vite Hot-Reload)
@@ -183,6 +201,7 @@ PYTHONPATH=. .venv/bin/python -m web
 cd /mnt/970_Evo/Projects/Citrine/web/frontend
 npm run dev
 ```
+
 Open **`http://localhost:5173`**. Vite automatically proxies WebSocket traffic (`/ws`) to `ws://127.0.0.1:8000`.
 
 ### Testing
@@ -192,4 +211,5 @@ Unit tests for the web bridge protocol reside in `tests/web/`:
 ```bash
 PYTHONPATH=. .venv/bin/python -m pytest tests/web/ -v
 ```
+
 All tests use pytest-asyncio and mock the event pump without spawning network sockets.

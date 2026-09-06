@@ -80,9 +80,9 @@ main.py              ← Lifecycle: ALSA suppression, shutdown on exit, interrup
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
 
-### Three Call Sites
+### Invocation Sites
 
-TTS is invoked from exactly three places:
+TTS is invoked across four distinct modalities:
 
 | Call Site | File | When | What Gets Spoken |
 | :--- | :--- | :--- | :--- |
@@ -90,13 +90,14 @@ TTS is invoked from exactly three places:
 | **Plain text response** | [agent_loop.py](src/agents/agent_loop.py) | On plain text terminal (no tool calls) | The complete agent message |
 | **`final_answer` response** | [agent_loop.py](src/agents/agent_loop.py) | On `final_answer` tool call | The complete agent message |
 | **Murmurs** | [main.py](main.py) | During idle murmur playback | Murmur content (if `murmurs.tts` enabled) |
+| **Web UI On-Demand** | [server.py](web/server.py) | On "Read" click via `POST /api/tts/stream` | Agent messages streamed sentence-by-sentence as NDJSON chunks |
 
 > [!IMPORTANT]
-> Both streaming and final-response paths run text through the same `clean_for_tts()` function, which is imported from [`tts_parser.py`](src/core/tts_parser.py). There must be only **one** normalization pipeline. Never duplicate sanitization logic.
+> Both streaming and final-response paths run text through the same normalization pipeline (`sanitize_text()`), imported from [`tts_parser.py`](src/audio/tts_parser.py). There must be only **one** normalization pipeline. Never duplicate sanitization logic.
 
 ---
 
-## The `KokoroTTS` Singleton ([tts_engine.py](src/core/tts_engine.py))
+## The `KokoroTTS` Singleton ([tts_engine.py](src/audio/tts_engine.py))
 
 ### Lifecycle
 
@@ -117,6 +118,11 @@ import time
 ├──► Subsequent speak() calls
 │        sanitize_text() → split on \n\n → enqueue chunks
 │
+├──► Web on-demand requests (iter_synthesize_wav)
+│        _ensure_pipeline() lazily initializes KPipeline
+│        splits on sentences: r"(?<=[.!?;:])\s+|\n+"
+│        yields (sentence, wav_bytes) incrementally (~350-400ms chunk 0)
+│
 ├──► tts.interrupt() (Escape key)
 │        sets _interrupt_event
 │        drains both queues
@@ -134,9 +140,12 @@ import time
 | Method | Thread Safety | Effect |
 | :--- | :--- | :--- |
 | `speak(text)` | ✅ Any thread | Sanitizes text, splits on `\n\n`, enqueues chunks. Clears any prior interrupt. |
+| `speak_raw(text)` | ✅ Any thread | Enqueues raw chunks directly, bypassing `sanitize_text()`. |
 | `flush()` | ✅ Any thread | Drains `text_queue` and `audio_queue`. Threads stay alive. |
 | `interrupt()` | ✅ Any thread | Sets interrupt flag, flushes queues, calls `sd.stop()`. Both worker and player immediately skip pending work. |
 | `shutdown()` | ✅ Any thread | Sets stop flag, flushes, joins threads, stops audio. Called once on app exit. |
+| `synthesize_wav(text)` | ✅ Any thread | In-memory synthesis returning complete 16-bit PCM WAV bytes (used by monolithic `/api/tts`). |
+| `iter_synthesize_wav(text, split_pattern)` | ✅ Any thread | Generator yielding `(sentence, wav_bytes)` incrementally using `r"(?<=[.!?;:])\s+\|\n+"` (~350–400ms time-to-first-chunk). |
 
 ### Lazy Initialization
 

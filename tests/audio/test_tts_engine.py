@@ -170,3 +170,38 @@ def test_synthesize_wav_success(clean_tts):
     assert wav_bytes.startswith(b"RIFF")
     assert b"WAVE" in wav_bytes
 
+
+def test_iter_synthesize_wav_disabled(clean_tts):
+    """Verify iter_synthesize_wav yields nothing when disabled."""
+    clean_tts.enabled = False
+    chunks = list(clean_tts.iter_synthesize_wav("Hello world"))
+    assert len(chunks) == 0
+
+
+def test_iter_synthesize_wav_empty(clean_tts):
+    """Verify iter_synthesize_wav yields nothing for empty or whitespace text."""
+    chunks = list(clean_tts.iter_synthesize_wav("   "))
+    assert len(chunks) == 0
+
+
+def test_iter_synthesize_wav_success(clean_tts):
+    """Verify iter_synthesize_wav yields (sentence, wav_bytes) tuples."""
+    clean_tts.pipeline = MagicMock()
+    mock_chunk = MagicMock()
+    mock_chunk.size = 50
+    clean_tts.pipeline.return_value = [("Hello world.", "ps1", mock_chunk)]
+
+    mock_pcm = MagicMock()
+    mock_pcm.tobytes.return_value = b"\x00\x00" * 50
+    mock_clipped = MagicMock()
+    mock_clipped.__mul__.return_value.astype.return_value = mock_pcm
+    mock_np.clip.return_value = mock_clipped
+
+    chunks = list(clean_tts.iter_synthesize_wav("Hello world."))
+    assert len(chunks) == 1
+    sentence, wav_bytes = chunks[0]
+    assert sentence == "Hello world."
+    assert wav_bytes.startswith(b"RIFF")
+    assert b"WAVE" in wav_bytes
+
+
