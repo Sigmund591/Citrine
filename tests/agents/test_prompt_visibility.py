@@ -1,3 +1,6 @@
+# Citrine v0.3.0
+# tests/agents/test_prompt_visibility.py
+
 import sys
 from pathlib import Path
 

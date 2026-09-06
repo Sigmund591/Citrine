@@ -1,4 +1,4 @@
-# Citrine v0.2.0
+# Citrine v0.3.0
 # web/server.py
 # Purpose: FastAPI application — WebSocket endpoint that bridges the
 #          ReActAgent to a browser-based frontend via JSON events.
@@ -29,7 +29,7 @@ from web.session import (
 
 logger = logging.getLogger("citrine.web.server")
 
-app = FastAPI(title="Citrine Web UI", version="0.2.0")
+app = FastAPI(title="Citrine Web UI", version="0.3.0")
 
 # ── Static file serving ──────────────────────────────────────────────────
 

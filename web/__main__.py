@@ -1,4 +1,4 @@
-# Citrine v0.2.0
+# Citrine v0.3.0
 # web/__main__.py
 # Purpose: Allow `python -m web` to start the web server.
 

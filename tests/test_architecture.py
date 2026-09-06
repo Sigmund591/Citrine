@@ -1,4 +1,4 @@
-# Citrine v0.2.0
+# Citrine v0.3.0
 # tests/test_architecture.py
 # Purpose: Run import-linter contracts as a test so boundary violations fail CI.
 

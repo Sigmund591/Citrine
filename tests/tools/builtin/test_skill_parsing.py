@@ -1,3 +1,4 @@
+# Citrine v0.3.0
 # tests/tools/builtin/test_skill_parsing.py
 # Purpose: Verify that load_skill resolves paths via .citrine/workspace.yaml
 #          and correctly parses allowed-tools from SKILL.md frontmatter.

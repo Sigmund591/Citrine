@@ -1,3 +1,4 @@
+# Citrine v0.3.0
 # tests/kernel/test_terminal_contract.py
 # Purpose: Regression tests for the turn-terminal contract. Live sessions
 #          (2026-07-12) showed that removing the final_answer instruction let

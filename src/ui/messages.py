@@ -1,3 +1,6 @@
+# Citrine v0.3.0
+# src/ui/messages.py
+
 from textual.message import Message
 
 class StatusUpdate(Message):

@@ -1,4 +1,4 @@
-# Citrine v0.2.0
+# Citrine v0.3.0
 # web/session.py
 # Purpose: Per-WebSocket session state — mirrors the runtime objects that
 #          CitrineOS.__init__ + on_mount create, without any Textual dependency.

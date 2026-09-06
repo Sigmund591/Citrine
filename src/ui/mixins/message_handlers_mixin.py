@@ -1,3 +1,6 @@
+# Citrine v0.3.0
+# src/ui/mixins/message_handlers_mixin.py
+
 import time
 from typing import TYPE_CHECKING
 

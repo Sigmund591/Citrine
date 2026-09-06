@@ -1,4 +1,4 @@
-# Citrine v0.2.0
+# Citrine v0.3.0
 # src/kernel/kernel_adapter.py
 # Purpose: Sends validated generation requests to the configured model backend.
 # Primary: KernelAdapter - Loads kernel config and normalizes responses into KernelResponse using LiteLLM.

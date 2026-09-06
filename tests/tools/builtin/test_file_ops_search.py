@@ -1,4 +1,4 @@
-# Citrine v0.2.0
+# Citrine v0.3.0
 # tests/tools/builtin/test_file_ops_search.py
 # Purpose: Unit tests for the search action in file_system_op.
 

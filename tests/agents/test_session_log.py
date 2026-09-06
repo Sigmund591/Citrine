@@ -1,3 +1,6 @@
+# Citrine v0.3.0
+# tests/agents/test_session_log.py
+
 import json
 from pathlib import Path
 from src.agents.session_log import SessionLog

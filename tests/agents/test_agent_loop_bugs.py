@@ -1,4 +1,4 @@
-# Citrine v0.2.0
+# Citrine v0.3.0
 # tests/test_agent_loop_bugs.py
 import pytest
 import hashlib

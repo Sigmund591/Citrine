@@ -1,4 +1,4 @@
-# Citrine v0.2.0
+# Citrine v0.3.0
 # tests/tools/builtin/test_query_past_sessions.py
 # Purpose: Unit tests for query_past_sessions reading complete turn history.
 

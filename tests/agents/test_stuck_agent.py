@@ -1,3 +1,4 @@
+# Citrine v0.3.0
 # tests/agents/test_stuck_agent.py
 # Purpose: Regression tests for stuck-agent recovery. Observed live failure
 #          (2026-07-12): a model composed its entire answer inside <think>,

@@ -1,3 +1,4 @@
+# Citrine v0.3.0
 # tests/agents/test_streaming.py
 # Purpose: Unit tests for StreamHandler lifecycle and direct AgentUIBridge interactions.
 

@@ -1,4 +1,4 @@
-# Citrine v0.2.0
+# Citrine v0.3.0
 # src/ui/controllers/session_controller.py
 # Purpose: Session loading and timeline reconstruction controller.
 

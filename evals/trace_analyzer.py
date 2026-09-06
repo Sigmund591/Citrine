@@ -1,4 +1,4 @@
-# Citrine v0.2.0
+# Citrine v0.3.0
 # evals/trace_analyzer.py
 # Purpose: Deterministic scoring of agent execution traces.
 # Analyzes tool call patterns, argument correctness, path confusion,

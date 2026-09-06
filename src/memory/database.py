@@ -1,4 +1,4 @@
-# Citrine v0.2.0
+# Citrine v0.3.0
 # src/memory/database.py
 # Purpose: Manages the SQLite database for persistent memory — FTS5 full-text
 #          search over turns and artifacts.

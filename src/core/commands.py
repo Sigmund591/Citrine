@@ -1,4 +1,4 @@
-# Citrine v0.2.0
+# Citrine v0.3.0
 # src/core/commands.py
 from dataclasses import dataclass
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Citrine v0.2.0
+# Citrine v0.3.0
 # scripts/show_prompt.py
 # Purpose: Inspect system prompts, dynamic scratchpads, tool schemas, and session message stacks.
 

@@ -1,3 +1,6 @@
+# Citrine v0.3.0
+# tests/ui/test_banner.py
+
 import sys
 from pathlib import Path
 from unittest.mock import MagicMock

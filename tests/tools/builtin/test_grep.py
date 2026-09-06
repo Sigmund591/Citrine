@@ -1,4 +1,4 @@
-# Citrine v0.2.0
+# Citrine v0.3.0
 # tests/tools/builtin/test_grep.py
 # Purpose: Unit tests for the grep tool.
 

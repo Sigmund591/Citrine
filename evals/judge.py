@@ -1,4 +1,4 @@
-# Citrine v0.2.0
+# Citrine v0.3.0
 # evals/judge.py
 # Purpose: Deterministic trace evaluator using trace_analyzer.
 # Replaces the disabled LLM-as-judge with structured trace analysis.

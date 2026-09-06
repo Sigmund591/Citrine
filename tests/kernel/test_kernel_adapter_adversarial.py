@@ -1,4 +1,4 @@
-# Citrine v0.2.0
+# Citrine v0.3.0
 # tests/kernel/test_kernel_adapter_adversarial.py
 import pytest
 import asyncio

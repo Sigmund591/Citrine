@@ -1,4 +1,4 @@
-# Citrine v0.2.0
+# Citrine v0.3.0
 # src/tools/builtin/search_ops.py
 # Purpose: Built-in tools for skill discovery and loading.
 # Primary: list_skills, load_skill.

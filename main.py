@@ -1,4 +1,4 @@
-# Citrine v0.2.0
+# Citrine v0.3.0
 # main.py
 # Purpose: Textual TUI entry point — thin orchestration layer.
 #

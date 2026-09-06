@@ -1,4 +1,4 @@
-# Citrine v0.2.0
+# Citrine v0.3.0
 # src/tools/workspace_context.py
 # Purpose: Workspace-confined execution context and path resolution sandbox.
 

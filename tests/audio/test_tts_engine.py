@@ -1,4 +1,4 @@
-# Citrine v0.2.0
+# Citrine v0.3.0
 # tests/core/test_tts_engine.py
 import pytest
 import sys

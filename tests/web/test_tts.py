@@ -1,4 +1,4 @@
-# Citrine v0.2.0
+# Citrine v0.3.0
 # tests/web/test_tts.py
 # Purpose: Verify on-demand TTS API endpoint and enable_tts=False behavior for web sessions.
 

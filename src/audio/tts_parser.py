@@ -1,4 +1,4 @@
-# Citrine v0.2.0
+# Citrine v0.3.0
 # src/audio/tts_parser.py
 # Purpose: Comprehensive text normalization and pronunciation override pipeline for Kokoro TTS.
 # Handles: numbers, currencies, abbreviations, URLs, emails, emojis, markdown,

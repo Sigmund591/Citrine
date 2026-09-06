@@ -1,4 +1,4 @@
-# Citrine v0.2.0
+# Citrine v0.3.0
 # tests/agents/test_scratchpad_enrichment.py
 # Purpose: Unit tests for enriched scratchpad metrics in turn_bootstrap.py
 

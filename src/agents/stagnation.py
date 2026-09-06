@@ -1,4 +1,4 @@
-# Citrine v0.2.0
+# Citrine v0.3.0
 # src/agents/stagnation.py
 # Purpose: Stagnant tool-call loop detection.
 #
