@@ -57,6 +57,8 @@ class ToolRegistry:
         self._base_unlocked: set[str] = set(DEFAULT_UNLOCKED_TOOLS)
         # Mutable per-session copy: unlock_tool() adds to this at runtime.
         self.unlocked_tools: set[str] = set(DEFAULT_UNLOCKED_TOOLS)
+        # Tools manually disabled by the user or policy.
+        self.disabled_tools: set[str] = set()
         # Newly unlocked tool names since the last drain_unlock_events() call.
         self._unlock_events: list[str] = []
         self._initialized = False
@@ -184,6 +186,32 @@ class ToolRegistry:
         self.unlocked_tools = set(self._base_unlocked)
         self._unlock_events.clear()
 
+    def disable_tool(self, name: str) -> None:
+        """Disable a tool from being passed to the model (final_answer cannot be disabled)."""
+        if name == "final_answer":
+            return
+        self.disabled_tools.add(name)
+
+    def enable_tool(self, name: str) -> None:
+        """Re-enable a previously disabled tool."""
+        self.disabled_tools.discard(name)
+
+    def set_tool_state(self, name: str, enabled: bool) -> None:
+        """Enable or disable a specific tool."""
+        if enabled:
+            self.enable_tool(name)
+        else:
+            self.disable_tool(name)
+
+    def enable_all_tools(self) -> None:
+        """Re-enable all tools."""
+        self.disabled_tools.clear()
+
+    def disable_all_tools(self) -> None:
+        """Disable all unlocked tools except final_answer."""
+        all_unlocked = set(self.unlocked_tools) | set(self._base_unlocked)
+        self.disabled_tools = {t for t in all_unlocked if t != "final_answer"}
+
     def get_litellm_tools(self) -> list[dict]:
         def _clean_schema(schema: Any, is_root: bool = False, defs: dict | None = None) -> Any:
             if not isinstance(schema, dict):
@@ -213,10 +241,11 @@ class ToolRegistry:
                     cleaned[k] = v
             return cleaned
 
+        active_tools = (self.unlocked_tools - self.disabled_tools) | {"final_answer"}
         all_tools = []
         # 1. Native tools
         for name, t in self._native_tools.items():
-            if name in self.unlocked_tools:
+            if name in active_tools:
                 all_tools.append({
                     "type": "function",
                     "function": {
@@ -229,7 +258,7 @@ class ToolRegistry:
         # 2. MCP tools
         for provider in self._mcp_providers:
             for t in provider.list_tools():
-                if t.name in self.unlocked_tools:
+                if t.name in active_tools:
                     all_tools.append({
                         "type": "function",
                         "function": {

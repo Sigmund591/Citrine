@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
 from src.core.commands import COMMAND_REGISTRY
+from src.core import config as citrine_config
 from web.session import (
     WebSession,
     WORKSPACE_ROOT,
@@ -25,6 +26,7 @@ from web.session import (
     delete_session,
     get_system_info,
     get_memory_metrics,
+    get_pulled_models,
 )
 
 logger = logging.getLogger("citrine.web.server")
@@ -117,6 +119,120 @@ class TTSRequest(BaseModel):
     text: str
 
 
+class SelectModelRequest(BaseModel):
+    model: str
+
+
+class ToggleCapabilityRequest(BaseModel):
+    kind: str  # "tool" or "skill"
+    name: str
+    enabled: bool
+
+
+class ToggleAllCapabilitiesRequest(BaseModel):
+    kind: str  # "tools" or "skills"
+    enabled: bool
+    items: list[str] = []
+
+
+ACTIVE_SESSIONS: dict[str, WebSession] = {}
+
+
+def get_active_session(session_id: str | None = None) -> WebSession | None:
+    """Return the targeted active session, or the most recent active session."""
+    if session_id and session_id in ACTIVE_SESSIONS:
+        return ACTIVE_SESSIONS[session_id]
+    if ACTIVE_SESSIONS:
+        return next(iter(ACTIVE_SESSIONS.values()))
+    return None
+
+
+@app.get("/api/models")
+async def api_get_models():
+    """List pulled models and current active model."""
+    models = await get_pulled_models()
+    current = citrine_config.get("kernel.citrine_model") or citrine_config.get("citrine_model", "qwen3.5_9b_citrine:latest")
+    active_sess = get_active_session()
+    if active_sess:
+        current = active_sess.kernel.config.get("citrine_model", current)
+    return {"models": models, "current_model": current}
+
+
+@app.post("/api/models/select")
+async def api_select_model(req: SelectModelRequest):
+    """Switch active model across active sessions and update runtime config."""
+    new_model = req.model.strip()
+    if not new_model:
+        raise HTTPException(status_code=400, detail="Model name cannot be empty")
+
+    for sess in ACTIVE_SESSIONS.values():
+        sess.set_model(new_model)
+
+    kernel_cfg = citrine_config.raw().get("kernel")
+    if isinstance(kernel_cfg, dict):
+        kernel_cfg["citrine_model"] = new_model
+
+    return {"status": "ok", "model": new_model}
+
+
+@app.get("/api/system/capabilities")
+async def api_get_capabilities():
+    """Return current tools, skills, and disabled states."""
+    active_sess = get_active_session()
+    info = get_system_info(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
+    disabled_tools = sorted(list(active_sess.disabled_tools)) if active_sess else info.get("disabled_tools", [])
+    disabled_skills = sorted(list(active_sess.disabled_skills)) if active_sess else []
+    return {
+        "tools": info.get("tools", []),
+        "skills": info.get("skills", []),
+        "disabled_tools": disabled_tools,
+        "disabled_skills": disabled_skills,
+        "model": active_sess.kernel.config.get("citrine_model") if active_sess else info.get("model"),
+    }
+
+
+@app.post("/api/system/capabilities/toggle")
+async def api_toggle_capability(req: ToggleCapabilityRequest):
+    """Toggle an individual tool or skill on/off."""
+    if req.kind not in ("tool", "skill"):
+        raise HTTPException(status_code=400, detail="Kind must be 'tool' or 'skill'")
+
+    for sess in ACTIVE_SESSIONS.values():
+        if req.kind == "tool":
+            sess.toggle_tool(req.name, req.enabled)
+        elif req.kind == "skill":
+            sess.toggle_skill(req.name, req.enabled)
+
+    if not ACTIVE_SESSIONS and req.kind == "tool":
+        from src.tools.tool_executor import registry
+        registry.set_tool_state(req.name, req.enabled)
+
+    return {"status": "ok", "kind": req.kind, "name": req.name, "enabled": req.enabled}
+
+
+@app.post("/api/system/capabilities/toggle-all")
+async def api_toggle_all_capabilities(req: ToggleAllCapabilitiesRequest):
+    """Enable or disable all tools or skills in bulk."""
+    kind = req.kind.rstrip("s")
+    if kind not in ("tool", "skill"):
+        raise HTTPException(status_code=400, detail="Kind must be 'tool'/'tools' or 'skill'/'skills'")
+
+    for sess in ACTIVE_SESSIONS.values():
+        if kind == "tool":
+            sess.toggle_all_tools(req.enabled)
+        elif kind == "skill":
+            sess.toggle_all_skills(req.enabled, req.items)
+
+    if not ACTIVE_SESSIONS and kind == "tool":
+        from src.tools.tool_executor import registry
+        if req.enabled:
+            registry.enable_all_tools()
+        else:
+            registry.disable_all_tools()
+
+    return {"status": "ok", "kind": req.kind, "enabled": req.enabled}
+
+
 @app.post("/api/tts")
 async def api_synthesize_tts(req: TTSRequest):
     """Synthesize speech on demand using Kokoro and return WAV audio bytes."""
@@ -161,13 +277,15 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
     session = WebSession(session_id=session_id or None)
     try:
         await session.initialize()
+        ACTIVE_SESSIONS[session.session_id] = session
     except Exception as e:
         logger.error("Failed to initialize session: %s", e, exc_info=True)
         await ws.send_json({"type": "error", "text": f"Session init failed: {e}"})
         await ws.close()
         return
 
-    # Send the session ID, command list, and memory state back
+    # Send the session ID, command list, memory state, and capability states back
+    info = get_system_info(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
     await ws.send_json({
         "type": "session_init",
         "session_id": session.session_id,
@@ -181,6 +299,10 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
             for cmd in COMMAND_REGISTRY
         ],
         "memory": get_memory_metrics(WORKSPACE_ROOT),
+        "tools": info.get("tools", []),
+        "skills": info.get("skills", []),
+        "disabled_tools": sorted(list(session.disabled_tools)),
+        "disabled_skills": sorted(list(session.disabled_skills)),
     })
 
     # Two concurrent tasks:
@@ -249,6 +371,51 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
                 if not session.handle_command(command):
                     session.bridge.warn(f"Unknown command: {command}")
 
+            elif msg_type == "select_model":
+                model_name = data.get("model", "").strip()
+                if model_name:
+                    session.set_model(model_name)
+                    await ws.send_json({"type": "model_changed", "model": model_name})
+
+            elif msg_type == "toggle_tool":
+                name = data.get("name", "")
+                enabled = data.get("enabled", True)
+                session.toggle_tool(name, enabled)
+                await ws.send_json({
+                    "type": "capabilities_updated",
+                    "disabled_tools": sorted(list(session.disabled_tools)),
+                    "disabled_skills": sorted(list(session.disabled_skills)),
+                })
+
+            elif msg_type == "toggle_all_tools":
+                enabled = data.get("enabled", True)
+                session.toggle_all_tools(enabled)
+                await ws.send_json({
+                    "type": "capabilities_updated",
+                    "disabled_tools": sorted(list(session.disabled_tools)),
+                    "disabled_skills": sorted(list(session.disabled_skills)),
+                })
+
+            elif msg_type == "toggle_skill":
+                name = data.get("name", "")
+                enabled = data.get("enabled", True)
+                session.toggle_skill(name, enabled)
+                await ws.send_json({
+                    "type": "capabilities_updated",
+                    "disabled_tools": sorted(list(session.disabled_tools)),
+                    "disabled_skills": sorted(list(session.disabled_skills)),
+                })
+
+            elif msg_type == "toggle_all_skills":
+                enabled = data.get("enabled", True)
+                skills = data.get("skills", [])
+                session.toggle_all_skills(enabled, skills)
+                await ws.send_json({
+                    "type": "capabilities_updated",
+                    "disabled_tools": sorted(list(session.disabled_tools)),
+                    "disabled_skills": sorted(list(session.disabled_skills)),
+                })
+
             else:
                 logger.warning("Unknown message type: %s", msg_type)
 
@@ -257,6 +424,7 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
     except Exception as e:
         logger.error("WebSocket error: %s", e, exc_info=True)
     finally:
+        ACTIVE_SESSIONS.pop(session.session_id, None)
         drainer.cancel()
         try:
             await drainer

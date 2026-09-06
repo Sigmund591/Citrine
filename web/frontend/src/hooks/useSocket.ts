@@ -40,6 +40,10 @@ export function useSocket({ sessionId, dispatch }: UseSocketOptions) {
             model: event.model,
             commands: event.commands,
             memory: event.memory,
+            tools: event.tools,
+            skills: event.skills,
+            disabledTools: event.disabled_tools,
+            disabledSkills: event.disabled_skills,
           })
         }
 

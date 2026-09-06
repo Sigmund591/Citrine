@@ -17,6 +17,10 @@ export const initialState: SessionState = {
   skill: '—',
   memory: { index_lines: 0, user_lines: 0, docs_count: 0 },
   recentTools: [],
+  tools: [],
+  skills: [],
+  disabledTools: [],
+  disabledSkills: [],
 }
 
 function createEmptyTurn(turnNumber: number, userMessage: string): Turn {
@@ -75,8 +79,25 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
         model: event.model,
         commands: event.commands || state.commands,
         memory: event.memory || state.memory,
+        tools: event.tools ? event.tools.filter((t) => t !== 'final_answer') : state.tools,
+        skills: event.skills || state.skills,
+        disabledTools: event.disabled_tools || state.disabledTools,
+        disabledSkills: event.disabled_skills || state.disabledSkills,
         connected: true,
         status: { ...state.status, state: 'Idle' },
+      }
+
+    case 'model_changed':
+      return {
+        ...state,
+        model: event.model,
+      }
+
+    case 'capabilities_updated':
+      return {
+        ...state,
+        disabledTools: event.disabled_tools,
+        disabledSkills: event.disabled_skills,
       }
 
     case 'clear_timeline':
@@ -297,6 +318,10 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
         model: action.model,
         commands: action.commands || state.commands,
         memory: action.memory || state.memory,
+        tools: action.tools ? action.tools.filter((t) => t !== 'final_answer') : state.tools,
+        skills: action.skills || state.skills,
+        disabledTools: action.disabledTools || state.disabledTools,
+        disabledSkills: action.disabledSkills || state.disabledSkills,
         status: { ...state.status, state: 'Idle' },
       }
 
@@ -355,6 +380,57 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
         ...state,
         skill: action.skill,
       }
+
+    case 'SET_MODEL':
+      return {
+        ...state,
+        model: action.model,
+      }
+
+    case 'SET_CAPABILITIES':
+      return {
+        ...state,
+        disabledTools: action.disabledTools,
+        disabledSkills: action.disabledSkills,
+        ...(action.tools ? { tools: action.tools.filter((t) => t !== 'final_answer') } : {}),
+        ...(action.skills ? { skills: action.skills } : {}),
+      }
+
+    case 'TOGGLE_TOOL': {
+      const isCurrentlyDisabled = state.disabledTools.includes(action.name)
+      let nextDisabled: string[]
+      if (action.enabled) {
+        nextDisabled = state.disabledTools.filter((t) => t !== action.name)
+      } else {
+        nextDisabled = isCurrentlyDisabled ? state.disabledTools : [...state.disabledTools, action.name]
+      }
+      return { ...state, disabledTools: nextDisabled }
+    }
+
+    case 'TOGGLE_ALL_TOOLS': {
+      return {
+        ...state,
+        disabledTools: action.enabled ? [] : [...state.tools.filter((t) => t !== 'final_answer')],
+      }
+    }
+
+    case 'TOGGLE_SKILL': {
+      const isCurrentlyDisabled = state.disabledSkills.includes(action.name)
+      let nextDisabled: string[]
+      if (action.enabled) {
+        nextDisabled = state.disabledSkills.filter((s) => s !== action.name)
+      } else {
+        nextDisabled = isCurrentlyDisabled ? state.disabledSkills : [...state.disabledSkills, action.name]
+      }
+      return { ...state, disabledSkills: nextDisabled }
+    }
+
+    case 'TOGGLE_ALL_SKILLS': {
+      return {
+        ...state,
+        disabledSkills: action.enabled ? [] : [...state.skills],
+      }
+    }
 
     case 'SERVER_EVENT':
       return handleServerEvent(state, action.event)

@@ -2,6 +2,7 @@
 // Mirrors src/ui/widgets/status_bar.py
 
 import type { StatusState, ToolBudgetState } from '../types'
+import ModelSelector from './ModelSelector'
 
 interface StatusBarProps {
   status: StatusState
@@ -9,6 +10,7 @@ interface StatusBarProps {
   connected: boolean
   agentBusy: boolean
   model: string
+  onSelectModel?: (modelName: string) => void
 }
 
 function statusColor(state: string): string {
@@ -32,7 +34,14 @@ function statusIcon(state: string): string {
   return '◑'
 }
 
-export default function StatusBar({ status, toolBudget, connected, agentBusy, model }: StatusBarProps) {
+export default function StatusBar({
+  status,
+  toolBudget,
+  connected,
+  agentBusy,
+  model,
+  onSelectModel,
+}: StatusBarProps) {
   const budgetRatio = toolBudget.total > 0 ? toolBudget.used / toolBudget.total : 0
   const budgetColor = budgetRatio < 0.6 ? 'text-success' : budgetRatio < 0.85 ? 'text-warning' : 'text-danger'
 
@@ -50,9 +59,17 @@ export default function StatusBar({ status, toolBudget, connected, agentBusy, mo
         )}
       </div>
 
-      {/* Center: model */}
-      <div className="text-dim truncate max-w-[200px]">
-        {model}
+      {/* Center: model selector */}
+      <div className="flex items-center justify-center">
+        {onSelectModel ? (
+          <ModelSelector
+            currentModel={model}
+            onSelectModel={onSelectModel}
+            disabled={agentBusy || !connected}
+          />
+        ) : (
+          <div className="text-dim truncate max-w-[200px]">{model}</div>
+        )}
       </div>
 
       {/* Right: telemetry */}

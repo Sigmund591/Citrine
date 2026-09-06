@@ -12,6 +12,10 @@ interface AgentStatePanelProps {
   onClose: () => void
   state: SessionState
   dispatch: (action: SessionAction) => void
+  onToggleTool?: (name: string, enabled: boolean) => void
+  onToggleAllTools?: (enabled: boolean) => void
+  onToggleSkill?: (name: string, enabled: boolean) => void
+  onToggleAllSkills?: (enabled: boolean) => void
 }
 
 export default function AgentStatePanel({
@@ -19,11 +23,34 @@ export default function AgentStatePanel({
   onClose,
   state,
   dispatch,
+  onToggleTool,
+  onToggleAllTools,
+  onToggleSkill,
+  onToggleAllSkills,
 }: AgentStatePanelProps) {
   const [systemInfo, setSystemInfo] = useState<SystemInfo | null>(null)
   const [activeTab, setActiveTab] = useState<'state' | 'capabilities'>('state')
 
-  // Fetch system capabilities on mount
+  // Fetch capabilities from REST endpoint
+  const fetchCapabilities = useCallback(async () => {
+    try {
+      const res = await fetch('/api/system/capabilities')
+      if (res.ok) {
+        const data = await res.json()
+        dispatch({
+          type: 'SET_CAPABILITIES',
+          tools: data.tools || [],
+          skills: data.skills || [],
+          disabledTools: data.disabled_tools || [],
+          disabledSkills: data.disabled_skills || [],
+        })
+      }
+    } catch (err) {
+      console.error('[Citrine] Failed to fetch capabilities:', err)
+    }
+  }, [dispatch])
+
+  // Fetch system info and capabilities on mount
   useEffect(() => {
     let mounted = true
     fetch('/api/system/info')
@@ -31,13 +58,29 @@ export default function AgentStatePanel({
       .then((data: SystemInfo | null) => {
         if (mounted && data) {
           setSystemInfo(data)
+          if (data.tools || data.skills || data.disabled_tools || data.disabled_skills) {
+            dispatch({
+              type: 'SET_CAPABILITIES',
+              tools: data.tools || [],
+              skills: data.skills || [],
+              disabledTools: data.disabled_tools || [],
+              disabledSkills: data.disabled_skills || [],
+            })
+          }
         }
       })
       .catch((err) => console.error('[Citrine] Failed to fetch system info in inspector:', err))
     return () => {
       mounted = false
     }
-  }, [])
+  }, [dispatch])
+
+  // Refresh capabilities when opening the capabilities tab
+  useEffect(() => {
+    if (isOpen && activeTab === 'capabilities') {
+      fetchCapabilities()
+    }
+  }, [isOpen, activeTab, fetchCapabilities])
 
   // Poll memory metrics every 5 seconds when inspector is open
   const pollMemory = useCallback(async () => {
@@ -88,6 +131,82 @@ export default function AgentStatePanel({
   const currentTurnTools =
     currentTurn?.workGroup.blocks.filter((b) => b.kind === 'tool') || []
   const currentTurnToolErrors = currentTurnTools.filter((b) => b.status === 'error').length
+
+  // Capabilities lists (filter out final_answer completely)
+  const toolsList = (state.tools && state.tools.length > 0 ? state.tools : systemInfo?.tools || []).filter(
+    (t) => t !== 'final_answer',
+  )
+  const skillsList = state.skills && state.skills.length > 0 ? state.skills : systemInfo?.skills || []
+
+  const handleToggleTool = async (tool: string) => {
+    const willEnable = state.disabledTools.includes(tool)
+    dispatch({ type: 'TOGGLE_TOOL', name: tool, enabled: willEnable })
+    if (onToggleTool) {
+      onToggleTool(tool, willEnable)
+    } else {
+      try {
+        await fetch('/api/system/capabilities/toggle', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kind: 'tool', name: tool, enabled: willEnable }),
+        })
+      } catch (err) {
+        console.error('Failed to toggle tool:', err)
+      }
+    }
+  }
+
+  const handleToggleAllTools = async (enabled: boolean) => {
+    dispatch({ type: 'TOGGLE_ALL_TOOLS', enabled })
+    if (onToggleAllTools) {
+      onToggleAllTools(enabled)
+    } else {
+      try {
+        await fetch('/api/system/capabilities/toggle-all', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kind: 'tool', enabled }),
+        })
+      } catch (err) {
+        console.error('Failed to toggle all tools:', err)
+      }
+    }
+  }
+
+  const handleToggleSkill = async (skill: string) => {
+    const willEnable = state.disabledSkills.includes(skill)
+    dispatch({ type: 'TOGGLE_SKILL', name: skill, enabled: willEnable })
+    if (onToggleSkill) {
+      onToggleSkill(skill, willEnable)
+    } else {
+      try {
+        await fetch('/api/system/capabilities/toggle', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kind: 'skill', name: skill, enabled: willEnable }),
+        })
+      } catch (err) {
+        console.error('Failed to toggle skill:', err)
+      }
+    }
+  }
+
+  const handleToggleAllSkills = async (enabled: boolean) => {
+    dispatch({ type: 'TOGGLE_ALL_SKILLS', enabled })
+    if (onToggleAllSkills) {
+      onToggleAllSkills(enabled)
+    } else {
+      try {
+        await fetch('/api/system/capabilities/toggle-all', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kind: 'skill', enabled }),
+        })
+      } catch (err) {
+        console.error('Failed to toggle all skills:', err)
+      }
+    }
+  }
 
   return (
     <>
@@ -347,22 +466,51 @@ export default function AgentStatePanel({
               {/* Unlocked Tools */}
               <section className="space-y-2">
                 <div className="text-[11px] font-bold text-dim uppercase tracking-wider flex items-center justify-between">
-                  <span>Unlocked Tools</span>
-                  <span className="text-text-bright">
-                    {systemInfo?.tools.length ?? 0}
-                  </span>
+                  <div className="flex items-center space-x-1.5">
+                    <span className="text-accent">⚙</span>
+                    <span>Tools ({toolsList.filter((t) => !state.disabledTools.includes(t)).length}/{toolsList.length})</span>
+                  </div>
+                  <div className="flex items-center space-x-1">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleAllTools(true)}
+                      title="Enable all tools"
+                      className="text-[10px] px-1.5 py-0.5 rounded bg-bg/80 hover:bg-surface-hover text-dim hover:text-accent-bright border border-rule-subtle transition-colors cursor-pointer"
+                    >
+                      All
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleAllTools(false)}
+                      title="Disable all tools"
+                      className="text-[10px] px-1.5 py-0.5 rounded bg-bg/80 hover:bg-surface-hover text-dim hover:text-danger border border-rule-subtle transition-colors cursor-pointer"
+                    >
+                      None
+                    </button>
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap gap-1">
-                  {systemInfo?.tools && systemInfo.tools.length > 0 ? (
-                    systemInfo.tools.map((tool) => (
-                      <span
-                        key={tool}
-                        className="px-2 py-0.5 rounded bg-bg/70 border border-rule-subtle text-accent-dim text-[11px]"
-                      >
-                        {tool}
-                      </span>
-                    ))
+                  {toolsList.length > 0 ? (
+                    toolsList.map((tool) => {
+                      const isEnabled = !state.disabledTools.includes(tool)
+                      return (
+                        <button
+                          key={tool}
+                          type="button"
+                          onClick={() => handleToggleTool(tool)}
+                          title={isEnabled ? `Click to disable ${tool}` : `Click to enable ${tool}`}
+                          className={`px-2 py-0.5 rounded text-[11px] font-mono flex items-center gap-1 transition-all duration-150 cursor-pointer border ${
+                            isEnabled
+                              ? 'bg-accent/15 border-accent/60 text-accent-bright hover:bg-accent/25'
+                              : 'bg-bg/40 border-rule-subtle/50 text-dim/40 line-through hover:text-dim hover:border-rule'
+                          }`}
+                        >
+                          <span className="text-[9px] select-none">{isEnabled ? '✓' : '○'}</span>
+                          <span>{tool}</span>
+                        </button>
+                      )
+                    })
                   ) : (
                     <span className="text-dim italic">Loading tools…</span>
                   )}
@@ -372,22 +520,51 @@ export default function AgentStatePanel({
               {/* Skills */}
               <section className="space-y-2 pt-2 border-t border-rule-subtle">
                 <div className="text-[11px] font-bold text-dim uppercase tracking-wider flex items-center justify-between">
-                  <span>Available Skills</span>
-                  <span className="text-text-bright">
-                    {systemInfo?.skills.length ?? 0}
-                  </span>
+                  <div className="flex items-center space-x-1.5">
+                    <span className="text-primary">✦</span>
+                    <span>Skills ({skillsList.filter((s) => !state.disabledSkills.includes(s)).length}/{skillsList.length})</span>
+                  </div>
+                  <div className="flex items-center space-x-1">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleAllSkills(true)}
+                      title="Enable all skills"
+                      className="text-[10px] px-1.5 py-0.5 rounded bg-bg/80 hover:bg-surface-hover text-dim hover:text-primary-bright border border-rule-subtle transition-colors cursor-pointer"
+                    >
+                      All
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleAllSkills(false)}
+                      title="Disable all skills"
+                      className="text-[10px] px-1.5 py-0.5 rounded bg-bg/80 hover:bg-surface-hover text-dim hover:text-danger border border-rule-subtle transition-colors cursor-pointer"
+                    >
+                      None
+                    </button>
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap gap-1">
-                  {systemInfo?.skills && systemInfo.skills.length > 0 ? (
-                    systemInfo.skills.map((skill) => (
-                      <span
-                        key={skill}
-                        className="px-2 py-0.5 rounded bg-primary/10 border border-primary/20 text-primary-dim text-[11px]"
-                      >
-                        {skill}
-                      </span>
-                    ))
+                  {skillsList.length > 0 ? (
+                    skillsList.map((skill) => {
+                      const isEnabled = !state.disabledSkills.includes(skill)
+                      return (
+                        <button
+                          key={skill}
+                          type="button"
+                          onClick={() => handleToggleSkill(skill)}
+                          title={isEnabled ? `Click to disable ${skill}` : `Click to enable ${skill}`}
+                          className={`px-2 py-0.5 rounded text-[11px] font-mono flex items-center gap-1 transition-all duration-150 cursor-pointer border ${
+                            isEnabled
+                              ? 'bg-primary/15 border-primary/50 text-primary-bright hover:bg-primary/25'
+                              : 'bg-bg/40 border-rule-subtle/50 text-dim/40 line-through hover:text-dim hover:border-rule'
+                          }`}
+                        >
+                          <span className="text-[9px] select-none">{isEnabled ? '✓' : '○'}</span>
+                          <span>{skill}</span>
+                        </button>
+                      )
+                    })
                   ) : (
                     <span className="text-dim italic">Loading skills…</span>
                   )}

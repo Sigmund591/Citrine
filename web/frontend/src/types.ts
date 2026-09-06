@@ -23,12 +23,21 @@ export interface MemoryMetrics {
   docs_count: number
 }
 
+export interface ModelInfo {
+  name: string
+  size: string
+  family: string
+  quantization: string
+}
+
 export interface SystemInfo {
   model: string
   workspace: string
   workspace_name: string
   tools: string[]
   skills: string[]
+  disabled_tools?: string[]
+  disabled_skills?: string[]
   murmurs: string[]
   memory: MemoryMetrics
 }
@@ -41,7 +50,19 @@ export interface ToolExecutionLog {
 }
 
 export type ServerEvent =
-  | { type: 'session_init'; session_id: string; model: string; commands?: SlashCommandDef[]; memory?: MemoryMetrics }
+  | {
+      type: 'session_init'
+      session_id: string
+      model: string
+      commands?: SlashCommandDef[]
+      memory?: MemoryMetrics
+      tools?: string[]
+      skills?: string[]
+      disabled_tools?: string[]
+      disabled_skills?: string[]
+    }
+  | { type: 'model_changed'; model: string }
+  | { type: 'capabilities_updated'; disabled_tools: string[]; disabled_skills: string[] }
   | { type: 'block_start'; title: string; kind: string; style: string }
   | { type: 'chunk'; text: string }
   | { type: 'block_end' }
@@ -68,6 +89,11 @@ export type ClientMessage =
   | { type: 'user_message'; content: string }
   | { type: 'command'; command: string }
   | { type: 'abort' }
+  | { type: 'select_model'; model: string }
+  | { type: 'toggle_tool'; name: string; enabled: boolean }
+  | { type: 'toggle_all_tools'; enabled: boolean }
+  | { type: 'toggle_skill'; name: string; enabled: boolean }
+  | { type: 'toggle_all_skills'; enabled: boolean; skills?: string[] }
 
 // ── UI State Model ──────────────────────────────────────────────────────
 
@@ -149,12 +175,26 @@ export interface SessionState {
   skill: string
   memory: MemoryMetrics
   recentTools: ToolExecutionLog[]
+  tools: string[]
+  skills: string[]
+  disabledTools: string[]
+  disabledSkills: string[]
 }
 
 // ── Reducer Actions ─────────────────────────────────────────────────────
 
 export type SessionAction =
-  | { type: 'CONNECTED'; sessionId: string; model: string; commands?: SlashCommandDef[]; memory?: MemoryMetrics }
+  | {
+      type: 'CONNECTED'
+      sessionId: string
+      model: string
+      commands?: SlashCommandDef[]
+      memory?: MemoryMetrics
+      tools?: string[]
+      skills?: string[]
+      disabledTools?: string[]
+      disabledSkills?: string[]
+    }
   | { type: 'DISCONNECTED' }
   | { type: 'USER_MESSAGE'; content: string }
   | { type: 'SERVER_EVENT'; event: ServerEvent }
@@ -164,3 +204,15 @@ export type SessionAction =
   | { type: 'SET_MODE'; mode: 'agent' | 'chat' | 'plan' }
   | { type: 'SET_MEMORY'; memory: MemoryMetrics }
   | { type: 'SET_SKILL'; skill: string }
+  | { type: 'SET_MODEL'; model: string }
+  | {
+      type: 'SET_CAPABILITIES'
+      disabledTools: string[]
+      disabledSkills: string[]
+      tools?: string[]
+      skills?: string[]
+    }
+  | { type: 'TOGGLE_TOOL'; name: string; enabled: boolean }
+  | { type: 'TOGGLE_ALL_TOOLS'; enabled: boolean }
+  | { type: 'TOGGLE_SKILL'; name: string; enabled: boolean }
+  | { type: 'TOGGLE_ALL_SKILLS'; enabled: boolean }

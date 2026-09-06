@@ -328,9 +328,14 @@ def get_memory_metrics(workspace_root: Path) -> dict:
     }
 
 
-def get_system_info(workspace_root: Path, install_dir: Path) -> dict:
+def get_system_info(workspace_root: Path | None = None, install_dir: Path | None = None) -> dict:
     """Retrieve system identity, murmurs, skills, and tools for dashboard/inspector."""
     import yaml
+
+    if workspace_root is None:
+        workspace_root = Path.cwd()
+    if install_dir is None:
+        install_dir = workspace_root
 
     # Murmurs
     murmurs_file = workspace_root / ".citrine" / "murmurs.yaml"
@@ -360,10 +365,11 @@ def get_system_info(workspace_root: Path, install_dir: Path) -> dict:
         if not skills:
             skills = sorted([p.name for p in skills_dir.iterdir() if p.is_dir()])
 
-    # Tools
+    # Tools (omit final_answer from user capabilities display)
     from src.tools.tool_executor import registry
     registry.discover_builtin_tools()
-    tools = sorted(list(registry.unlocked_tools))
+    tools = sorted([t for t in registry.unlocked_tools if t != "final_answer"])
+    disabled_tools = sorted([t for t in registry.disabled_tools if t != "final_answer"])
 
     # Model
     model = citrine_config.get("kernel.citrine_model") or citrine_config.get("citrine_model", "Citrine")
@@ -374,9 +380,58 @@ def get_system_info(workspace_root: Path, install_dir: Path) -> dict:
         "workspace_name": workspace_root.name,
         "tools": tools,
         "skills": skills,
+        "disabled_tools": disabled_tools,
+        "disabled_skills": [],
         "murmurs": murmurs,
         "memory": get_memory_metrics(workspace_root),
     }
+
+
+async def get_pulled_models() -> list[dict[str, Any]]:
+    """Query local Ollama instance for pulled models and combine with current config."""
+    import httpx
+    current_model = citrine_config.get("kernel.citrine_model") or citrine_config.get("citrine_model", "qwen3.5_9b_citrine:latest")
+    models: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    # Query Ollama
+    try:
+        async with httpx.AsyncClient(timeout=2.0) as client:
+            resp = await client.get("http://127.0.0.1:11434/api/tags")
+            if resp.status_code == 200:
+                data = resp.json()
+                for item in data.get("models", []):
+                    name = item.get("name") or item.get("model")
+                    if not name:
+                        continue
+                    details = item.get("details", {})
+                    family = details.get("family", "")
+                    capabilities = item.get("capabilities", [])
+                    if "embedding" in capabilities and "completion" not in capabilities:
+                        continue
+                    if "embed" in name.lower() or family.lower() == "nomic-bert":
+                        continue
+
+                    seen.add(name)
+                    models.append({
+                        "name": name,
+                        "size": details.get("parameter_size", ""),
+                        "family": family,
+                        "quantization": details.get("quantization_level", ""),
+                    })
+    except Exception as e:
+        logger.debug("Could not reach Ollama for pulled models: %s", e)
+
+    # Ensure current model is present
+    if current_model not in seen:
+        models.insert(0, {
+            "name": current_model,
+            "size": "",
+            "family": "active",
+            "quantization": "",
+        })
+
+    return models
 
 
 class WebSession:
@@ -401,6 +456,10 @@ class WebSession:
 
         self._active_task: Optional[asyncio.Task] = None
         self._active_mode: str = "agent"
+
+        # Session capability overrides
+        self.disabled_tools: set[str] = set()
+        self.disabled_skills: set[str] = set()
 
     async def initialize(self) -> None:
         """Async initialisation — must be called after __init__."""
@@ -464,6 +523,7 @@ class WebSession:
         self.session_log.append("user", user_input, timestamp, self.turn_count)
 
         self.bridge.update_status(state="Working")
+        self.tool_registry.disabled_tools = set(self.disabled_tools)
 
         try:
             await self.agent.execute_turn(
@@ -536,6 +596,83 @@ class WebSession:
             return True
 
         return False
+
+    def set_model(self, model_name: str) -> None:
+        """Switch active model for this session and update kernel configuration."""
+        self.kernel.config["citrine_model"] = model_name
+        if self.agent:
+            self.agent.citrine_model = model_name
+            if hasattr(self.agent, "stream_handler"):
+                self.agent.stream_handler.citrine_model = model_name
+        kernel_cfg = citrine_config.raw().get("kernel")
+        if isinstance(kernel_cfg, dict):
+            kernel_cfg["citrine_model"] = model_name
+        logger.info("WebSession %s switched model to %s", self.session_id, model_name)
+
+    def toggle_tool(self, name: str, enabled: bool) -> None:
+        """Enable or disable a specific tool for this session."""
+        if name == "final_answer":
+            return
+        if enabled:
+            self.disabled_tools.discard(name)
+            self.tool_registry.enable_tool(name)
+        else:
+            self.disabled_tools.add(name)
+            self.tool_registry.disable_tool(name)
+
+    def toggle_all_tools(self, enabled: bool) -> None:
+        """Enable or disable all tools (preserving final_answer)."""
+        if enabled:
+            self.disabled_tools.clear()
+            self.tool_registry.enable_all_tools()
+        else:
+            all_tools = {t for t in self.tool_registry.unlocked_tools if t != "final_answer"}
+            self.disabled_tools = set(all_tools)
+            self.tool_registry.disable_all_tools()
+
+    def toggle_skill(self, name: str, enabled: bool) -> None:
+        """Enable or disable a skill for this session."""
+        if enabled:
+            self.disabled_skills.discard(name)
+            self._unlock_skill_tools(name)
+        else:
+            self.disabled_skills.add(name)
+
+    def toggle_all_skills(self, enabled: bool, all_skills: list[str] | None = None) -> None:
+        """Enable or disable all skills in bulk."""
+        if enabled:
+            self.disabled_skills.clear()
+            if all_skills:
+                for s in all_skills:
+                    self._unlock_skill_tools(s)
+        else:
+            if all_skills:
+                self.disabled_skills = set(all_skills)
+            else:
+                info = get_system_info()
+                self.disabled_skills = set(info.get("skills", []))
+
+    def _unlock_skill_tools(self, skill_name: str) -> None:
+        """Auto-unlock tools defined in a skill's allowed-tools without requiring an agent turn."""
+        try:
+            from src.tools.builtin.search_ops import _read_skills_manifest
+            manifest = _read_skills_manifest()
+            if isinstance(manifest, list):
+                for s in manifest:
+                    if str(s.get("name", "")).lower() == skill_name.lower():
+                        rel_path = s.get("path", "")
+                        if rel_path:
+                            skill_file = CITRINE_INSTALL_DIR / "skills" / rel_path
+                            if skill_file.exists():
+                                content = skill_file.read_text(encoding="utf-8")
+                                match = re.search(r"allowed-tools:\s*(.+)", content)
+                                if match:
+                                    tools_list = re.findall(r"[\w_-]+", match.group(1))
+                                    for t in tools_list:
+                                        self.tool_registry.unlock_tool(t.strip())
+                                        self.disabled_tools.discard(t.strip())
+        except Exception as e:
+            logger.debug("Could not auto-unlock tools for skill %s: %s", skill_name, e)
 
     async def shutdown(self) -> None:
         """Clean up session resources."""

@@ -129,6 +129,51 @@ export default function App() {
     [send],
   )
 
+  const handleSelectModel = useCallback(
+    async (modelName: string) => {
+      dispatch({ type: 'SET_MODEL', model: modelName })
+      send({ type: 'select_model', model: modelName })
+      try {
+        await fetch('/api/models/select', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: modelName, session_id: state.sessionId }),
+        })
+      } catch (err) {
+        console.error('[Citrine] Failed to select model via API:', err)
+      }
+    },
+    [send, state.sessionId],
+  )
+
+  const handleToggleTool = useCallback(
+    (name: string, enabled: boolean) => {
+      send({ type: 'toggle_tool', name, enabled })
+    },
+    [send],
+  )
+
+  const handleToggleAllTools = useCallback(
+    (enabled: boolean) => {
+      send({ type: 'toggle_all_tools', enabled })
+    },
+    [send],
+  )
+
+  const handleToggleSkill = useCallback(
+    (name: string, enabled: boolean) => {
+      send({ type: 'toggle_skill', name, enabled })
+    },
+    [send],
+  )
+
+  const handleToggleAllSkills = useCallback(
+    (enabled: boolean) => {
+      send({ type: 'toggle_all_skills', enabled, skills: state.skills })
+    },
+    [send, state.skills],
+  )
+
   return (
     <div className="flex h-screen bg-bg overflow-hidden">
       {/* Session Management Sidebar */}
@@ -217,6 +262,7 @@ export default function App() {
           connected={state.connected}
           agentBusy={state.agentBusy}
           model={state.model}
+          onSelectModel={handleSelectModel}
         />
 
         {/* Prompt bar with integrated slash hints */}
@@ -235,6 +281,10 @@ export default function App() {
         onClose={() => setInspectorOpen(false)}
         state={state}
         dispatch={dispatch}
+        onToggleTool={handleToggleTool}
+        onToggleAllTools={handleToggleAllTools}
+        onToggleSkill={handleToggleSkill}
+        onToggleAllSkills={handleToggleAllSkills}
       />
 
       {/* Command Palette Modal (Ctrl+K / Ctrl+P) */}
