@@ -43,7 +43,6 @@ agent:
   turn_tool_budget: 15                      # Maximum number of tool calls the agent can make per conversational turn.
   turn_max_iterations: 20                   # Maximum number of ReAct loop iterations (model round-trips) allowed per conversational turn.
   max_thinking_chars: 8000                  # Max chars of thinking blocks preserved when the agent gets stuck. Larger models may benefit from more headroom.
-  final_answer_chunk_size: 30               # Char chunk size for fake-streaming final_answer tool output. Affects perceived responsiveness.
   max_tool_result_chars: 12000              # Base cap on tool output chars before truncation. Dynamically scaled down by context window utilization.
   stream_flush_ms: 150                      # Min interval (ms) between UI flushes during streaming. Lower = smoother but heavier.
   stream_telemetry_interval: 10             # How often (every Nth chunk) to recalculate tok/s during streaming.
@@ -69,15 +68,6 @@ memory:
   repeat_intercept_threshold: 2             # Consecutive identical tool-call sequences before stagnant loop detection fires.
   user_profile_max_chars: 4096              # Hard cap on USER.md character count. Power users may want more.
   session_search_limit: 5                   # Number of FTS results returned by session_manager search.
-  semantic:                                 # Semantic search / indexing settings.
-    embedding_dimensions: 768               # Must match your embedding model's output size. nomic-embed-text = 768. Change if you swap models.
-    max_indexed_files: 500                  # Cap on files indexed. Monorepos need higher, small projects need lower.
-    embedding_batch_size: 50                # Batching for embedding API calls. Affects memory/speed tradeoff.
-    default_top_k: 5                        # Default number of results returned from semantic search.
-    indexed_extensions:                     # File extensions indexed for semantic search. Add ".js", ".ts", ".rs" etc. for non-Python projects.
-      - ".py"
-      - ".md"
-    result_display_max_chars: 1500          # Max chars shown per search result.
 
 # Text-to-Speech settings
 tts:

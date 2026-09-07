@@ -123,8 +123,6 @@ class ReActAgent:
 
         # Agent loop tunables from config.yaml -> agent:
         self.max_thinking_chars = int(config.get("agent.max_thinking_chars", 8000))
-        # NOTE: final_answer_chunk_size config removed in v6 — fake streaming
-        # was replaced by instant rendering with CSS fade-in.
         self.max_tool_result_chars_base = int(config.get("agent.max_tool_result_chars", 12000))
         self.payload_token_threshold = int(config.get("agent.payload_token_threshold", 2000))
 
