@@ -34,7 +34,7 @@ from src.kernel.tool_parser import sanitize_json_arguments, extract_xml_tools  #
 from src.agents.interfaces import AgentUIBridge  # noqa: E402
 from dataclasses import dataclass
 
-_LINES_SUFFIX_RE = re.compile(r"\s*\(Lines.*?\)$")
+_LINES_SUFFIX_RE = re.compile(r"\s*\((?:Lines.*?|Entire File)\)$")
 
 @dataclass
 class TurnBudget:
@@ -541,7 +541,7 @@ class ReActAgent:
         tool UI (skill/tree), telemetry, stagnation recording, and result
         archival. Returns (result_compact, unlocked_now, is_error, target, elapsed_ms).
         """
-        target = self._resolve_target(arguments_raw)
+        target = self._resolve_target(arguments_raw, tool_name=tool_name)
 
         self.ui.update_status(state=f"Executing {tool_name}")
         self.ui.create_streaming_terminal(tc.get("id", ""), tool_name, target)
@@ -656,20 +656,42 @@ class ReActAgent:
         if self.enable_tts:
             self._speak(final_text)
 
-    def _resolve_target(self, arguments_raw: Any) -> str:
+    def _resolve_target(self, arguments_raw: Any, tool_name: str = "") -> str:
         try:
             args = json.loads(arguments_raw) if isinstance(arguments_raw, str) else arguments_raw
             if isinstance(args, dict):
                 target = ""
-                if "path" in args:
+                if tool_name == "grep" and "pattern" in args:
+                    pat = str(args.get("pattern", ""))
+                    pth = str(args.get("path", "."))
+                    target = f"'{pat}' in {pth}"
+                elif "path" in args:
                     target = str(args["path"])
                     s_line, e_line = args.get("start_line"), args.get("end_line")
                     if s_line is not None or e_line is not None:
                         target += f" (Lines {s_line or '?'}→{e_line or '?'})"
-                    elif args.get("action") == "read":
+                    elif tool_name == "read_file" or args.get("action") == "read":
                         target += " (Entire File)"
+                elif tool_name == "list_past_sessions":
+                    target = f"limit {args.get('limit', 10)}"
+                elif tool_name == "read_past_session":
+                    if args.get("session_id"):
+                        target = f"session {args['session_id']}"
+                    else:
+                        target = f"offset {args.get('offset', 1)}"
+                elif tool_name == "search_past_sessions":
+                    target = f"'{args.get('query', '')}'"
+                elif tool_name == "add_user_profile_fact":
+                    fact = str(args.get("fact", ""))
+                    target = f"'{fact[:60]}...'" if len(fact) > 60 else f"'{fact}'"
+                elif tool_name == "replace_user_profile_fact":
+                    old_t = str(args.get("old_text", ""))
+                    new_f = str(args.get("new_fact", ""))
+                    target = f"'{old_t}' → '{new_f[:40]}...'" if len(new_f) > 40 else f"'{old_t}' → '{new_f}'"
+                elif tool_name == "remove_user_profile_fact":
+                    target = f"'{args.get('old_text', '')}'"
                 else:
-                    target = str(args.get("command") or args.get("directory") or args.get("pattern") or args.get("func_name") or args.get("query") or args.get("name") or "")
+                    target = str(args.get("command") or args.get("directory") or args.get("pattern") or args.get("func_name") or args.get("query") or args.get("name") or args.get("fact") or args.get("old_text") or "")
                 
                 if "action" in args:
                     target = f"{args['action']} {target}".strip()
@@ -708,12 +730,12 @@ class ReActAgent:
 
         Tools return plain strings (see docs/TOOL_SYSTEM.md), so this infers
         the skill from the call site: load_skill's own argument, or the
-        SKILL.md path a file_system_op read targeted.
+        SKILL.md path a read_file call targeted.
         """
         if tool_name == "load_skill":
             return target_clean
         if (
-            tool_name == "file_system_op"
+            tool_name == "read_file"
             and "skills/" in target_clean.replace("\\", "/")
             and target_clean.endswith("SKILL.md")
         ):

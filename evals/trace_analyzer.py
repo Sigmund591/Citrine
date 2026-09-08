@@ -57,11 +57,20 @@ def parse_trace(trace_text: str) -> dict:
 
 def check_tool_was_called(parsed: dict, tool_name: str) -> bool:
     """Check if a specific tool was called in the trace."""
+    if tool_name == "file_system_op":
+        return any(tc["name"] in ("file_system_op", "read_file", "write_file") for tc in parsed["tool_calls"])
     return any(tc["name"] == tool_name for tc in parsed["tool_calls"])
 
 
 def check_action_in_target(parsed: dict, tool_name: str, action: str) -> bool:
     """Check if a specific tool was called with a target containing the given action."""
+    action_tool_map = {
+        "read": "read_file",
+        "write": "write_file",
+        "edit": "multi_edit",
+    }
+    if action in action_tool_map and check_tool_was_called(parsed, action_tool_map[action]):
+        return True
     return any(
         tc["name"] == tool_name and action in tc["target"]
         for tc in parsed["tool_calls"]

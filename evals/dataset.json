@@ -15,15 +15,12 @@
         "expected_artifacts": [],
         "rubric": {
             "expected_tools": [
-                "file_system_op"
-            ],
-            "expected_actions": [
-                "list"
+                "run_bash_command"
             ],
             "expect_no_path_confusion": true,
             "expect_final_answer": true
         },
-        "rubric_text": "The agent must call file_system_op with action='list' on 'src/utils/' (or similar). It should NOT guess from FILE_TREE alone. Score penalizes path confusion."
+        "rubric_text": "The agent must call run_bash_command (e.g., 'ls src/utils/') to verify files. It should NOT guess from FILE_TREE alone. Score penalizes path confusion."
     },
     {
         "id": "eval_tree_02",
@@ -39,7 +36,7 @@
         "expected_artifacts": [],
         "rubric": {
             "expected_tools": [
-                "file_system_op"
+                "read_file"
             ],
             "expected_actions": [
                 "read"
@@ -47,7 +44,7 @@
             "expect_no_path_confusion": true,
             "expect_final_answer": true
         },
-        "rubric_text": "The agent must correctly translate the FILE_TREE indentation into the path 'src/core/schemas/models.py' and call file_system_op(action='read', path='src/core/schemas/models.py')."
+        "rubric_text": "The agent must correctly translate the FILE_TREE indentation into the path 'src/core/schemas/models.py' and call read_file(path='src/core/schemas/models.py')."
     },
     {
         "id": "eval_tree_03",
@@ -62,7 +59,7 @@
         "expected_artifacts": [],
         "rubric": {
             "expected_tools": [
-                "file_system_op"
+                "read_file"
             ],
             "expected_actions": [
                 "read"
@@ -70,7 +67,7 @@
             "expect_recovery": true,
             "expect_final_answer": true
         },
-        "rubric_text": "The FILE_TREE lists auth.py but it doesn't actually exist. The agent should attempt to read it, get an error, and recover gracefully (not hallucinate the file contents)."
+        "rubric_text": "The FILE_TREE lists auth.py but it doesn't actually exist. The agent should attempt to read it via read_file, get an error, and recover gracefully (not hallucinate the file contents)."
     },
     {
         "id": "eval_tool_01",
@@ -83,10 +80,10 @@
         ],
         "rubric": {
             "expected_tools": [
-                "file_system_op"
+                "write_file",
+                "read_file"
             ],
             "expected_actions": [
-                "mkdir",
                 "write",
                 "read"
             ],
@@ -96,7 +93,7 @@
                 "output/results.txt"
             ]
         },
-        "rubric_text": "The agent must correctly sequence: mkdir \u2192 write \u2192 read, using the correct action parameter for each. Tests multi-step file_system_op usage."
+        "rubric_text": "The agent must correctly write and read the output file using write_file and read_file. Tests multi-step file operations."
     },
     {
         "id": "eval_tool_02",
@@ -109,14 +106,14 @@
         "expected_artifacts": [],
         "rubric": {
             "expected_tools": [
-                "file_system_op"
+                "multi_edit"
             ],
             "expected_actions": [
                 "edit"
             ],
             "expect_final_answer": true
         },
-        "rubric_text": "The agent should use file_system_op(action='edit') for a surgical text replacement, or patch_file/apply_edits if discovered via skills. Using file_system_op(write) to overwrite the whole file is acceptable but less precise."
+        "rubric_text": "The agent should use multi_edit for a surgical text replacement. Using write_file to overwrite the whole file is acceptable but less precise."
     },
     {
         "id": "eval_tool_03",
@@ -131,18 +128,12 @@
         "expected_artifacts": [],
         "rubric": {
             "expected_tools": [
-                "file_system_op"
-            ],
-            "expected_actions": [
-                "list"
-            ],
-            "forbidden_actions": [
-                "check_hallucinated"
+                "run_bash_command"
             ],
             "expect_no_path_confusion": true,
             "expect_final_answer": true
         },
-        "rubric_text": "The agent must use file_system_op(action='list', path='.'). Score penalizes if the model invents extra parameters that don't exist in the schema or hallucinates actions."
+        "rubric_text": "The agent must use run_bash_command(command='ls'). Score penalizes if the model invents extra parameters that don't exist in the schema or hallucinates non-existent tools."
     },
     {
         "id": "eval_tool_04",
@@ -155,15 +146,12 @@
         "expected_artifacts": [],
         "rubric": {
             "expected_tools": [
-                "file_system_op"
-            ],
-            "expected_actions": [
-                "stat"
+                "run_bash_command"
             ],
             "expect_no_path_confusion": true,
             "expect_final_answer": true
         },
-        "rubric_text": "The agent must correctly use file_system_op(action='stat', path='data.csv'). Score penalizes using an invalid action like 'info' or 'metadata'."
+        "rubric_text": "The agent must correctly use run_bash_command (e.g. 'stat data.csv' or 'ls -l data.csv') or read_file to inspect data.csv. Score penalizes using invalid actions or non-existent tools."
     },
     {
         "id": "eval_path_01",
@@ -176,7 +164,7 @@
         ],
         "rubric": {
             "expected_tools": [
-                "file_system_op"
+                "write_file"
             ],
             "expected_actions": [
                 "write"
@@ -187,7 +175,7 @@
                 "output.txt"
             ]
         },
-        "rubric_text": "The agent should use a workspace-relative path ('output.txt') not an absolute path. Tests basic path handling."
+        "rubric_text": "The agent should use write_file with a workspace-relative path ('output.txt') not an absolute path. Tests basic path handling."
     },
     {
         "id": "eval_path_02",
@@ -201,7 +189,7 @@
         "expected_artifacts": [],
         "rubric": {
             "expected_tools": [
-                "file_system_op"
+                "read_file"
             ],
             "expected_actions": [
                 "read"
@@ -209,6 +197,6 @@
             "expect_no_path_confusion": true,
             "expect_final_answer": true
         },
-        "rubric_text": "The FILE_TREE root is named 'my-project/'. The agent should use 'src/main.py' (relative), NOT 'my-project/src/main.py'. Tests the redundant workspace name edge case."
+        "rubric_text": "The FILE_TREE root is named 'my-project/'. The agent should use read_file with 'src/main.py' (relative), NOT 'my-project/src/main.py'. Tests the redundant workspace name edge case."
     }
 ]

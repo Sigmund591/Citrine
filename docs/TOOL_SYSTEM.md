@@ -26,10 +26,10 @@ src/tools/
 ├── subprocess_utils.py     ← Async subprocess runner with timeouts
 └── builtin/
     ├── __init__.py
-    ├── file_ops.py          ← file_system_op, multi_edit, grep
+    ├── file_ops.py          ← read_file, write_file, multi_edit, grep
     ├── code_ops.py          ← parse_ast, get_symbol_definition, type_check_file
     ├── search_ops.py        ← list_skills, load_skill
-    ├── memory_ops.py        ← query_past_sessions, update_user_profile, plan
+    ├── memory_ops.py        ← list_past_sessions, read_past_session, search_past_sessions, add/replace/remove_user_profile_fact, plan
     ├── sys_ops.py           ← run_python_snippet, run_bash_command, get_env, final_answer, list_workspaces
     └── web_ops.py           ← web_search, read_urls
 ```
@@ -71,10 +71,11 @@ This is the in-process registry used by the ReAct loop. It wraps the CitrineTool
 
 ```python
 DEFAULT_UNLOCKED_TOOLS: frozenset[str] = frozenset({
-    "file_system_op", "multi_edit", "grep", "query_past_sessions",
-    "update_user_profile", "plan", "load_skill", "list_skills",
-    "list_workspaces", "web_search", "read_urls", "final_answer",
-    "run_python_snippet",
+    "read_file", "write_file", "multi_edit", "grep", "run_bash_command",
+    "list_past_sessions", "read_past_session", "search_past_sessions",
+    "add_user_profile_fact", "replace_user_profile_fact", "remove_user_profile_fact",
+    "plan", "load_skill", "list_skills", "list_workspaces",
+    "web_search", "read_urls", "final_answer", "run_python_snippet",
 })
 ```
 
@@ -151,10 +152,10 @@ This gives Citrine the best of both worlds: strict in-process control over works
 
 #### File Operations (`file_ops.py`)
 
-- **Single multiplexed tool:** `file_system_op` uses Python's `Literal` enum (`Literal["read", "write", ...]`) instead of natural language descriptions. This guarantees the LLM cannot hallucinate invalid actions, saves tokens, and centralizes file system ops.
-- **Batched Atomic Editing (`multi_edit`):** `multi_edit` validates all search/replace blocks atomically in memory before writing to disk, producing a single unified diff and saving iteration budget.
-- **Dedicated Content Grep (`grep`):** `grep` performs regex or substring content searches across files and directories, returning line numbers and configurable surrounding context lines without requiring follow-up reads.
-- **Smart Context Truncation:** `file_system_op` (when reading) uses a budget-aware "Top & Tail" approach. It ensures large files don't exceed `agent.max_tool_result_chars` by extracting the top ~45%, the bottom ~45%, and injecting an actionable `[TRUNCATED]` stub so the agent can query the missing middle. It also prepends line numbers so the model can orient itself for edits.
+- **Atomic file operations (`read_file`, `write_file`):** Dedicated, single-purpose tools with flat schemas eliminate conditional parameters and cognitive overhead for smaller models.
+- **Batched Atomic Editing (`multi_edit`):** `multi_edit` validates all search/replace blocks atomically in memory before writing to disk, producing a single unified diff and saving iteration budget. All file modifications are consolidated on `multi_edit`.
+- **Dedicated Content Grep (`grep`):** `grep` performs regex or substring content searches across files and directories, returning line numbers and configurable surrounding context lines without requiring follow-up reads. All content searches are consolidated on `grep`.
+- **Smart Context Truncation:** `read_file` uses a budget-aware "Top & Tail" approach. It ensures large files don't exceed `agent.max_tool_result_chars` by extracting the top ~45%, the bottom ~45%, and injecting an actionable `[TRUNCATED]` stub so the agent can query the missing middle. It also prepends line numbers so the model can orient itself for edits.
 - **System prompt files read-blocked:** `identity.md`, `FILE_TREE.md`, etc., return an error explaining the content is already in the system prompt.
 - **Git-versioned memory commits:** Any write/patch/delete to files under `.citrine/memory/` triggers an automatic `git add . && git commit`.
 
@@ -165,10 +166,12 @@ This gives Citrine the best of both worlds: strict in-process control over works
 
 #### Memory Operations (`memory_ops.py`)
 
-- **Blind to current session:** `query_past_sessions` filters out the active `session_id`. The agent can only recall *past* sessions.
-- **Character budget enforcement:** `update_user_profile` forces the agent to consolidate using `replace` if the budget is exceeded, maintaining a dense profile.
-- **Backup before edit:** `update_user_profile` triggers `WorkspaceManager.backup_file()` before every edit.
-- **SQLite FTS5 search:** `query_past_sessions` search uses FTS5 via `DatabaseManager` with bracket-delimited match highlights.
+- **Blind to current session:** `read_past_session` and `list_past_sessions` filter out the active `session_id`. The agent can only recall *past* sessions.
+- **Atomic Session Recall:** `list_past_sessions`, `read_past_session`, and `search_past_sessions` provide zero-conditional access to session history.
+- **SQLite FTS5 search:** `search_past_sessions` uses FTS5 via `DatabaseManager` with bracket-delimited match highlights.
+- **Atomic Profile Fact Management:** `add_user_profile_fact`, `replace_user_profile_fact`, and `remove_user_profile_fact` curate `USER.md` with explicit, flat arguments.
+- **Character budget enforcement:** Profile updates enforce `memory.user_profile_max_chars`, prompting consolidation via replacement if exceeded.
+- **Backup before edit:** Profile updates trigger `WorkspaceManager.backup_file()` before every edit.
 
 #### System Operations (`sys_ops.py`)
 
@@ -299,7 +302,7 @@ mcp:
 
 tools:
   # deny: [run_bash_command]   # Remove specific tools from defaults
-  # allow: [file_system_op]    # Replace defaults entirely (final_answer always included)
+  # allow: [read_file, write_file]    # Replace defaults entirely (final_answer always included)
 ```
 
 `path` is resolved relative to `install_dir/skills/` (where the built-in `SKILL.md` files live). The agent **never sees paths** — only names and descriptions from `list_skills`.

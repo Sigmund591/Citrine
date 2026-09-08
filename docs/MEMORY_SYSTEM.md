@@ -10,7 +10,7 @@ Citrine's memory is deliberately small: **two storage layers, one search index, 
 | --- | --- | --- | --- | --- |
 | **0** | System Prompt Injection | Per-turn | `PromptBuilder` injects `identity.md`, `FILE_TREE.md`, `MEMORY.md`, `USER.md`, scratchpad | Rebuilt every turn |
 | **1** | Session Timeline | Per-session | `MemoryScribe` writes turns to disk + SQLite FTS5 | Session directory |
-| **2** | Instant Memory | Cross-session | `update_user_profile` tool edits `USER.md`; `plan` writes to live `plan.md` | `USER.md` + `plan.md` |
+| **2** | Instant Memory | Cross-session | Profile tools (`add/replace/remove_user_profile_fact`) edit `USER.md`; `plan` writes to live `plan.md` | `USER.md` + `plan.md` |
 
 Consolidation is **deterministic and live**: `MemoryScribe.rebuild_memory_index()` runs on boot, immediately on tool writes to memory staging folders, at the conclusion of every turn, before prompt assembly on turn bootstrap, on demand via `/consolidate`, and on app exit. FTS tables are maintained per-turn, so there is nothing else to do — no LLM call, no background daemon, instant updates and shutdown.
 
@@ -112,7 +112,7 @@ Rebuilt deterministically by `MemoryScribe.rebuild_memory_index()`:
 
 For legacy Markdown files without frontmatter, it smoothly falls back to extracting the first `# Heading` for the title and the first paragraph for the summary.
 
-The agent reads a listed file with `file_system_op` when its topic matches the current task. Nothing writes to these directories automatically — memory files are curated, either by the user or explicitly by the agent via file tools. Because the format is conformant with OKF, external OKF knowledge bundles (such as team data catalogs or playbooks) can be dropped directly into `.citrine/memory/` and immediately indexed.
+The agent reads a listed file with `read_file` when its topic matches the current task. Nothing writes to these directories automatically — memory files are curated, either by the user or explicitly by the agent via file tools. Because the format is conformant with OKF, external OKF knowledge bundles (such as team data catalogs or playbooks) can be dropped directly into `.citrine/memory/` and immediately indexed.
 
 ---
 
@@ -136,7 +136,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS turns_fts USING fts5(
 );
 ```
 
-The agent searches it through the `query_past_sessions` tool (`action="search"`):
+The agent searches it through the `search_past_sessions` tool:
 
 ```sql
 SELECT turn_id, timestamp, snippet(turns_fts, -1, '[', ']', '...', 64) as snippet
@@ -151,7 +151,7 @@ Because inserts happen per-turn inside `write_turn()` / `write_artifact()`, the 
 
 Two tool-mediated stores:
 
-- **`USER.md`** — the persistent user profile, edited via the `update_user_profile` tool. Hard-capped at `memory.user_profile_max_chars` (default 4096) to force curation. A `.bak` backup is written before each edit.
+- **`USER.md`** — the persistent user profile, edited via atomic profile tools (`add_user_profile_fact`, `replace_user_profile_fact`, `remove_user_profile_fact`). Hard-capped at `memory.user_profile_max_chars` (default 4096) to force curation. A `.bak` backup is written before each edit.
 - **`plan.md`** — the live plan document, written by the `plan` tool.
 
 ---

@@ -210,7 +210,7 @@ Controls session search, the memory index, loop detection, and the user profile.
 | `staging_dirs` | list | `[tools, domain, workflows]` | [MemoryScribe](src/memory/memory_scribe.py#L30) | Subdirectories under `.citrine/memory/` scanned for the MEMORY.md index. |
 | `repeat_intercept_threshold` | int | `2` | [ReActAgent](src/agents/agent_loop.py#L82) | Consecutive identical tool-call sequences before stagnant loop detection fires. |
 | `user_profile_max_chars` | int | `4096` | [memory_ops.py](src/tools/builtin/memory_ops.py#L207) | Hard cap on `USER.md` character count. Forces curation over accumulation. |
-| `session_search_limit` | int | `5` | [memory_ops.py](src/tools/builtin/memory_ops.py#L59) | Max FTS results from `query_past_sessions search`. |
+| `session_search_limit` | int | `5` | [memory_ops.py](src/tools/builtin/memory_ops.py#L59) | Max FTS results from `search_past_sessions`. |
 | `git_versioning` | bool | `false` | [file_ops.py](src/tools/builtin/file_ops.py#L37) | Automatically create git commits for memory operations. |
 
 ---

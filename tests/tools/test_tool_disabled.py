@@ -7,16 +7,16 @@ from src.tools.tool_executor import ToolRegistry
 
 def test_disable_tool_adds_to_disabled_set():
     reg = ToolRegistry()
-    reg.disable_tool("file_system_op")
-    assert "file_system_op" in reg.disabled_tools
-    assert "file_system_op" in reg.unlocked_tools  # still unlocked, but disabled
+    reg.disable_tool("read_file")
+    assert "read_file" in reg.disabled_tools
+    assert "read_file" in reg.unlocked_tools  # still unlocked, but disabled
 
 
 def test_enable_tool_removes_from_disabled_set():
     reg = ToolRegistry()
-    reg.disable_tool("file_system_op")
-    reg.enable_tool("file_system_op")
-    assert "file_system_op" not in reg.disabled_tools
+    reg.disable_tool("read_file")
+    reg.enable_tool("read_file")
+    assert "read_file" not in reg.disabled_tools
 
 
 def test_final_answer_can_never_be_disabled():
@@ -36,7 +36,7 @@ def test_disable_and_enable_all_tools():
     reg.disable_all_tools()
     # All unlocked tools except final_answer are disabled
     assert "final_answer" not in reg.disabled_tools
-    assert "file_system_op" in reg.disabled_tools
+    assert "read_file" in reg.disabled_tools
 
     reg.enable_all_tools()
     assert len(reg.disabled_tools) == 0

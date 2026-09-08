@@ -70,7 +70,11 @@ async def _maybe_commit_memory(resolved_path: Path, action: str):
         pass
 
 
-async def _read_file(
+@toolbox.tool(
+    name="read_file",
+    description="Read the contents of a file. Supports optional line numbering ranges.",
+)
+async def read_file(
     path: Annotated[str, Field(description="Workspace-relative file path to read.")],
     start_line: Annotated[
         int | None,
@@ -143,8 +147,8 @@ async def _read_file(
             
             stub = (
                 f"\n... [TRUNCATED: Lines {hidden_start} to {hidden_end} hidden "
-                f"to save context space. To read the middle, call file_system_op "
-                f"with action='read', start_line={hidden_start}, end_line={hidden_end}] ...\n\n"
+                f"to save context space. To read the middle, call read_file "
+                f"with path='{path}', start_line={hidden_start}, end_line={hidden_end}] ...\n\n"
             )
             
             return header + "".join(top_lines) + stub + "".join(bottom_lines)
@@ -154,7 +158,11 @@ async def _read_file(
     return await asyncio.to_thread(_blocking_io)
 
 
-async def _write_file(
+@toolbox.tool(
+    name="write_file",
+    description="Write full content to a file. Creates parent directories if they don't exist.",
+)
+async def write_file(
     path: Annotated[str, Field(description="Workspace-relative file path to write.")],
     content: Annotated[str, Field(description="Content to write to the file.")],
 ) -> str:
@@ -186,271 +194,6 @@ IGNORED_DIRECTORIES = {
     "sessions",
     ".sys_backup",
 }
-
-
-async def _search_files(
-    path: str = ".",
-    pattern: str | None = None,
-    search_type: str | None = "filename",
-) -> str:
-    def _blocking_search():
-        try:
-            workspace_root = get_executor().workspace_root
-            search_target = path if path else "."
-            try:
-                resolved = get_executor().resolve_file(search_target)
-            except FileNotFoundError:
-                resolved = (workspace_root / search_target).resolve()
-
-            if not resolved.exists():
-                return f"[ERROR] Search target path does not exist: {path}"
-
-            target_dir = resolved if resolved.is_dir() else resolved.parent
-            budget_chars = int(citrine_config.get("agent.max_tool_result_chars", 12000))
-
-            search_kind = (search_type or "filename").lower()
-            query = pattern.strip() if pattern else "*"
-
-            import fnmatch
-            import os
-            import re
-
-            results = []
-
-            if search_kind == "filename":
-                is_glob = any(c in query for c in "*?[")
-
-                for root, dirs, files in os.walk(target_dir):
-                    # Prune ignored directories IN-PLACE so os.walk never enters .venv, .git, etc.
-                    dirs[:] = [
-                        d for d in dirs
-                        if d not in IGNORED_DIRECTORIES and not d.startswith(".")
-                    ]
-
-                    for fname in files:
-                        fpath = Path(root) / fname
-                        try:
-                            rel_p = fpath.relative_to(workspace_root)
-                        except ValueError:
-                            rel_p = fpath
-
-                        rel_str = str(rel_p)
-
-                        if is_glob:
-                            if fnmatch.fnmatch(fname, query) or fnmatch.fnmatch(rel_str, query):
-                                results.append(f"- {rel_str}")
-                        else:
-                            if query.lower() in rel_str.lower():
-                                results.append(f"- {rel_str}")
-
-                header = f"--- Search Results (Filename: '{query}' in {path}) ---\n"
-                if not results:
-                    return f"{header}No matching files found."
-
-                output = header + "\n".join(results)
-                if len(output) > budget_chars:
-                    truncated_count = len(results)
-                    lines_to_keep = []
-                    curr_len = len(header)
-                    for r in results:
-                        if curr_len + len(r) + 1 > budget_chars - 200:
-                            break
-                        lines_to_keep.append(r)
-                        curr_len += len(r) + 1
-
-                    stub = f"\n... [TRUNCATED: Showing {len(lines_to_keep)} of {truncated_count} matching files] ..."
-                    return header + "\n".join(lines_to_keep) + stub
-                return output
-
-            elif search_kind == "content":
-                if not pattern:
-                    return "[ERROR] 'pattern' is required when search_type='content'."
-
-                regex = None
-                lower_query = query.lower()
-                try:
-                    regex = re.compile(query, re.IGNORECASE)
-                except re.error:
-                    regex = None
-
-                ignored_extensions = {
-                    ".png",
-                    ".jpg",
-                    ".jpeg",
-                    ".gif",
-                    ".ico",
-                    ".pdf",
-                    ".zip",
-                    ".tar",
-                    ".gz",
-                    ".pyc",
-                    ".db",
-                    ".sqlite",
-                    ".bin",
-                    ".gguf",
-                    ".lock",
-                }
-
-                for root, dirs, files in os.walk(target_dir):
-                    # Prune ignored directories IN-PLACE
-                    dirs[:] = [
-                        d for d in dirs
-                        if d not in IGNORED_DIRECTORIES and not d.startswith(".")
-                    ]
-
-                    for fname in files:
-                        fpath = Path(root) / fname
-                        if fpath.suffix.lower() in ignored_extensions:
-                            continue
-
-                        try:
-                            rel_p = fpath.relative_to(workspace_root)
-                        except ValueError:
-                            rel_p = fpath
-
-                        try:
-                            text = fpath.read_text(encoding="utf-8", errors="ignore")
-                        except Exception:
-                            continue
-
-                        for line_num, line in enumerate(text.splitlines(), start=1):
-                            matched = False
-                            if regex is not None:
-                                if regex.search(line):
-                                    matched = True
-                            else:
-                                if lower_query in line.lower():
-                                    matched = True
-
-                            if matched:
-                                snippet = line.strip()
-                                if len(snippet) > 150:
-                                    snippet = snippet[:147] + "..."
-                                results.append(f"{rel_p}:{line_num}: {snippet}")
-
-                header = f"--- Search Results (Content: '{query}' in {path}) ---\n"
-                if not results:
-                    return f"{header}No matching text found."
-
-                output = header + "\n".join(results)
-                if len(output) > budget_chars:
-                    truncated_count = len(results)
-                    lines_to_keep = []
-                    curr_len = len(header)
-                    for r in results:
-                        if curr_len + len(r) + 1 > budget_chars - 200:
-                            break
-                        lines_to_keep.append(r)
-                        curr_len += len(r) + 1
-
-                    stub = f"\n... [TRUNCATED: Showing {len(lines_to_keep)} of {truncated_count} content matches] ..."
-                    return header + "\n".join(lines_to_keep) + stub
-                return output
-            else:
-                return f"[ERROR] Invalid search_type: '{search_type}'. Valid options: 'filename', 'content'."
-        except Exception as e:
-            return f"[ERROR] Search failed: {e}"
-
-    return await asyncio.to_thread(_blocking_search)
-
-
-@toolbox.tool(
-    name="file_system_op",
-    description="Read, write, edit, or search files. For listing, stat, mkdir, rename, delete — use run_bash_command instead.",
-)
-async def file_system_op(
-    action: Annotated[
-        Literal["read", "write", "edit", "search"],
-        Field(description="The operation to perform."),
-    ],
-    path: Annotated[
-        str,
-        Field(description="Workspace-relative path to the target file or directory."),
-    ],
-    content: Annotated[
-        str | None,
-        Field(description="Required for 'write'. The full file content to write."),
-    ] = None,
-    old_str: Annotated[
-        str | None,
-        Field(description="Required for 'edit'. The exact existing text to find (must match the file content exactly, including whitespace and indentation)."),
-    ] = None,
-    new_str: Annotated[
-        str | None,
-        Field(description="Required for 'edit'. The replacement text. Use empty string to delete the matched text."),
-    ] = None,
-    start_line: Annotated[
-        int | None,
-        Field(description="Optional for 'read'. 1-indexed line number to start reading from."),
-    ] = None,
-    end_line: Annotated[
-        int | None,
-        Field(description="Optional for 'read'. 1-indexed line number to stop reading at (inclusive)."),
-    ] = None,
-    pattern: Annotated[
-        str | None,
-        Field(description="Optional for 'search'. Glob pattern (e.g., '*.py', 'src/**/*.md') or search query term."),
-    ] = None,
-    search_type: Annotated[
-        Literal["filename", "content"] | None,
-        Field(description="Optional for 'search'. 'filename' (matches path names) or 'content' (matches text inside files). Defaults to 'filename'."),
-    ] = None,
-) -> str:
-    if action == "read":
-        return await _read_file(path, start_line, end_line)
-    elif action == "write":
-        if content is None:
-            return "[ERROR] 'content' is required for 'write' action."
-        return await _write_file(path, content)
-    elif action == "edit":
-        if old_str is None:
-            return "[ERROR] 'old_str' is required for 'edit' action. Provide the exact text to find in the file."
-        if new_str is None:
-            return "[ERROR] 'new_str' is required for 'edit' action. Provide the replacement text (use empty string to delete)."
-            
-        if _is_system_prompt(path):
-            return "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed by the framework. Manual edits aborted.</error>"
-        if _is_read_only(path):
-            return "[SYSTEM NOTICE] <error>AGENTS.md is read-only. The agent may read it for rule discovery but cannot modify project rules.</error>"
-            
-        try:
-            resolved = get_executor().resolve_file(path)
-        except FileNotFoundError as e:
-            return str(e)
-
-        def _blocking_edit():
-            file_content = resolved.read_text(encoding="utf-8")
-            
-            if old_str not in file_content:
-                return None, f"[ERROR] Could not find the specified `old_str` in {path}. Exact match failed — ensure spacing, indentation, and line breaks are perfect.\nRequested old_str:\n{old_str}\n"
-            
-            count = file_content.count(old_str)
-            if count > 1:
-                return None, f"[ERROR] Ambiguous match. `old_str` appears {count} times in the file. Include more surrounding context to make the match unique."
-            
-            new_content = file_content.replace(old_str, new_str, 1)
-            resolved.write_text(new_content, encoding="utf-8")
-            
-            # Generate a compact unified diff for visibility
-            import difflib
-            old_lines = file_content.splitlines(keepends=True)
-            new_lines = new_content.splitlines(keepends=True)
-            diff_lines = list(difflib.unified_diff(
-                old_lines, new_lines,
-                fromfile=f"a/{path}", tofile=f"b/{path}",
-                n=3,  # 3 lines of context
-            ))
-            diff_text = "".join(diff_lines).rstrip()
-            return diff_text, None
-            
-        diff_text, err = await asyncio.to_thread(_blocking_edit)
-        if err: return err
-        await _maybe_commit_memory(resolved, "edit")
-        return f"[SYSTEM SUCCESS] Applied edit to {path}\n\n```diff\n{diff_text}\n```"
-    elif action == "search":
-        return await _search_files(path=path, pattern=pattern, search_type=search_type)
-    else:
-        return f"[ERROR] Unknown action: {action}. Valid actions: read, write, edit, search."
 
 
 class EditOperation(BaseModel):

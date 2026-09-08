@@ -45,7 +45,7 @@ async def test_final_answer_honored_when_budget_exhausted():
         {
             "id": "call_exhausted",
             "type": "function",
-            "function": {"name": "file_system_op", "arguments": "{}"},
+            "function": {"name": "read_file", "arguments": "{}"},
         },
         {
             "id": "call_fa",
@@ -74,7 +74,7 @@ async def test_final_answer_honored_when_budget_exhausted():
     tool_events = [e for e in session_log.events if e.kind == "tool"]
     assert len(tool_events) == 2
     assert "[TOOL ERROR] Absolute tool budget exceeded" in tool_events[0].content
-    assert tool_events[0].name == "file_system_op"
+    assert tool_events[0].name == "read_file"
 
     # Second tool (final_answer) was processed and delivered, NOT aborted!
     assert tool_events[1].name == "final_answer"
@@ -189,3 +189,27 @@ async def test_render_tool_error_budget_synchronization():
     assert budget.tools_used == 4
     # The UI was notified with (4, 15), matching budget.tools_used exactly
     agent.ui.update_tool_budget.assert_called_with(4, 15)
+
+
+def test_resolve_target_tools():
+    agent = _make_agent()
+    # read_file Entire file
+    assert agent._resolve_target({"path": "src/main.py"}, tool_name="read_file") == "src/main.py (Entire File)"
+    # read_file Sliced lines
+    assert agent._resolve_target({"path": "src/main.py", "start_line": 10, "end_line": 25}, tool_name="read_file") == "src/main.py (Lines 10→25)"
+    # read_file Only start line
+    assert agent._resolve_target({"path": "src/main.py", "start_line": 10}, tool_name="read_file") == "src/main.py (Lines 10→?)"
+    # list_past_sessions
+    assert agent._resolve_target({"limit": 5}, tool_name="list_past_sessions") == "limit 5"
+    # read_past_session offset
+    assert agent._resolve_target({"offset": 2}, tool_name="read_past_session") == "offset 2"
+    # read_past_session session_id
+    assert agent._resolve_target({"session_id": "sess_123"}, tool_name="read_past_session") == "session sess_123"
+    # search_past_sessions
+    assert agent._resolve_target({"query": "clock logic"}, tool_name="search_past_sessions") == "'clock logic'"
+    # user profile tools
+    assert agent._resolve_target({"fact": "prefers dark mode"}, tool_name="add_user_profile_fact") == "'prefers dark mode'"
+    assert agent._resolve_target({"old_text": "dark mode", "new_fact": "high contrast"}, tool_name="replace_user_profile_fact") == "'dark mode' → 'high contrast'"
+    assert agent._resolve_target({"old_text": "prefers tabs"}, tool_name="remove_user_profile_fact") == "'prefers tabs'"
+    # grep
+    assert agent._resolve_target({"pattern": "def run", "path": "src/"}, tool_name="grep") == "'def run' in src/"

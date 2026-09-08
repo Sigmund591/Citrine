@@ -102,7 +102,7 @@ class MemoryScribe:
         """
         lines = [
             "# Citrine Memory Index",
-            "Semantic routing table for long-term memory. Read a file with `file_system_op` when its topic matches your current task.",
+            "Semantic routing table for long-term memory. Read a file with `read_file` when its topic matches your current task.",
             "Each entry shows: **filename** — title, then a brief summary of contents.",
             "",
         ]

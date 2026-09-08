@@ -74,6 +74,10 @@ When modifying the core `ReActAgent` loop, `PromptMiddleware`, or the system pro
 
 <commit_protocol>
 
+## USER TESTING BEFORE COMMITS
+
+- **User Verification Required:** Never commit changes prematurely. Always give the user the opportunity to manually run, test, and verify the behavior of changes in their local environment before creating Git commits. Do not execute commits until the user has evaluated the changes and explicitly approved committing.
+
 ## COMMIT MESSAGES
 
 When writing commit messages for your changes, use the Conventional Commits format:
@@ -130,7 +134,7 @@ Keep modules cohesive: one clear purpose per file, stated in its one-line `# Pur
 
 ### Tool Sandboxing & Paths
 
-- **File System Operations:** Do not manually sanitize paths (e.g., stripping bash escapes or converting to relative). `file_system_op` and `ToolExecutor` automatically handle bash-escaped spaces (`\`), convert absolute paths into workspace-relative paths, and strip redundant workspace folder names. Do not hallucinate nested workspace folders.
+- **File System Operations:** Do not manually sanitize paths (e.g., stripping bash escapes or converting to relative). `read_file`, `write_file`, and `ToolExecutor` automatically handle bash-escaped spaces (`\`), convert absolute paths into workspace-relative paths, and strip redundant workspace folder names. Do not hallucinate nested workspace folders.
 
 ### Web Subsystem Discipline
 

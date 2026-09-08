@@ -3,7 +3,7 @@
 # Purpose: AGENTS.md is readable for rule discovery but must never be writable.
 
 import pytest
-from src.tools.builtin.file_ops import file_system_op
+from src.tools.builtin.file_ops import read_file, write_file, multi_edit, EditOperation
 from src.tools.tool_executor import ToolExecutor
 
 
@@ -15,14 +15,14 @@ def setup_executor(tmp_path):
 
 @pytest.mark.asyncio
 async def test_agents_md_is_readable():
-    result = await file_system_op(action="read", path="AGENTS.md")
+    result = await read_file(path="AGENTS.md")
     assert "Project Rules" in result
     assert "<error>" not in result.lower()
 
 
 @pytest.mark.asyncio
 async def test_agents_md_write_is_blocked():
-    result = await file_system_op(action="write", path="AGENTS.md", content="hijacked")
+    result = await write_file(path="AGENTS.md", content="hijacked")
     assert "read-only" in result
     # The file on disk must be unchanged.
     import src.tools.tool_executor as te
@@ -33,15 +33,16 @@ async def test_agents_md_write_is_blocked():
 
 @pytest.mark.asyncio
 async def test_agents_md_edit_is_blocked():
-    result = await file_system_op(
-        action="edit", path="AGENTS.md", old_str="Do the thing.", new_str="Do nothing."
+    result = await multi_edit(
+        path="AGENTS.md",
+        edits=[EditOperation(old_str="Do the thing.", new_str="Do nothing.")],
     )
     assert "read-only" in result
 
 
 @pytest.mark.asyncio
 async def test_other_files_are_still_writable(tmp_path):
-    result = await file_system_op(action="write", path="notes.md", content="hello")
+    result = await write_file(path="notes.md", content="hello")
     assert "SUCCESS" in result
     assert (tmp_path / "notes.md").read_text() == "hello"
 
@@ -57,7 +58,7 @@ description: A document testing live memory indexing.
 # Test Document
 Content
 """
-    result = await file_system_op(action="write", path=domain_path, content=content)
+    result = await write_file(path=domain_path, content=content)
     assert "SUCCESS" in result
 
     memory_md = tmp_path / ".citrine" / "memory" / "MEMORY.md"

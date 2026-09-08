@@ -270,12 +270,12 @@ def test_smart_stub_contains_tool_name():
     messages = [
         user_msg("Test"),
         asst_msg("Running tool"),
-        tool_msg("file_system_op", large_content),
+        tool_msg("read_file", large_content),
         asst_msg("Finished tool"),
     ]
     context_window = _trigger_budget(messages)
     manage_context_budget(messages, context_window=context_window)
-    assert "[Cleared | file_system_op |" in messages[2]["content"]
+    assert "[Cleared | read_file |" in messages[2]["content"]
 
 
 def test_smart_stub_detects_error():

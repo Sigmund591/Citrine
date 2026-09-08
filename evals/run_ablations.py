@@ -38,12 +38,12 @@ async def main():
         
     await run_ablation("Without 'run_python_snippet' Tool", remove_python, restore_tools)
     
-    # 3. Ablate 'file_system_op' tool
+    # 3. Ablate file operations ('read_file' & 'write_file')
     def remove_fs():
-        if "file_system_op" in registry.unlocked_tools:
-            registry.unlocked_tools.remove("file_system_op")
+        registry.unlocked_tools.discard("read_file")
+        registry.unlocked_tools.discard("write_file")
             
-    await run_ablation("Without 'file_system_op' Tool", remove_fs, restore_tools)
+    await run_ablation("Without 'read_file' & 'write_file' Tools", remove_fs, restore_tools)
 
 if __name__ == "__main__":
     asyncio.run(main())

@@ -114,18 +114,18 @@ skills:
 class TestToolPolicyAllow:
 
     def test_allow_sets_mode_and_names(self):
-        policy = _parse_tool_policy({"allow": ["file_system_op", "web_search"]})
+        policy = _parse_tool_policy({"allow": ["read_file", "web_search"]})
         assert policy.mode == "allow"
-        assert policy.names == frozenset({"file_system_op", "web_search"})
+        assert policy.names == frozenset({"read_file", "web_search"})
 
     def test_allow_from_yaml(self, tmp_path: Path):
         _write_yaml(tmp_path / ".citrine" / "workspace.yaml", """
 tools:
-  allow: [file_system_op, web_search, final_answer]
+  allow: [read_file, web_search, final_answer]
 """)
         m = load(tmp_path)
         assert m.tool_policy.mode == "allow"
-        assert "file_system_op" in m.tool_policy.names
+        assert "read_file" in m.tool_policy.names
 
 
 # ── Tool policy: deny mode ───────────────────────────────────────────────
@@ -153,7 +153,7 @@ class TestToolPolicyConflict:
 
     def test_both_allow_and_deny_falls_back_to_default(self):
         policy = _parse_tool_policy({
-            "allow": ["file_system_op"],
+            "allow": ["read_file"],
             "deny": ["run_bash_command"],
         })
         assert policy.mode == "default"
@@ -162,7 +162,7 @@ class TestToolPolicyConflict:
     def test_both_from_yaml(self, tmp_path: Path):
         _write_yaml(tmp_path / ".citrine" / "workspace.yaml", """
 tools:
-  allow: [file_system_op]
+  allow: [read_file]
   deny: [run_bash_command]
 """)
         m = load(tmp_path)
@@ -287,14 +287,14 @@ class TestToolRegistryIntegration:
     def test_allow_replaces_defaults(self):
         from src.tools.tool_executor import ToolRegistry
         reg = ToolRegistry()
-        policy = ToolPolicy(mode="allow", names=frozenset({"file_system_op", "web_search"}))
+        policy = ToolPolicy(mode="allow", names=frozenset({"read_file", "web_search"}))
         reg.apply_tool_policy(policy)
-        assert reg.unlocked_tools == {"file_system_op", "web_search", "final_answer"}
+        assert reg.unlocked_tools == {"read_file", "web_search", "final_answer"}
 
     def test_allow_always_includes_final_answer(self):
         from src.tools.tool_executor import ToolRegistry
         reg = ToolRegistry()
-        policy = ToolPolicy(mode="allow", names=frozenset({"file_system_op"}))
+        policy = ToolPolicy(mode="allow", names=frozenset({"read_file"}))
         reg.apply_tool_policy(policy)
         assert "final_answer" in reg.unlocked_tools
 

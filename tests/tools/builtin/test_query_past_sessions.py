@@ -1,10 +1,10 @@
 # Citrine v0.3.0
 # tests/tools/builtin/test_query_past_sessions.py
-# Purpose: Unit tests for query_past_sessions reading complete turn history.
+# Purpose: Unit tests for atomic past session tools: read_past_session, list_past_sessions, search_past_sessions.
 
 import pytest
 from unittest.mock import patch, MagicMock
-from src.tools.builtin.memory_ops import query_past_sessions
+from src.tools.builtin.memory_ops import list_past_sessions, read_past_session, search_past_sessions
 
 
 def _make_executor(tmp_path):
@@ -15,7 +15,7 @@ def _make_executor(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_query_past_sessions_read(tmp_path):
+async def test_read_past_session(tmp_path):
     """Test reading a past session returns the turn.md content (User and Assistant exchange)."""
     executor = _make_executor(tmp_path)
 
@@ -34,7 +34,7 @@ async def test_query_past_sessions_read(tmp_path):
     (turns_dir / "turn.md").write_text(turn_md_content, encoding="utf-8")
 
     with patch("src.tools.builtin.memory_ops.get_executor", return_value=executor):
-        res = await query_past_sessions(action="read", offset=1)
+        res = await read_past_session(offset=1)
 
     assert "Previous Session: 20260813_022334" in res
     assert "Session Conversational History" in res
@@ -43,7 +43,7 @@ async def test_query_past_sessions_read(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_query_past_sessions_list(tmp_path):
+async def test_list_past_sessions(tmp_path):
     """Test listing past sessions includes turn counts and prompt titles while excluding active session."""
     executor = _make_executor(tmp_path)
     executor.session_id = "active_session_999"
@@ -61,9 +61,18 @@ async def test_query_past_sessions_list(tmp_path):
     (sessions_dir / "active_session_999").mkdir(parents=True, exist_ok=True)
 
     with patch("src.tools.builtin.memory_ops.get_executor", return_value=executor):
-        res = await query_past_sessions(action="list", limit=10)
+        res = await list_past_sessions(limit=10)
 
     assert "20260813_010000 (1 turn): \"Research GGUF models\"" in res
     assert "20260813_020000 (2 turns): \"Optimize tool schemas\"" in res
     assert "active_session_999" not in res
+
+
+@pytest.mark.asyncio
+async def test_search_past_sessions_empty_query(tmp_path):
+    """Test search_past_sessions errors on empty query."""
+    executor = _make_executor(tmp_path)
+    with patch("src.tools.builtin.memory_ops.get_executor", return_value=executor):
+        res = await search_past_sessions(query="")
+    assert "[ERROR]" in res
 

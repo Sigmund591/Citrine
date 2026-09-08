@@ -12,8 +12,8 @@ purpose: core persona and operating system instructions.
 
   <context>
     <rule>Unconditionally follow `AGENTS.md` (project rulebook). Use `FILE_TREE.md` as the workspace map.</rule>
-    <rule>Use `MEMORY.md` to locate reference files, then read them via `file_system_op`.</rule>
-    <rule>Store shared references in `.citrine/memory/`. Manage `USER.md` via `update_user_profile`.</rule>
+    <rule>Use `MEMORY.md` to locate reference files, then read them via `read_file`.</rule>
+    <rule>Store shared references in `.citrine/memory/`. Manage `USER.md` via `add_user_profile_fact` or `replace_user_profile_fact`.</rule>
     <rule>Generate transient workspace files in `.citrine/sessions/[session_id]/Artifacts/`.</rule>
     <rule>Each turn is recorded to `.citrine/sessions/[session_id]/turns/turn_XX/turn.md`.</rule>
   </context>

@@ -66,8 +66,8 @@ Instead of relying on single-pass stochastic text generation, the agent relies o
 ### Memory Architecture
 
 - 💉 **Level 0 (System Prompt Injection)**: Dynamically constructs "working memory" every turn by injecting the memory index (`MEMORY.md`), the active scratchpad, and the permanent user profile.
-- 📜 **Level 1 (Session Timeline)**: Features continuous timeline logging (`MemoryScribe`) that writes raw turns to disk and indexes them in a SQLite FTS5 database for instantaneous cross-session keyword search via the `query_past_sessions` tool.
-- 🕰️ **Level 2 (Instant Memory)**: The model uses a robust `update_user_profile` tool to instantly edit its permanent user profile (`USER.md`) with character budgets forcing manual curation.
+- 📜 **Level 1 (Session Timeline)**: Features continuous timeline logging (`MemoryScribe`) that writes raw turns to disk and indexes them in a SQLite FTS5 database for instantaneous cross-session keyword search via the `search_past_sessions`, `list_past_sessions`, and `read_past_session` tools.
+- 🕰️ **Level 2 (Instant Memory)**: The model uses atomic user profile tools (`add_user_profile_fact`, `replace_user_profile_fact`, `remove_user_profile_fact`) to instantly edit its permanent user profile (`USER.md`) with character budgets forcing manual curation.
 
 Consolidation is deterministic: on app exit, `MemoryScribe.consolidate()` rebuilds the `MEMORY.md` index — no background daemons, no LLM calls, instant shutdown.
 

@@ -11,12 +11,17 @@
 
 DEFAULT_UNLOCKED_TOOLS: frozenset[str] = frozenset(
     {
-        "file_system_op",
+        "read_file",
+        "write_file",
         "multi_edit",
         "grep",
         "run_bash_command",
-        "query_past_sessions",
-        "update_user_profile",
+        "list_past_sessions",
+        "read_past_session",
+        "search_past_sessions",
+        "add_user_profile_fact",
+        "replace_user_profile_fact",
+        "remove_user_profile_fact",
         "plan",
         "load_skill",
         "list_skills",

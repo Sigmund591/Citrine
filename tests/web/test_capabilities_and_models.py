@@ -135,14 +135,14 @@ async def test_session_capability_and_model_methods():
     assert session.kernel.config["citrine_model"] == "custom_model:latest"
 
     # Tool toggling
-    session.toggle_tool("file_system_op", False)
-    assert "file_system_op" in session.disabled_tools
-    session.toggle_tool("file_system_op", True)
-    assert "file_system_op" not in session.disabled_tools
+    session.toggle_tool("read_file", False)
+    assert "read_file" in session.disabled_tools
+    session.toggle_tool("read_file", True)
+    assert "read_file" not in session.disabled_tools
 
     # Bulk tool toggle
     session.toggle_all_tools(False)
-    assert "file_system_op" in session.disabled_tools
+    assert "read_file" in session.disabled_tools
     assert "final_answer" not in session.disabled_tools
     session.toggle_all_tools(True)
     assert len(session.disabled_tools) == 0
@@ -172,21 +172,21 @@ async def test_skill_and_tool_persistence_across_sessions():
     session1.toggle_all_skills(True)
 
     # Disable a tool and a skill in session1
-    session1.toggle_tool("file_system_op", False)
+    session1.toggle_tool("read_file", False)
     session1.toggle_skill("terminal-ops", False)
 
     # Verify global registry was updated
-    assert "file_system_op" in registry.disabled_tools
+    assert "read_file" in registry.disabled_tools
     assert "terminal-ops" in registry.disabled_skills
 
     # get_system_info must reflect both disabled states
     info = get_system_info()
-    assert "file_system_op" in info["disabled_tools"]
+    assert "read_file" in info["disabled_tools"]
     assert "terminal-ops" in info["disabled_skills"]
 
     # Create a new session (simulating page reload / new websocket)
     session2 = WebSession()
-    assert "file_system_op" in session2.disabled_tools
+    assert "read_file" in session2.disabled_tools
     assert "terminal-ops" in session2.disabled_skills
 
     # Clean up

@@ -2,60 +2,17 @@
   {
     "type": "function",
     "function": {
-      "name": "file_system_op",
-      "description": "Read, write, edit, or search files. For listing, stat, mkdir, rename, delete \u2014 use run_bash_command instead.",
+      "name": "add_user_profile_fact",
+      "description": "Add a new objective fact or preference to the permanent user profile (USER.md).",
       "parameters": {
         "properties": {
-          "action": {
-            "description": "The operation to perform.",
-            "enum": [
-              "read",
-              "write",
-              "edit",
-              "search"
-            ],
+          "fact": {
+            "description": "The new objective fact or preference to record.",
             "type": "string"
-          },
-          "path": {
-            "description": "Workspace-relative path to the target file or directory.",
-            "type": "string"
-          },
-          "content": {
-            "type": "string",
-            "description": "Required for 'write'. The full file content to write."
-          },
-          "old_str": {
-            "type": "string",
-            "description": "Required for 'edit'. The exact existing text to find (must match the file content exactly, including whitespace and indentation)."
-          },
-          "new_str": {
-            "type": "string",
-            "description": "Required for 'edit'. The replacement text. Use empty string to delete the matched text."
-          },
-          "start_line": {
-            "type": "integer",
-            "description": "Optional for 'read'. 1-indexed line number to start reading from."
-          },
-          "end_line": {
-            "type": "integer",
-            "description": "Optional for 'read'. 1-indexed line number to stop reading at (inclusive)."
-          },
-          "pattern": {
-            "type": "string",
-            "description": "Optional for 'search'. Glob pattern (e.g., '*.py', 'src/**/*.md') or search query term."
-          },
-          "search_type": {
-            "enum": [
-              "filename",
-              "content"
-            ],
-            "type": "string",
-            "description": "Optional for 'search'. 'filename' (matches path names) or 'content' (matches text inside files). Defaults to 'filename'."
           }
         },
         "required": [
-          "action",
-          "path"
+          "fact"
         ]
       }
     }
@@ -228,6 +185,21 @@
   {
     "type": "function",
     "function": {
+      "name": "list_past_sessions",
+      "description": "List past session IDs, turn counts, and prompt titles. Blind to current active session.",
+      "parameters": {
+        "properties": {
+          "limit": {
+            "description": "Max number of past sessions to return (default: 10).",
+            "type": "integer"
+          }
+        }
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
       "name": "list_skills",
       "description": "List available skills that unlock additional tools. Call before working to discover capabilities.",
       "parameters": {
@@ -324,33 +296,42 @@
   {
     "type": "function",
     "function": {
-      "name": "query_past_sessions",
-      "description": "Manage and recall past sessions. Actions: 'list' (see past session IDs, turn counts, and prompt titles), 'read' (read specific session by offset/id), or 'search' (keyword search across past turns).",
+      "name": "read_file",
+      "description": "Read the contents of a file. Supports optional line numbering ranges.",
       "parameters": {
         "properties": {
-          "action": {
-            "description": "The action to perform: 'list', 'read', or 'search'.",
-            "enum": [
-              "list",
-              "read",
-              "search"
-            ],
+          "path": {
+            "description": "Workspace-relative file path to read.",
             "type": "string"
           },
+          "start_line": {
+            "type": "integer",
+            "description": "Optional 1-indexed line number to start reading from."
+          },
+          "end_line": {
+            "type": "integer",
+            "description": "Optional 1-indexed line number to stop reading at (inclusive)."
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "read_past_session",
+      "description": "Read conversational history, plan, and artifact metadata for a past session.",
+      "parameters": {
+        "properties": {
           "offset": {
-            "description": "How many sessions to go back (1 = most recent). Used for 'read'.",
+            "description": "How many sessions to go back (1 = most recent). Ignored if session_id is provided.",
             "type": "integer"
           },
           "session_id": {
-            "description": "Specific session ID to recall for 'read'.",
-            "type": "string"
-          },
-          "limit": {
-            "description": "Number of sessions to return for the 'list' action.",
-            "type": "integer"
-          },
-          "query": {
-            "description": "Keyword to search across past conversational turns. Used for 'search'.",
+            "description": "Specific session ID to recall.",
             "type": "string"
           }
         }
@@ -404,6 +385,47 @@
   {
     "type": "function",
     "function": {
+      "name": "remove_user_profile_fact",
+      "description": "Remove an existing fact or preference from the permanent user profile (USER.md).",
+      "parameters": {
+        "properties": {
+          "old_text": {
+            "description": "Substring uniquely matching the existing entry to remove.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "old_text"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "replace_user_profile_fact",
+      "description": "Replace an existing fact or preference in the permanent user profile (USER.md).",
+      "parameters": {
+        "properties": {
+          "old_text": {
+            "description": "Substring uniquely matching the existing entry to replace.",
+            "type": "string"
+          },
+          "new_fact": {
+            "description": "The replacement fact or preference.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "old_text",
+          "new_fact"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
       "name": "run_bash_command",
       "description": "Execute a bash command in the workspace (e.g., pytest). 30s timeout.",
       "parameters": {
@@ -440,6 +462,24 @@
   {
     "type": "function",
     "function": {
+      "name": "search_past_sessions",
+      "description": "Keyword search across past conversation turns using SQLite FTS5 index.",
+      "parameters": {
+        "properties": {
+          "query": {
+            "description": "Keyword to search across past conversational turns.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
       "name": "type_check_file",
       "description": "Run ruff and mypy on a specific file.",
       "parameters": {
@@ -451,37 +491,6 @@
         },
         "required": [
           "path"
-        ]
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "update_user_profile",
-      "description": "Update the user's permanent profile. Record objective facts and preferences only. Do not use as an event log or include appraisals.",
-      "parameters": {
-        "properties": {
-          "action": {
-            "description": "Action to perform: 'add', 'replace', or 'remove'.",
-            "enum": [
-              "add",
-              "replace",
-              "remove"
-            ],
-            "type": "string"
-          },
-          "fact": {
-            "description": "The new fact to add or replace.",
-            "type": "string"
-          },
-          "old_text": {
-            "description": "Substring matching the old entry (required for replace/remove).",
-            "type": "string"
-          }
-        },
-        "required": [
-          "action"
         ]
       }
     }
@@ -504,6 +513,29 @@
         },
         "required": [
           "query"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "write_file",
+      "description": "Write full content to a file. Creates parent directories if they don't exist.",
+      "parameters": {
+        "properties": {
+          "path": {
+            "description": "Workspace-relative file path to write.",
+            "type": "string"
+          },
+          "content": {
+            "description": "Content to write to the file.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "content"
         ]
       }
     }

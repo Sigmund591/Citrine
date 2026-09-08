@@ -1,7 +1,7 @@
 ---
 name: humanizer
 description: "Humanize text: strip AI-isms and add real voice."
-allowed-tools: file_system_op patch_file apply_edits
+allowed-tools: read_file write_file multi_edit
 version: 2.5.1
 author: Siqi Chen (@blader, https://github.com/blader/humanizer), ported by Citrine
 license: MIT
@@ -122,7 +122,7 @@ Avoiding AI patterns is only half the job. Sterile, voiceless writing is just as
 
 <process>
 
-1. Read the input text carefully (use `file_system_op` if it's a file).
+1. Read the input text carefully (use `read_file` if it's a file).
 2. Identify all instances of the patterns above.
 3. Rewrite each problematic section.
 4. Ensure the revised text:
@@ -176,7 +176,7 @@ Provide:
 
 This skill is ported from [blader/humanizer](https://github.com/blader/humanizer) (MIT licensed), which is itself based on [Wikipedia: Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing), maintained by WikiProject AI Cleanup. The patterns documented there come from observations of thousands of instances of AI-generated text on Wikipedia.
 
-Original author: Siqi Chen ([@blader](https://github.com/blader)). Original repo: <https://github.com/blader/humanizer> (version 2.5.1). Ported to Citrine with Citrine-native tool references (`file_system_op`, `patch_file`, `apply_edits`) and guidance for when to load the skill. The original 29 patterns come from the source, and the before/after examples (including the full worked example) are kept as demonstrations. Patterns 30-34 and the "marketing and blog clichés" list added to pattern 7 are Citrine additions and are not part of the upstream source. The skill's own instructional prose has also been lightly edited to follow its own guidance (for example, removing em dashes and negative parallelism from the narration) so the skill models the writing it asks for. Original MIT license preserved in the `LICENSE` file alongside this `SKILL.md`.
+Original author: Siqi Chen ([@blader](https://github.com/blader)). Original repo: <https://github.com/blader/humanizer> (version 2.5.1). Ported to Citrine with Citrine-native tool references (`read_file`, `write_file`, `multi_edit`) and guidance for when to load the skill. The original 29 patterns come from the source, and the before/after examples (including the full worked example) are kept as demonstrations. Patterns 30-34 and the "marketing and blog clichés" list added to pattern 7 are Citrine additions and are not part of the upstream source. The skill's own instructional prose has also been lightly edited to follow its own guidance (for example, removing em dashes and negative parallelism from the narration) so the skill models the writing it asks for. Original MIT license preserved in the `LICENSE` file alongside this `SKILL.md`.
 
 Key insight from Wikipedia: "LLMs use statistical algorithms to guess what should come next. The result tends toward the most statistically likely result that applies to the widest variety of cases."
 
