@@ -242,11 +242,8 @@ Citrine/
 ├── .citrine/                                      # Local configuration, memory databases, and logs (generated at runtime)
 │   ├── prompts/                                   # Prompt policy files loaded by prompt_builder.py
 │   │   ├── identity.md                            # Core agent identity and directives
-│   │   ├── success_criteria.md                    # Agent mode success/failure criteria
-│   │   ├── success_criteria_chat.md               # Chat mode success criteria (minimal)
-│   │   ├── mode_chat.md                           # Conversational mode block
-│   │   ├── mode_plan.md                           # Planning mode block
-│   │   └── workspace.yaml                         # Workspace capability manifest — skills, MCP servers, and tool policies
+│   │   └── os_prompts_config.yaml                 # Mode definitions and success criteria configuration
+│   └── workspace.yaml                             # Workspace capability manifest — skills, MCP servers, and tool policies
 ├── docs/                                          # Architectural documentation and research
 │   ├── images/                                    # Diagrams and visual aids for docs
 │   ├── CONFIG.md                                  # Detailed reference for Citrine's configuration schema
@@ -279,14 +276,14 @@ Citrine/
 │   │   ├── history.py                             # Context budget management (two-phase hollow + trim)
 │   │   ├── interfaces.py                          # AgentUIBridge protocol
 │   │   ├── session_log.py                         # Typed session events and request projection pipeline
-│   │   ├── stagnation.py                          # Hash-based tool-call loop detection
-│   │   ├── stream_filters.py                      # TTSContentFilter and ThinkTagAbsorber for streaming
+│   │   ├── stagnation.py                          # Normalized string-signature tool-call loop detection
 │   │   ├── streaming.py                           # Panel lifecycle, chunk batching, and stream routing
 │   │   └── turn_bootstrap.py                      # Pre-loop turn setup (dir creation, unlock replay, prompt assembly)
 │   ├── audio/                                     # Speech synthesis and recognition
 │   │   ├── stt_engine.py                          # Speech-to-text recognition system
 │   │   ├── stt_server.py                          # RealtimeSTT daemon process for STT
 │   │   ├── tts_engine.py                          # Text-to-speech synthesis
+│   │   ├── tts_filter.py                          # Code-fence-aware TTS content filter
 │   │   └── tts_parser.py                          # Chunks text intelligently for TTS streaming
 │   ├── core/                                      # Foundation systems and bootstrapping
 │   │   ├── boot.py                                # Application startup sequence

@@ -1,158 +1,214 @@
 # Citrine UI Conventions
 
-This document captures the current User Interface (UI) conventions and patterns used in the Citrine TUI. It serves as a reference for agents and developers modifying or extending the interface.
+> Comprehensive guide to Citrine's Textual TUI architecture, widget hierarchy, threading boundaries, design system, and live interaction patterns.
 
 ## 1. Framework & Core Architecture
 
-- **Framework**: Citrine uses the `textual` framework for Python.
-- **Entry Point**: `main.py` is the orchestrator and defines the root `App` subclass (`CitrineOS`).
-- **Mixins & Controllers**: `CitrineOS` maintains a clean separation between UI routing and domain controllers:
-  - `UIBridgeMixin` (`src/ui/bridge.py`) — thread-safe UI update routing (message dispatcher).
-  - `MessageHandlersMixin` (`src/ui/mixins/message_handlers_mixin.py`) — widget lifecycle and message handlers.
-  - `SessionController` (`src/ui/controllers/session_controller.py`) — session loading and chat timeline restoration.
-  - `MemoryStatusController` (`src/ui/controllers/memory_status_controller.py`) — 3-second background polling for memory stats.
-  - `MurmurController` (`src/ui/controllers/murmur_controller.py`) — ambient idle murmur display + optional TTS.
-  - `STTController` (`src/ui/controllers/stt_controller.py`) — speech-to-text recording state machine and input bridging.
-- **Widgets**: All custom widgets are located in `src/ui/widgets/`.
-- **CSS**: Global styles are defined in `citrine.tcss`.
+- **Framework**: Citrine uses Textual for its terminal user interface.
+- **Entry Point**: [`main.py`](file:///mnt/970_Evo/Projects/Citrine/main.py) is the orchestrator and defines the root `App` subclass (`CitrineOS`).
+- **Command Palette Integration**: Integrates [`SlashCommandProvider`](file:///mnt/970_Evo/Projects/Citrine/src/ui/command_provider.py) into Textual's built-in command palette (`ctrl+p`), uniting native Textual system commands with Citrine `/commands`.
+- **Mixins & Controllers**: `CitrineOS` maintains a clean separation of concerns between UI routing and domain controllers:
+  - [`UIBridgeMixin`](file:///mnt/970_Evo/Projects/Citrine/src/ui/bridge.py) — Thread-safe message dispatcher routing agent actions from worker threads to the Textual event loop.
+  - [`MessageHandlersMixin`](file:///mnt/970_Evo/Projects/Citrine/src/ui/mixins/message_handlers_mixin.py) — Event loop message handlers managing widget lifecycles, streaming panels, and throttled scrolling.
+  - [`SessionController`](file:///mnt/970_Evo/Projects/Citrine/src/ui/controllers/session_controller.py) — Session switching, disk loading, and visual timeline reconstruction.
+  - [`MemoryStatusController`](file:///mnt/970_Evo/Projects/Citrine/src/ui/controllers/memory_status_controller.py) — 3-second background polling for `MEMORY.md` and `USER.md` line statistics.
+  - [`MurmurController`](file:///mnt/970_Evo/Projects/Citrine/src/ui/controllers/murmur_controller.py) — Ambient idle murmur display and optional speech synthesis.
+  - [`STTController`](file:///mnt/970_Evo/Projects/Citrine/src/ui/controllers/stt_controller.py) — Speech-to-text recording state machine, animated pulsing button, and transcript injection.
+- **Widgets**: All custom widgets reside under [`src/ui/widgets/`](file:///mnt/970_Evo/Projects/Citrine/src/ui/widgets/).
+- **CSS**: Stylesheets are centralized in `citrine.tcss`.
+- **Markdown Pre-Warming**: `main.py` launches a background worker thread (`_prewarm_markdown()`) on mount to pre-load `markdown_it` and `pygments` lexers (Python, Bash, JSON, Markdown, YAML, etc.), preventing first-turn UI lag during streaming.
 
 ## 2. Key Bindings & The Footer
 
-- **Global Bindings**: Application-level shortcuts are defined in the `BINDINGS` array of the `CitrineOS` class in `main.py`.
-- **The Footer**: Textual's `Footer()` widget automatically displays these bindings at the bottom of the screen.
-- **Binding Priorities & Visibility (CRITICAL)**: If a global binding shares a hotkey with a default widget binding (e.g., `ctrl+y`), Textual will shadow it. To prevent this, you **must** set `priority=True` in the `Binding` definition. Additionally, to ensure the shortcut physically renders in the Footer, you **must** set `show=True`.
-  - *Example*: `Binding("ctrl+y", "copy_last", "Copy Last", priority=True, show=True)`
+Application-level shortcuts are declared in the `BINDINGS` list on `CitrineOS` in [`main.py`](file:///mnt/970_Evo/Projects/Citrine/main.py):
+
+| Shortcut | Action | Description | Options |
+| --- | --- | --- | --- |
+| `ctrl+c` | `quit` | Exit the application | Default |
+| `ctrl+l` | `clear_chat` | Clear active chat timeline | Default |
+| `ctrl+h` | `home` | Reset workspace / return to home view | `show=True` |
+| `escape` | `abort` | Abort runaway or expensive agent turn | `show=True` (Safety Critical) |
+| `ctrl+b` | `toggle_sidebar` | Toggle left session sidebar visibility | Default |
+| `ctrl+y` | `copy_last` | Copy last agent response to clipboard | `priority=True, show=True` |
+| `ctrl+r` | `read_last` | Read last agent response aloud via TTS | `priority=True, show=True` |
+| `pageup` | `scroll_up` | Scroll timeline up one page | `show=True` |
+| `pagedown`| `scroll_down` | Scroll timeline down one page | `show=True` |
+| `end` | `jump_to_bottom`| Jump to latest message in timeline | `show=True` |
+
+> [!IMPORTANT]
+> **Binding Priorities & Visibility:**
+> If a global binding shares a hotkey with a child widget's default binding (e.g., `ctrl+y` or `ctrl+r` within Textual's `TextArea`), the child widget will shadow and swallow the event. To guarantee execution at the application level, you **must** specify `priority=True`. To guarantee rendering in Textual's `Footer()`, you **must** explicitly set `show=True`.
 
 ## 3. UI Threading & Asynchronous Updates
 
-- **The Golden Rule**: The agent execution loop runs in a Textual `@work(thread=True)` worker thread, separate from the UI event loop. All UI mutations from the agent layer are routed through `UIBridgeMixin` which acts as a thin dispatch layer. It posts strongly-typed `Message` objects to the Textual event loop (handled by `MessageHandlersMixin`).
-- **Implementation**: The agent layer calls methods on `self.ui_bridge` (like `stream_chunk()`). The bridge posts the corresponding message (e.g. `StreamChunk`) and returns immediately. Do not mutate widgets, reactives, or mount/remove widgets directly from the worker thread.
-- **Async in Workers**: Textual's `@work(thread=True)` transparently bridges `await` expressions — the worker thread blocks while the coroutine runs on the event loop. All async tool dispatch, LLM streaming, and file I/O continue to work as expected.
-- **Cancellation**: `worker.cancel()` sets a flag but does not interrupt the thread. The worker stops at the next `await` point. Long-running synchronous tool dispatch will not be interrupted mid-execution — this is the expected behavior.
+Textual enforces strict event-loop thread discipline. Citrine bridges worker threads and the UI through two deterministic patterns:
+
+1. **Agent Worker Thread to UI (Message-Passing Dispatch):**
+   - The agent execution loop runs inside a `@work(thread=True)` real OS thread.
+   - All UI mutations are initiated through [`UIBridgeMixin`](file:///mnt/970_Evo/Projects/Citrine/src/ui/bridge.py), which converts semantic calls (`stream_begin`, `stream_chunk`, `prepare_turn`, `present_turn_response`, `create_streaming_terminal`, etc.) into strongly-typed `Message` subclasses defined in [`src/ui/messages.py`](file:///mnt/970_Evo/Projects/Citrine/src/ui/messages.py).
+   - The bridge invokes `self.post_message(msg)`. Because Textual's `post_message` is inherently thread-safe, execution returns immediately without blocking worker threads.
+   - Message handlers in [`MessageHandlersMixin`](file:///mnt/970_Evo/Projects/Citrine/src/ui/mixins/message_handlers_mixin.py) execute sequentially on the main event loop thread, ensuring race-free widget creation, mounting, and mutations.
+
+2. **Controller Worker Threads to UI (Thread-Marshaled Callbacks):**
+   - When non-message controller workers need to mutate UI widgets directly (e.g., [`MemoryStatusController`](file:///mnt/970_Evo/Projects/Citrine/src/ui/controllers/memory_status_controller.py) pushing line counts or [`STTController`](file:///mnt/970_Evo/Projects/Citrine/src/ui/controllers/stt_controller.py) injecting transcribed text), they marshal calls through `self.app.call_from_thread(callback, *args)`.
+
+> [!CAUTION]
+> **Worker Thread Discipline:** Never mutate widgets, modify reactive properties, or mount/remove DOM nodes directly from worker threads. Always dispatch via `self.post_message()` or marshal via `self.app.call_from_thread()`.
 
 ## 4. Theme & Design System
 
-- **Centralized Colors**: Avoid hardcoding hex colors in widgets. Use the centralized design tokens in `src/ui/theme.py`.
-- **Rich Text**: When constructing `Rich` markup for labels or static text, import tokens directly from `theme.py` (e.g., `from src.ui import theme; f"[{theme.PRIMARY}]Hello[/{theme.PRIMARY}]"`).
-- **Status & Phase**: Use `theme.status_color()` and `theme.phase_style()` for consistent status indicators and spinner colors across different widgets (like the `StatusBar` and `AgentStatePanel`).
-- **Subdued Variants**: For borders, left-bar accents, and hover states, use the `*_DIM` color variants (e.g., `theme.ACCENT_DIM` for agent message borders, `theme.SUCCESS_DIM` for user message borders). Full-saturation colors are for text only.
-- **Semantic Icons**: Use `theme.ICON_*` constants for consistent iconography (e.g., `ICON_SUCCESS`, `ICON_ERROR`, `ICON_TOOL`, `ICON_THINKING`). Do not hardcode emoji or symbols.
-- **TCSS Variables**: The `citrine.tcss` file mirrors the theme tokens with `$c-*` CSS variables. When adding new CSS rules, always use these variables instead of hex values.
-- **Overriding Default CSS**: Textual's built-in widgets (e.g., `Collapsible`, `RichLog`, `MarkdownFence`) ship with `DEFAULT_CSS` that uses built-in design variables (like `$surface`, `$background`, `$footer-background`). These default to neutral grays and will clash with the Tokyo Night palette. Always explicitly override `background`, `border`, and `background-tint` properties (especially on `:focus-within` or `:focus` states) to prevent gray colors from bleeding through.
-- **Border-Induced Layout Shifts**: Borders in Textual consume physical terminal columns. If a widget dynamically gains a border (e.g., `border-left: thick $c-primary;`) on `:focus`, `:hover`, or via an active class, the content will noticeably shift sideways. To prevent text jitter, always define a transparent border of identical thickness on the base class (e.g., `border-left: thick transparent;`).
-- **CSS Animations (CRITICAL)**: Do **NOT** use CSS `@keyframes` or `animation:` properties in `citrine.tcss`. Textual's TCSS parser does not fully support them and will crash on startup. For animations, either use CSS `transition:` in combination with Python-driven class toggling (e.g., `set_interval`), or use Textual's Python API natively inside `on_mount` (e.g., `self.styles.animate("opacity", 1.0, duration=0.8)`).
+Citrine employs a refined Tokyo Night palette with design tokens centralized in [`src/ui/theme.py`](file:///mnt/970_Evo/Projects/Citrine/src/ui/theme.py):
+
+- **Contrast-Compliant Palette:** `_DIM` (`#737ca8`) is calibrated to achieve a ~4.6:1 contrast ratio against `_DEEP` (`#13111c`), strictly satisfying WCAG AA standards.
+- **Centralized Semantic Tokens:** Widgets import semantic roles directly from `theme.py` (`PRIMARY`, `PRIMARY_DIM`, `ACCENT`, `ACCENT_DIM`, `SUCCESS`, `SUCCESS_DIM`, `WARNING`, `DANGER`, `THINKING`, `FOCUS`).
+- **Semantic Icons:** Consistent iconography is enforced via `theme.ICON_*` constants (`ICON_SUCCESS = "✓"`, `ICON_ERROR = "✗"`, `ICON_TOOL = "⚙"`, `ICON_THINKING = "◐"`, `ICON_WORK = "⧫"`). Hardcoding raw emoji is prohibited.
+- **Dynamic Helper Functions:**
+  - `theme.status_color(ratio)`: Returns `SUCCESS` (< 60%), `WARNING` (60–85%), or `DANGER` (> 85%) for budget gauges and context usage.
+  - `theme.phase_style(phase)`: Maps status strings to corresponding `(color_hex, icon)` tuples for status bar indicators.
+- **TCSS Variables:** `citrine.tcss` mirrors theme tokens using `$c-*` variables (`$c-bg`, `$c-primary`, `$c-border-subtle`).
+- **Layout Shift Prevention:** In Textual, adding borders dynamically shifts layout columns. Base classes must declare an identical transparent border (e.g., `border-left: thick transparent;`) so that focus or hover states (`border-left: thick $c-primary;`) do not cause text jitter.
+- **CSS Animation Restriction:** Textual's TCSS parser does **not** support `@keyframes` or `animation:` properties. For animations, use CSS `transition:` with class toggling, or use Textual's Python animation API (`self.styles.animate("opacity", 1.0, duration=0.3)`).
 
 ## 5. Streaming & Live Updates
 
-- **Markdown Streams**: For agent messages that stream in, use the `append_chunk()` and `_flush()` pattern. Combine this with Textual's `set_interval` to debounce UI writes.
-- **Memory Efficiency**: Never repeatedly concatenate large strings directly onto a reactive `content` property for massive streams, as this causes $O(n^2)$ memory bloat. Instead, accumulate chunks in a background buffer and flush them efficiently to a hidden property (like `_final_content`), re-rendering only when necessary.
-- **Two Rendering Modes**: `AgentMessage` supports exactly two rendering modes:
-  1. **Streaming mode** — created empty, fed chunks via `append_chunk()` during live generation, then sealed with `finalize_stream()`.
-  2. **Pre-rendered mode** — created with full `content` upfront. The entire text is written to Markdown in one flush, with a CSS opacity fade-in (0 → 1 over 300ms) for a smooth entrance.
-  Both modes produce visually identical final output.
-- **No Fake Streaming**: The character-based `_run_fake_stream` has been removed. The `fake_stream_chunk_size` parameter no longer exists. Pre-rendered content renders instantly with a fade-in animation instead of dripping characters, which eliminates mid-tag rendering artifacts.
-- **Finalization**: Always call a `finalize_stream()` method when the stream finishes to ensure the timer is stopped and any pending chunks are flushed to the screen asynchronously using `run_worker()`.
+### `AgentMessage` Dual Rendering Modes
 
-## 6. History Input & The "Prompt Bar"
+The [`AgentMessage`](file:///mnt/970_Evo/Projects/Citrine/src/ui/widgets/messages.py#L48) widget supports two rendering modes:
 
-- **Focus**: The `HistoryInput` (which extends `TextArea`) is generally the primary focus target.
-- **State Changes**: When the agent is "Working", disable the input (`disabled = True`) and clear the placeholder. Re-enable it when idle.
-- **Working Indicator**: A dedicated `#prompt-working-indicator` label inside the prompt bar shows "Working..." during agent execution. It is hidden by default (`display: none` in TCSS) and revealed by adding the `-working` CSS class to the `#prompt-bar` container. The prompt label dims to `$c-primary-dim` while the indicator is visible.
-- **Class Toggling**: `on_history_input_submitted` adds `-working` to `#prompt-bar`; `_reenable_input` removes it.
+1. **Live Streaming Mode:**
+   - Created empty when generation starts.
+   - Chunks are appended via `append_chunk()` and scheduled onto `Markdown.get_stream()` using `call_later`.
+   - Finalized via `finalize_stream()`, which safely stops the stream writer.
+
+2. **Pre-Rendered Mode:**
+   - Created with complete `content` upfront (e.g. final responses, session restoration).
+   - Paragraph-chunked writing: Splits content on double-newlines (`\n\n`) and yields execution between paragraphs via `await asyncio.sleep(0)`. This prevents event loop starvation during large markdown parses.
+   - Opacity fade-in animation (`self.styles.animate("opacity", 1.0, duration=0.3)`) ensures smooth entrance without restreaming artifacts.
+
+> [!NOTE]
+> Character-by-character fake streaming and `fake_stream_chunk_size` have been completely eliminated. Pre-rendered content displays instantly with fade-in animation, preventing broken markdown tags.
+
+### `ThinkingMessage` Debounced Reasoning
+
+The [`ThinkingMessage`](file:///mnt/970_Evo/Projects/Citrine/src/ui/widgets/messages.py#L163) widget renders reasoning traces:
+- **Debounced Flush:** Chunks are buffered in memory and flushed to the screen every 100ms (`_FLUSH_MS = 100`) via a timer, avoiding per-token re-render overhead.
+- **Active Reasoning Indicator:** Displays a live trailing block cursor (` ▊`) during generation.
+- **Collapse on Finalize:** Upon completion, the timer stops, the cursor is removed, the panel auto-collapses (`expanded = False`), and header metadata is updated with character count and elapsed seconds (e.g., `(2,410 chars · 3.2s)`).
+- **Interactive Expansion:** Can be toggled at any time by clicking the header or pressing `Enter` / `Space` when focused.
+
+## 6. History Input & The Prompt Bar
+
+- **Widget Architecture:** [`HistoryInput`](file:///mnt/970_Evo/Projects/Citrine/src/ui/widgets/history_input.py) extends `TextArea`:
+  - Persistent history navigation using Up/Down arrow keys backed by `~/.citrine_prompt_history`.
+  - Multiline input using `Shift+Enter` (inserts a newline without submitting).
+- **Execution State:** When the agent begins working, `HistoryInput` is disabled (`disabled = True`).
+- **Working Indicator:** The `#prompt-bar` container receives the `-working` CSS class, revealing the `#prompt-working-indicator` label ("Working...") and dimming the prompt symbol (`#prompt-label`) to `$c-primary-dim`.
+- **Speech-to-Text Button (`#stt-toggle`):**
+  - Managed by [`STTController`](file:///mnt/970_Evo/Projects/Citrine/src/ui/controllers/stt_controller.py).
+  - Toggles between idle `🎙️` and recording `🛑` with variant `error`.
+  - Runs a 0.75-second interval timer pulsing the `.stt-recording-pulse` CSS class during active recording.
+  - Pushes recognized text into `HistoryInput` via `call_from_thread` and moves the cursor to the end.
 
 ## 7. WorkGroup (Collapsible Work Container)
 
-- **Purpose**: Groups all intermediate work widgets (thinking blocks, tool terminals, system messages, directory trees) between a user prompt and the final agent response into a single collapsible section.
-- **Location**: `src/ui/widgets/work_group.py`.
-- **Lifecycle** (managed by `UIBridgeMixin` and `MessageHandlersMixin`, not the agent layer):
-  1. `bridge.prepare_turn()` is called by the agent to signal a new turn. This internally dispatches a `PrepareTurn` message.
-  2. All intermediate widgets are mounted inside the group via `_mount_to_work_group_or_timeline()` by the message handlers.
-  3. `bridge.present_turn_response()` is called by the agent with the final content. This internally dispatches a `TurnResponse` message to collapse the group and mount the response.
-  4. The agent never calls `begin_work_group` or `end_work_group` directly — these are private to the bridge (with public aliases only for crash recovery).
-- **SoC Principle**: The agent emits *what happened* (prepare, present). The bridge decides *how* to render it (work groups, collapse, mount, scroll).
-- **Tool Streaming**: To smooth visual transitions, when the LLM is generating a tool call, the raw JSON arguments are streamed directly into the WorkGroup visually. The stream handler (`streaming.py`) wraps these chunks in a Markdown ````json` code block so the user can watch the model construct the tool call before the `ToolTerminalWidget` executes it.
-- **Click Isolation (CRITICAL)**: The `WorkGroup` uses a dedicated `_WorkGroupHeader(Horizontal)` sub-widget with `event.stop()` in its `on_click` handler. This prevents click events on child widgets (e.g., `ThinkingMessage` chevrons, `ToolTerminalWidget` collapsibles) from bubbling up and accidentally toggling the work group. **Never add a bare `on_click` to `WorkGroup` itself** — always route clicks through `_WorkGroupHeader`.
-- **CSS Classes**: `work-group-header`, `work-group-chevron`, `work-group-summary`, `work-group-content`.
-- **Initialization**: `_active_work_group` is initialized to `None` in `CitrineOS.__init__()` and reset on `/clear`.
-- **Finalize Summary**: When finalized, the summary changes from "⧫ Working..." to "✓ Completed (N tools · Xs)" and the group collapses.
+Intermediate reasoning and tool execution are encapsulated inside a collapsible [`WorkGroup`](file:///mnt/970_Evo/Projects/Citrine/src/ui/widgets/work_group.py) container:
+
+- **Lifecycle:**
+  1. `bridge.prepare_turn(turn_number)` dispatches `PrepareTurn`, mounting a new `WorkGroup`.
+  2. Intermediate widgets (`ThinkingMessage`, tool streaming blocks, `ToolTerminalWidget`, `SystemMessage`, directory trees) are mounted inside `WorkGroup._content`.
+  3. `bridge.present_turn_response(content)` dispatches `TurnResponse`:
+     - Invokes `wg.strip_agent_messages(content)` to remove the duplicate final agent response from inside the group while preserving intermediate tool-call JSON blocks.
+     - Invokes `wg.finalize()`, updating the summary to `✓ Completed (N tools · Xs)` and collapsing the container.
+     - Mounts the pre-rendered final `AgentMessage` directly on `#chat-timeline`.
+- **Click Isolation (CRITICAL):** Clicks on the header row are intercepted by `_WorkGroupHeader` with `event.stop()`. This prevents clicks on child widgets (e.g. collapsing a `ToolTerminalWidget` or toggling a `ThinkingMessage`) from bubbling up and accidentally toggling the entire `WorkGroup`.
+- **Crash Recovery:** If an unhandled exception occurs in the agent loop, `bridge.end_work_group()` is called in the exception handler to close and collapse any open work group.
 
 ## 8. ToolTerminalWidget (Inline Terminal)
 
-- **Purpose**: An expandable inline terminal pane for streaming tool execution output.
-- **Location**: `src/ui/widgets/messages.py` (extends `Collapsible`).
-- **Mounting**: Created by `ui.create_streaming_terminal()`, which routes through `_mount_to_work_group_or_timeline()` so it appears inside the active `WorkGroup`.
-- **Streaming**: Output is piped via `ui.stream_to_terminal(tool_call_id, text)`.
-- **Status Badges**: After tool execution, `bridge.print_tool_call()` calls `mark_success()` or `mark_error()` on the widget. This updates the collapsed title icon (⚙ → ✓ or ✗) and applies a CSS class (`tool-terminal-success` or `tool-terminal-error`) to color the `CollapsibleTitle`.
-- **CSS Classes**: `ToolTerminalWidget`, `.inline-terminal`, `.tool-terminal-success`, `.tool-terminal-error`.
+Inline command execution and streaming stdout are rendered via [`ToolTerminalWidget`](file:///mnt/970_Evo/Projects/Citrine/src/ui/widgets/messages.py#L287):
+
+- **Structure:** Extends `Collapsible`, wrapping a `RichLog(max_lines=500, highlight=True, auto_scroll=True)`.
+- **Mounting:** Created by `bridge.create_streaming_terminal()` and mounted directly inside the active `WorkGroup`.
+- **Live Output Streaming:** Streamed stdout lines are written via `bridge.stream_to_terminal(tool_call_id, text)`.
+- **Status Badges:** Upon tool completion, `bridge.print_tool_call()` calls `mark_success()` or `mark_error()`. This updates the collapsed header icon (`⚙` → `✓` or `✗`) and applies `.tool-terminal-success` or `.tool-terminal-error` to color the title.
 
 ## 9. StatusBar
 
-- **Purpose**: Inline status bar sitting above the prompt bar, showing real-time agent state.
-- **Layout**: Horizontal row of `Label` widgets separated by `│` characters.
-- **Components** (left to right):
-  1. **Model pill** — model name with contrasting background (`status-model-pill` class).
-  2. **State indicator** — animated spinner during execution, `● Idle` when idle. Uses `phase_style()` for color.
-  3. **Turn counter** — `T01`, `T02`, etc. Driven by the `turn_display` reactive property, synced from `main.py._sync_turn_count()`.
-  4. **Context gauge** — bar chart of context window usage percentage.
-  5. **TPS** — tokens per second during streaming.
-- **Spinner**: Animated at 12 FPS via `set_interval`. Timer is started/stopped by the `watch_state` reactive watcher.
+The [`StatusBar`](file:///mnt/970_Evo/Projects/Citrine/src/ui/widgets/status_bar.py) sits immediately above the prompt bar, displaying real-time agent metrics:
+
+- **Model Pill:** Displays the active model name with a high-contrast background pill (`.status-model-pill`).
+- **State Indicator & Spinner:** Displays `● Idle` when idle. When active, animates a 12 FPS braille spinner driven by `watch_state` with color styled via `theme.phase_style()`.
+- **Turn Counter:** Displays `T01`, `T02`, etc., driven reactively from `turn_display`.
+- **Context Gauge:** Displays context window usage percentage with gradient coloring via `theme.status_color()`.
+- **TPS Counter:** Displays tokens-per-second throughput during LLM generation.
 
 ## 10. Agent State Panel
 
-- **Purpose**: Right sidebar showing live agent state (turn, skill, memory status, tool budget, recent tools).
-- **Section Headers**: Each section uses a theme-colored icon prefix for visual hierarchy:
-  - `◆ AGENT` (primary/amber) — turn number, active skill
-  - `◇ CONTEXT` (accent/blue) — memory and user file line counts with status icons
-  - `⚙ TOOLS` (warning/yellow) — budget progress bar, recent tool calls
-- **Tool Budget Bar**: A `ProgressBar` widget that color-codes based on usage ratio: green (< 60%), yellow (60–85%), red (> 85%). CSS classes `budget-healthy`, `budget-warning`, `budget-critical` are toggled dynamically.
-- **Memory Status**: Polled every 3 seconds from a background thread. Shows line counts for `MEMORY.md` and `USER.md`, with a "✓" icon when populated and "○" when empty. Uses mtime-based change detection to skip redundant file reads.
+The [`AgentStatePanel`](file:///mnt/970_Evo/Projects/Citrine/src/ui/widgets/agent_panel.py) forms the right sidebar:
 
-## 11. Session Panel
+- **Visibility:** Intentionally hidden on startup (`display = False`) and revealed when the user submits their first prompt.
+- **Section Structure:**
+  - `◆ AGENT`: Turn number and active skill badge.
+  - `◇ CONTEXT`: Line counts for `MEMORY.md` and `USER.md` with visual status indicators.
+  - `⚙ TOOLS`: Dynamic tool budget progress bar (`budget-healthy`, `budget-warning`, `budget-critical`) and a scrolling queue of recent tool executions.
+- **Filesystem Polling:** [`MemoryStatusController`](file:///mnt/970_Evo/Projects/Citrine/src/ui/controllers/memory_status_controller.py) polls memory files every 3 seconds from a background worker thread, using `mtime` checks to skip redundant reads and pushing updates via `call_from_thread`.
 
-- **Purpose**: Left sidebar showing session history with the ability to switch sessions.
-- **Active Session**: The currently active session is highlighted with a `▸` marker, `session-item-active` CSS class, and amber-colored timestamp.
-- **Relative Timestamps**: Session dates are shown as relative times (e.g., "2h ago", "3d ago") for quick scanning.
-- **Click Handling**: Uses a walk-up-the-tree approach (`while target is not None`) to find the `SessionItem` ancestor, fixing fragile `event.widget` checks with nested markup labels.
-- **Hover Affordance**: `.session-item:hover` adds a left-border accent (`$c-accent-dim`) to signal interactivity. The active session's hover preserves the primary border.
-- **Smart Refresh**: `load_sessions()` tracks `_last_session_ids` and compares against the current filesystem state. It skips the full `remove_children()` + remount cycle when nothing has changed, preventing visible flicker. The `_needs_active_update()` helper detects when only the active marker changed.
-- **Deferred Session Creation**: Session folders are **not** created on app startup. The folder is lazily materialized in `on_history_input_submitted` (via `scribe.session_dir.mkdir()`) immediately before `load_sessions()` is called, so the sidebar shows the new session on the first prompt.
+## 11. Session Panel & Timeline Reconstruction
+
+The [`SessionPanel`](file:///mnt/970_Evo/Projects/Citrine/src/ui/widgets/session_panel.py) forms the left sidebar:
+
+- **Active Session Highlighting:** The active session displays a `▸` marker, `.session-item-active` class, and amber timestamp.
+- **Relative Timestamps:** Sessions show formatted relative ages (e.g. `10m ago`, `3d ago`).
+- **Smart Refresh:** Compares session ID lists on disk; skips DOM re-mounting if the list has not changed.
+- **Timeline Reconstruction:** When a session is selected, [`SessionController.load_session()`](file:///mnt/970_Evo/Projects/Citrine/src/ui/controllers/session_controller.py#L23) reads the latest `chat_history.json` via `SessionLog.from_disk()`, mounts historical `TurnHeader`, `UserMessage`, `AgentMessage`, and `SystemMessage` widgets without re-executing tools, and jumps to the bottom.
 
 ## 12. Turn Counter Semantics
 
-- **Definition**: The turn counter (`turn_count` in `CitrineOS`) represents which user prompt is currently active.
-- **Increment Timing**: The counter increments at the start of `on_history_input_submitted` — but only for turns 2+. The guard `if self.chat_history:` ensures the first prompt stays at T01.
-- **Why not after agent response?**: Incrementing after `execute_turn()` would cause T02 to appear immediately after the first agent response, before the user has sent a second prompt. This is misleading.
-- **Sync**: `_sync_turn_count()` pushes the value to both `AgentStatePanel.turn_count` and `StatusBar.turn_display`.
+- **Active Turn Definition:** `turn_count` in `CitrineOS` represents the active user interaction cycle.
+- **Increment Timing:** Increments at the start of `on_history_input_submitted` for turns $\ge 2$. Guarded by `if self.chat_history:` so the initial prompt remains `T01`.
+- **Rationale:** Incrementing after turn execution would prematurely display `T02` before the user has submitted their second prompt.
+- **Synchronization:** `_sync_turn_count()` synchronizes the count across `AgentStatePanel` and `StatusBar`.
 
 ## 13. Timeline Widget Hierarchy
 
-The `#chat-timeline` (`VerticalScroll`) contains widgets in this order for each turn:
+The `#chat-timeline` (`VerticalScroll`) contains widgets in strict chronological order:
 
 ```text
-TurnHeader (Rule + turn label)
+TurnHeader (Rule + turn label + timestamp)
 UserMessage
-WorkGroup (collapsible)
-├── _WorkGroupHeader (chevron + summary)
+WorkGroup (collapsible container)
+├── _WorkGroupHeader (chevron + summary + click isolation)
 └── _content (Vertical)
-    ├── ThinkingMessage (collapsible)
+    ├── ThinkingMessage (collapsible reasoning block)
     ├── AgentMessage (tool call JSON streaming blocks)
-    ├── ToolTerminalWidget (collapsible, with status badge)
+    ├── ToolTerminalWidget (inline collapsible stdout terminal)
     ├── AgentMessage (intermediate narration)
     ├── SystemMessage
-    ├── Static (directory trees)
-    └── ... (more tools/thinking per iteration)
-AgentMessage (final response, mounted via mount_agent_response)
+    └── Static (directory trees)
+AgentMessage (pre-rendered final response with fade-in)
+└── [Optional] Vertical (.next-steps-container with .next-step-button items)
 ```
 
-- **Inside the WorkGroup**: All streaming panels (`thinking` and intermediate `agent` text), tool terminals, system messages, and directory trees are mounted inside the active `WorkGroup` via `_mount_to_work_group_or_timeline()` in the message handlers.
-- **Outside the WorkGroup**: The final agent response is mounted directly on the timeline after the bridge dispatches `TurnResponse`. The UI creates a pre-rendered `AgentMessage` (with CSS fade-in) to avoid flash-then-restream artifacts.
-- **Error Recovery**: If the agent loop throws an exception, `end_work_group()` is called in the exception handler (via the backward-compatible public alias) to dispatch `EndWorkGroup` and prevent a dangling open work group.
+## 14. Interactive Next Steps (Sticky Floating Menu)
 
-## 14. Interactive Next Steps
+- **Source:** Extracted from the `next_steps: list[str]` argument of `final_answer`.
+- **Rendering:** Mounted inside `.next-steps-container` as a vertical stack of `.next-step-button` widgets directly beneath the final response.
+- **Interaction:** Clicking a button injects its text into `HistoryInput` and auto-submits on the user's behalf.
+- **Sticky Menu Behavior:**
+  - Old `.next-steps-container` widgets are removed from prior messages upon new turn submission or button press.
+  - If a subsequent turn provides no new `next_steps`, the UI Bridge carries forward the remaining pending steps, mounting them at the bottom of the new turn.
 
-- **Purpose**: The agent can optionally provide clickable "Next Steps" buttons at the end of its final response to guide the user's workflow.
-- **Generation**: Extracted from the `next_steps` array inside the `final_answer` tool payload.
-- **Rendering**: Rendered as a `Vertical` stack of `Button` widgets under the `AgentMessage` markdown content.
-- **Styling**: Styled in `citrine.tcss` (`.next-step-button`) to match the Tokyo Night aesthetic, appearing as subtle list items (`$c-border-subtle`) that elevate and illuminate (`$c-primary` border) on hover and focus.
-- **Interaction**: Clicks are intercepted in `CitrineOS.on_button_pressed()` where the button label is injected into the `HistoryInput` and immediately submitted on behalf of the user.
-- **State Persistence (Sticky Menu)**: The UI maintains a `_pending_next_steps` list in the background. If the user clicks a button, it is removed from the pending list and all old containers are wiped from the timeline. If the agent does not provide new `next_steps` on a subsequent turn, the UI Bridge carries the remaining pending steps forward, rendering them at the bottom of the new turn while surgically removing old `.next-steps-container` widgets from previous messages. This creates a floating menu that follows the user down the timeline.
+## 15. Boot Dashboard & Initial View
+
+On application launch before any prompts are submitted:
+- [`DashboardWidget`](file:///mnt/970_Evo/Projects/Citrine/src/ui/widgets/banner.py) mounts on `#chat-timeline`.
+- Displays ASCII banner art, active model configuration, workspace root, pending session ID, and keyboard shortcuts table.
+- Cleared automatically on the user's first prompt submission.
+
+## 16. Throttled Scrolling & Viewport Discipline
+
+All timeline scrolling is centralized in `MessageHandlersMixin._throttled_scroll(force: bool)`:
+- **Monotonic Rate-Limiting:** Debounced to 250ms during rapid stream chunk appending to eliminate UI stutter and CPU churn.
+- **Force Overrides:** Major lifecycle events (stream begin, terminal output, final turn response) pass `force=True` to immediately scroll to the bottom.
+- **User Scroll-Up Protection:** If the user scrolls up (`_user_scrolled_up = True`), non-forced automated scrolling is suppressed so reading is never interrupted.
+

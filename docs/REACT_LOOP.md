@@ -6,7 +6,7 @@
 
 ![Citrine ReAct Execution Loop](images/Citrine_ui_work_group.png)
 
-The ReAct loop (`src/agents/agent_loop.py`) is a bounded, self-correcting execution engine that interleaves LLM reasoning with tool dispatch. It is *not* a simple "generate → call tool → repeat" loop. It is an opinionated system that actively manages its own context window, detects and breaks stagnant loops, recovers from stuck states, dynamically calculates token budgets, and enforces hard termination guarantees — all while streaming output to a live TUI.
+The ReAct loop (`src/agents/agent_loop.py`) is a bounded, self-correcting execution engine that interleaves LLM reasoning with tool dispatch. It is *not* a simple "generate → call tool → repeat" loop. It is an opinionated system that actively manages its own context window, detects and breaks stagnant loops, recovers from stuck states, dynamically calculates token budgets, and enforces hard termination guarantees — all while streaming output to a live TUI or Web interface.
 
 The loop is deliberately **model-agnostic**. It assumes nothing about the underlying model's intelligence. Every behavioral constraint that could be enforced architecturally *is* enforced architecturally, rather than being stuffed into the system prompt where it would tax the model's attention budget. This is the **"Less is More"** prompt philosophy in practice.
 
@@ -14,21 +14,21 @@ The loop is deliberately **model-agnostic**. It assumes nothing about the underl
 
 ## Architecture
 
-The ReAct system spans several files:
+The ReAct system spans several core modules:
 
 | File | Responsibility |
 | --- | --- |
-| [`agent_loop.py`](src/agents/agent_loop.py) | The `ReActAgent` class: turn setup delegation, the main loop, tool dispatch, budget enforcement, stuck-agent recovery. |
-| [`turn_bootstrap.py`](src/agents/turn_bootstrap.py) | `bootstrap_turn()`: turn directory creation, tool-unlock replay (`replay_tool_unlocks()`), and system prompt assembly — everything `execute_turn` needs before the loop can start. |
-| [`stagnation.py`](src/agents/stagnation.py) | `StagnationDetector`: signature-hash based repeat-call loop detection, one stateful instance per turn. |
-| [`interfaces.py`](src/agents/interfaces.py) | Defines `AgentUIBridge` protocol establishing the formal typing boundary between the agent and UI adapters (`UIBridgeMixin` for Textual TUI, `WebUIBridge` for FastAPI WebSockets) |
-| [`session_log.py`](src/agents/session_log.py) | Owns typed turn events, v1 session migration, and projection into an LLM-compatible request without mutating stored history. |
-| [`history.py`](src/agents/history.py) | Context hygiene: unified `manage_context_budget()` (two-phase hollowing + trimming), history append |
-| [`llm_utils.py`](src/core/llm_utils.py) | Canonical `estimate_tokens()` function (all callers route here), plus `truncate_output()` / `truncate_head()` |
-| [`streaming.py`](src/agents/streaming.py) | `StreamHandler`: real-time streaming, thinking/agent panel management, TTS routing |
-| [`stream_filters.py`](src/agents/stream_filters.py) | `TTSContentFilter` (code-fence-aware TTS text filtering) and `ThinkTagAbsorber` (inline `<think>` tag reclassification), both stateful per-stream. |
-| [`tool_parser.py`](src/kernel/tool_parser.py) | Regex-based XML tool-call extraction from raw text output, plus `sanitize_json_arguments()` for tool-call argument validation. |
-| [`schemas.py`](src/core/schemas.py) | `KernelRequest` / `KernelResponse`: Pydantic-validated payloads for all LLM communication |
+| [`agent_loop.py`](src/agents/agent_loop.py) | The `ReActAgent` class: turn setup delegation, the main loop, tool dispatch, budget enforcement, and stuck-agent recovery. |
+| [`turn_bootstrap.py`](src/agents/turn_bootstrap.py) | `bootstrap_turn()`: turn directory creation, tool-unlock replay (`replay_tool_unlocks()`), dynamic environment anchor logging (`scratchpad.yaml`), pre-turn memory index rebuild, and system prompt assembly. |
+| [`stagnation.py`](src/agents/stagnation.py) | `StagnationDetector`: sliding-window repeat-call loop detection using normalized string signatures with digit stripping. |
+| [`interfaces.py`](src/agents/interfaces.py) | Defines `AgentUIBridge` protocol establishing the formal typing boundary between the agent and UI adapters (`UIBridgeMixin` for Textual TUI, `WebUIBridge` for FastAPI WebSockets). |
+| [`session_log.py`](src/agents/session_log.py) | Owns typed turn events (`TurnEvent`), v1 session migration, and the LLM-compatible request projection pipeline (`to_request()`) without mutating stored history. |
+| [`history.py`](src/agents/history.py) | Context hygiene: unified `manage_context_budget()` (two-phase hollowing with previews + structural trimming returning eviction summaries). |
+| [`llm_utils.py`](src/utils/llm_utils.py) | Canonical `estimate_tokens()` function (all callers route here), plus `truncate_output()` / `truncate_head()`. |
+| [`streaming.py`](src/agents/streaming.py) | `StreamHandler`: real-time streaming, panel kind state machine (`"thinking"`, `"agent"`, `"tool_call"`, `"hidden"`), and TTS routing. |
+| [`tts_filter.py`](src/audio/tts_filter.py) | `TTSContentFilter`: code-fence-aware text filtering for spoken stream chunks. |
+| [`tool_parser.py`](src/kernel/tool_parser.py) | `extract_xml_tools()`: self-healing multi-tier intercept for XML-wrapped tool calls, plus `sanitize_json_arguments()` for tool-call argument validation. |
+| [`schemas.py`](src/core/schemas.py) | `KernelRequest` / `KernelResponse` / `TurnEvent`: validated data transfer objects for kernel communication and durable turn logging. |
 
 ### Dependency Flow
 
@@ -39,24 +39,31 @@ User Message
 execute_turn()          ◄── Delegates setup to bootstrap_turn()
     │
     ├──► bootstrap_turn()                 ◄── Turn dir creation, tool-unlock replay,
+    │                                          scratchpad anchor, pre-turn memory sync,
     │                                          system prompt assembly
     │
     ▼
 run_loop()              ◄── The bounded ReAct loop (max N iterations)
     │
-   ├──► SessionLog.to_request()           ◄── Typed-event projection, framing, metadata, and context budgeting
+    ├──► SessionLog.to_request()          ◄── Typed-event projection, metadata stamping,
+    │                                          auto-framing, and context budgeting
     │
     ├──► manage_context_budget()          ◄── Two-phase context window management (history.py)
     │
-    ├──► StreamHandler.stream_response() ◄── Streaming generation + UI panels (streaming.py)
+    ├──► StreamHandler.stream_response()  ◄── Streaming generation + UI panels (streaming.py)
     │       │
     │       └──► KernelAdapter.generate_stream()  ◄── LiteLLM transport (kernel_adapter.py)
+    │
+    ├──► extract_xml_tools()              ◄── Self-healing fallback for XML-wrapped tool calls
     │
     ├──► Tool dispatch (registry.dispatch)
     │
     ├──► Loop detection (StagnationDetector)
     │
     └──► Stuck-agent recovery (_handle_stuck_agent)
+    │
+    ▼
+Post-turn finalization  ◄── Persists turn to session log/FTS, rebuilds memory index, emits TURN_END
 ```
 
 ---
@@ -67,38 +74,53 @@ Every user message initiates a **turn**. A turn is the full lifecycle from user 
 
 ### Phase 1: Turn Setup (`execute_turn` + `bootstrap_turn`)
 
-`execute_turn` delegates all pre-loop setup to `bootstrap_turn()` ([`turn_bootstrap.py`](src/agents/turn_bootstrap.py)), which returns a `TurnSetup` (turn_id, turn_dir, tool_results_dir, system_content, injected_memory). Here is exactly what happens, in order:
+`execute_turn` delegates all pre-loop setup to `bootstrap_turn()` ([`turn_bootstrap.py`](src/agents/turn_bootstrap.py)), which returns a `TurnSetup` dataclass (`turn_id`, `turn_dir`, `tool_results_dir`, `system_content`):
 
 1. **Turn ID**: A UUID is generated. This is the primary key for telemetry, artifact paths, and session logs.
 
-2. **Session Scoping**: A turn directory is created under `.citrine/sessions/{session_id}/turns/{turn_id}/`. The turn's `tool_results` subdirectory path is returned as part of `TurnSetup` and assigned to `self.output_folder` in `execute_turn`, routing tool result archival to the correct turn directory.
+2. **Session Scoping & Context Directories**: A turn directory is created under `.citrine/sessions/{session_id}/turns/turn_{timestamp}_{turn_id}/` containing `tool_results/` and `Artifacts/` subdirectories. `execute_turn` assigns `str(setup.turn_dir / "Artifacts")` to `self.output_folder`. Tool results exceeding size thresholds are archived into the sibling `tool_results/` directory by `MemoryScribe.archive_if_large()`.
 
-3. **Tool Scope Reset**: `replay_tool_unlocks()` clears previously discovered tools, then replays them from the `unlocked_tools` field on prior tool events. The field is populated from registry unlock events, rather than text in a tool result, so untrusted output cannot grant capabilities by forging a marker.
+3. **Tool Scope Reset**: `replay_tool_unlocks()` clears previously discovered tools from `tool_registry`, then replays them from the `unlocked_tools` field on prior tool events in `session_log`. The field is populated from registry unlock events (drained after `load_skill`), ensuring untrusted tool output cannot forge unlock markers.
 
-4. **Raw Logging**: The user's goal is appended to `session_raw.log` with a timestamp header.
+4. **Environment Anchor & Dynamic Scratchpad**:
+   `bootstrap_turn` generates `.citrine/sessions/{session_id}/scratchpad.yaml` with live session context:
+   - `current_time`: Timestamp formatted using the configured timezone (`agent.timezone`, supporting `"local"`, `"utc"`, or IANA timezone strings).
+   - `time_since_last_activity`: Computed via `_humanize_idle_gap` to surface tokenless elapsed wall-clock time (e.g. "4 hours") between user turns (addressing model time blindness; arXiv:2506.05790). Measured strictly against naive local time to prevent phantom UTC offset gaps.
+   - `context_tokens_used`, `context_window_limit`, `context_utilization_pct`: Estimated token count and percentage of the context window consumed.
+   - `active_backend`, `active_model`: Active kernel backend and model name.
+   - `unlocked_skills`: Sorted list of unlocked skills currently active in the registry.
+   - `git_branch`, `git_dirty_files_count`: Git working directory status anchor.
 
-5. **System Prompt Assembly**: `prompt_builder.build_master_index_prompt()` constructs the system message from context files (`identity.md`, `FILE_TREE.md`, `MEMORY.md`, etc.). The active execution mode (set via `/agent`, `/plan`, or `/chat` slash command) is passed here and gates what gets included:
+5. **Memory Consolidation Sync**:
+   `scribe.rebuild_index()` runs asynchronously in a worker thread before prompt construction, guaranteeing that any external edits to files in `.citrine/memory/` are immediately indexed into `MEMORY.md`.
 
-   | Component | Agent | Plan | Chat |
-   | :--- | :---: | :---: | :---: |
-   | `identity.md` | ✓ | ✓ | ✓ |
-   | `<success_criteria>` / `<failure_conditions>` | ✓ (full) | ✓ (full) | ✓ (minimal) |
-   | `FILE_TREE.md` | ✓ | ✓ | — |
-   | `MEMORY.md` / `USER.md` | ✓ | ✓ | ✓ |
-   | Scratchpad notice + `<active_scratchpad>` | ✓ | ✓ | — |
-   | `<mode>` block (`mode_chat.md` / `mode_plan.md`) | — | ✓ | ✓ |
+6. **System Prompt Assembly**:
+   `prompt_builder.build_master_index_prompt()` constructs the system message from disk on demand:
+   - `identity.md` with `[session_id]` interpolation.
+   - Optional required context files.
+   - Mode-gated success criteria loaded from `os_prompts_config.yaml` (`success_criteria` for agent/plan, `success_criteria_chat` for chat), falling back to hardcoded constants that preserve the `final_answer` terminal contract.
+   - Volatile context: `FILE_TREE.md` (excluded in chat mode), `MEMORY.md`, and `USER.md`.
+   - Dynamic scratchpad: Serialized `scratchpad.yaml` wrapped in `<scratchpad>` XML tags.
+   - Mode block: `<mode>` XML block for `chat` or `plan` modes.
 
-   All of these prompt fragments live under `.citrine/prompts/` (see [Prompt Architecture](PROMPT_ARCHITECTURE.md)) and are optional except `<success_criteria>`, which falls back to a hard-coded default if its file is missing — the `final_answer` terminal-contract instruction must always reach the model.
+7. **Raw Logging & Telemetry**:
+   `scribe.log_raw_request()` appends the user's goal to `session_raw.log` with a timestamp header, and `telemetry.emit("TURN_START")` fires.
 
 ### Phase 2: The Loop (`run_loop`)
 
-`run_loop` receives the fully-assembled `system_content` from `bootstrap_turn` and does not append any further prompt content itself — it only runs the ReAct loop. `SessionLog.to_request()` builds the initial request payload from durable turn events.
+`run_loop` receives the fully-assembled `system_content` from `bootstrap_turn`. It manages execution across up to `turn_max_iterations` iterations (default: 20):
 
-The loop runs for up to `turn_max_iterations` iterations (default: 20). In `/chat` mode, the `KernelRequest` `tools` field is restricted to `{final_answer, web_search, read_urls}` on every iteration regardless of budget state — this is enforced architecturally, not via prompt text. Budget state is tracked by a single `TurnBudget` object, which encapsulates soft limit, hard limit (2× soft), max iterations, tools_used, and stranded_count. A `StagnationDetector` instance (see below) tracks repeat-call loop detection for the turn's lifetime.
+- Budget state is tracked by a single `TurnBudget` instance encapsulating soft limit (`turn_tool_budget`, default 15), hard limit (`turn_hard_tool_budget`, default 30 / 2× soft), max iterations, tools used, and stranded count.
+- In `/chat` mode, the `KernelRequest` `tools` field is architecturally restricted to `_CHAT_MODE_TOOLS: frozenset({"final_answer", "web_search"})` on every iteration.
+- A `StagnationDetector` instance tracks repeat-call loop detection over a sliding window for the turn's lifetime.
+- The UI initializes the turn's work group via `ui.prepare_turn(turn_number=0)`.
 
 ### Phase 3: Finalization
 
-After the loop exits (by any path), `scribe.write_turn()` persists the full turn data and `telemetry.emit("TURN_END")` closes instrumentation.
+In the `finally` block of `execute_turn`:
+1. `scribe.write_turn(setup.turn_dir, setup.turn_id, user_goal, session_log)` writes the turn transcript and logs history to SQLite FTS5 table `turns_fts`.
+2. `scribe.rebuild_index()` runs asynchronously to refresh `MEMORY.md` with any domain notes or concepts created during the turn.
+3. `telemetry.emit("TURN_END")` closes the turn instrumentation span.
 
 ---
 
@@ -106,265 +128,227 @@ After the loop exits (by any path), `scribe.write_turn()` persists the full turn
 
 Each iteration of `run_loop` follows this sequence:
 
-### 1. Context Hygiene
+### 1. Context Hygiene & Projection (`SessionLog.to_request`)
 
-Before every LLM call, a single context budget manager runs: `manage_context_budget(request_messages, context_window)`.
+Before every LLM call, `SessionLog.to_request()` builds a fresh request payload from durable `TurnEvent` records through an ordered pipeline without mutating underlying history:
 
-This function performs two phases in a single pass:
+1. **Schema Projection**: Converts `TurnEvent` items to LiteLLM message dicts with transient tags (`_kind`, `_turn`, `_elapsed_ms`).
+2. **System Message Insertion**: Inserts `system_content` at index 0 *before* context budgeting so that its token footprint is counted against the budget.
+3. **Context Budget Pass (`manage_context_budget`)**:
+   Runs a single-pass context manager in `src/agents/history.py`:
+   - Calculates available budget: `max(4000, context_window - max(1500, reserve_tokens))`, where `reserve_tokens` defaults to `max_output_tokens` (preventing prompt starvation for large generation budgets).
+   - If under budget, returns immediately.
+   - **Phase 1: Hollow old tool results**:
+     - Scans tool results that pre-date the most recent assistant message.
+     - Replaces their content with an informative stub built by `_build_hollow_stub()`:
+       `[Cleared | {tool_name} | {line_count} lines | {status} | "{preview}"]`
+       where `status` is `"OK"` or `"Error"` and `preview` is the first non-XML content line up to 120 characters.
+     - For `load_skill`, stubs to `[Playbook Cleared]`.
+     - *Key invariant*: Preserves message structure (`role: "tool"`, `name`, `tool_call_id`) to prevent orphan tool-call 400 errors from OpenAI-compatible backends.
+   - **Phase 2: Drop oldest messages & build `<evicted_history>` ledger**:
+     - If still over budget after Phase 1, drops messages oldest-first from the front.
+     - Always preserves two pinned anchors: the system message (index 0) and the original user goal (first user message).
+     - Returns 1-line eviction summaries (`_eviction_summary`) for dropped messages (e.g. `[Assistant called: read_file, grep]`, `[User: "inspect logs"]`).
+     - `to_request()` injects up to 15 of these summaries inside `<system_notice><evicted_history>...</evicted_history></system_notice>` right after the system message, allowing the model to retain awareness of evicted discussion.
+4. **Metadata Stamping**: Wraps tool content in `<tool_result>` tags and prepends `<execution_metrics elapsed_ms="..." turn="..." />` if elapsed time or turn numbers exist.
+5. **Auto-Framing Large Payloads**: User messages exceeding `payload_token_threshold` (default 2000 tokens) are wrapped in `<context_document>` tags accompanied by an instructional notice directing the model to analyze the document.
+6. **Cleanup**: Strips internal pipeline keys (`_tokens`, `_kind`) before returning the message list.
 
-**Phase 1: Hollow old tool results** — Selective content eviction.
+### 2. Budget & Convergence Checks (`_prepare_iteration_messages`)
 
-- Calculates the budget as `max(4000, context_window - 1500)` tokens.
-- If under budget, returns immediately (no-op).
-- If over: replaces the *content* of old tool-result messages (only those *before* the most recent assistant message) with a short stub: `"Result cleared to save context space."`.
-- Special case: `load_skill` results get a different stub preserving the fact that tools were unlocked.
-- Token savings are tracked incrementally — no O(n²) recounting.
-- Stops evicting as soon as the total drops below budget.
-- **Key design choice**: The message *structure* (role, name, tool_call_id) is preserved. The LLM still knows a tool was called and succeeded — it just can't see the output anymore. This prevents the "orphan tool_call" 400 errors that plague naive trimming approaches.
+Before generating, the loop checks budget limits:
 
-**Phase 2: Drop oldest messages** — Hard structural trim.
+- **Soft Budget Warning (Convergence)**: When `budget.soft_exhausted` is reached (`tools_used >= soft_limit`, default 15), if not previously warned, a notice is injected:
+  ```xml
+  <system_notice>
+  You have used {tools_used} of ~{soft_limit} expected tools; begin converging.
+  </system_notice>
+  ```
+- **Hard Budget Cutoff (Termination Guarantee)**: When `budget.is_exhausted(iteration)` is reached (`iteration >= max_iterations - 1` or `tools_used >= hard_limit`, default 30):
+  - Injects terminal notice:
+    ```xml
+    <system_notice>
+    ABSOLUTE TOOL BUDGET OR MAX ITERATIONS REACHED. You may NOT call any more tools. Respond to the user NOW using ONLY the information you have already gathered.
+    </system_notice>
+    ```
+  - `tools` is set to `None` in the `KernelRequest`, structurally preventing further tool calls.
+  - `enable_thinking` is forced to `False` so the final answer cannot be buried inside an unparsed reasoning block.
+  - UI status updates to "Finalizing".
 
-- If *still* over budget after Phase 1, removes messages from the front of the list.
-- Two anchor messages are always preserved: the system message (index 0) and the first user message (the original task).
-- All other messages are dropped oldest-first until the budget is satisfied.
-- No external dependencies — replaces the former `litellm.utils.trim_messages` call.
+### 3. Streaming Generation (`StreamHandler.stream_response`)
 
-### 2. Budget Exhaustion Check
-
-Before generating, the loop checks if this is a terminal iteration:
-
-```python
-budget_exhausted = (
-    iteration == active_max_iterations - 1
-    or tools_used >= active_tool_budget * 2
-)
-```
-
-> [!IMPORTANT]
-> The tool budget has two tiers:
->
-> - **Soft budget** (`turn_tool_budget`, default 15): The number shown to the user in the UI. Informational.
-> - **Hard budget** (`turn_tool_budget * 2`, i.e. 30): The actual cutoff. Once this many tools have been dispatched, tools are removed from the request entirely and the model is forced to finalize.
-
-If the budget is exhausted:
-
-- A `<system_notice>` is injected telling the model it may NOT call tools.
-- The `tools` parameter is set to `None` in the `KernelRequest`, structurally preventing tool calls.
-
-### 3. Streaming Generation
-
-The `KernelRequest` is constructed and passed to `StreamHandler.stream_response()`, which:
+The `KernelRequest` is passed to `StreamHandler.stream_response()`:
 
 1. Opens a streaming connection via `KernelAdapter.generate_stream()`.
-2. Classifies each chunk as `"thinking"`, `"agent"`, or `"hidden"` (tool call JSON).
-3. Manages sequential UI panels — finalizing each panel before opening the next (e.g., a thinking panel closes before an agent panel opens).
-4. Buffers and flushes text to the UI at configurable intervals (`stream_flush_ms`).
-5. Routes agent text to TTS (skipping code blocks).
-6. Reports live token-rate telemetry every N chunks.
-7. Returns: `(raw_text, telemetry_dict, tool_calls, thinking_text, clean_text)`.
+2. LiteLLM yields deltas with `reasoning_content` / `thinking` / `reasoning` as `("thinking", chunk)` or content as `("agent", chunk)`.
+3. Reconstructs `<think>` and `</think>` tags strictly for the raw log buffer (`session_raw.log`).
+4. Manages sequential UI panels, closing the active panel before opening a new one:
+   - `"thinking"`: Dim "Thinking" panel.
+   - `"agent"`: Cyan model-name panel.
+   - `"tool_call"`: Yellow "Preparing Tool" panel with markdown JSON block.
+   - `"hidden"`: Status bar update only ("Formatting Tool Call...").
+5. Buffers and flushes text to the UI at configurable intervals (`stream_flush_ms`, default 150ms).
+6. Routes agent text through `TTSContentFilter` (`src/audio/tts_filter.py`), replacing markdown code fences with "Code snippet provided." before speaking.
+7. Reports live token generation rate (`tps`) every `stream_telemetry_interval` chunks.
+8. Returns: `(raw_text, telemetry_dict, tool_calls, thinking_text, clean_text)`.
 
-#### The Self-Healing XML Interceptor
+#### Self-Healing XML Tool Interceptor (`tool_parser.extract_xml_tools`)
 
-After streaming completes, the agent loop calls `extract_xml_tools` from `tool_parser.py`, which runs a regex-based interceptor that catches tool calls emitted as XML tags (Hermes-style) rather than native function calling. This handles models like Qwen that sometimes emit:
+After streaming completes, the agent loop calls `extract_xml_tools()` to catch tool calls emitted as XML tags rather than native function calling JSON. It inspects both `clean_text` and `thinking_text`:
 
-```xml
-<tool_call>
-{"name": "read_file", "arguments": {"path": "src/main.py"}}
-</tool_call>
-```
+- **Code Block Shield**: Explicitly ignores tool calls inside markdown backticks (`` ` `` or ```` ``` ````).
+- **Tier 1 (Wrapper JSON)**: Wrapper tags (`<tool_call>`, `<tool_code>`, `<invoke>`, `<call>`, `<action>`, `<function_call>`) enclosing JSON or flattened action JSON (`{"action": ...}`).
+- **Tier 2 (Hermes/Mythos)**: `<function=name><parameter=key>value</parameter></function>`.
+- **Tier 3 (Generic XML)**: Nested XML child elements parsed via `xml.etree.ElementTree` (`<name>`, `<arguments>`, `<parameters>`).
 
-The interceptor supports four formats:
+Recognized tool calls are normalized into standard LiteLLM tool call format, and their XML tags are excised from visible agent text.
 
-1. JSON payload inside wrapper tags (`<tool_call>`, `<function_call>`, `<invoke>`, etc.)
-2. Hermes/Mythos format: `<function=name><parameter=key>value</parameter></function>`
-3. Standard XML with `<name>` and `<arguments>` child elements
-4. Direct tool-tag format: `<tool_name arg="val">content</tool_name>`
+### 4. Tool Dispatch (`_dispatch_tool_calls` & `_execute_single_tool_call`)
 
-Code blocks (`` ``` `` and `` ` ``) are explicitly excluded to prevent executing tool calls that the model is merely *discussing* in markdown.
+When tool calls are returned and the hard budget is not blown:
 
-### 4. Tool Dispatch
+1. **Sanitization**: `sanitize_json_arguments()` validates that every tool call's `arguments` is parseable JSON. Malformed JSON is replaced with `"{}"` and marked with `_citrine_error` to produce a visible error terminal rather than crashing LiteLLM.
 
-If the model returned tool calls and the budget isn't blown:
+2. **`final_answer` handling**:
+   - The primary and expected path for turn completion.
+   - Parses `final_text` and optional `next_steps` list from arguments.
+   - Protocol invariant: appends tool event ("Final answer delivered to the user.") and assistant message (`final_text`) to `session_log`.
+   - Renders the response cleanly in the UI via `self.ui.present_turn_response(final_text, title=self.citrine_model, next_steps=next_steps)`.
+   - Speaks `final_text` via TTS if enabled.
+   - Loop breaks cleanly.
 
-1. **Sanitization**: Every tool call's `arguments` field is validated as parseable JSON. If it's malformed, it's replaced with `"{}"` to prevent LiteLLM crashes on the next iteration.
+3. **Hard-Budget Mid-Batch Stubs**:
+   - If the hard budget is reached mid-batch, subsequent tool calls append:
+     `[TOOL ERROR] Absolute tool budget exceeded. Call aborted.`
+   - These stubs are mandatory to satisfy the OpenAI-compatible requirement that every `tool_call` has a corresponding `tool` response.
 
-2. **`final_answer` handling**: If the tool call is `final_answer`:
-   - The content is extracted and fake-streamed to the UI in configurable chunks (`final_answer_chunk_size`, default 30 chars) for a natural reading cadence.
-   - TTS speaks it (with code blocks replaced by "Code snippet provided.").
-   - The response is appended to `chat_history` and the loop terminates.
+4. **Single Tool Execution**:
+   - Resolves target string via `_resolve_target(arguments_raw, tool_name)` (formats readable targets for `grep`, `read_file` line slices, `list_past_sessions`, profile facts, etc.).
+   - UI mounts a streaming terminal widget prior to execution: `self.ui.create_streaming_terminal(call_id, tool_name, target)`.
+   - `tool_registry.dispatch(tool_name, arguments_raw)` executes the tool (sync or async).
+   - Records signature in `stagnation.record_call()`.
+   - Increments `budget.use_tool()`.
+   - Drains runtime unlocked skills via `tool_registry.drain_unlock_events()`.
+   - Outputs tool result to the streaming terminal and updates the UI tool budget counter.
+   - Large output archival: `scribe.archive_if_large()` checks if output length exceeds `max_tool_result_chars` (default 12000). Oversized results are saved to `.citrine/sessions/{session_id}/turns/{turn_id}/tool_results/tool_out_{tool}_{uuid}.txt` and truncated with a pointer notice.
+   - Appends typed `tool` event to `session_log`.
 
-3. **Normal tool dispatch**: For all other tools:
-   - The UI shows a streaming terminal widget *before* dispatch starts, so the user sees what's blocking.
-   - `registry.dispatch(tool_name, arguments_raw)` is called (supports both sync and async tools).
-   - Duration is measured and displayed.
-   - Error detection: results starting with `[TOOL ERROR]` or `[ERROR]` are flagged.
+5. **Loop Detection**:
+   - If not `final_answer` or budget-blown, calls `stagnation.check_iteration()`. If stagnant, injects a warning notice.
 
-4. **Skill state**: `load_skill` changes the registry directly. The dispatch path drains its structured unlock events and persists them on the resulting tool event for replay in later turns.
+6. **Error Notice Injection**:
+   - If any tool returned an error (`[TOOL ERROR]` or `[ERROR]`), injects:
+     ```bash
+     TOOL EXECUTION FAILED. One or more tools returned an error. Think carefully about WHY it failed. If it was a simple typo or syntax error, correct your arguments and try again. If the tool is the wrong approach entirely, attempt a different strategy.
+     ```
 
-5. **Tool-result cap**: Results larger than `agent.max_tool_result_chars` are truncated before they enter the session log via `MemoryScribe.archive_if_large()`. The complete result is saved under the turn's `tool_results/` directory and the truncated result includes its path. Note: `read_file` handles its own smart "Top & Tail" truncation natively and is guaranteed to stay under this limit, bypassing the generic fallback while preserving context.
+### 5. Loop Detection (`StagnationDetector` in `stagnation.py`)
 
-6. **Message assembly**: The tool result is prefixed with `<execution_metrics>` tags, wrapped in `<tool_result>` tags, and appended to `request_messages` with the matching `tool_call_id`.
+A per-turn `StagnationDetector` compares tool calls across iterations to prevent models from repeating identical failing or unproductive commands:
 
-### 5. Loop Detection
+- Call signature:
+  `sig = f"{tool_name}|{json.dumps(args, sort_keys=True, default=str)}"`
+  `normalized_result = re.sub(r"\d+", "", result)[:500]`
+  `signature = f"{sig}|{normalized_result}"`
+  *(Digits in the first 500 characters of the result are stripped so that line numbers, timestamps, or counters do not disguise identical loop outcomes.)*
+- Tracks signature sets across a sliding window of 4 iterations (`window_size = 4`).
+- If an identical signature set repeats consecutively $\ge$ `repeat_intercept_threshold` (default 2), a `<system_notice>` is injected:
+  ```bash
+  STAGNANT LOOP DETECTED: You executed the exact same sequence of tools {N+1} times consecutively, and the outputs were IDENTICAL every time...
+  ```
+  The counter resets after injection to allow course correction.
 
-After processing all tool calls in an iteration, a per-turn `StagnationDetector` ([`stagnation.py`](src/agents/stagnation.py)) compares the current iteration's *signature set* against the previous iteration's. Each tool call records its signature via `record_call()`; `check_iteration()` runs once after all calls in the iteration finish.
+### 6. Stuck-Agent Recovery & Think Lobotomy
 
-A signature is: `SHA1(tool_name + sorted_args_json) + "|" + SHA1(tool_result)`
+If the model produces no tool calls and no visible text, or exceeds budget without outputting text:
 
-This means two calls are considered identical only if:
+1. **Stranded Counter**: Increments `budget.stranded_count`. After 3 consecutive stranded iterations, the loop force-terminates to protect against infinite loops.
 
-- Same tool name
-- Same arguments (byte-for-byte after JSON normalization)
-- Same result (byte-for-byte)
+2. **Recovery Message Assembly (`_handle_stuck_agent`)**:
+   - Truncates thinking or clean text to `max_thinking_chars` (default 8000) using `truncate_output()`.
+   - If pure thought: prepends `[Internal Thought Process — the user has NOT seen this]`.
+   - Preserves the assistant message as plain text to maintain valid conversation structure.
+   - Injects recovery notice:
+     - **Budget failure**: Demands immediate text response; calls `budget.force_exhaust()`.
+     - **Thought failure**: Nudges model to deliver its composed thought via `final_answer` or call a tool.
 
-If the full signature set matches the previous iteration N times consecutively (configurable via `memory.repeat_intercept_threshold`, default 2), a `<system_notice>` is injected:
+3. **Think Lobotomy**:
+   On the recovery iteration following a budget failure or stranded pure-thought turn, `enable_thinking` is set to `False` in `KernelRequest`. This forcibly strips the think channel, preventing small reasoning models from getting stranded in endless apologies inside `<think>` tags.
 
-```bash
-STAGNANT LOOP DETECTED: You executed the exact same sequence of tools
-{N+1} times consecutively, and the outputs were IDENTICAL every time.
-```
+### 7. Normal Termination
 
-The counter resets after injection, giving the model a chance to course-correct.
-
-### 6. Error Recovery
-
-After tool dispatch, if *any* tool returned an error, a `<system_notice>` is appended:
-
-```bash
-TOOL EXECUTION FAILED. One or more tools returned an error. Think carefully
-about WHY it failed. If it was a simple typo or syntax error, correct your
-arguments and try again. If the tool is the wrong approach entirely, attempt
-a different strategy.
-```
-
-This is unconditional — even one error triggers it. The model sees this notice at the start of its next generation, giving it a chance to self-correct.
-
-### 7. Stuck-Agent Recovery
-
-If the model produces *no tool calls and no text output*, or the budget is blown and it still produced no text, the loop enters stuck-agent recovery:
-
-1. A `stranded_count` increments. After 3 consecutive stranded iterations, the loop force-terminates.
-
-2. `_handle_stuck_agent()` constructs recovery messages:
-   - **Budget failure**: Injects a notice demanding an immediate text response via `final_answer`. Calls `budget.force_exhaust()` to guarantee the next iteration strips tools.
-   - **Thought failure** (model only emitted thinking, no visible output): Injects a gentler notice asking the model to either use a tool or finalize via `final_answer`.
-
-3. The model's thinking/text output is preserved as an assistant message, truncated to `max_thinking_chars` (default 8000). This ensures the API conversation structure remains valid.
-
-4. **Think Lobotomy**: On the recovery turn following a budget failure or a stranded thought failure, the loop forcibly disables the think channel by explicitly passing `enable_thinking=False` to the kernel request. This prevents small reasoning models from apologizing inside another `<think>` block and getting permanently stuck.
-
-### 8. Normal Termination
-
-The expected and primary path for loop termination is when the model successfully calls the `final_answer` tool.
-
-If the model produces plain text output with no tool calls and no stuck-state conditions (often as a fallback behavior or forced response after budget exhaustion), the text is appended to `chat_history` and the loop breaks cleanly. However, the `final_answer` explicit JSON schema acts as a structural "format attractor" that reliably pulls small reasoning models out of their think channel.
+- **Primary Path**: Model successfully calls the `final_answer` tool.
+- **Secondary Fallback**: Model outputs plain text with no tool calls and no stuck conditions (e.g. forced response after budget exhaustion). The text is presented via `ui.present_turn_response()`, appended to `session_log`, and the loop terminates.
 
 ---
 
 ## Context Hygiene Pipeline
 
-Context management is arguably the most opinionated part of the system. The philosophy is: **the model should never see stale data if we can help it, but the conversation structure must always remain valid for the API.**
-
-### The Two Layers
+Context window management is strictly two-phase and zero-loss:
 
 | Layer | Mechanism | When |
 | --- | --- | --- |
-| **Layer 1: Tool output truncation** | `MemoryScribe.archive_if_large()` | Proactively, on every tool call before its result enters the message list |
-| **Layer 2: Context budget management** | `manage_context_budget()` in `history.py` | Every iteration, before generation. Phase 1 hollows old tool results; Phase 2 drops oldest messages if still over budget. |
+| **Layer 1: Output Truncation** | `MemoryScribe.archive_if_large()` | Proactively during tool dispatch before result enters `session_log`. Saves full output to `tool_results/` and returns compact excerpt. |
+| **Layer 2: Context Budgeting** | `manage_context_budget()` in `history.py` | Before generation during `SessionLog.to_request()`. Phase 1 hollows old tool results with informative stubs; Phase 2 drops oldest messages and compiles `<evicted_history>` ledger. |
 
-All token estimation flows through a single canonical function: `estimate_tokens()` in `llm_utils.py`, which uses a consistent `len(text) // 4` heuristic. This ensures budget decisions are coherent across all layers.
-
-### Why Hollowing Instead of Removing?
-
-The OpenAI-compatible API requires that every `tool_call` in an assistant message has a corresponding `tool` response message. If you naively drop old tool messages, the API returns HTTP 400. Clearing the *content* while preserving the message structure avoids this entirely.
-
-### Session-Log Request Projection
-
-`SessionLog.to_request()` projects durable `TurnEvent` records into a fresh request payload on every iteration. It prepends `<execution_metrics>` to tool messages, wraps notices and tool results in static XML boundaries, and frames oversized user messages with `<context_document>` after estimating their token count. The projection then runs the sole `manage_context_budget()` pass with the system prompt included, so trimming does not alter the persisted event history.
+All per-message token estimations strictly route through canonical `src/utils/llm_utils.estimate_tokens()`.
 
 ---
 
 ## The Budget System
 
-The budget system has intentional asymmetry:
-
 | Concept | Value | Purpose |
 | --- | --- | --- |
-| `turn_tool_budget` | 15 (default) | UI-facing. Shown in the sidebar. The "expected" number of tools per turn. |
-| `turn_tool_budget * 2` | 30 | The actual hard cutoff. Tools are structurally removed from the request after this many dispatches. |
-| `turn_max_iterations` | 20 (default) | Maximum LLM round-trips per turn. A safety valve independent of tool count. |
-
-> [!NOTE]
-> The 2x multiplier exists because the soft budget is meant to be a *signal* to the model (via the UI counter) that it should start wrapping up, while the hard budget is a *structural guarantee* that the loop terminates. Models often need a few extra tool calls after being told to stop.
-
-### Budget-Exceeded Tool Responses
-
-When the hard budget is hit mid-iteration (some tool calls in a batch succeed, others don't), the remaining tool calls get stub responses:
-
-```bash
-[TOOL ERROR] Absolute tool budget exceeded. Call aborted.
-```
-
-> [!WARNING]
-> These stubs **must** be appended. You cannot `break` out of the tool-call loop early because every `tool_call` in the assistant message requires a corresponding `tool` response. Breaking would crash the API on the next iteration.
+| `turn_tool_budget` | `15` (default) | UI-facing soft limit. Triggers convergence warning when reached. |
+| `turn_hard_tool_budget` | `30` (default: 2× soft) | Structural cutoff. Tools removed from request and think channel disabled. |
+| `turn_max_iterations` | `20` (default) | Maximum LLM round-trips per turn. Independent safety valve. |
 
 ---
 
-## Streaming Architecture
+## Streaming & Threading Architecture
 
 ### Threading Model
 
-The agent's `run_loop` executes inside a Textual `@work(thread=True)` worker thread when running the TUI, not on the main event loop. All UI updates from the agent (status changes, stream chunks, widget mounts) are routed through `UIBridgeMixin` as strongly-typed messages (e.g. `StreamChunk`, `TurnResponse`) sent to the UI event loop via `post_message()`. This means UI calls are non-blocking fire-and-forget dispatches. In contrast, under the Web UI (`WebSession`), turns run directly inside native `asyncio.Task` coroutines where `WebUIBridge` non-blockingly pushes serialized events into an `asyncio.Queue` without needing thread marshaling.
-
-> [!IMPORTANT]
-> In the TUI, the worker runs on a real OS thread (`thread=True`), so module-level state (e.g. the `ToolExecutor` singleton in `tool_executor.py`) is shared directly — no propagation needed. Only UI mutations require marshaling. This "Hybrid Model" preserves zero-latency UI queue posting while avoiding event loop blocking during heavy synchronous agent execution.
-
-`await` expressions inside the worker thread (LLM streaming, async tool dispatch, file I/O) are transparently bridged back to the event loop by Textual's worker infrastructure.
-
-The `StreamHandler` manages a state machine with three panel kinds:
-
-| Kind | UI Panel | Logged To |
-| --- | --- | --- |
-| `"thinking"` | Dim "Thinking" panel | `thinking_list`, raw buffer |
-| `"agent"` | Cyan model-name panel | `agent_list`, raw buffer |
-| `"hidden"` | No panel (status bar only) | raw buffer only |
+- **Textual TUI**: `run_loop` executes inside a Textual `@work(thread=True)` OS worker thread. UI updates route through `UIBridgeMixin` as strongly typed messages (`StreamChunk`, `TurnResponse`, `PrepareTurn`, etc.) via non-blocking `post_message()`. Module state (such as `ToolExecutor` context variables and tool registry) is shared directly.
+- **Web UI**: Turns execute inside native `asyncio.Task` coroutines where `WebUIBridge` non-blockingly pushes serialized events into an `asyncio.Queue` consumed by WebSocket handlers without thread marshaling.
 
 ### Panel Lifecycle
 
-1. When a chunk arrives with a *different* kind than the current panel, the old panel is flushed and finalized, then a new panel opens.
-2. Leading whitespace in `"agent"` chunks is absorbed into the previous panel to prevent flashing empty panels.
-3. Tool call JSON chunks are classified as `"hidden"` — the status bar shows "Formatting Tool Call..." but no panel appears.
-
-### Thinking Tag Decontamination
-
-Some models (especially those running with `think=True` via Ollama) leak `<think>` tags into their `"agent"` content stream. The `ThinkTagAbsorber` ([`stream_filters.py`](src/agents/stream_filters.py)) intercepts these as a stateful per-stream filter:
-
-- `<think>` in agent text → reclassifies to `"thinking"` kind
-- `</think>` in agent text → reclassifies back to `"agent"` kind
-
-A tag holdback buffer prevents partial tags (e.g., `<thi`) from being prematurely emitted to the UI.
-
-### TTS Integration
-
-During streaming, agent text is filtered through a `TTSContentFilter` ([`stream_filters.py`](src/agents/stream_filters.py)) that tracks code-fence regions. Code blocks (triple-backtick regions) are replaced with "Code snippet provided." to avoid reading code aloud. At panel transitions and stream end, the TTS buffer is flushed to `tts.speak()`.
+1. `StreamHandler` monitors stream kind transitions (`"thinking"`, `"agent"`, `"tool_call"`, `"hidden"`).
+2. On kind change, pending buffered text is flushed, the existing panel is finalized via `ui.stream_finalize()`, and a new panel begins (`ui.stream_begin()`).
+3. Leading whitespace in `"agent"` chunks is absorbed into the preceding panel to prevent visual flashing.
+4. Tool call JSON chunks are classified as `"hidden"` or `"tool_call"`, displaying "Formatting Tool Call..." on the status line without breaking UI panels.
 
 ---
 
 ## Configuration Reference
 
-For all ReAct loop tunables (including context windows, budgets, token limits, and agent behavior parameters), please see the unified **[Configuration Guide](CONFIG.md)**.
+For all ReAct loop tunables, please see the unified **[Configuration Guide](CONFIG.md)**. Key agent loop parameters in `.citrine/config.default.yaml`:
+
+- `agent.turn_tool_budget`: Soft tool limit (default 15).
+- `agent.turn_hard_tool_budget`: Hard tool limit (default 30 / 2× soft).
+- `agent.turn_max_iterations`: Maximum loop round-trips per turn (default 20).
+- `agent.max_thinking_chars`: Max chars of thinking preserved on stuck recovery (default 8000).
+- `agent.max_tool_result_chars`: Base cap on tool output before disk archival (default 12000).
+- `agent.stream_flush_ms`: UI streaming flush interval in ms (default 150).
+- `agent.stream_telemetry_interval`: Token rate recalculation frequency (default 10 chunks).
+- `agent.payload_token_threshold`: Document payload auto-framing threshold (default 2000 tokens).
+- `agent.gap_annotation_threshold_seconds`: Idle gap threshold for time-blindness annotation (default 900s).
+- `agent.timezone`: System timezone for agent timestamps (default `"local"`).
+- `memory.repeat_intercept_threshold`: Consecutive identical tool-call sequences before stagnation triggers (default 2).
 
 ---
 
 ## Crash Recovery
 
-If the loop throws an unhandled exception at any point:
+If an unhandled exception occurs in `run_loop`:
 
-1. The error is displayed in the UI.
-2. Telemetry emits `AGENT_LOOP_ERROR`.
-3. `scribe.write_turn()` is called in a `try/except` to persist whatever history was accumulated, ensuring no work is lost.
+1. `self.ui.end_work_group()` safely collapses any open UI work group.
+2. The error is displayed in the UI via `self.ui.error()`.
+3. Telemetry emits `AGENT_LOOP_ERROR`.
+4. In `execute_turn`'s `finally` block, `scribe.write_turn()` persists whatever history was accumulated, ensuring conversation state is never lost.
 
-The loop **never crashes the TUI**. All exceptions are caught at the `run_loop` boundary.
+The loop **never crashes the TUI or Web session**. All exceptions are contained at the loop boundary.
 
 ---
 
@@ -378,20 +362,20 @@ The `final_answer` tool exists because models frequently struggle with "just sto
 - Output raw JSON or XML instead of natural language
 - Get stuck inside `<think>` channels and never emit standard markdown
 
-The fake-streaming (chunked replay) of `final_answer` content preserves the visual experience of real streaming.
+The explicit JSON schema of `final_answer` acts as a structural "format attractor" that reliably pulls small reasoning models out of their think channel and enforces a clean delivery contract.
 
 ### Why two-tier budgets
 
-A single hard budget creates a cliff: the model is happily calling tools, then suddenly can't. The two-tier system lets the UI show "budget: -3" as a visual warning before the structural lockout kicks in, giving the model softer pressure to wrap up.
+A single hard budget creates a cliff: the model is happily calling tools, then suddenly can't. The two-tier system lets the UI show "budget: -3" and injects a soft convergence notice (`"begin converging"`) before the structural lockout kicks in, giving the model softer pressure to wrap up gracefully.
 
-### Why signature-based loop detection (not just name-based)
+### Why signature-based loop detection with digit stripping
 
-Name-only detection would flag legitimate retry patterns (e.g., reading the same file after editing it). By hashing both the arguments *and* the result, we only flag truly stagnant loops where the model is doing the exact same thing and getting the exact same output.
+Name-only detection would flag legitimate retry patterns (e.g., reading a file after editing it). By comparing both normalized arguments and output results (with digits stripped from the first 500 characters), we only flag truly stagnant loops where the model is executing identical commands without state change, while preventing fluctuating timestamps, line numbers, or memory addresses from masking the repetition.
 
 ### Why tool results are wrapped in `<tool_result>` tags
 
-XML-style wrapping gives the model a clear structural boundary for tool output. Without it, models frequently confuse tool output with their own prior text, especially when tool results contain natural language or code. The static `<tool_result>` tags (rather than dynamic UUID-suffixed boundaries) improve model pattern recognition across iterations.
+XML-style wrapping gives the model a clear structural boundary for tool output. Without it, models frequently confuse tool output with their own prior text, especially when tool results contain natural language or code. Static `<tool_result>` tags improve model pattern recognition across iterations.
 
-### Why `<system_notice>` instead of system messages
+### Why `<system_notice>` under `role: "user"` instead of system messages
 
-System messages have different attention characteristics depending on the model. Some models treat system messages as lower priority than user messages. By injecting notices as `role: "user"` with `<system_notice>` XML tags, we ensure they receive the same attention weight as user input while remaining visually distinct in the conversation log.
+System messages have different attention characteristics depending on the model. Some models treat system messages as lower priority than user messages. By injecting notices as `role: "user"` with `<system_notice>` XML tags, we ensure they receive high attention weight while remaining visually and structurally distinct in the conversation log.

@@ -51,25 +51,25 @@ This layer manages how tokens are positioned to balance financial cost, processi
 Prompt caching is a critical latency and cost optimization. In Citrine, `PromptBuilder.build_master_index_prompt()` strictly separates **Stable Context** from **Volatile Context**:
 
 ```text
-┌─────────────────────────────────────────────────┐
-│ STABLE CONTEXT (Maximized Cache Hits)           │
-│ 1. identity.md                    (primacy)     │
-│ 2. required_context (additional prompt files)   │
-│ 3. <success_criteria> / <failure_conditions>    │
-│    (success_criteria*.md, hard-coded fallback)  │
-├─────────────────────────────────────────────────┤
-│ VOLATILE CONTEXT (Cache-Busting, Placed Last)   │
-│ 5. <system_file name="FILE_TREE.md">            │
-│ 6. <system_file name="MEMORY.md">               │
-│ 7. <system_file name="USER.md">                 │
-│ 8. <scratchpad> (Time, Turn, Session injected)  │
-│ 9. mode_{chat,plan}.md (<mode> block)           │
-└─────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────────────┐
+│ STABLE CONTEXT (Maximized Prefix Cache Hits)                           │
+│ 1. identity.md                             (primacy)                   │
+│ 2. required_context                        (additional prompt files)   │
+│ 3. <success_criteria> / <failure_conditions>                           │
+│    (from os_prompts_config.yaml, with hard-coded terminal fallback)    │
+├────────────────────────────────────────────────────────────────────────┤
+│ VOLATILE CONTEXT (Frequently Mutated, Placed at the Tail End)          │
+│ 4. <system_file name="FILE_TREE.md">       (omitted in /chat mode)     │
+│ 5. <system_file name="MEMORY.md">          (curated memory index)      │
+│ 6. <system_file name="USER.md">            (curated user profile)      │
+│ 7. <scratchpad>                            (dynamic environment YAML)  │
+│ 8. <mode>                                  (mode_chat / mode_plan)     │
+└────────────────────────────────────────────────────────────────────────┘
 ```
 
-By placing the rapidly changing `scratchpad.yaml` at the absolute end, Citrine preserves the prefix cache for the heavy invariants.
+By placing the frequently changing `scratchpad.yaml` and mode blocks at the absolute end, Citrine preserves the prefix cache for the heavy invariants.
 
-All layers except `<success_criteria>`/`<failure_conditions>` are purely optional — a missing file just omits that section. Success criteria carries the terminal-contract guarantee (the model must be told to use `final_answer`), so `PromptBuilder` falls back to a hard-coded default if `success_criteria*.md` is missing or unreadable (see `tests/kernel/test_terminal_contract.py`).
+Prompt configurations and mode definitions live in [`.citrine/prompts/os_prompts_config.yaml`](file:///mnt/970_Evo/Projects/Citrine/.citrine/prompts/os_prompts_config.yaml). Success criteria carries the terminal-contract guarantee (the model must be explicitly instructed to use `final_answer`), so `PromptBuilder` provides hard-coded fallbacks (`_DEFAULT_SUCCESS_CRITERIA` and `_DEFAULT_SUCCESS_CRITERIA_CHAT`) if `os_prompts_config.yaml` is missing or unreadable (see `tests/kernel/test_terminal_contract.py`). All other components are optional and gracefully omitted if their files cannot be read.
 
 ### Context Compaction & Dynamic Retrieval
 
@@ -128,10 +128,14 @@ Citrine defines a single interactive persona:
    * **Structure**:
 
      ```text
-     <role>                  ← Identity, objective, and environment definition
-     <core_directives>       ← The single most important rules: evidentiary integrity and clinical tone
-     <memory_architecture>   ← How to navigate persistent storage and session tracking
-     <system_workflow>       ← Execution limits, tool ingestion, and terminal response protocols
+     <role>                  ← Identity, objective, and terminal TUI environment definition
+     <context>               ← System boundaries: AGENTS.md, FILE_TREE.md, MEMORY.md, USER.md, artifact paths
+     <instructions>          ← Operational protocols:
+       <execution_guidelines>  ← Evidentiary tool reliance, web_search for fresh APIs, direct response, final_answer contract
+       <resource_management>   ← 15-tool soft limit, plan tool for complex work, [Cleared] stub awareness
+       <skills>                ← Progressive disclosure flow (list_skills → load_skill)
+       <temporal_grounding>    ← <scratchpad> environment anchor and <execution_metrics> elapsed timing
+       <output_format>         ← final_answer output delivery and next_steps structure with few-shot example
      ```
 
 ### Execution Flow Components
@@ -155,7 +159,7 @@ The operational shield. This layer validates runtime stability and neutralizes a
 | Notice | `<system_notice>...</system_notice>` in a user-role message | Notices remain separate `TurnEvent` records and are not stored as user goals. |
 | Large user payload | `<context_document>...</context_document>` followed by a notice | Applied only when the estimated message size exceeds `agent.payload_token_threshold` and the content is not already framed. |
 | Tool result | `<execution_metrics ... />\n<tool_result>...</tool_result>` in a tool-role message | The tool name and `tool_call_id` remain on the message. The metrics tag contains elapsed execution time and historical turn number. |
-| Environment Anchor | `<scratchpad>...</scratchpad>` injected below identity.md | Contains `current_time`, `current_turn`, and `session_id` in YAML to ground the LLM temporally without per-message math tax. |
+| Environment Anchor | `<scratchpad>...</scratchpad>` placed at the tail end of the system prompt | Contains `current_time` (timezone-aware), `time_since_last_activity` (humanized idle gap), token utilization metrics, active backend/model, unlocked skills, and git working tree status in YAML to ground the LLM without per-message calculation. Placed at the tail end to preserve the prefix cache. |
 
 This is a formatting and provenance boundary, not a claim that XML alone prevents prompt injection. The implementation does not generate randomized tag names or expose a `PromptMiddleware` component.
 

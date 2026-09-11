@@ -1,26 +1,30 @@
 # Citrine Web Architecture
 
-This document details the architecture, design conventions, event protocol, and frontend implementation of Citrine's Web Interface subsystem (`web/` and `web/frontend/`). It serves as the primary technical reference for maintaining and extending the browser interface.
+This document details the architecture, design conventions, event protocol, and frontend implementation of Citrine's Web Interface subsystem ([`web/`](file:///mnt/970_Evo/Projects/Citrine/web/) and [`web/frontend/`](file:///mnt/970_Evo/Projects/Citrine/web/frontend/)). It serves as the primary technical reference for maintaining and extending the browser interface.
 
 ---
 
 ## 1. System Overview & Boundaries
 
-Citrine's web subsystem provides a browser-based user interface that functions as an alternative or companion to the Textual terminal UI (`CitrineOS`), with full feature parity for agentic ReAct workflows.
+Citrine's web subsystem provides a high-performance, browser-based user interface that functions as an alternative or companion to the Textual terminal UI ([`CitrineOS`](file:///mnt/970_Evo/Projects/Citrine/main.py)), offering full feature parity for agentic ReAct workflows.
 
 ```mermaid
 graph TD
-    subgraph Browser ["Web Frontend (React + TypeScript)"]
+    subgraph Browser ["Web Frontend (React 19 + TypeScript)"]
         UI[React UI Components]
         Red[Session Reducer]
-        WS_Client[WebSocket Hook]
+        WS_Client[useSocket Hook]
+        Audio[Web Audio API Queue]
         UI -->|user actions| Red
         Red -->|client message| WS_Client
+        UI -->|fetch /api/tts/stream| Audio
     end
 
     subgraph Backend ["FastAPI Server (web/)"]
         EP["FastAPI WebSocket /ws"]
-        WS_Client <-->|JSON Events| EP
+        REST["FastAPI REST Endpoints"]
+        WS_Client <-->|JSON Frames| EP
+        UI <-->|HTTP / NDJSON| REST
         Session[WebSession]
         Bridge[WebUIBridge]
         EP -->|dispatch message| Session
@@ -32,83 +36,144 @@ graph TD
         Agent[ReActAgent]
         Kernel[KernelAdapter]
         Scribe[MemoryScribe]
+        Executor[ToolExecutor & CitrineToolBox]
         Session --> Agent
         Session --> Kernel
         Session --> Scribe
+        Session --> Executor
         Agent -->|calls AgentUIBridge| Bridge
     end
 ```
 
 ### Clean Layering & Zero Core Modifications
 
-- **Protocol Adherence**: The agent loop communicates exclusively through the [`AgentUIBridge`](file:///mnt/970_Evo/Projects/Citrine/src/agents/interfaces.py) protocol. Core agent logic (`ReActAgent`, `StreamHandler`, `KernelAdapter`) remains 100% untouched.
-- **Import Boundary**: The `web/` package resides at the workspace root, preserving the layered architecture boundaries enforced by `import-linter` for `src/`.
-- **Concurrency**: While the TUI runs a single session per terminal process, the web backend supports concurrent independent sessions (one per browser tab / connection).
+- **Protocol Adherence**: The agent loop communicates exclusively through the [`AgentUIBridge`](file:///mnt/970_Evo/Projects/Citrine/src/agents/interfaces.py) protocol. Core agent logic ([`ReActAgent`](file:///mnt/970_Evo/Projects/Citrine/src/agents/agent_loop.py), [`StreamHandler`](file:///mnt/970_Evo/Projects/Citrine/src/agents/stream_handler.py), [`KernelAdapter`](file:///mnt/970_Evo/Projects/Citrine/src/kernel/kernel_adapter.py)) remains 100% untouched and unaware of whether it is driving a terminal or a web browser.
+- **Import Boundary**: The [`web/`](file:///mnt/970_Evo/Projects/Citrine/web/) package resides at the workspace root, preserving the layered architecture boundaries enforced by `import-linter` for `src/`.
+- **Concurrency Model**: While the TUI runs a single session per terminal process, the web backend supports concurrent independent sessions (one per browser tab / connection) via [`WebSession`](file:///mnt/970_Evo/Projects/Citrine/web/session.py) instances.
+- **Thread Safety**: Unlike Textual where the agent loop runs inside an OS thread (`@work(thread=True)`) requiring `call_from_thread()`, web sessions execute within native asyncio tasks. The [`WebUIBridge`](file:///mnt/970_Evo/Projects/Citrine/web/bridge.py) uses a standard non-blocking `asyncio.Queue` (`put_nowait`) to bridge the agent loop and the WebSocket drainer.
 
 ---
 
 ## 2. Backend Architecture (`web/`)
 
-The backend is composed of three core modules under `web/`:
+The backend is organized into three core modules under [`web/`](file:///mnt/970_Evo/Projects/Citrine/web/):
 
 ### `web/bridge.py` — `WebUIBridge`
 
-Implements the [`AgentUIBridge`](file:///mnt/970_Evo/Projects/Citrine/src/agents/interfaces.py) protocol by transforming every semantic UI lifecycle method into a serialized JSON event dictionary and pushing it into an `asyncio.Queue`:
+Implements the [`AgentUIBridge`](file:///mnt/970_Evo/Projects/Citrine/src/agents/interfaces.py) protocol by transforming every semantic UI lifecycle method into a serialized JSON event dictionary pushed into an `asyncio.Queue`:
 
-- Non-blocking synchronous puts (`self._events.put_nowait(...)`) to seamlessly integrate with synchronous callbacks in `StreamHandler`.
-- Supports both async blocking drain (`await drain()`) and sync queue polling (`drain_nowait()`).
-- Provides a `status(...)` context manager matching the TUI's state push/pop semantics.
+- **Non-blocking Synchronous Puts**: Calls use `self._queue.put_nowait(...)`, ensuring synchronous callbacks in [`StreamHandler`](file:///mnt/970_Evo/Projects/Citrine/src/agents/stream_handler.py) and [`ReActAgent`](file:///mnt/970_Evo/Projects/Citrine/src/agents/agent_loop.py) never block the execution loop.
+- **Dual Queue Draining**: Exposes `await drain()` (async blocking wait for the WebSocket worker) and `drain_nowait()` (sync non-blocking poll to flush leftover events on task cancellation or disconnect).
+- **Status Context Manager**: Provides `status(msg)` context manager capturing `_prev_status` and restoring the prior status state on exit, mirroring the TUI's state stack.
+- **Protocol Method Mapping**:
+  - `info(msg)`, `warn(msg)`, `error(msg)` $\to$ `{"type": "notice", "text": msg, "level": ...}`
+  - `clear_timeline()` $\to$ `{"type": "clear_timeline"}`
+  - `toggle_sidebar()` $\to$ `{"type": "toggle_sidebar"}`
+  - `update_status(state, tps, ctx_pct)` $\to$ `{"type": "status", ...}`
+  - `set_turn(turn_id, skill)` $\to$ `{"type": "set_turn", ...}`
+  - `update_tool_budget(used, total)` $\to$ `{"type": "tool_budget", ...}`
+  - `prepare_turn(turn_number)` $\to$ `{"type": "turn_start", ...}`
+  - `present_turn_response(content, title, next_steps)` $\to$ `{"type": "turn_response", ...}`
+  - `print_simple_telemetry(telemetry)` $\to$ `{"type": "telemetry", ...}`
+  - `create_streaming_terminal(tool_call_id, tool_name, target)` $\to$ `{"type": "tool_start", ...}`
+  - `stream_to_terminal(tool_call_id, text)` $\to$ `{"type": "tool_stdout", ...}`
+  - `print_tool_call(tool_name, target, status, tool_call_id)` $\to$ `{"type": "tool_end", ...}`
+  - `print_directory_tree(path, content)` $\to$ `{"type": "directory_tree", ...}`
+  - `stream_begin(title, kind, style)` $\to$ `{"type": "block_start", ...}`
+  - `stream_chunk(chunk)` $\to$ `{"type": "chunk", ...}`
+  - `stream_finalize()` $\to$ `{"type": "block_end"}`
+  - `end_work_group()` $\to$ `{"type": "work_group_end"}`
 
-### `web/session.py` — `WebSession`
+### `web/session.py` — `WebSession` & Helpers
 
-Encapsulates runtime state for a single WebSocket connection:
+Encapsulates runtime state for an individual browser connection:
 
-- Manages instances of `KernelAdapter`, `PromptBuilder`, `SessionLog`, `MemoryScribe`, `ToolExecutor`, and `ReActAgent`.
-- Handles session initialization, workspace indexing, and session memory consolidation on teardown.
-- Executes user turns asynchronously (`submit_message`) within cancelable asyncio tasks.
-- Supports server-side slash commands (`/clear`, `/agent`, `/chat`, `/plan`).
+- **Isolated Runtime Stack**: Manages per-session instances of [`KernelAdapter`](file:///mnt/970_Evo/Projects/Citrine/src/kernel/kernel_adapter.py), [`PromptBuilder`](file:///mnt/970_Evo/Projects/Citrine/src/kernel/prompt_builder.py), [`SessionLog`](file:///mnt/970_Evo/Projects/Citrine/src/agents/session_log.py), [`MemoryScribe`](file:///mnt/970_Evo/Projects/Citrine/src/memory/memory_scribe.py), [`ToolExecutor`](file:///mnt/970_Evo/Projects/Citrine/src/tools/tool_executor.py), and [`ReActAgent`](file:///mnt/970_Evo/Projects/Citrine/src/agents/agent_loop.py) (with `enable_tts=False`).
+- **Capability Management**:
+  - `toggle_tool(name, enabled)`: Enables or disables specific tools per session. Enforces strict `final_answer` permanent immunity (cannot be disabled).
+  - `toggle_all_tools(enabled)`: Bulk enables/disables tools while preserving `final_answer`.
+  - `toggle_skill(name, enabled)`: Toggles skills and invokes `_unlock_skill_tools()` to auto-unlock tools declared in the skill's `allowed-tools` frontmatter without waiting for an agent turn.
+  - `toggle_all_skills(enabled, all_skills)`: Bulk toggles skills.
+- **Model Switching**: `set_model(model_name)` updates session kernel configuration, agent model parameters, and stream handler.
+- **Slash Commands**: Server-side command router supporting `/clear` (`/c`, `/cls`), `/agent` (`/a`), `/chat`, `/plan` (`/p`), `/sidebar` (`/sb`), `/consolidate` (`/cons`), and `/help` (`/h`, `/?`).
+- **Turn Reconstruction**: `reconstruct_turns_from_events(events)` converts persisted session log events into frontend `Turn` objects (`turnNumber`, `userMessage`, `workGroup`, `response`). Correctly identifies `final_answer` payloads, preventing duplicate intermediate thought blocks while preserving tool execution histories.
+- **Session File Management**:
+  - `list_sessions(workspace_root)`: Lists stored sessions with relative timestamps and user goal previews extracted from `turn_1/turn.md`.
+  - `load_session_history(workspace_root, session_id)`: Reconstructs turns from `chat_history.json`. Guarded against directory traversal via regex and `is_relative_to(sessions_dir)`.
+  - `delete_session(workspace_root, session_id)`: Safely removes archived session folders with directory traversal validation.
+- **System Telemetry & Metrics**:
+  - `get_memory_metrics(workspace_root)`: Computes line counts for `MEMORY.md`, `USER.md`, and document counts in `domain/` and `tools/`.
+  - `get_system_info(workspace_root, install_dir)`: Gathers active model, workspace root, murmurs, unlocked tools, and available skills.
+  - `get_pulled_models()`: Queries local Ollama `/api/tags`, filters out embedding-only models, parses parameter size, family, and quantization levels.
+- **Graceful Lifecycle**:
+  - `abort()`: Cancels the active agent task immediately and emits user warnings.
+  - `shutdown()`: Triggers exit-time memory consolidation via `scribe.consolidate()` and shuts down background tool providers (e.g. MCP stdio transports).
 
-### `web/server.py` — FastAPI Application & Endpoints
+### `web/server.py` — FastAPI REST & WebSocket Application
 
-Provides the HTTP, REST, and WebSocket communication layer:
+Coordinates HTTP REST endpoints, WebSocket connections, Kokoro TTS pipelines, and static SPA serving:
 
-- **WebSocket Route (`/ws`)**: Accepts connections with optional `?session_id=` parameter. Manages concurrent reader (receiving client commands) and drainer (pushing queued bridge events) tasks.
-- **REST Endpoints**:
-  - `GET /api/sessions`: Returns list of stored sessions with timestamps, turns, and metadata.
-  - `GET /api/sessions/{session_id}`: Fetches turns and message history for an archived session.
-  - `DELETE /api/sessions/{session_id}`: Removes session log and associated checkpoints.
-  - `GET /api/system`: Returns hardware metrics, pulled models, and memory statistics.
-  - `POST /api/tts/stream`: Low-latency streaming speech synthesis. Streams NDJSON lines (`{"idx": int, "text": str, "audio": "<base64_wav>"}`) sentence-by-sentence via Kokoro. Chunk 0 arrives within ~350–400ms. Aborts background synthesis on client disconnect.
-  - `POST /api/tts`: Monolithic in-memory WAV audio synthesis backed by a SHA-256 LRU cache.
-- **Static SPA Hosting**: Serves the compiled React production bundle from `web/frontend/dist/` at the root path (`/`) and mounts static assets at `/assets`.
-- **Graceful Lifecycle**: Pre-warms the Kokoro TTS pipeline in a background thread at server startup, handles client disconnects, task cancellation on user abort, and resource cleanup.
+#### REST Endpoints Inventory
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| `GET` | `/` | Serves compiled React SPA `index.html` from `web/frontend/dist/`. |
+| `GET` | `/api/sessions` | Lists all stored sessions with metadata, relative timestamps, and turn counts. |
+| `GET` | `/api/sessions/{session_id}/history` | Retrieves reconstructed turn history for an archived session (traversal protected). |
+| `POST` | `/api/sessions` | Generates a fresh session ID timestamp (`YYYYMMDD_HHMMSS`). |
+| `DELETE` | `/api/sessions/{session_id}` | Deletes session directory and checkpoints from disk. |
+| `GET` | `/api/commands` | Returns slash command registry with descriptions and aliases. |
+| `GET` | `/api/system/info` | Returns system identity, workspace name, murmurs, tools, skills, and memory metrics. |
+| `GET` | `/api/system/state` | Returns live memory state (`index_lines`, `user_lines`, `docs_count`). |
+| `GET` | `/api/models` | Lists pulled Ollama models alongside current active model. |
+| `POST` | `/api/models/select` | Updates active model across active sessions and runtime configuration. |
+| `GET` | `/api/system/capabilities` | Returns unlocked tools, available skills, and disabled tool/skill lists. |
+| `POST` | `/api/system/capabilities/toggle` | Toggles an individual tool or skill on/off. |
+| `POST` | `/api/system/capabilities/toggle-all` | Bulk enables or disables all tools or skills. |
+| `POST` | `/api/tts` | Monolithic WAV speech synthesis backed by in-memory SHA-256 LRU cache. |
+| `POST` | `/api/tts/stream` | Low-latency streaming speech synthesis. Streams NDJSON lines (`{"idx": int, "text": str, "audio": "<base64_wav>"}`) chunked sentence-by-sentence via Kokoro. Chunk 0 arrives within ~350–400ms. Aborts worker thread on client disconnect; concatenates and caches complete audio on completion. |
+
+#### WebSocket Route (`/ws`)
+
+Accepts connections with optional `?session_id=` query parameter:
+1. **Handshake**: Initializes a [`WebSession`](file:///mnt/970_Evo/Projects/Citrine/web/session.py) and emits a `session_init` payload containing the session ID, active model, command list, memory metrics, tools, skills, and disabled capability lists.
+2. **Concurrent Workers**:
+   - `_drainer`: Background task that continuously awaits `session.bridge.drain()` and forwards JSON frames to the browser. Flushes remaining events via `drain_nowait()` on cancellation.
+   - `_reader`: Message loop listening for incoming client frames (`user_message`, `command`, `abort`, `select_model`, `toggle_tool`, `toggle_all_tools`, `toggle_skill`, `toggle_all_skills`).
+3. **Turn Execution**: Runs `session.submit_message(content)` inside a cancelable `asyncio.Task`. The `finally` block in `submit_message` guarantees emission of `turn_complete` and resets status to `Idle`.
+4. **Teardown**: On client disconnect or error, removes session from active registry, cancels drainer, and runs `session.shutdown()`.
 
 ---
 
 ## 3. WebSocket Event Protocol
 
-All communication between the FastAPI backend and the React frontend occurs via JSON frames over the WebSocket channel.
+All communication over `/ws` is formatted as UTF-8 JSON frames.
 
 ### Server $\to$ Client Events
 
 | Event `type` | Payload Fields | Description |
 | --- | --- | --- |
-| `session_init` | `session_id`, `model` | Emitted upon successful WebSocket connection handshake. |
+| `session_init` | `session_id`, `model`, `commands`, `memory`, `tools`, `skills`, `disabled_tools`, `disabled_skills` | Emitted immediately after WebSocket connection handshake. |
+| `model_changed` | `model` | Confirms active model switch. |
+| `capabilities_updated` | `disabled_tools`, `disabled_skills` | Broadcasts updated tool/skill disabled states. |
 | `turn_start` | `turn_number` | Signals start of an execution turn. |
-| `block_start` | `title`, `kind`, `style` | Initiates a content block (`thinking` or `agent`). |
+| `block_start` | `title`, `kind`, `style` | Initiates an intermediate content block (`thinking` or `agent`). |
 | `chunk` | `text` | Streams incremental text chunks into active block. |
 | `block_end` | — | Finalizes current thinking or agent block. |
-| `tool_start` | `tool_call_id`, `name`, `target` | Opens a new tool execution panel. |
+| `tool_start` | `tool_call_id`, `name`, `target` | Opens a new tool execution panel with running status. |
 | `tool_stdout` | `tool_call_id`, `text` | Streams real-time stdout to an active tool panel. |
 | `tool_end` | `tool_call_id`, `name`, `target`, `status` | Concludes tool execution with `success` or `error`. |
 | `turn_response` | `content`, `title`, `next_steps` | Emits final synthesized response and next-step actions. |
 | `turn_complete` | — | Concludes the full turn cycle and clears busy state. |
 | `work_group_end` | — | Collapses the work group container for the turn. |
-| `notice` | `text`, `level` (`info`\|`warning`\|`error`) | Inline notification notice. |
-| `status` | `state`, `tps`, `ctx_pct` | Real-time agent status, throughput, and context budget. |
-| `tool_budget` | `used`, `total` | Current tool execution count against the configured limit. |
-| `telemetry` | `telemetry` | Execution metrics and token counters. |
-| `directory_tree` | `path`, `content` | Renders a formatted directory tree representation. |
+| `notice` | `text`, `level` (`info`\|`warning`\|`error`) | Inline system notification banner. |
+| `status` | `state`, `tps`, `ctx_pct` | Real-time agent state, throughput, and context budget percentage. |
+| `tool_budget` | `used`, `total` | Current tool execution count against configured limit. |
+| `set_turn` | `turn_id`, `skill` | Updates active turn ID and skill tag in status bar. |
+| `telemetry` | `telemetry` | Execution metrics, turn tokens, and duration breakdown. |
+| `directory_tree` | `path`, `content` | Renders a formatted directory tree block. |
+| `clear_timeline` | — | Directs frontend to wipe cognitive timeline. |
+| `toggle_sidebar` | — | Directs frontend to toggle session sidebar visibility. |
 | `error` | `text` | System or protocol error message. |
 
 ### Client $\to$ Server Messages
@@ -118,6 +183,11 @@ All communication between the FastAPI backend and the React frontend occurs via 
 | `user_message` | `content` | Submits a prompt for agent execution. |
 | `command` | `command` | Dispatches a slash command (e.g. `/clear`, `/agent`, `/plan`). |
 | `abort` | — | Requests immediate cancellation of the active turn. |
+| `select_model` | `model` | Requests active model switch. |
+| `toggle_tool` | `name`, `enabled` | Enables or disables an individual tool. |
+| `toggle_all_tools` | `enabled` | Bulk enables or disables all tools. |
+| `toggle_skill` | `name`, `enabled` | Enables or disables an individual skill. |
+| `toggle_all_skills` | `enabled`, `skills` | Bulk enables or disables all skills. |
 
 ---
 
@@ -127,30 +197,52 @@ The web frontend is a single-page application built with **React 19**, **TypeScr
 
 ```text
 web/frontend/src/
-├── main.tsx                  # Application mount point
-├── App.tsx                   # Three-pane layout & WebSocket orchestration
-├── types.ts                  # Protocol schemas & UI state definitions
-├── reducer.ts                # Session state machine (sessionReducer)
+├── main.tsx                  # React application mount point
+├── App.tsx                   # Three-pane layout, shortcut handlers, & WebSocket orchestration
+├── types.ts                  # Protocol event schemas & UI state definitions
+├── reducer.ts                # Pure session state machine (sessionReducer)
 ├── index.css                 # Tokyo Night design tokens, scrollbars, markdown styles
+├── vite-env.d.ts             # Vite client types
 ├── hooks/
-│   ├── useSocket.ts          # WebSocket connection lifecycle & reconnect loop
-│   └── useAutoScroll.ts      # Pinned scrolling with user-scroll-up detection
+│   ├── useSocket.ts          # WebSocket connection lifecycle, message dispatch, reconnect loop
+│   └── useAutoScroll.ts      # Pinned scrolling with user-scroll-up proximity detection
 └── components/
-    ├── SessionSidebar.tsx    # Left sidebar: session navigation, search, new session
+    ├── SessionSidebar.tsx    # Left sidebar: session navigation, search, new session, delete
     ├── ChatTimeline.tsx      # Central scrollable timeline of turns
-    ├── AgentStatePanel.tsx   # Right drawer: memory stats, murmurs, tool history
+    ├── AgentStatePanel.tsx   # Right drawer: memory stats, murmurs, tool history, capabilities
     ├── DashboardBanner.tsx   # ASCII banner and workspace stats
-    ├── CommandPalette.tsx    # Quick command dialog (Ctrl+P)
-    ├── SlashHints.tsx        # Floating slash autocomplete menu
+    ├── CommandPalette.tsx    # Quick command dialog (Ctrl+P) mirroring Textual command palette
+    ├── SlashHints.tsx        # Floating slash autocomplete menu triggered by "/" in PromptBar
     ├── StatusBar.tsx         # Real-time state, model, TPS, context %, tool budget
-    ├── PromptBar.tsx         # Auto-resizing textarea with Send/Stop toggle
-    ├── WorkGroup.tsx         # Collapsible container for turn reasoning and tool calls
+    ├── PromptBar.tsx         # Auto-resizing textarea with Send/Stop toggle and history navigation
+    ├── WorkGroup.tsx         # Collapsible container for turn reasoning and tool executions
     ├── ThinkingBlock.tsx     # Collapsible reasoning block (auto-collapses on finalize)
+    ├── StreamingAgentBlock.tsx # Live streaming thought/plan block
     ├── ToolTerminal.tsx      # Terminal emulator block with stdout and status badge
     ├── AgentMessage.tsx      # Markdown response renderer, next-step pills, and streaming Web Audio TTS queue
     ├── UserMessage.tsx       # Right-aligned user chat bubble
-    └── SystemNotice.tsx      # Styled alerts for info, warning, and error notices
+    ├── SystemNotice.tsx      # Styled alerts for info, warning, and error notices
+    └── ModelSelector.tsx     # Modal dialog for browsing and switching Ollama models
 ```
+
+### State Machine (`reducer.ts`)
+
+State management is centralized in `sessionReducer`:
+- **Immutability & Turn Scoping**: Events are mapped into the active turn or append new turns when `turn_start` fires.
+- **WorkGroup Lifecycle**: Intermediate blocks (`thinking`, `agent`, `tool`, `notice`, `directory_tree`) accumulate within `turn.workGroup.blocks`. When `turn_response` arrives, the work group is finalized and auto-collapsed, presenting the polished agent response cleanly.
+- **Capability Synchronization**: Actions like `SET_CAPABILITIES`, `TOGGLE_TOOL`, and `TOGGLE_SKILL` keep client toggle states aligned with backend registries.
+
+### Streaming Web Audio TTS Pipeline (`AgentMessage.tsx`)
+
+When the user clicks the "Read" audio button on an agent response:
+1. **AudioContext Initialization**: Resumes or initializes browser `AudioContext` on user gesture.
+2. **NDJSON Chunk Fetch**: Initiates a `POST` request to `/api/tts/stream` with `{ "text": content }` using an `AbortController`.
+3. **Queue Scheduling**:
+   - As NDJSON lines (`{"idx": int, "text": str, "audio": "<base64_wav>"}`) stream in, each base64 chunk is converted to an `ArrayBuffer` and decoded via `audioCtx.decodeAudioData()`.
+   - Chunks are scheduled seamlessly along a timeline: `startTime = Math.max(audioCtx.currentTime, nextStartTime); nextStartTime = startTime + audioBuffer.duration`.
+   - Playback starts immediately on chunk 0 (~350–400ms latency) while subsequent sentences synthesize in the background.
+4. **Interruption & Teardown**: Clicking "Stop" or aborting stops active `AudioBufferSourceNode` instances and cancels the HTTP fetch.
+5. **Fallback**: If server TTS is disabled (HTTP 503) or fails, the component automatically falls back to browser speech synthesis (`window.speechSynthesis`).
 
 ### Design System & Tokyo Night Palette
 
@@ -160,12 +252,6 @@ The frontend ports the semantic palette from [`src/ui/theme.py`](file:///mnt/970
 - **Accents**: `primary` (`#7aa2f7`), `accent` (`#bb9af7`), `cyan` (`#7dcfff`)
 - **States**: `success` (`#9ece6a`), `warning` (`#e0af68`), `error` (`#f7768e`)
 - **Typography**: Inter for UI labels; JetBrains Mono for code blocks, terminals, and status indicators.
-
-### Component Interaction Patterns
-
-- **WorkGroup & Collapsible Panels**: Built using `@radix-ui/react-collapsible` for accessible, smooth expand/collapse transitions. The `WorkGroup` bundles intermediate thought blocks, tool executions, and notices, auto-collapsing once the agent delivers its final response.
-- **Smart Auto-Scrolling**: The `useAutoScroll` hook monitors viewport proximity to bottom. Auto-scroll is locked to bottom during generation unless the user intentionally scrolls up to review prior content.
-- **Command Palette & Discovery**: Accessible via `Ctrl+P`, allowing keyboard-first navigation and slash command invocation mirroring Textual's Command Palette.
 
 ---
 
@@ -202,14 +288,14 @@ cd /mnt/970_Evo/Projects/Citrine/web/frontend
 npm run dev
 ```
 
-Open **`http://localhost:5173`**. Vite automatically proxies WebSocket traffic (`/ws`) to `ws://127.0.0.1:8000`.
+Open **`http://localhost:5173`**. Vite automatically proxies WebSocket traffic (`/ws`) and REST endpoints (`/api`) to `http://127.0.0.1:8000`.
 
 ### Testing
 
-Unit tests for the web bridge protocol reside in `tests/web/`:
+Unit tests for the web bridge protocol, REST endpoints, capabilities, and TTS stream reside in `tests/web/`:
 
 ```bash
 PYTHONPATH=. .venv/bin/python -m pytest tests/web/ -v
 ```
 
-All tests use pytest-asyncio and mock the event pump without spawning network sockets.
+All tests mock network sockets and LiteLLM completions, verifying protocol integrity without external services.

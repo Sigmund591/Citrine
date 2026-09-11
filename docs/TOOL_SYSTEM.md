@@ -18,16 +18,18 @@ All tools run **in-process** through `ToolRegistry`, which exposes the pydantic-
 
 ```text
 src/tools/
-├── registry.py             ← ToolRegistry, CitrineToolBox instance, tool decorators, dispatch
+├── registry.py             ← ToolRegistry, CitrineToolBox singleton, tool decorators, dispatch, _clean_schema
 ├── workspace_context.py    ← WorkspaceContext (formerly ToolExecutor), path sandbox, session binding
 ├── tool_executor.py        ← Backward-compatible facade re-exporting registry & workspace_context
-├── tool_allowlist.py       ← DEFAULT_UNLOCKED_TOOLS and skill-based unlock logic
+├── tool_allowlist.py       ← DEFAULT_UNLOCKED_TOOLS (canonical startup set)
 ├── code_intelligence.py    ← ASTManager (Python structural analysis)
 ├── subprocess_utils.py     ← Async subprocess runner with timeouts
+├── providers/
+│   └── mcp_provider.py     ← MCPProvider: external stdio MCP server client lifecycle
 └── builtin/
     ├── __init__.py
     ├── file_ops.py          ← read_file, write_file, multi_edit, grep
-    ├── code_ops.py          ← parse_ast, get_symbol_definition, type_check_file
+    ├── code_ops.py          ← AST exploration (outlines, references, symbols, imports) & type_check_file
     ├── search_ops.py        ← list_skills, load_skill
     ├── memory_ops.py        ← list_past_sessions, read_past_session, search_past_sessions, add/replace/remove_user_profile_fact, plan
     ├── sys_ops.py           ← run_python_snippet, run_bash_command, get_env, final_answer, list_workspaces
@@ -37,74 +39,104 @@ src/tools/
 ### Dependency Flow
 
 ```text
-@toolbox.tool() decorators in builtin/*.py
-    │
-    ▼
-CitrineToolBox instance (registry.py)
-    │
-    ├──► ToolRegistry.get_litellm_tools()  → JSON Schema for LiteLLM
-    │         │
-    │         └──► Filters by unlocked_tools set
-    │
-    └──► ToolRegistry.dispatch()  → toolbox.call_tool() in-process
+@toolbox.tool() in builtin/*.py         MCP Servers (.citrine/workspace.yaml)
+         │                                               │
+         ▼                                               ▼
+CitrineToolBox / ToolRegistry ◄────────────── MCPProvider (stdio ClientSession)
+         │
+         ├──► ToolRegistry.get_litellm_tools()  → Minified JSON Schema via _clean_schema()
+         │         │
+         │         └──► Filters active tools: (unlocked - disabled) | {final_answer}
+         │
+         └──► ToolRegistry.dispatch()
+                   ├──► O(1) in-process native tool execution
+                   └──► Fallback to MCPProvider.execute()
 ```
 
 ---
 
-## The Registry (`registry.py`)
+## The Registry ([`registry.py`](file:///mnt/970_Evo/Projects/Citrine/src/tools/registry.py))
 
 ### The CitrineToolBox Singleton
 
-A single `CitrineToolBox("Citrine Core Tools")` instance is created at module load in `src/tools/registry.py`:
+A single `CitrineToolBox("Citrine Core Tools")` instance (aliased as `registry` and `toolbox`) is created at module load in [`src/tools/registry.py`](file:///mnt/970_Evo/Projects/Citrine/src/tools/registry.py):
 
 ```python
-toolbox = CitrineToolBox("Citrine Core Tools")
+CitrineToolBox = ToolRegistry
+registry = ToolRegistry("Citrine Core Tools")
+toolbox = registry
 ```
 
-Every tool module in `builtin/` imports this instance and decorates functions with `@toolbox.tool()`. When `discover_builtin_tools()` runs, it dynamically imports all modules in `src/tools/builtin/`, which triggers the decorators and registers every tool with CitrineToolBox.
+Every tool module in `builtin/` imports this instance and decorates functions with `@toolbox.tool()`. When `discover_builtin_tools()` runs, it dynamically iterates all modules in `src/tools/builtin/` via `pkgutil.iter_modules()`, triggering the decorators and registering every tool directly with CitrineToolBox.
 
-### `ToolRegistry`
+### `ToolRegistry` Internal State
 
-This is the in-process registry used by the ReAct loop. It wraps the CitrineToolBox instance and adds:
+`ToolRegistry` manages both native in-process tools and dynamic MCP tool providers:
 
-**Tool locking** via `unlocked_tools: set[str]`:
+- `_native_tools: dict[str, _ToolDef]`: Native tools registered via `@toolbox.tool()`. Stores the callable, dynamically created Pydantic argument model (`args_model`), and cached JSON schema.
+- `_mcp_providers: list[MCPProvider]`: Registered external stdio MCP server clients.
+- `_base_unlocked: set[str]`: Effective baseline unlocked set after applying workspace [`ToolPolicy`](file:///mnt/970_Evo/Projects/Citrine/src/core/workspace_manifest.py). Initialized from [`DEFAULT_UNLOCKED_TOOLS`](file:///mnt/970_Evo/Projects/Citrine/src/tools/tool_allowlist.py) and narrowed by `apply_tool_policy()`.
+- `unlocked_tools: set[str]`: Mutable per-turn unlocked set. Skills expand this at runtime via `unlock_tool()`; `clear_discovered_tools()` reverts back to `_base_unlocked` between turns.
+- `disabled_tools: set[str]`: Tools explicitly disabled by the user or UI toggles.
+- `disabled_skills: set[str]`: Skills explicitly disabled in system settings.
+- `_unlock_events: list[str]`: Buffer of tools newly unlocked during the turn, drained by the ReAct loop to record structured metadata on [`TurnEvent`](file:///mnt/970_Evo/Projects/Citrine/src/agents/session_log.py).
+
+### Tool and Skill Enablement Controls
+
+`ToolRegistry` provides fine-grained runtime controls for enabling and disabling tools and skills:
 
 ```python
-DEFAULT_UNLOCKED_TOOLS: frozenset[str] = frozenset({
-    "read_file", "write_file", "multi_edit", "grep", "run_bash_command",
-    "list_past_sessions", "read_past_session", "search_past_sessions",
-    "add_user_profile_fact", "replace_user_profile_fact", "remove_user_profile_fact",
-    "plan", "load_skill", "list_skills", "list_workspaces",
-    "web_search", "read_urls", "final_answer", "run_python_snippet",
-})
+reg.disable_tool("read_file")       # Disables tool from model visibility
+reg.enable_tool("read_file")        # Restores tool visibility
+reg.set_tool_state("grep", False)   # Toggle tool state
+reg.disable_all_tools()             # Disables all unlocked tools EXCEPT final_answer
+reg.enable_all_tools()              # Clears disabled_tools set
+
+reg.disable_skill("arxiv")          # Blocks loading via load_skill()
+reg.enable_skill("arxiv")           # Re-enables skill loading
+reg.set_skill_state("arxiv", True)  # Toggle skill state
+reg.disable_all_skills(all_skills)  # Bulk disable skills
+reg.enable_all_skills()             # Clears disabled_skills set
 ```
 
-Only tools in this set are included in `get_litellm_tools()`. Everything else exists in CitrineToolBox but is invisible to the LLM until explicitly unlocked.
+> [!IMPORTANT]
+> **The `final_answer` Immunity Invariant:** The `final_answer` tool can **never** be disabled. Calls to `disable_tool("final_answer")`, `set_tool_state("final_answer", False)`, or `disable_all_tools()` deliberately ignore `final_answer`. Furthermore, workspace tool policies (`mode: allow` or `mode: deny`) always preserve `final_answer`. The model must permanently retain the ability to cleanly terminate a turn.
 
-**Schema generation** via `get_litellm_tools()`:
+### Schema Minification (`_clean_schema`)
 
-Iterates `toolbox.list_tools()`, filters by `unlocked_tools`, and transforms each tool's schema into LiteLLM's expected format:
+To conserve context tokens and prevent model confusion, `ToolRegistry.get_litellm_tools()` aggressively optimizes the Pydantic-generated JSON schemas before passing them to LiteLLM:
 
 ```python
-{
-    "type": "function",
-    "function": {
-        "name": t.name,
-        "description": t.description,
-        "parameters": _clean_schema(t.parameters),  # JSON Schema from Pydantic
-    }
-}
+def _clean_schema(schema: Any, is_root: bool = False, defs: dict | None = None) -> Any:
 ```
 
-The `_clean_schema()` interceptor is a critical component that aggressively minifies the Pydantic JSON schema by stripping out framework bloat like `title`, `default`, top-level `type: object`, and verbose `anyOf` arrays for optionals. This saves hundreds of tokens per turn and sharpens the LLM's focus.
+The minification engine performs five key transformations:
+1. **Metadata Stripping:** Discards framework bloat: `title`, `default`, and `$defs` metadata.
+2. **Root Simplification:** Drops redundant top-level `type: "object"`.
+3. **Reference Inlining:** Resolves internal `$ref` pointers directly against the root `$defs` dictionary, eliminating indirection.
+4. **Optional Flattening:** Simplifies single-type `anyOf` optional blocks (e.g., `anyOf: [{"type": "string"}, {"type": "null"}]` is flattened directly into `{"type": "string"}`).
+5. **Recursive Normalization:** Cleans nested object properties and list schemas recursively.
 
-**Dispatch** via `dispatch(name, raw_args)`:
+Active tool filtering ensures only currently authorized tools are emitted:
+```python
+active_tools = (self.unlocked_tools - self.disabled_tools) | {"final_answer"}
+```
 
-Parses JSON arguments, calls `toolbox.call_tool(name, args)`, and extracts the text content. All errors are caught and returned as `[ERROR]` strings — dispatch never throws.
+### Dispatch Pipeline (`dispatch`)
+
+Tool execution is routed through `ToolRegistry.dispatch(name, raw_args)`:
+
+1. **JSON Deserialization:** Parses string arguments into dictionaries. Malformed JSON immediately yields a descriptive `[TOOL ERROR] Invalid JSON arguments: ...` message.
+2. **$O(1)$ Native Dispatch:** Checks `_native_tools` dictionary. If matched:
+   - Validates arguments against the Pydantic `args_model`.
+   - Invokes the callable (sync or async) with validated kwargs.
+3. **MCP Provider Fallback:** If not found in native tools, iterates `_mcp_providers` checking `provider.tool_names`. If found:
+   - Dispatches execution to `provider.execute(name, raw_args)`.
+4. **Uniform Error Containment:** All exceptions are caught and surfaced as formatted `[ERROR]` strings. Dispatch **never throws**, guaranteeing that execution errors remain actionable context for the ReAct loop rather than crashing the agent process.
 
 ---
 
-## The Workspace Context (`workspace_context.py`)
+## The Workspace Context ([`workspace_context.py`](file:///mnt/970_Evo/Projects/Citrine/src/tools/workspace_context.py))
 
 ### `WorkspaceContext` (and `ToolExecutor` alias)
 
@@ -134,37 +166,63 @@ Tools access the `WorkspaceContext` via module-level `get_executor()` / `get_wor
 Historically, Citrine used the FastMCP library to wrap its native tools. However, using an external protocol SDK purely for in-process Python functions was inefficient. The core value of FastMCP for native tools was generating JSON schemas from Python type hints. This was replaced by direct schema generation in `ToolRegistry` via `pydantic.create_model()`, providing $O(1)$ dispatch for native tools.
 
 **Today, Citrine uses a hybrid architecture:**
-- **Native Tools** (`file_ops`, `search_ops`) run entirely in-process for speed and deep workspace integration, managed directly by `ToolRegistry`.
-- **External Tools** (Git, Docker, etc.) are dynamically loaded from standard MCP servers using the official Python `mcp` SDK, managed by `MCPProvider`s.
+
+- **Native Tools** ([`src/tools/builtin/`](file:///mnt/970_Evo/Projects/Citrine/src/tools/builtin/)) run entirely in-process for zero-latency execution and deep workspace integration, managed directly by `ToolRegistry`.
+- **External Tools** (Git, Docker, filesystem, external APIs) are dynamically loaded from standard MCP servers over stdio using the official Python `mcp` SDK, managed by [`MCPProvider`](file:///mnt/970_Evo/Projects/Citrine/src/tools/providers/mcp_provider.py).
 
 This gives Citrine the best of both worlds: strict in-process control over workspace safety with $O(1)$ dispatch, while effortlessly scaling its capabilities via the open-source MCP ecosystem.
 
-> [!NOTE]
-> Tool discovery imports each built-in module once so its `@toolbox.tool()` decorators register functions directly on the shared `ToolRegistry` instance. `ToolRegistry` controls visibility and unlocking independently of registration.
+### Stdio MCP Provider Lifecycle ([`src/tools/providers/mcp_provider.py`](file:///mnt/970_Evo/Projects/Citrine/src/tools/providers/mcp_provider.py))
+
+External MCP servers are integrated via the `MCPProvider` client class:
+
+```python
+class MCPProvider:
+    def __init__(self, name: str, command: str, args: list[str]): ...
+```
+
+1. **Initialization (`initialize`):**
+   - Launches the external process using `mcp.client.stdio.stdio_client` with `StdioServerParameters(command, args)`.
+   - Establishes a `ClientSession(read, write)` and initializes the protocol handshake.
+   - Calls `session.list_tools()` to discover available tools and caches them as `MCPToolDef(name, description, parameters)`.
+   - Signals a readiness event (with a 30s timeout guard) so `ToolRegistry` can concurrently await all servers via `asyncio.gather()`.
+
+2. **Execution (`execute`):**
+   - Invokes `session.call_tool(name, arguments=args)`.
+   - Formats content payloads into clean strings: extracts text from `content.text` and marks binary/unhandled payloads as `[Non-text content: ...]`.
+   - Surfaces server errors: if `result.isError` is true, prefixes the payload with `[MCP ERROR]`.
+   - Recovers gracefully from severed pipes: catches `BrokenPipeError` or `ConnectionError` and returns an actionable notice advising server restart.
+
+3. **Graceful Teardown (`shutdown`):**
+   - Triggers an internal `_stop_event`, cleanly closing the stdio client channels and awaiting process termination.
 
 ---
 
 ## Built-in Tool Domains
 
-*Note: The exact schema and capabilities of each tool are maintained as single sources of truth in their respective Python files under `src/tools/builtin/`. What follows are the architectural and opinionated design decisions for these tool domains, rather than duplicate API documentation.*
+*Note: The exact schema and capabilities of each tool are maintained as single sources of truth in their respective Python files under [`src/tools/builtin/`](file:///mnt/970_Evo/Projects/Citrine/src/tools/builtin/). What follows are the architectural and opinionated design decisions for these tool domains, rather than duplicate API documentation.*
 
 ### Always Unlocked (Default Set)
 
-#### File Operations (`file_ops.py`)
+Defined canonically in [`DEFAULT_UNLOCKED_TOOLS`](file:///mnt/970_Evo/Projects/Citrine/src/tools/tool_allowlist.py), these tools form the core capability baseline available at turn startup.
+
+#### File Operations ([`file_ops.py`](file:///mnt/970_Evo/Projects/Citrine/src/tools/builtin/file_ops.py))
 
 - **Atomic file operations (`read_file`, `write_file`):** Dedicated, single-purpose tools with flat schemas eliminate conditional parameters and cognitive overhead for smaller models.
 - **Batched Atomic Editing (`multi_edit`):** `multi_edit` validates all search/replace blocks atomically in memory before writing to disk, producing a single unified diff and saving iteration budget. All file modifications are consolidated on `multi_edit`.
 - **Dedicated Content Grep (`grep`):** `grep` performs regex or substring content searches across files and directories, returning line numbers and configurable surrounding context lines without requiring follow-up reads. All content searches are consolidated on `grep`.
 - **Smart Context Truncation:** `read_file` uses a budget-aware "Top & Tail" approach. It ensures large files don't exceed `agent.max_tool_result_chars` by extracting the top ~45%, the bottom ~45%, and injecting an actionable `[TRUNCATED]` stub so the agent can query the missing middle. It also prepends line numbers so the model can orient itself for edits.
 - **System prompt files read-blocked:** `identity.md`, `FILE_TREE.md`, etc., return an error explaining the content is already in the system prompt.
-- **Git-versioned memory commits:** Any write/patch/delete to files under `.citrine/memory/` triggers an automatic `git add . && git commit`.
+- **Read-Only Rule Protection (`_is_read_only`):** Critical governance files such as `AGENTS.md` are marked read-only. The agent may freely inspect them via `read_file` for rule discovery, but any mutation attempts via `write_file` or `multi_edit` are strictly rejected.
+- **Git-versioned memory commits:** Any write/patch/delete to files under `.citrine/memory/` triggers an automatic `_maybe_commit_memory()` call, rebuilding `MEMORY.md` and committing changes when `memory.git_versioning` is enabled.
 
-#### Skill Discovery (`search_ops.py`)
+#### Skill Discovery ([`search_ops.py`](file:///mnt/970_Evo/Projects/Citrine/src/tools/builtin/search_ops.py))
 
-- `list_skills` / `load_skill`: discover and unlock capability packs from the workspace manifest.
+- `list_skills` / `load_skill`: discover and unlock capability packs declared in `.citrine/workspace.yaml`.
 - Loading a skill unlocks its `allowed-tools` in the `ToolRegistry` for the current turn.
+- Validates against `registry.disabled_skills`: attempts to load a skill disabled by policy or user settings return a descriptive rejection error.
 
-#### Memory Operations (`memory_ops.py`)
+#### Memory Operations ([`memory_ops.py`](file:///mnt/970_Evo/Projects/Citrine/src/tools/builtin/memory_ops.py))
 
 - **Blind to current session:** `read_past_session` and `list_past_sessions` filter out the active `session_id`. The agent can only recall *past* sessions.
 - **Atomic Session Recall:** `list_past_sessions`, `read_past_session`, and `search_past_sessions` provide zero-conditional access to session history.
@@ -172,15 +230,21 @@ This gives Citrine the best of both worlds: strict in-process control over works
 - **Atomic Profile Fact Management:** `add_user_profile_fact`, `replace_user_profile_fact`, and `remove_user_profile_fact` curate `USER.md` with explicit, flat arguments.
 - **Character budget enforcement:** Profile updates enforce `memory.user_profile_max_chars`, prompting consolidation via replacement if exceeded.
 - **Backup before edit:** Profile updates trigger `WorkspaceManager.backup_file()` before every edit.
+- **Task Planning (`plan`):** Validates and writes structured operational roadmaps to `.citrine/PLAN.md`.
 
-#### System Operations (`sys_ops.py`)
+#### System Operations ([`sys_ops.py`](file:///mnt/970_Evo/Projects/Citrine/src/tools/builtin/sys_ops.py))
 
-- **Network sandboxing and isolation:** `run_python_snippet` uses `-I` (isolated mode) and optionally blocks network access via `unshare -rn`.
-- **Destructive command blocklists:** `run_bash_command` blocklists destructive commands (`rm -rf`, `sudo`, `mkfs`) using simple string-contains checks.
-- **Masking sensitive keys:** `get_env` masks values for keys containing `TOKEN`, `SECRET`, `PASSWORD`, etc.
-- **Identity tool for `final_answer`:** Implementation just returns `"SUCCESS"` while the ReAct loop intercepts the content directly. Note: this tool is *explicitly required* to end a turn. Reasoning models tend to trap answers in their internal `<think>` block, and the explicit JSON schema of `final_answer` acts as a format attractor to successfully pull them out.
+- **Print-Only Script Interceptor (`_is_print_only_script`):** Smaller LLMs frequently misuse code execution tools to output plain conversational answers. `run_python_snippet` analyzes the AST of submitted code; if $\ge 80\%$ of meaningful statements are `print()` calls with static string literals, execution is short-circuited with a redirect instructing the model to use `final_answer` instead.
+- **Network sandboxing and isolation:** `run_python_snippet` executes with `sys.executable -I` (isolated mode, ignoring user environment and site packages) and optionally blocks network access via `unshare -rn` (governed by `agent.block_python_network` and validated via `is_unshare_supported()`).
+- **Virtual Environment Auto-Sourcing:** `run_bash_command` automatically detects local virtual environments (`.venv/bin/activate` or `venv/bin/activate`) in the workspace root and prepends `source ... &&` so command invocations (like `pytest` or `ruff`) effortlessly use installed workspace packages.
+- **Destructive command blocklists:** `run_bash_command` enforces a regex blocklist rejecting dangerous patterns (`rm -rf`, `sudo`, `mkfs`, `chown`, `chmod`, `rm *.git`, `rm *.citrine`).
+- **Masking sensitive keys:** `get_env` redacts values for keys containing `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `AUTH`, etc.
+- **Identity tool for `final_answer`:**
+  - Signature: accepts `content: str` (the complete markdown response) and `next_steps: list[str]` (optional actionable follow-up actions rendered as UI buttons).
+  - Terminal Attractor: The function body simply returns `"SUCCESS"` while the ReAct loop intercepts the parameters directly. Reasoning models often compose entire answers in `<think>` blocks; the structured schema of `final_answer` acts as an inescapable format attractor.
+  - Immune to disabling: Cannot be disabled by policy or manual tool toggles.
 
-#### Web Operations (`web_ops.py`)
+#### Web Operations ([`web_ops.py`](file:///mnt/970_Evo/Projects/Citrine/src/tools/builtin/web_ops.py))
 
 - **Explicit Tools:** `web_search` and `read_urls` are separated so the model has explicit, easily selectable capabilities rather than struggling with abstract enum flags.
 - **Parallel fetching:** `read_urls` fetches up to 5 URLs concurrently via `asyncio.gather()`.
@@ -189,7 +253,7 @@ This gives Citrine the best of both worlds: strict in-process control over works
 
 ### Locked Tools (Require Skill Loading)
 
-Tools like Code Intelligence (`code_ops.py`) and Environment Access (`get_env`) exist in `CitrineToolBox` but are invisible to the LLM until unlocked via the `load_skill` tool. See `src/tools/builtin/` for their explicit capabilities.
+Advanced capabilities like Python AST structural analysis ([`code_ops.py`](file:///mnt/970_Evo/Projects/Citrine/src/tools/builtin/code_ops.py)) and Environment Variable inspection (`get_env`) exist in `CitrineToolBox` but are hidden from the LLM until explicitly unlocked via `load_skill("code-intelligence")` or relevant skill playbooks. This keeps prompt tokens minimal and prevents unneeded tool distraction during non-coding tasks.
 
 ---
 
@@ -311,28 +375,28 @@ When a workspace has no `workspace.yaml`, `list_skills` returns a helpful regist
 
 ---
 
-## Code Intelligence (`code_intelligence.py`)
+## Code Intelligence ([`code_intelligence.py`](file:///mnt/970_Evo/Projects/Citrine/src/tools/code_intelligence.py) & [`code_ops.py`](file:///mnt/970_Evo/Projects/Citrine/src/tools/builtin/code_ops.py))
 
-The `ASTManager` provides Python-specific structural analysis without reading full file contents:
+The `ASTManager` provides Python-specific structural analysis without reading full file contents, exposed directly to the model as built-in tools in [`src/tools/builtin/code_ops.py`](file:///mnt/970_Evo/Projects/Citrine/src/tools/builtin/code_ops.py) when the `code-intelligence` skill is unlocked:
 
 ### Capabilities
 
-| Method | Purpose |
+| Tool / Method | Purpose |
 | --- | --- |
-| `get_project_outline()` | Walk every `.py` file and list `CLASS: name` / `FUNC: name(args)` |
+| `get_project_outline()` | Walk every `.py` file and list `CLASS: name` / `FUNC: name(args)` across the workspace |
 | `get_file_outline(path)` | Detailed single-file AST: docstrings, imports, classes with methods |
-| `find_function_references(name)` | Find `[DEF]` and `[CALL]` sites for a function |
-| `find_class_references(name)` | Find `[DEF]`, `[INHERIT]`, and `[INSTANTIATE]` sites |
-| `read_symbol(path, name)` | Extract exact source code of a class/function with line numbers |
-| `get_imports(path)` | List all import statements |
-| `get_imported_by(module)` | Find all files importing a module path |
-| `type_check_file(path)` | Run ruff and mypy on a specific file to check for syntax and type errors |
+| `find_function_references(func_name)` | Find `[DEF]` and `[CALL]` sites for a specific function across the project |
+| `find_class_references(class_name)` | Find `[DEF]`, `[INHERIT]`, and `[INSTANTIATE]` sites for a class |
+| `read_symbol(path, symbol_name)` | Extract exact source code of a specific class or function with line numbers |
+| `get_imports(path)` | List all modules that the target file imports |
+| `get_imported_by(module)` | Find all workspace files that import the target module |
+| `type_check_file(path)` | Run `ruff check` and `mypy` on a specific file to detect syntax and type errors |
 
 ### Design Philosophy
 
-These tools exist to reduce context window consumption. Instead of reading a 400-line file to find one function, `read_symbol` extracts exactly the lines needed. Instead of grepping for a class name and getting noisy results, `find_class_references` uses Python's AST to distinguish definitions from instantiations from inheritance.
+These tools exist to reduce context window consumption. Instead of reading a 400-line file to inspect a single function, `read_symbol` extracts exactly the relevant lines. Instead of grepping for a class name and sifting through noisy comment hits, `find_class_references` uses Python's AST to distinguish definitions from instantiations from class inheritance.
 
-All methods use `iter_ast_trees()` from `file_utils.py`, which yields `(path, tree_or_error)` pairs — parse errors are captured per-file rather than crashing the whole operation.
+All AST operations use `iter_ast_trees()` from [`src/utils/file_utils.py`](file:///mnt/970_Evo/Projects/Citrine/src/utils/file_utils.py), which yields `(path, tree_or_error)` pairs — parse errors are captured per-file rather than crashing the whole operation.
 
 ---
 
@@ -343,15 +407,19 @@ All methods use `iter_ast_trees()` from `file_utils.py`, which yields `(path, tr
 | Layer | Mechanism | Protects Against |
 | --- | --- | --- |
 | **Path traversal** | `_resolve_path()` checks `is_relative_to(workspace_root)` | Escaping the workspace via `../` |
-| **System file protection** | Writes to install directory blocked | Agent corrupting its own code |
-| **Prompt file blocking** | `_is_system_prompt()` check on read/write/patch | Redundant reads, unauthorized prompt edits |
-| **Command blocklist** | `run_bash_command` rejects `rm -rf`, `sudo`, etc. | Destructive shell commands |
-| **Directory blocklist** | `_delete_file` rejects paths containing `.git`, `.citrine` | Deleting critical system directories |
+| **System file protection** | Writes to install directory blocked | Agent corrupting its own core code |
+| **Prompt file blocking** | `_is_system_prompt()` check on read/write/patch | Redundant token waste and unauthorized prompt edits |
+| **Rule file immutability** | `_is_read_only()` check blocks write/patch to `AGENTS.md` | Agent tampering with or deleting its operational rulebook |
+| **Command blocklist** | `run_bash_command` regex check rejects `rm -rf`, `sudo`, `mkfs`, etc. | Destructive shell execution |
+| **Directory blocklist** | File deletion rejects paths containing `.git`, `.citrine` | Corrupting critical workspace and versioning data |
 | **Env masking** | `get_env` redacts keys matching sensitive patterns | Credential exfiltration |
-| **Tool locking** | `unlocked_tools` set in registry | Uncontrolled tool access without playbook context |
+| **Tool locking** | `unlocked_tools` filtered dynamically in `ToolRegistry` | Uncontrolled tool access without playbook context |
+| **Print-only interception** | `_is_print_only_script()` short-circuits text-only `print()` scripts | Wasted tool iteration budget and unnecessary subprocess execution |
 | **Python isolation** | `run_python_snippet` uses `-I` flag and `unshare -rn` | Site-package pollution, env variable injection, network exfiltration |
-| **Download limits** | 5MB fetch limit, binary type rejection | Memory exhaustion, processing unsafe content |
-| **Subprocess timeouts** | 10s (Python), 30s (bash), 10-20s (git) | Hanging processes |
+| **Venv auto-sourcing** | `run_bash_command` automatically sources `.venv` or `venv` | Missing dependencies and host environment discrepancies |
+| **Termination immunity** | `final_answer` is permanently immune to all disable toggles/policies | Agent becoming trapped in an inescapable non-terminal state |
+| **Download limits** | 5MB fetch limit, binary type rejection in `web_ops.py` | Memory exhaustion and processing unsafe content |
+| **Subprocess timeouts** | 10s (Python), 30s (bash), 10-20s (git/type check) | Hanging processes and frozen worker threads |
 
 ---
 
@@ -359,7 +427,7 @@ All methods use `iter_ast_trees()` from `file_utils.py`, which yields `(path, tr
 
 ### Step-by-Step
 
-1. **Create a new file** in `src/tools/builtin/` or add to an existing one.
+1. **Create a new file** in [`src/tools/builtin/`](file:///mnt/970_Evo/Projects/Citrine/src/tools/builtin/) or add to an existing one.
 
 2. **Import the CitrineToolBox instance and executor:**
 
@@ -408,7 +476,7 @@ All methods use `iter_ast_trees()` from `file_utils.py`, which yields `(path, tr
 
 ---
 
-## Subprocess Utilities (`subprocess_utils.py`)
+## Subprocess Utilities ([`subprocess_utils.py`](file:///mnt/970_Evo/Projects/Citrine/src/tools/subprocess_utils.py))
 
 All external command execution goes through `run_async_subprocess()`:
 

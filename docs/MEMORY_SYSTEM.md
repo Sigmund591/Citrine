@@ -4,15 +4,15 @@
 
 ## Overview
 
-Citrine's memory is deliberately small: **two storage layers, one search index, zero background processes.** Every interaction leaves a trace on disk; recall is pull-based (the agent searches when it needs to) rather than push-based (nothing is silently injected into the context window).
+Citrine's memory is deliberately lean: **two storage layers, one search database, zero background processes.** Every interaction leaves a deterministic trace on disk; recall is pull-based (the agent searches when it needs to) rather than push-based (nothing is silently injected into the context window).
 
-| Level | Name | Scope | Mechanism | Persistence |
-| --- | --- | --- | --- | --- |
-| **0** | System Prompt Injection | Per-turn | `PromptBuilder` injects `identity.md`, `FILE_TREE.md`, `MEMORY.md`, `USER.md`, scratchpad | Rebuilt every turn |
-| **1** | Session Timeline | Per-session | `MemoryScribe` writes turns to disk + SQLite FTS5 | Session directory |
-| **2** | Instant Memory | Cross-session | Profile tools (`add/replace/remove_user_profile_fact`) edit `USER.md`; `plan` writes to live `plan.md` | `USER.md` + `plan.md` |
+| Level | Name | Scope | Mechanism | Persistence | Access Tools |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **0** | Working Memory | Per-turn | [`PromptBuilder`](src/kernel/prompt_builder.py) injects identity, criteria, file tree, memory index, user profile, and dynamic scratchpad | Rebuilt per turn | Automatic injection |
+| **1** | Session Timeline | Cross-session | [`MemoryScribe`](src/memory/memory_scribe.py) writes turns & artifacts to disk + SQLite FTS5 database ([`database.py`](src/memory/database.py)) | Session directory & `.citrine/memory/citrine_memory.db` | [`search_past_sessions`](src/tools/builtin/memory_ops.py), [`list_past_sessions`](src/tools/builtin/memory_ops.py), [`read_past_session`](src/tools/builtin/memory_ops.py) |
+| **2** | Instant Memory | Cross-session | Atomic profile tools update `USER.md`; `plan` tool updates session `plan.md` | `.citrine/memory/USER.md` + `.citrine/sessions/{id}/plan.md` | [`add_user_profile_fact`](src/tools/builtin/memory_ops.py), [`replace_user_profile_fact`](src/tools/builtin/memory_ops.py), [`remove_user_profile_fact`](src/tools/builtin/memory_ops.py), [`plan`](src/tools/builtin/memory_ops.py) |
 
-Consolidation is **deterministic and live**: `MemoryScribe.rebuild_memory_index()` runs on boot, immediately on tool writes to memory staging folders, at the conclusion of every turn, before prompt assembly on turn bootstrap, on demand via `/consolidate`, and on app exit. FTS tables are maintained per-turn, so there is nothing else to do — no LLM call, no background daemon, instant updates and shutdown.
+Consolidation is **deterministic and live**: [`MemoryScribe.rebuild_memory_index()`](src/memory/memory_scribe.py) runs on boot, immediately on tool writes to staging directories, at the conclusion of every turn, before prompt assembly on turn bootstrap, on demand via `/consolidate`, and on app exit. FTS tables are updated per-turn, so no indexing daemon is needed — no LLM calls, zero network overhead, and instant updates and shutdown.
 
 ---
 
@@ -20,56 +20,69 @@ Consolidation is **deterministic and live**: `MemoryScribe.rebuild_memory_index(
 
 ```text
 .citrine/
-├── config.yaml                     ← All memory tunables
+├── config.yaml                     ← Memory & session tunables (gitignored overrides)
 ├── MASTER_INDEX.md                 ← Global registry of known workspace roots
 ├── memory/
-│   ├── MEMORY.md                   ← Index of curated memory files (auto-rebuilt on boot/exit)
-│   ├── USER.md                     ← Persistent user profile
-│   ├── USER.md.bak                 ← Auto-backup before edits
-│   ├── citrine_memory.db           ← SQLite DB (FTS5)
-│   ├── domain/                     ← Curated domain knowledge (*.md)
-│   ├── tools/                      ← Curated tool knowledge
-│   └── workflows/                  ← Curated workflow knowledge
+│   ├── MEMORY.md                   ← Semantic routing index of curated knowledge (auto-rebuilt)
+│   ├── USER.md                     ← Persistent user profile facts (injected at L0)
+│   ├── USER.md.bak                 ← Safety snapshot created before profile mutations
+│   ├── citrine_memory.db           ← SQLite database (FTS5 virtual tables: turns_fts, artifacts_fts)
+│   ├── domain/                     ← Curated domain knowledge concepts (*.md)
+│   ├── tools/                      ← Curated tool knowledge concepts (*.md)
+│   └── workflows/                  ← Curated workflow playbooks (*.md)
 ├── sessions/
 │   ├── 20260701_015858/            ← Session ID (timestamp-based)
-│   │   ├── scratchpad.yaml         ← System-managed temporal anchor (Time, Turn, Idle Gap)
-│   │   ├── session_raw.log         ← Raw model I/O
+│   │   ├── scratchpad.yaml         ← Dynamic temporal anchor (Time, Turn, Idle Gap, Context Metrics)
+│   │   ├── plan.md                 ← Live session plan written via the `plan` tool
+│   │   ├── session_raw.log         ← Raw asynchronous model I/O stream
 │   │   └── turns/
 │   │       └── turn_2026-07-01_0200_{uuid}/
-│   │           ├── turn.md         ← Formatted turn log (this turn only)
-│   │           ├── chat_history.json ← Full cumulative versioned event log (for session restore)
-│   │           ├── tool_results/   ← Truncated tool outputs saved to disk
-│   │           └── Artifacts/      ← Generated files from this turn
+│   │           ├── turn.md         ← Human-readable turn log (this turn only)
+│   │           ├── chat_history.json ← Cumulative versioned SessionLog events (restoration source)
+│   │           ├── tool_results/   ← Oversized tool outputs saved to disk by archive_if_large()
+│   │           └── Artifacts/      ← Generated files and synthesized outputs from this turn
 │   └── ...
 ├── prompts/
-│   └── identity.md                 ← Core system prompt
-├── .sys_backup/                    ← Auto-backup of all critical system files
+│   ├── identity.md                 ← Invariant base system prompt
+│   └── os_prompts_config.yaml      ← Criteria & mode instructions (success_criteria, mode_chat, etc.)
+├── .sys_backup/                    ← Timestamped safety backups of modified system files
 └── logs/
-    └── tui.log, etc.
+    └── tui.log                     ← Diagnostic TUI log
 ```
 
 ---
 
-## Level 0: System Prompt Injection
+## Level 0: System Prompt Working Memory
 
-Every turn begins with the `PromptBuilder` assembling the system message. This is the agent's "working memory" — everything it can see at the start of a conversation turn.
+Every conversational turn begins with [`PromptBuilder.build_system_prompt()`](src/kernel/prompt_builder.py) assembling the working memory.
 
-### Injection Order (Primacy → Recency)
+### Cache-Aware Assembly Order (Prefix-Cache Optimization)
 
-The order matters. LLMs exhibit both primacy bias (trusting what comes first) and recency bias (remembering what comes last). The prompt builder exploits this:
+To maximize prompt caching across modern LLM engines (Ollama, llama.cpp `cache_prompt: true`, Anthropic/OpenAI prompt cache), `PromptBuilder` structures content so that **invariant, static prefixes come first**, while **volatile and dynamic content is placed at the tail end**:
 
 ```text
-1. identity.md           ← Core identity & behavioral rules (primacy)
-2. FILE_TREE.md          ← Project structure (workspace awareness)
-3. MEMORY.md             ← Index of curated memory files
-4. USER.md               ← User profile (personalization)
-5. scratchpad.yaml       ← System-managed temporal anchor (current_time, turn, idle gap)
-6. <stop_rules>          ← Behavioral boundaries (recency)
+┌─────────────────────────────────────────────────────────────────┐
+│ 1. Base Identity (identity.md)                                  │ ◄── Pure Invariant (Pinned Prefix)
+├─────────────────────────────────────────────────────────────────┤
+│ 2. Required Context (Playbooks / Protocols)                     │ ◄── Stable Invariant
+├─────────────────────────────────────────────────────────────────┤
+│ 3. Success Criteria (from os_prompts_config.yaml)               │ ◄── Mode Criteria Invariant
+├─────────────────────────────────────────────────────────────────┤
+│ 4. FILE_TREE.md (Workspace directory tree, omitted in chat)     │ ◄── Volatile Context (Project State)
+├─────────────────────────────────────────────────────────────────┤
+│ 5. MEMORY.md (Curated memory routing table)                     │ ◄── Volatile Context (Curated Files)
+├─────────────────────────────────────────────────────────────────┤
+│ 6. USER.md (Persistent user facts & preferences)               │ ◄── Volatile Context (User Profile)
+├─────────────────────────────────────────────────────────────────┤
+│ 7. <scratchpad> (scratchpad.yaml: Time, Turn, Gap, Tokens, Git) │ ◄── Dynamic Tail Anchor (Per-Turn)
+├─────────────────────────────────────────────────────────────────┤
+│ 8. Active Mode Block (mode_chat or mode_plan if active)         │ ◄── Dynamic Mode Tail
+└─────────────────────────────────────────────────────────────────┘
 ```
 
 ### File Wrapping
 
-Each injected file is wrapped in `<system_file name="...">` XML tags:
+Files injected into the working context are wrapped in `<system_file name="...">` XML tags:
 
 ```xml
 <system_file name="FILE_TREE.md">
@@ -78,15 +91,15 @@ Each injected file is wrapped in `<system_file name="...">` XML tags:
 </system_file>
 ```
 
-This gives the model a clear boundary for each document and prevents content from bleeding into adjacent context.
+This establishes clean document boundaries, preventing prompt confusion or content bleeding between files.
 
 ### `FILE_TREE.md` — The Workspace Map
 
-Generated by `WorkspaceManager.generate_local_index()` at boot. Scans the project root (excluding `.git`, `node_modules`, `.citrine`, `__pycache__`, `.venv`, etc.) and produces a flat tree.
+Generated by `WorkspaceManager.generate_local_index()` at startup. It traverses the active workspace root while excluding ignored directories (`.git`, `node_modules`, `.citrine`, `__pycache__`, `.venv`, etc.) to provide an immediate spatial map of project files without consuming search iterations. In `chat` mode, `FILE_TREE.md` is omitted to minimize token overhead.
 
-### `MEMORY.md` — The Memory Index (Open Knowledge Format)
+### `MEMORY.md` — The Curated Memory Routing Table (OKF)
 
-A semantic routing table of the curated markdown files under `.citrine/memory/{domain,tools,workflows}/`. Curated memory files conform to **Google's Open Knowledge Format (OKF)** specification:
+A semantic index of curated markdown concepts located in `.citrine/memory/{domain,tools,workflows}/`. Curated memory files conform to **Google's Open Knowledge Format (OKF)** specification:
 
 ```markdown
 ---
@@ -94,81 +107,148 @@ type: Model Landscape                    # REQUIRED (OKF §9)
 title: Local Model Landscape (Under 12B) # Recommended
 description: Gemma 4 12B, Qwen3.5 9B...  # Recommended (used for index summaries)
 tags: [models, local-llm, benchmarks]    # Optional
-timestamp: 2026-08-15T00:00:00Z          # Optional (or generated.at in v0.2)
+timestamp: 2026-08-15T00:00:00Z          # Optional
 ---
 ```
 
-Rebuilt deterministically by `MemoryScribe.rebuild_memory_index()`:
+#### Deterministic Index Generation
 
-- On boot (`MemoryScribe.initialize()`)
-- Immediately when tools write or edit files under `.citrine/memory/` (`file_ops._maybe_commit_memory`)
-- At the conclusion of every turn (`agent_loop.py` `finally` block)
-- Before turn prompt assembly (`turn_bootstrap.py`)
-- On demand via `/consolidate` slash command
-- On exit (`MemoryScribe.consolidate()`)
+[`MemoryScribe.rebuild_memory_index()`](src/memory/memory_scribe.py) scans configured staging directories (default `["domain", "tools", "workflows"]`) and parses YAML frontmatter using [`MemoryScribe.parse_frontmatter()`](src/memory/memory_scribe.py).
 
-`rebuild_memory_index()` dynamically inspects YAML frontmatter for each document to render typed entries:
-`- **`.citrine/memory/domain/best_local_models_under_12b.md`** `[Model Landscape]` — Local Model Landscape (Under 12B)`
+For OKF documents, it renders typed badges, titles, descriptions, and tag lists:
 
-For legacy Markdown files without frontmatter, it smoothly falls back to extracting the first `# Heading` for the title and the first paragraph for the summary.
+```markdown
+- **`.citrine/memory/domain/sales_pipeline.md`** `[Dataset]` — Sales Pipeline
+  _Core sales dataset containing transactions._
+  `tags: [sales, bq]`
+```
 
-The agent reads a listed file with `read_file` when its topic matches the current task. Nothing writes to these directories automatically — memory files are curated, either by the user or explicitly by the agent via file tools. Because the format is conformant with OKF, external OKF knowledge bundles (such as team data catalogs or playbooks) can be dropped directly into `.citrine/memory/` and immediately indexed.
+For legacy Markdown files without frontmatter, it extracts the first `# Heading` for the title and the first non-heading, non-separator line (truncated to 120 characters) for the description.
+
+#### OKF Conformance Validation
+
+[`MemoryScribe.validate_okf_conformance()`](src/memory/memory_scribe.py) programmatically audits memory files across staging directories. Per OKF §9, every concept file must include parseable frontmatter and a non-empty `type` field. It returns a structured conformance report with individual file statuses and overall conformance rate.
 
 ---
 
 ## Level 1: Session Timeline
 
-`MemoryScribe` owns the session directory layout. Every turn produces:
+[`MemoryScribe`](src/memory/memory_scribe.py) manages structured session persistence on disk and inside SQLite. Sessions are created lazily upon the first user submission so idle application boots leave no empty directories.
 
-| File | Contents | Used by |
-| --- | --- | --- |
-| `turn.md` | Only messages from *this* turn, formatted as readable markdown | Humans reviewing sessions |
-| `chat_history.json` | Full cumulative history as a versioned `SessionLog` event document | Session restoration |
-| `session_raw.log` | Raw model I/O stream | Debugging model behavior |
+### Per-Turn File Artifacts
 
-### FTS5 Search Index
+Every turn executed by the ReAct engine produces:
 
-Every turn is also inserted into the `turns_fts` SQLite FTS5 virtual table (and artifacts into `artifacts_fts`):
+| File | Location | Contents | Purpose |
+| :--- | :--- | :--- | :--- |
+| `turn.md` | `turns/turn_*/` | Only events from *this* turn formatted as human-readable Markdown | Human inspection, debugging, and audit trails |
+| `chat_history.json` | `turns/turn_*/` | Cumulative `SessionLog` event ledger (`user`, `assistant`, `tool`, `notice`) | Exact session state restoration across restarts |
+| `session_raw.log` | `sessions/{id}/` | Raw streaming model I/O chunks and tool payloads | Protocol diagnostics and parser verification |
+| `tool_results/` | `turns/turn_*/` | Full contents of oversized tool outputs saved by `archive_if_large()` | Preventing context window bloat while preserving data |
+| `Artifacts/` | `turns/turn_*/` | Output files synthesized during the turn | Staging deliverables and turn artifacts |
+
+### SQLite FTS5 Full-Text Search Database ([`database.py`](src/memory/database.py))
+
+All turns and generated artifacts are indexed inside `.citrine/memory/citrine_memory.db`:
 
 ```sql
 CREATE VIRTUAL TABLE IF NOT EXISTS turns_fts USING fts5(
     turn_id, timestamp, user_goal, chat_history
 );
+
+CREATE VIRTUAL TABLE IF NOT EXISTS artifacts_fts USING fts5(
+    path, category, content
+);
 ```
 
-The agent searches it through the `search_past_sessions` tool:
+Connection settings use `PRAGMA journal_mode=WAL;`, `PRAGMA synchronous=NORMAL;`, and `PRAGMA foreign_keys=ON;` for robust multi-threaded read/write performance.
 
-```sql
-SELECT turn_id, timestamp, snippet(turns_fts, -1, '[', ']', '...', 64) as snippet
-FROM turns_fts WHERE turns_fts MATCH ? ORDER BY rank LIMIT ?;
-```
+Whenever `write_turn()` or `write_artifact()` executes, records are inserted immediately. There is no background indexing daemon or asynchronous cron process — the index is always fresh.
 
-Because inserts happen per-turn inside `write_turn()` / `write_artifact()`, the index is always fresh — there is no indexing daemon to fall behind or crash.
+### Past Session Tool Suite ([`memory_ops.py`](src/tools/builtin/memory_ops.py))
+
+The agent accesses historical sessions using three dedicated tools:
+
+1. **[`search_past_sessions(query)`](src/tools/builtin/memory_ops.py)**:
+   Performs a full-text search against `turns_fts` using SQLite's BM25 ranking and returns bracket-delimited match snippets:
+   ```sql
+   SELECT turn_id, timestamp, snippet(turns_fts, -1, '[', ']', '...', 64) as snippet
+   FROM turns_fts WHERE turns_fts MATCH ? ORDER BY rank LIMIT ?;
+   ```
+   The result count is bounded by `memory.session_search_limit` (default: 5).
+
+2. **[`list_past_sessions(limit)`](src/tools/builtin/memory_ops.py)**:
+   Enumerates previous session directories, returning their session IDs, turn counts, and prompt titles. It is strictly blind to the active session (`current_session_id`) to prevent self-referential loop confusion.
+
+3. **[`read_past_session(offset, session_id)`](src/tools/builtin/memory_ops.py)**:
+   Retrieves the conversational turns, `plan.md` (if one was created), and artifact paths from a specific previous session, bounded by `agent.max_tool_result_chars`.
 
 ---
 
 ## Level 2: Instant Memory
 
-Two tool-mediated stores:
+Level 2 memory consists of two tool-mediated stores designed for immediate cross-turn and cross-session persistence without relying on conversational history retention.
 
-- **`USER.md`** — the persistent user profile, edited via atomic profile tools (`add_user_profile_fact`, `replace_user_profile_fact`, `remove_user_profile_fact`). Hard-capped at `memory.user_profile_max_chars` (default 4096) to force curation. A `.bak` backup is written before each edit.
-- **`plan.md`** — the live plan document, written by the `plan` tool.
+### User Profile Facts (`USER.md`)
+
+Located at `.citrine/memory/USER.md`, this file maintains enduring user facts, preferences, and project-specific instructions (e.g. "User prefers pytest over unittest"). It is directly injected into the system prompt working memory on every turn.
+
+Managed by three atomic tools in [`src/tools/builtin/memory_ops.py`](src/tools/builtin/memory_ops.py):
+
+- **`add_user_profile_fact(fact)`**: Appends a new fact to `USER.md`.
+- **`replace_user_profile_fact(old_text, new_fact)`**: Matches an existing fact by substring and replaces it. Fails if the substring is ambiguous or not found.
+- **`remove_user_profile_fact(old_text)`**: Removes an existing fact by unique substring match.
+
+#### Safety & Budget Guardrails
+
+- **Character Cap**: Enforced by `memory.user_profile_max_chars` (default: 4096 characters). If an edit would exceed this cap, the mutation is rejected with an error instructing the agent to consolidate redundant facts using `replace_user_profile_fact`.
+- **Automatic Backups**: Prior to modifying `USER.md`, Citrine invokes `WorkspaceManager.backup_file()`, storing a timestamped copy in `.citrine/.sys_backup/` and `.citrine/memory/USER.md.bak`.
+
+### Live Task Plan (`plan.md`)
+
+Managed via the **[`plan(content)`](src/tools/builtin/memory_ops.py)** tool. For complex multi-step tasks (3+ file modifications or research-then-act pipelines), the agent writes its planned approach to `.citrine/sessions/{session_id}/plan.md`.
+
+- **Context Preservation**: Prose plans narrated directly in chat messages risk eviction or truncation during Phase 1/Phase 2 context window budget compression. By writing to `plan.md`, the plan remains permanently stored on disk and can be retrieved via `read_past_session`.
+- **Mode Integration**: In `plan` mode, the agent's instructions explicitly enforce maintaining and executing from `plan.md`.
 
 ---
 
 ## Deterministic Consolidation Pipeline
 
-Consolidation is entirely deterministic and occurs continuously across the agent's lifecycle:
-1. **On Write**: Tools modifying `.citrine/memory/` trigger immediate index rebuilds via `MemoryScribe.rebuild_memory_index()`.
-2. **On Turn Completion**: The orchestrator loop's `finally` block runs `self.scribe.rebuild_index()` alongside `write_turn()`.
-3. **On Turn Bootstrap**: Pre-turn setup refreshes `MEMORY.md` so external edits are visible before `PromptBuilder` injects context.
-4. **On Demand**: Running `/consolidate` (or `/cons`) rebuilds the index and confirms via UI notice.
-5. **On Exit**: `_consolidate_and_exit()` calls `MemoryScribe.consolidate()`.
+Consolidation in Citrine is entirely deterministic, continuous, and free of background workers:
+
+```text
+┌──────────────────────────────────────────────────────────────────────────────┐
+│                      DETERMINISTIC CONSOLIDATION SITES                       │
+├──────────────────────────┬───────────────────────────────────────────────────┤
+│ 1. Boot Initializer      │ MemoryScribe.initialize() on startup              │
+│ 2. Tool Modifications    │ file_ops._maybe_commit_memory on file writes/edits │
+│ 3. Turn Conclusion       │ Orchestrator loop finally block after write_turn  │
+│ 4. Turn Bootstrap        │ turn_bootstrap.py pre-turn setup                  │
+│ 5. User Slash Command    │ /consolidate or /cons in the TUI or Web UI        │
+│ 6. Application Teardown  │ MemoryScribe.consolidate() on graceful exit       │
+└──────────────────────────┴───────────────────────────────────────────────────┘
+```
+
+### Zero-Daemon Architecture
 
 ```python
 def consolidate(self) -> None:
-    """Deterministic: rebuild the MEMORY.md index. No LLM calls."""
+    """Deterministic exit-time consolidation: rebuild the MEMORY.md index."""
     self.rebuild_index()
 ```
 
-That is the entire consolidation pipeline: no background daemons, zero network overhead, and zero need to restart the application when domain files are created or modified.
+- **No LLM Summarization at Exit**: Exit consolidation never calls an LLM to generate summaries. It deterministically reads YAML frontmatter and builds a verified table of contents.
+- **Immediate Rebuild on Write**: When file tools write or edit documents under `.citrine/memory/`, `file_ops._maybe_commit_memory()` rebuilds `MEMORY.md` immediately, ensuring real-time visibility without restarting the application.
+- **Optional Git Versioning**: If `memory.git_versioning: true` is set in `.citrine/config.yaml`, changes to `.citrine/memory/` are committed to local Git history automatically.
+- **Instantaneous Shutdown**: Because `turns_fts` and `artifacts_fts` are updated incrementally on each turn, shutting down the application is instant — queues drain, file descriptors close, and no background indexing processes need to be killed.
+
+---
+
+## Common Pitfalls
+
+1. **Placing memory files outside staging directories**: Files placed directly in `.citrine/memory/` (other than `USER.md` and `MEMORY.md`) are not indexed. Always put curated concepts in `.citrine/memory/{domain,tools,workflows}/`.
+2. **Missing OKF `type` in frontmatter**: Documents lacking a `type` field will not receive badge annotations in `MEMORY.md` and will be flagged by `validate_okf_conformance()`.
+3. **Exceeding `user_profile_max_chars`**: Do not dump arbitrary text into `USER.md`. Keep entries concise, objective, and atomic.
+4. **Expecting automatic memory injection**: Beyond `USER.md` and `MEMORY.md` index routing, Citrine does not auto-inject domain concept contents into turns. The agent must explicitly call `read_file` on matching documents discovered in `MEMORY.md`.
+

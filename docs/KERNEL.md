@@ -80,15 +80,15 @@ class KernelRequest(BaseModel):
 | Field | Purpose |
 | --- | --- |
 | `messages` | The full message list (system + history + tool results). Already trimmed by `history.py`. |
-| `model` | Raw model name from config (e.g., `ornith_9b_citrine:latest`). The kernel adds the backend prefix. |
+| `model` | Raw model name from config (e.g., `ornith_1.5_9b_citrine:latest`). The kernel adds the backend prefix. |
 | `max_output_tokens` | Hard cap on generation length. Passed as both `max_tokens` and `num_predict` (Ollama). |
 | `temperature` | Per-request temperature. The ReAct loop uses `chat_temperature`; background agents may use their own configured values. |
-| `context_window` | The total context budget. Used for telemetry calculations, not directly passed to the model (Ollama gets it via `advanced_options`). |
-| `enable_thinking` | When true, passes `think=True` to Ollama for out-of-band reasoning tokens. Only supported by compatible models. |
+| `context_window` | The total context budget. Used for telemetry calculations and context management. |
+| `enable_thinking` | When true, passes native thinking flags to the backend (`think=True` or `include_reasoning=True`) for out-of-band reasoning tokens. |
 | `tools` | LiteLLM-format tool schemas (`{"type": "function", "function": {...}}`). `None` when budget is exhausted. |
 
 > [!NOTE]
-> `model` in the request is the *raw* name from config. The kernel's `_prepare_litellm_kwargs()` transforms it into the backend-specific format (e.g., `ornith_9b_citrine:latest` → `ollama_chat/ornith_9b_citrine:latest`). Callers never need to know the backend.
+> `model` in the request is the *raw* name from config. The kernel's `_prepare_litellm_kwargs()` transforms it into the backend-specific format (e.g., `ornith_1.5_9b_citrine:latest` → `ollama_chat/ornith_1.5_9b_citrine:latest`). Callers never need to know the backend.
 
 ### `KernelResponse` ([schemas.py](src/core/schemas.py))
 
@@ -106,12 +106,32 @@ class KernelResponse(BaseModel):
 | Field | Purpose |
 | --- | --- |
 | `text` | The model's raw text output (may be empty if the model only produced tool calls). |
-| `prompt_tokens` | Input token count. From LiteLLM `usage` if available, else estimated as `len(str(messages)) / 4`. |
+| `prompt_tokens` | Input token count. From LiteLLM `usage` if available, else estimated via `estimate_tokens(str(messages))`. |
 | `completion_tokens` | Output token count. From LiteLLM `usage` if available, else `0`. |
 | `backend` | Always `"litellm"`. Exists for future multi-backend support. |
 | `tool_calls` | Normalized tool call list: `[{"id": "...", "type": "function", "function": {"name": "...", "arguments": "..."}}]`. |
 | `context_limit` | The context window size used for this request. For UI display and telemetry. |
 | `duration` | Wall-clock seconds for the LLM call. Measured with `time.perf_counter()`. |
+
+### `TurnEvent` ([schemas.py](src/core/schemas.py))
+
+Alongside the transport schemas, `schemas.py` defines the canonical dataclass for durable session logging and history serialization:
+
+```python
+@dataclass
+class TurnEvent:
+    kind: Literal["user", "assistant", "tool", "notice"]
+    content: str
+    timestamp: str
+    turn: int
+    name: str | None = None
+    tool_calls: list[dict] | None = None
+    tool_call_id: str | None = None
+    unlocked_tools: list[str] | None = None
+    elapsed_ms: int | None = None
+```
+
+Every response, tool result, or system notice emitted during the turn is recorded as a `TurnEvent` in `SessionLog`, preserving complete fidelity across session restores.
 
 ---
 
@@ -126,11 +146,34 @@ class KernelAdapter:
 
 On init, the adapter:
 
-1. Reads the shared configuration singleton and extracts the `kernel:` section.
+1. Reads the shared configuration singleton (`citrine_config.raw()`) and extracts the `kernel:` section. Using the singleton ensures dynamic runtime updates (e.g. `config.reload()`) propagate immediately without stale caching.
 2. Sets `litellm.set_verbose` based on the global `verbose` flag.
-3. Reads `backend`, `base_url`, and `timeout_seconds`.
+3. Resolves `base_url` following a strict hierarchy:
+   - `custom_base_url` (global override in config)
+   - Active backend's options block (`f"{self.backend}_options.base_url"`)
+   - Hardcoded default per backend:
+     - `ollama`: `http://127.0.0.1:11434`
+     - `llamacpp`: `http://127.0.0.1:8080/v1`
+     - `openai`: `https://api.openai.com/v1`
+4. Reads `timeout_seconds` (default 300).
 
-The `full_config` (entire YAML) is stored alongside `config` (just the `kernel:` section). The ReAct agent reads from `self.kernel.config` to get model names, temperatures, budgets, etc.
+The `full_config` (entire YAML) is stored alongside `config` (just the `kernel:` section). The ReAct agent reads from `self.kernel.config` to retrieve model names, temperatures, budgets, and backend-specific samplers.
+
+### Unified Thinking Flag Resolution (`_think_kwarg`)
+
+```python
+def _think_kwarg(self, request: KernelRequest) -> bool | None:
+    if request.enable_thinking:
+        return True
+    if self.config.get("enable_model_thinking", False):
+        return False
+    return None
+```
+
+Different backends and local inference servers accept different parameters for reasoning channels. `_think_kwarg()` provides a 3-state resolution:
+- **`True`**: Thinking is explicitly enabled for this request.
+- **`False`**: The configured model is thinking-capable (`enable_model_thinking: true`), but this request deliberately turns thinking OFF (e.g., during stranded-agent recovery or terminal budget convergence). This forcibly prevents reasoning models from burying apologies inside thoughts.
+- **`None`**: Thinking is not configured or not applicable, preventing parameter injection errors on standard models that reject thinking flags.
 
 ### Backend-Specific Preparation (`_prepare_litellm_kwargs`)
 
@@ -143,28 +186,30 @@ if self.backend == "ollama":
     # 1. Prefix the model name
     kwargs["model"] = f"ollama_chat/{model_name}"
     
-    # 2. Strip /v1 from base URL (Ollama uses its own API format)
-    kwargs["api_base"] = api_base  # after stripping /v1
+    # 2. Strip /v1 from base URL (Ollama uses its native endpoint)
+    if api_base.endswith("/v1") or api_base.endswith("/v1/"):
+        api_base = api_base.replace("/v1", "").rstrip("/")
+    kwargs["api_base"] = api_base
     
-    # 3. Merge advanced_options directly into kwargs
-    for k, v in advanced.items():
+    # 3. Merge ollama_options directly into kwargs
+    for k, v in ollama_opts.items():
+        if k == "base_url": continue
         kwargs[k] = v
     
     # 4. Set num_predict (Ollama's max_tokens equivalent)
     kwargs["num_predict"] = request.max_output_tokens
     
-    # 5. Enable thinking if requested
-    if request.enable_thinking:
-        kwargs["think"] = True
+    # 5. Enable or disable thinking
+    think = self._think_kwarg(request)
+    if think is not None:
+        kwargs["think"] = think
 ```
 
 **Key decisions:**
 
 - **`ollama_chat/` prefix**: LiteLLM uses this prefix to route to the Ollama chat completion endpoint (vs. the raw generate endpoint). The adapter strips any existing `ollama/` or `ollama_chat/` prefix before re-adding to prevent double-prefixing.
-
-- **`/v1` stripping**: If the user configured `base_url: http://localhost:11434/v1` (OpenAI-compatible), the adapter strips it because Ollama's native API doesn't use `/v1`.
-
-- **`ollama_options` passthrough**: Ollama-specific kwargs from `kernel.ollama_options` (e.g. `num_keep`, `keep_alive`, `seed`) are merged directly into the LiteLLM kwargs dict. This is a flat merge — the key names must be valid LiteLLM/Ollama parameters. Falls back to deprecated `kernel.advanced_options` with a logged warning.
+- **`/v1` stripping**: If the user configured `base_url: http://localhost:11434/v1` (OpenAI-compatible), the adapter strips `/v1` because Ollama's native API routes without it.
+- **`ollama_options` passthrough**: Ollama-specific kwargs from `kernel.ollama_options` (e.g. `num_keep`, `keep_alive`, `seed`) are merged directly into the LiteLLM kwargs dict. Falls back to deprecated `kernel.advanced_options` with a logged warning.
 
 #### Gemini Backend
 
@@ -174,7 +219,7 @@ elif self.backend == "gemini":
         del kwargs["api_base"]
 ```
 
-Gemini uses LiteLLM's built-in routing (API key from environment). The adapter only strips `api_base` since Gemini doesn't use custom base URLs.
+Gemini uses LiteLLM's built-in routing (API key from environment). The adapter strips `api_base` since Gemini routes directly to Google APIs.
 
 #### OpenRouter Backend
 
@@ -192,13 +237,9 @@ elif self.backend == "openrouter":
         kwargs["include_reasoning"] = True
 ```
 
-LiteLLM natively routes `openrouter/*` models using `OPENROUTER_API_KEY` from the environment. The adapter auto-prefixes the model name with `openrouter/` if the user didn't include it, so `citrine_model: tencent/hy3:free` in config becomes `openrouter/tencent/hy3:free` at request time. Like Gemini, `api_base` is stripped since LiteLLM handles endpoint routing internally.
+LiteLLM natively routes `openrouter/*` models using `OPENROUTER_API_KEY` from the environment. The adapter auto-prefixes the model name with `openrouter/` if not already present. Like Gemini, `api_base` is stripped since LiteLLM handles endpoint routing internally.
 
-**Reasoning tokens:** When `enable_model_thinking` is `true` in config and the request hasn't explicitly disabled thinking (e.g., stranded-agent recovery), the adapter passes `include_reasoning=True` as a top-level LiteLLM kwarg. LiteLLM handles the provider-specific body injection internally and normalizes the response into `reasoning_content` on deltas.
-
-**Environment setup:** Set `OPENROUTER_API_KEY` in `.env` — the key is loaded at boot via `python-dotenv`.
-
-**Model slugs:** Use the short OpenRouter slug directly (e.g., `deepseek/deepseek-v4-flash`, `tencent/hy3:free`). The `:free` and `:floor` suffixes pass through to OpenRouter's API.
+**Reasoning tokens:** When `enable_model_thinking` is `true` in config and the request has thinking enabled, the adapter passes `include_reasoning=True` as a top-level LiteLLM kwarg. LiteLLM normalizes the returned reasoning into `reasoning_content` on chunk deltas.
 
 #### Llama.cpp Backend
 
@@ -219,22 +260,23 @@ elif self.backend == "llamacpp":
 
     llama_opts = self.config.get("llamacpp_options", {})
     extra = llama_opts.copy() if llama_opts else {}
+    extra.pop("base_url", None)
 
-    if request.enable_thinking:
-        extra["think"] = True
-    elif self.config.get("enable_model_thinking", False):
-        extra["think"] = False
+    think = self._think_kwarg(request)
+    if think is not None:
+        extra["think"] = think
 
     if extra:
         kwargs["extra_body"] = extra
 ```
 
-The `llamacpp` backend is explicitly designed to interface with `llama-server`. It forces LiteLLM to use its OpenAI-compatible router by prefixing the model with `openai/`. 
+The `llamacpp` backend interfaces with `llama-server`. It forces LiteLLM to use its OpenAI-compatible router by prefixing the model with `openai/`.
 
 **Key behaviors:**
-- **Auto-Correction**: If the user leaves the default Ollama port (`11434`) in their config, the kernel automatically corrects it to the standard `llama-server` port (`8080/v1`). It also ensures the `/v1` suffix is appended.
-- **Backend-Specific Options (`llamacpp_options`)**: Read from `kernel.llamacpp_options` in config (falls back to deprecated `advanced_options` with a warning). Unlike the Ollama backend which splats options into top-level kwargs, the `llamacpp` backend passes them into `extra_body`. LiteLLM injects `extra_body` directly into the JSON payload sent to the server, allowing power users to pass `llama-server` specific samplers (like `tfs_z`, `typical_p`, `min_p`, `mirostat`, or `cache_prompt`).
-- **Thinking/Reasoning**: When `enable_model_thinking` is `true` and the request has thinking enabled, the adapter injects `"think": true` into `extra_body`. For `llama-server` started with `--jinja`, this activates the `<think>` tag for compatible models. During stranded-agent recovery, `"think": false` is injected to force the model out of the think channel.
+
+- **Auto-Correction**: If the user leaves the default Ollama port (`11434`) in their config, the kernel automatically corrects it to the standard `llama-server` port (`8080/v1`) and ensures the `/v1` suffix is present.
+- **Backend-Specific Options (`llamacpp_options`)**: Samplers and server options (`min_p`, `top_k`, `tfs_z`, `typical_p`, `mirostat`, `cache_prompt`) are placed into `extra_body`, which LiteLLM passes directly in the JSON POST payload to `llama-server`.
+- **Thinking Control**: Passes `"think": true` or `"think": false` in `extra_body` for `llama-server` instances run with `--jinja`. Recovery turns use `think=False` to lobotomize the think channel when recovering from infinite thought loops.
 
 #### OpenAI Backend
 
@@ -261,6 +303,44 @@ kwargs = {
 ```
 
 Plus `stream=True` and `stream_options={"include_usage": True}` for streaming requests, and `tools=request.tools` if tools are present.
+
+---
+
+## Tool Parsing & Validation ([tool_parser.py](src/kernel/tool_parser.py))
+
+Local reasoning models (DeepSeek R1, QwQ, Mythos/Hermes, etc.) frequently deviate from standard OpenAI function-calling formats by emitting XML wrappers or embedding tool invocations inside thought channels. [`src/kernel/tool_parser.py`](src/kernel/tool_parser.py) provides defensive validation, argument repair, and multi-tier XML extraction.
+
+### JSON Argument Sanitization (`sanitize_json_arguments`)
+
+```python
+def sanitize_json_arguments(tool_calls: List[dict]) -> List[dict]:
+```
+
+Before dispatching tools, every tool call's `function.arguments` is validated:
+- Ensures arguments are parseable JSON.
+- If malformed (e.g. unescaped newlines or syntax errors from small models), replaces `arguments` with `"{}"` and attaches `_citrine_error` to the call dictionary.
+- The dispatch loop in `ReActAgent` surfaces this error clearly to the model without crashing LiteLLM or Python on subsequent iterations.
+- Operates on deep copies, preserving immutability of raw log structures.
+
+### Self-Healing Multi-Tier XML Extraction (`extract_xml_tools`)
+
+```python
+def extract_xml_tools(
+    agent_text: str,
+    thinking_text: str,
+    tool_calls: Optional[List[dict]] = None
+) -> Tuple[Optional[List[dict]], str, str]:
+```
+
+When models do not use native function calling or accidentally output tool calls within `<think>` channels, `extract_xml_tools` scans both `agent_text` and `thinking_text` across 3 fallback tiers:
+
+1. **Code Block Shield**: Pre-filters markdown backticks (``` and `) so tool call examples or code snippets discussed by the model are never executed accidentally.
+2. **Tier 1 (Wrapper JSON)**: Matches wrapper tags (`<tool_call>`, `<tool_code>`, `<invoke>`, `<action>`, `<function_call>`, etc.) containing standard JSON payloads or flattened JSON (`{"action": "read_file", "path": "..."}`).
+3. **Tier 2 (Hermes / Mythos XML)**: Matches `<function=name><parameter=key>value</parameter></function>` blocks used by Hermes-2/3 and fine-tuned Qwen models.
+4. **Tier 3 (Generic XML)**: Parses nested parameter tags via `xml.etree.ElementTree` as structured key-value dictionaries.
+
+**UI Presentation Protection**:
+Recognized tool call wrapper tags are cleanly stripped from `agent_text` and `thinking_text` so terminal panels don't display raw tool syntax. Legitimate HTML/XML formatting emitted as part of the user-visible answer (such as `<b>` or `<example>`) is strictly preserved.
 
 ---
 
@@ -338,14 +418,19 @@ This is an async generator that yields three types of items:
 
 #### Thinking Detection
 
-The kernel checks two attributes for thinking content:
+The kernel checks three delta attributes for thinking content:
 
 ```python
-thinking_chunk = getattr(delta, "reasoning_content", None) or getattr(delta, "thinking", None)
+thinking_chunk = (
+    getattr(delta, "reasoning_content", None)
+    or getattr(delta, "thinking", None)
+    or getattr(delta, "reasoning", None)
+)
 ```
 
-- `reasoning_content`: Standard LiteLLM attribute for reasoning tokens.
-- `thinking`: Ollama-specific attribute when `think=True` is set.
+- `reasoning_content`: Standard LiteLLM attribute for DeepSeek R1 and OpenAI reasoning tokens.
+- `thinking`: Ollama-specific attribute when `think=True` is enabled.
+- `reasoning`: Emitted by certain OpenAI-compatible endpoints and proxies.
 
 #### Streaming Tool Call Assembly
 

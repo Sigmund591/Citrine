@@ -169,7 +169,6 @@ Read only when `backend: llamacpp`. Passed into `extra_body`, which `llama-serve
 
 > [!WARNING]
 > Hardware flags (GPU layers, thread counts, etc.) belong in the Ollama Modelfile or `llama-server` CLI args, not here. Setting them in config options causes VRAM thrashing when different models have different optimal GPU configurations.
-
 > [!NOTE]
 > The old `kernel.advanced_options` key is deprecated. The adapter will log a warning and fall back to it if the new backend-specific keys are missing.
 
@@ -189,15 +188,17 @@ Tuning knobs for the agent execution loop, streaming UI, and context management.
 
 | Key | Type | Default | Consumer | Effect |
 | --- | --- | --- | --- | --- |
-| `turn_tool_budget` | int | `15` | [ReActAgent](src/agents/agent_loop.py#L77) | Soft tool budget (UI-facing). |
-| `turn_hard_tool_budget` | int | `30` | [ReActAgent](src/agents/agent_loop.py#L77) | Hard cutoff for tools. Defaults to `2×` soft budget. |
-| `turn_max_iterations` | int | `20` | [ReActAgent](src/agents/agent_loop.py#L78) | Max ReAct loop round-trips per turn. Independent safety valve. |
-| `max_thinking_chars` | int | `8000` | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L114) | Max chars preserved from thinking blocks in stuck-agent recovery. Larger models may benefit from more. |
-| `final_answer_chunk_size` | int | `30` | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L115) | Char chunk size for fake-streaming `final_answer` output. Affects perceived responsiveness. |
-| `max_tool_result_chars` | int | `12000` | [ReActAgent](file:///mnt/860Evo/Projects/Citrine/Citrine-main/src/agents/agent_loop.py#L116) | Base cap on tool output before truncation. Dynamically scaled by context window utilization. |
-| `stream_flush_ms` | int | `150` | [StreamHandler](src/agents/streaming.py#L37) | Min interval (ms) between UI flushes during streaming. Lower = smoother but heavier. |
-| `stream_telemetry_interval` | int | `10` | [StreamHandler](src/agents/streaming.py#L38) | Every Nth chunk, recalculate tok/s during streaming. |
-| `block_python_network` | bool | `true` | [sys_ops.py](src/tools/builtin/sys_ops.py#L126) | Enable network sandboxing via `unshare -rn` for `run_python_snippet`. |
+| `turn_tool_budget` | int | `15` | [ReActAgent](src/agents/agent_loop.py) | Soft tool budget (UI-facing). Triggers convergence notice. |
+| `turn_hard_tool_budget` | int | `30` | [ReActAgent](src/agents/agent_loop.py) | Hard cutoff for tools. Defaults to `2×` soft budget. |
+| `turn_max_iterations` | int | `20` | [ReActAgent](src/agents/agent_loop.py) | Max ReAct loop round-trips per turn. Independent safety valve. |
+| `max_thinking_chars` | int | `8000` | [ReActAgent](src/agents/agent_loop.py) | Max chars preserved from thinking blocks in stuck-agent recovery. |
+| `max_tool_result_chars` | int | `12000` | [ReActAgent](src/agents/agent_loop.py) | Base cap on tool output before disk archival. |
+| `stream_flush_ms` | int | `150` | [StreamHandler](src/agents/streaming.py) | Min interval (ms) between UI flushes during streaming. |
+| `stream_telemetry_interval` | int | `10` | [StreamHandler](src/agents/streaming.py) | Recalculate tok/s every Nth chunk during streaming. |
+| `payload_token_threshold` | int | `2000` | [SessionLog](src/agents/session_log.py) | Token threshold where large user messages are auto-framed with `<context_document>`. |
+| `gap_annotation_threshold_seconds` | int | `900` | [turn_bootstrap.py](src/agents/turn_bootstrap.py) | Inactive wall-clock gap before annotating idle time to prevent tokenless time blindness. |
+| `timezone` | str | `"local"` | [turn_bootstrap.py](src/agents/turn_bootstrap.py) | Timezone format for timestamps shown to the agent (`local`, `utc`, or IANA name). |
+| `block_python_network` | bool | `true` | [sys_ops.py](src/tools/builtin/sys_ops.py) | Enable network sandboxing via `unshare -rn` for `run_python_snippet`. |
 
 ---
 

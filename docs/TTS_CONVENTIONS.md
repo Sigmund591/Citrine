@@ -13,41 +13,45 @@ The key design principle is **non-blocking speech**. The UI never waits for synt
 ## Architecture
 
 ```text
-src/core/
+src/audio/
 ├── tts_engine.py    ← KokoroTTS: singleton engine, queue management, thread lifecycle
 ├── tts_parser.py    ← sanitize_text(): 19-stage normalization pipeline + pronunciation dict
+├── tts_filter.py    ← TTSContentFilter: stateful code-fence filter for streaming chunks
+├── stt_engine.py    ← LocalSTT: lazy singleton manager for speech-to-text
+└── stt_server.py    ← Isolated daemon process running RealtimeSTT with Whisper
 
 src/agents/
-├── streaming.py     ← StreamHandler: real-time TTS buffering during streaming generation
-├── agent_loop.py    ← ReAct loop: TTS of final_answer tool call output
+├── streaming.py     ← StreamHandler: real-time TTS buffering and panel transitions
+└── agent_loop.py    ← ReAct loop: _speak() routing for final_answer and streaming callbacks
 
 main.py              ← Lifecycle: ALSA suppression, shutdown on exit, interrupt on Escape, murmur TTS
 
 .citrine/
 ├── config.yaml      ← tts: section (enabled, voice, speed, device, etc.)
-├── pronunciations.yaml ← User pronunciation overrides (respelling + IPA bracket notation)
+└── pronunciations.yaml ← User pronunciation overrides (respelling + IPA bracket notation)
 ```
 
 ### Data Flow
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│                              UI THREAD (async)                              │
+│                              CALLER THREADS (async)                          │
 │                                                                              │
 │  StreamHandler.stream_response()                                             │
-│      │  tts_buffer accumulates agent chunks                                  │
-│      │  on sentence boundary (\n\n) → clean_for_tts(buffer) → tts.speak()   │
+│      │  tts_buffer accumulates agent chunks via TTSContentFilter             │
+│      │  on panel transition or stream end → on_tts_speak(buffer)             │
 │      │                                                                       │
-│  ReActAgent (agent_loop.py)                                                  │
-│      │  on final_answer tool call → clean_for_tts(text) → tts.speak()     │
+│  ReActAgent._speak() (agent_loop.py)                                         │
+│      │  sanitize_text(text) → tts.speak_raw(clean_text)                      │
+│      │  invoked by on_tts_speak callback and _handle_final_answer            │
 │      │                                                                       │
 │  CitrineOS (main.py)                                                         │
-│      │  on murmur → tts.speak()                                              │
+│      │  on murmur → tts.speak(text)                                          │
 │      │  on Escape → tts.interrupt()                                          │
 │      │  on exit → tts.shutdown()                                             │
 └──────┬───────────────────────────────────────────────────────────────────────┘
        │
-       │ tts.speak(text) enqueues and returns immediately
+       │ tts.speak() / tts.speak_raw() enqueues and returns immediately
        ▼
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │                        WORKER THREAD ("TTS_Worker")                          │
@@ -86,12 +90,13 @@ TTS is invoked across four distinct modalities:
 
 | Call Site | File | When | What Gets Spoken |
 | :--- | :--- | :--- | :--- |
-| **Streaming buffer** | [streaming.py](src/agents/streaming.py) | On `\n\n` boundaries during streaming | Each paragraph as it arrives |
-| **Plain text response** | [agent_loop.py](src/agents/agent_loop.py) | On plain text terminal (no tool calls) | The complete agent message |
-| **`final_answer` response** | [agent_loop.py](src/agents/agent_loop.py) | On `final_answer` tool call | The complete agent message |
+| **Streaming agent chunks** | [streaming.py](src/agents/streaming.py) | Buffered through `TTSContentFilter`, flushed on panel transitions or stream end | Agent speech during reasoning & direct answers |
+| **`final_answer` response** | [agent_loop.py](src/agents/agent_loop.py) | In `_handle_final_answer` after tool completion | The deliverable final answer payload |
 | **Murmurs** | [main.py](main.py) | During idle murmur playback | Murmur content (if `murmurs.tts` enabled) |
 | **Web UI On-Demand** | [server.py](web/server.py) | On "Read" click via `POST /api/tts/stream` | Agent messages streamed sentence-by-sentence as NDJSON chunks |
 
+> [!NOTE]
+> When the agent generates a plain text response without calling tools, the speech is voiced in real-time as chunks stream through `StreamHandler`. The loop does *not* re-speak the plain text response at turn end, preventing double-playback. Conversely, `final_answer` content arrives inside a structured tool-call payload (which is not streamed as visible agent text), so `_handle_final_answer` explicitly routes it to `_speak()`.
 > [!IMPORTANT]
 > Both streaming and final-response paths run text through the same normalization pipeline (`sanitize_text()`), imported from [`tts_parser.py`](src/audio/tts_parser.py). There must be only **one** normalization pipeline. Never duplicate sanitization logic.
 
@@ -140,7 +145,7 @@ import time
 | Method | Thread Safety | Effect |
 | :--- | :--- | :--- |
 | `speak(text)` | ✅ Any thread | Sanitizes text, splits on `\n\n`, enqueues chunks. Clears any prior interrupt. |
-| `speak_raw(text)` | ✅ Any thread | Enqueues raw chunks directly, bypassing `sanitize_text()`. |
+| `speak_raw(text)` | ✅ Any thread | Enqueues raw chunks directly, bypassing `sanitize_text()`. Used when caller already ran `sanitize_text()` (e.g., `ReActAgent._speak()`) to eliminate double-normalization overhead. |
 | `flush()` | ✅ Any thread | Drains `text_queue` and `audio_queue`. Threads stay alive. |
 | `interrupt()` | ✅ Any thread | Sets interrupt flag, flushes queues, calls `sd.stop()`. Both worker and player immediately skip pending work. |
 | `shutdown()` | ✅ Any thread | Sets stop flag, flushes, joins threads, stops audio. Called once on app exit. |
@@ -156,7 +161,7 @@ Heavy dependencies (`torch`, `numpy`, `sounddevice`, `kokoro`) are imported **in
 3. **ALSA isolation**: `sounddevice` probes audio devices on import. Doing this on a background thread prevents ALSA error messages from corrupting the Textual rendering.
 
 > [!NOTE]
-> The `ctypes` ALSA error handler mute in `main.py` (lines 19-40) intercepts C-level ALSA log messages before they reach stderr. This is necessary because `sounddevice`/PortAudio emit chatty warnings about missing audio configs that would corrupt the TUI display. The mute is applied at process startup before any audio library is loaded.
+> The `ctypes` ALSA error handler mute in [`src/core/boot.py`](src/core/boot.py) (`setup_environment()`, invoked at the very top of `main.py`) intercepts C-level ALSA log messages before they reach stderr. This is necessary because `sounddevice`/PortAudio emit chatty warnings about missing audio configs that would corrupt the TUI display. The mute is applied at process startup before any audio library is loaded.
 
 ### Interrupt Mechanism
 
@@ -172,7 +177,7 @@ When a new `speak()` call arrives, it clears `_interrupt_event`, allowing speech
 
 ---
 
-## The Normalization Pipeline ([tts_parser.py](src/core/tts_parser.py))
+## The Normalization Pipeline ([tts_parser.py](src/audio/tts_parser.py))
 
 ### Why Normalization Matters
 
@@ -329,85 +334,113 @@ The dictionary is organized into semantic groups with comments:
 
 ## Streaming TTS Integration ([streaming.py](src/agents/streaming.py))
 
-### The TTS Buffer
+### The TTS Buffer and Filtering
 
-During streaming generation, `StreamHandler.stream_response()` maintains a `tts_buffer` that accumulates agent text chunks. The buffer is flushed to `tts.speak()` on sentence boundaries:
+During streaming generation, `StreamHandler.stream_response()` maintains an instance of `TTSContentFilter` ([tts_filter.py](src/audio/tts_filter.py)) and an internal `tts_buffer: str = ""`. For every streaming chunk categorized as `agent`, the text is filtered and appended:
 
-```text
-Stream chunk 1: "The daemon process "     → tts_buffer = "The daemon process "
-Stream chunk 2: "uses PyTorch.\n\n"       → tts_buffer flushed: speak("The daemon process uses PyTorch.")
-Stream chunk 3: "It runs on "             → tts_buffer = "It runs on "
-Stream chunk 4: "the CPU."               → tts_buffer = "It runs on the CPU."
-Stream ends                               → tts_buffer flushed: speak("It runs on the CPU.")
+```python
+tts_buffer += tts_filter.filter(text)
 ```
 
-The flush triggers are:
+The buffer is flushed to the `on_tts_speak` callback under two conditions:
 
-1. **Paragraph boundary** (`\n\n`): When a double newline is detected in the chunk stream.
-2. **Stream end**: When the async generator finishes, any remaining buffer content is flushed.
+1. **Panel transitions / mode switches**: When `kind != current_kind` and the previous panel was `agent`, any buffered commentary is dispatched:
+   ```python
+   if current_kind == "agent" and tts_buffer.strip():
+       if self.on_tts_speak:
+           self.on_tts_speak(tts_buffer)
+       tts_buffer = ""
+   ```
+2. **Stream completion**: When the async generator finishes, any remaining buffered text is flushed before finalizing the panel.
 
-### Code Block Handling
+In `ReActAgent` ([agent_loop.py](src/agents/agent_loop.py)), `on_tts_speak` routes to `self._speak(text)`. This helper sanitizes the accumulated text via `sanitize_text(text)` and pushes it directly into `tts.speak_raw(clean_text)`.
 
-The streaming buffer tracks `in_code_block` state by counting ` ``` ` fence markers:
+### Code Block Handling ([tts_filter.py](src/audio/tts_filter.py))
+
+Code syntax should never be read aloud verbatim. `TTSContentFilter` tracks fenced code block boundaries across streamed chunks by counting ` ``` ` markdown fences:
 
 ```python
 fence_count = text.count("```")
-for _ in range(fence_count):
-    in_code_block = not in_code_block
+if fence_count > 0:
+    for _ in range(fence_count):
+        if not self.in_code_block:
+            out += " Code snippet provided. "
+        self.in_code_block = not self.in_code_block
+
+if not self.in_code_block and "```" not in text:
+    out += text
 ```
 
-When inside a code block, text is **not** appended to the TTS buffer. Instead, when the code block closes, the buffer receives `" Code snippet provided. "` — a spoken placeholder.
-
-> [!NOTE]
-> The fence-count approach was adopted because a single streaming chunk can contain both the opening and closing ``` of a short code block. The old `not in_code_block` toggle would flip twice and end up in the wrong state.
+- When an opening code fence appears (`not self.in_code_block`), the filter replaces it with `" Code snippet provided. "` and toggles `in_code_block = True`.
+- While `in_code_block` is `True`, code body text is dropped from the TTS buffer.
+- When the closing fence arrives, `in_code_block` flips back to `False`, allowing regular text that follows to resume voicing.
+- The counting loop cleanly handles chunks containing multiple backtick fences (e.g., short inline code blocks within a single chunk).
 
 ---
 
 ## Lifecycle Integration ([main.py](main.py))
 
-### Startup: ALSA Error Suppression
+### Startup: ALSA Error Suppression ([boot.py](src/core/boot.py))
 
 ```python
 import ctypes
 ERROR_HANDLER_FUNC = ctypes.CFUNCTYPE(None, ctypes.c_char_p, ctypes.c_int, ...)
-def _null_handler(filename, line, function, err, fmt): pass
+def py_error_handler(filename, line, function, _err, _fmt): pass
+_c_error_handler = ERROR_HANDLER_FUNC(py_error_handler)
 asound = ctypes.cdll.LoadLibrary("libasound.so.2")
-asound.snd_lib_error_set_handler(ERROR_HANDLER_FUNC(_null_handler))
+asound.snd_lib_error_set_handler(_c_error_handler)
 ```
 
-This runs at import time (before Textual starts) and intercepts ALSA's C-level error handler. Without it, `sounddevice`/PortAudio emit messages like `"ALSA lib pcm_dsnoop.c:518:(snd_pcm_dsnoop_open) unable to open slave"` directly to stderr, corrupting the TUI display.
+This runs inside `setup_environment()` in [`src/core/boot.py`](src/core/boot.py) at process startup, before Textual mounts and before any audio library is loaded. Without it, `sounddevice`/PortAudio emit chatty C-level diagnostics (e.g., `"ALSA lib pcm_dsnoop.c:... unable to open slave"`) directly to `stderr`, corrupting the TUI display.
 
-The handler is a no-op function — it receives and silently discards all ALSA diagnostics.
+The handler is a no-op function that silently intercepts all C-level ALSA diagnostics.
 
 ### Abort: `action_abort()`
 
 ```python
-async def action_abort(self) -> None:
-    tts.interrupt()
-    # ... cancel agent task, update UI ...
+def action_abort(self) -> None:
+    if self._active_worker and not self._active_worker.is_cancelled:
+        self._active_worker.cancel()
+        self._active_worker = None
+        self._active_stream = None
+        tts.interrupt()
+        # ... update status, notify UI ...
 ```
 
-The first thing `action_abort` does is call `tts.interrupt()`. This ensures audio stops before the agent loop cancellation (which may take a moment due to async task cleanup). The user experiences immediate silence on Escape.
+When the user presses `Escape` or triggers abort, `action_abort()` immediately invokes `tts.interrupt()`. This drains both `text_queue` and `audio_queue` and calls `sounddevice.stop()` for instant hardware silence.
 
-### Exit: `_shutdown_hook()`
+### Exit: Shutdown Hook
 
 ```python
-from src.audio.tts_engine import tts
-tts.shutdown()
+try:
+    tts.shutdown()
+except Exception as e:
+    logger.error(f"Failed to cleanly shutdown TTS: {e}")
 ```
 
-Called during Textual's `on_unmount` or exit sequence. Joins both TTS threads (2-second timeout each) and stops any in-progress audio. The daemon threads would be killed automatically on process exit, but `shutdown()` ensures clean queue drainage first.
+Executed during Textual's teardown in `on_unmount()` and `action_quit()`. Sets the stop event, flushes pending queues, joins worker and player threads (2-second timeout), and stops audio output cleanly.
 
-### Murmurs
+### Replay: `action_read_last()`
+
+```python
+def action_read_last(self) -> None:
+    for event in reversed(self.session_log.events):
+        if event.kind == "assistant":
+            tts.speak(event.content or "")
+            break
+```
+
+The user can press `r` in the TUI to re-read the last assistant response. This passes the assistant's message text to `tts.speak()`, which sanitizes and queues it for speech.
+
+### Murmurs ([murmur_controller.py](src/ui/controllers/murmur_controller.py))
 
 ```python
 config_tts = citrine_config.get("murmurs.tts", False)
-env_tts = os.environ.get("CITRINE_MURMUR_TTS", "false").lower() == "true"
-if config_tts or env_tts:
+if config_tts:
     tts.speak(clean_text)
 ```
 
-Idle murmurs (ambient thoughts displayed when the user is inactive) can optionally be spoken aloud. This is gated by both config and environment variable, defaulting to off.
+Ambient murmurs displayed when the user is idle can optionally be spoken aloud. Managed by `MurmurController.check_ambient()`, this is gated by `murmurs.tts` in `.citrine/config.yaml` (default `false`).
 
 ---
 
@@ -479,18 +512,20 @@ Normalization runs synchronously inside `speak()` (on the calling thread) rather
 - **Fail-fast**: If normalization crashes on unexpected input, the error surfaces at the call site (streaming handler or agent loop), not in a background thread where it would be silently logged.
 - **Performance**: `sanitize_text()` is fast (~0.1ms per call, all precompiled regex). Moving it off-thread would add complexity for no meaningful benefit.
 
-### Why Not Use a Sentence Tokenizer for Streaming
+### Paragraph Splitting for TUI vs. Sentence Splitting for Web On-Demand
 
-The streaming TTS buffer flushes on `\n\n` (paragraph boundaries) rather than sentence-ending punctuation (`.`, `!`, `?`). This is because:
+For live TUI playback, `tts.speak()` and `speak_raw()` split on paragraph boundaries (`\n\n+`) rather than individual sentence punctuation (`.`, `!`, `?`). This is because:
 
 - LLMs frequently emit periods mid-sentence in streaming (e.g., `Dr. Smith`, `vs. the`, `e.g. this`).
-- The abbreviation expansion in `sanitize_text()` handles some of these, but not all edge cases.
-- Paragraph boundaries are unambiguous — LLMs always use `\n\n` between distinct ideas.
-- Longer TTS chunks produce better prosody than single sentences because Kokoro can model cross-sentence intonation.
+- While abbreviation expansion in `sanitize_text()` handles common patterns, mid-stream sentence segmentation can still fragment words.
+- Paragraph boundaries are structurally unambiguous — LLMs consistently use `\n\n` between complete ideas.
+- Longer multi-sentence chunks produce noticeably superior prosody because Kokoro's neural model can plan pitch and intonation across natural phrase structures.
+
+In contrast, Web UI on-demand streaming (`iter_synthesize_wav`) uses regex sentence splitting (`r"(?<=[.!?;:])\s+|\n+"`) specifically to minimize time-to-first-chunk (~350–400ms) over HTTP chunked streaming, prioritizing immediate playback latency for web clients.
 
 ### Why ALSA Suppression Uses ctypes Instead of `stderr` Redirect
 
-Python-level `stderr` redirects (e.g., `contextlib.redirect_stderr`) don't catch C-level output. ALSA's error messages are emitted by `libasound.so` directly via C `fprintf(stderr, ...)`. The only way to intercept them is to install a custom error handler at the C level using `ctypes.cdll.LoadLibrary("libasound.so.2")`.
+Python-level `stderr` redirects (e.g., `contextlib.redirect_stderr`) don't catch C-level output. ALSA's error messages are emitted by `libasound.so` directly via C `fprintf(stderr, ...)`. The only way to intercept them is to install a custom error handler at the C level using `ctypes.cdll.LoadLibrary("libasound.so.2")`, implemented centrally in `src/core/boot.py` before any audio subsystem loads.
 
 ---
 
