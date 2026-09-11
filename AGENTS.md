@@ -153,4 +153,3 @@ Keep modules cohesive: one clear purpose per file, stated in its one-line `# Pur
 **Rule:** If you need logic that a module's header says it "does NOT own," put it in the module that *does* own it — or create a new module with its own boundary header. Do not inline cross-concern logic to avoid adding a dependency.
 
 </architecture_guardrails>
-

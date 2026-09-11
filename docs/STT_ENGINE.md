@@ -104,6 +104,7 @@ If the `[voice]` extras are not installed, STT is cleanly disabled without raisi
 ### 4. Graceful Shutdown
 
 When Citrine exits (via `action_exit_app()` in `main.py`):
+
 - `get_stt().shutdown()` sends `QUIT\n` to the daemon process.
 - The manager waits up to 5.0 seconds for the process to exit cleanly (`process.wait(timeout=5.0)`).
 - If the subprocess fails to terminate within the timeout, `process.kill()` issues a `SIGKILL` backstop.

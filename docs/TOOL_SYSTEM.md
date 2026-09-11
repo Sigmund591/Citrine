@@ -111,6 +111,7 @@ def _clean_schema(schema: Any, is_root: bool = False, defs: dict | None = None) 
 ```
 
 The minification engine performs five key transformations:
+
 1. **Metadata Stripping:** Discards framework bloat: `title`, `default`, and `$defs` metadata.
 2. **Root Simplification:** Drops redundant top-level `type: "object"`.
 3. **Reference Inlining:** Resolves internal `$ref` pointers directly against the root `$defs` dictionary, eliminating indirection.
@@ -118,6 +119,7 @@ The minification engine performs five key transformations:
 5. **Recursive Normalization:** Cleans nested object properties and list schemas recursively.
 
 Active tool filtering ensures only currently authorized tools are emitted:
+
 ```python
 active_tools = (self.unlocked_tools - self.disabled_tools) | {"final_answer"}
 ```

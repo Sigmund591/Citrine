@@ -171,6 +171,7 @@ def _think_kwarg(self, request: KernelRequest) -> bool | None:
 ```
 
 Different backends and local inference servers accept different parameters for reasoning channels. `_think_kwarg()` provides a 3-state resolution:
+
 - **`True`**: Thinking is explicitly enabled for this request.
 - **`False`**: The configured model is thinking-capable (`enable_model_thinking: true`), but this request deliberately turns thinking OFF (e.g., during stranded-agent recovery or terminal budget convergence). This forcibly prevents reasoning models from burying apologies inside thoughts.
 - **`None`**: Thinking is not configured or not applicable, preventing parameter injection errors on standard models that reject thinking flags.
@@ -317,6 +318,7 @@ def sanitize_json_arguments(tool_calls: List[dict]) -> List[dict]:
 ```
 
 Before dispatching tools, every tool call's `function.arguments` is validated:
+
 - Ensures arguments are parseable JSON.
 - If malformed (e.g. unescaped newlines or syntax errors from small models), replaces `arguments` with `"{}"` and attaches `_citrine_error` to the call dictionary.
 - The dispatch loop in `ReActAgent` surfaces this error clearly to the model without crashing LiteLLM or Python on subsequent iterations.

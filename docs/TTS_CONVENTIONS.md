@@ -345,12 +345,14 @@ tts_buffer += tts_filter.filter(text)
 The buffer is flushed to the `on_tts_speak` callback under two conditions:
 
 1. **Panel transitions / mode switches**: When `kind != current_kind` and the previous panel was `agent`, any buffered commentary is dispatched:
+
    ```python
    if current_kind == "agent" and tts_buffer.strip():
        if self.on_tts_speak:
            self.on_tts_speak(tts_buffer)
        tts_buffer = ""
    ```
+
 2. **Stream completion**: When the async generator finishes, any remaining buffered text is flushed before finalizing the panel.
 
 In `ReActAgent` ([agent_loop.py](src/agents/agent_loop.py)), `on_tts_speak` routes to `self._speak(text)`. This helper sanitizes the accumulated text via `sanitize_text(text)` and pushes it directly into `tts.speak_raw(clean_text)`.

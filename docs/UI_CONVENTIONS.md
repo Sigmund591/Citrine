@@ -32,8 +32,8 @@ Application-level shortcuts are declared in the `BINDINGS` list on `CitrineOS` i
 | `ctrl+y` | `copy_last` | Copy last agent response to clipboard | `priority=True, show=True` |
 | `ctrl+r` | `read_last` | Read last agent response aloud via TTS | `priority=True, show=True` |
 | `pageup` | `scroll_up` | Scroll timeline up one page | `show=True` |
-| `pagedown`| `scroll_down` | Scroll timeline down one page | `show=True` |
-| `end` | `jump_to_bottom`| Jump to latest message in timeline | `show=True` |
+| `pagedown` | `scroll_down` | Scroll timeline down one page | `show=True` |
+| `end` | `jump_to_bottom` | Jump to latest message in timeline | `show=True` |
 
 > [!IMPORTANT]
 > **Binding Priorities & Visibility:**
@@ -91,8 +91,9 @@ The [`AgentMessage`](file:///mnt/970_Evo/Projects/Citrine/src/ui/widgets/message
 ### `ThinkingMessage` Debounced Reasoning
 
 The [`ThinkingMessage`](file:///mnt/970_Evo/Projects/Citrine/src/ui/widgets/messages.py#L163) widget renders reasoning traces:
+
 - **Debounced Flush:** Chunks are buffered in memory and flushed to the screen every 100ms (`_FLUSH_MS = 100`) via a timer, avoiding per-token re-render overhead.
-- **Active Reasoning Indicator:** Displays a live trailing block cursor (` ▊`) during generation.
+- **Active Reasoning Indicator:** Displays a live trailing block cursor (`▊`) during generation.
 - **Collapse on Finalize:** Upon completion, the timer stops, the cursor is removed, the panel auto-collapses (`expanded = False`), and header metadata is updated with character count and elapsed seconds (e.g., `(2,410 chars · 3.2s)`).
 - **Interactive Expansion:** Can be toggled at any time by clicking the header or pressing `Enter` / `Space` when focused.
 
@@ -201,6 +202,7 @@ AgentMessage (pre-rendered final response with fade-in)
 ## 15. Boot Dashboard & Initial View
 
 On application launch before any prompts are submitted:
+
 - [`DashboardWidget`](file:///mnt/970_Evo/Projects/Citrine/src/ui/widgets/banner.py) mounts on `#chat-timeline`.
 - Displays ASCII banner art, active model configuration, workspace root, pending session ID, and keyboard shortcuts table.
 - Cleared automatically on the user's first prompt submission.
@@ -208,7 +210,7 @@ On application launch before any prompts are submitted:
 ## 16. Throttled Scrolling & Viewport Discipline
 
 All timeline scrolling is centralized in `MessageHandlersMixin._throttled_scroll(force: bool)`:
+
 - **Monotonic Rate-Limiting:** Debounced to 250ms during rapid stream chunk appending to eliminate UI stutter and CPU churn.
 - **Force Overrides:** Major lifecycle events (stream begin, terminal output, final turn response) pass `force=True` to immediately scroll to the bottom.
 - **User Scroll-Up Protection:** If the user scrolls up (`_user_scrolled_up = True`), non-forced automated scrolling is suppressed so reading is never interrupted.
-

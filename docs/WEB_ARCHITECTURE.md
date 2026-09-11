@@ -136,6 +136,7 @@ Coordinates HTTP REST endpoints, WebSocket connections, Kokoro TTS pipelines, an
 #### WebSocket Route (`/ws`)
 
 Accepts connections with optional `?session_id=` query parameter:
+
 1. **Handshake**: Initializes a [`WebSession`](file:///mnt/970_Evo/Projects/Citrine/web/session.py) and emits a `session_init` payload containing the session ID, active model, command list, memory metrics, tools, skills, and disabled capability lists.
 2. **Concurrent Workers**:
    - `_drainer`: Background task that continuously awaits `session.bridge.drain()` and forwards JSON frames to the browser. Flushes remaining events via `drain_nowait()` on cancellation.
@@ -228,6 +229,7 @@ web/frontend/src/
 ### State Machine (`reducer.ts`)
 
 State management is centralized in `sessionReducer`:
+
 - **Immutability & Turn Scoping**: Events are mapped into the active turn or append new turns when `turn_start` fires.
 - **WorkGroup Lifecycle**: Intermediate blocks (`thinking`, `agent`, `tool`, `notice`, `directory_tree`) accumulate within `turn.workGroup.blocks`. When `turn_response` arrives, the work group is finalized and auto-collapsed, presenting the polished agent response cleanly.
 - **Capability Synchronization**: Actions like `SET_CAPABILITIES`, `TOGGLE_TOOL`, and `TOGGLE_SKILL` keep client toggle states aligned with backend registries.
@@ -235,6 +237,7 @@ State management is centralized in `sessionReducer`:
 ### Streaming Web Audio TTS Pipeline (`AgentMessage.tsx`)
 
 When the user clicks the "Read" audio button on an agent response:
+
 1. **AudioContext Initialization**: Resumes or initializes browser `AudioContext` on user gesture.
 2. **NDJSON Chunk Fetch**: Initiates a `POST` request to `/api/tts/stream` with `{ "text": content }` using an `AbortController`.
 3. **Queue Scheduling**:

@@ -171,10 +171,12 @@ The agent accesses historical sessions using three dedicated tools:
 
 1. **[`search_past_sessions(query)`](src/tools/builtin/memory_ops.py)**:
    Performs a full-text search against `turns_fts` using SQLite's BM25 ranking and returns bracket-delimited match snippets:
+
    ```sql
    SELECT turn_id, timestamp, snippet(turns_fts, -1, '[', ']', '...', 64) as snippet
    FROM turns_fts WHERE turns_fts MATCH ? ORDER BY rank LIMIT ?;
    ```
+
    The result count is bounded by `memory.session_search_limit` (default: 5).
 
 2. **[`list_past_sessions(limit)`](src/tools/builtin/memory_ops.py)**:
@@ -251,4 +253,3 @@ def consolidate(self) -> None:
 2. **Missing OKF `type` in frontmatter**: Documents lacking a `type` field will not receive badge annotations in `MEMORY.md` and will be flagged by `validate_okf_conformance()`.
 3. **Exceeding `user_profile_max_chars`**: Do not dump arbitrary text into `USER.md`. Keep entries concise, objective, and atomic.
 4. **Expecting automatic memory injection**: Beyond `USER.md` and `MEMORY.md` index routing, Citrine does not auto-inject domain concept contents into turns. The agent must explicitly call `read_file` on matching documents discovered in `MEMORY.md`.
-

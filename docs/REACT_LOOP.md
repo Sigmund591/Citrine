@@ -118,6 +118,7 @@ Every user message initiates a **turn**. A turn is the full lifecycle from user 
 ### Phase 3: Finalization
 
 In the `finally` block of `execute_turn`:
+
 1. `scribe.write_turn(setup.turn_dir, setup.turn_id, user_goal, session_log)` writes the turn transcript and logs history to SQLite FTS5 table `turns_fts`.
 2. `scribe.rebuild_index()` runs asynchronously to refresh `MEMORY.md` with any domain notes or concepts created during the turn.
 3. `telemetry.emit("TURN_END")` closes the turn instrumentation span.
@@ -159,18 +160,22 @@ Before every LLM call, `SessionLog.to_request()` builds a fresh request payload 
 Before generating, the loop checks budget limits:
 
 - **Soft Budget Warning (Convergence)**: When `budget.soft_exhausted` is reached (`tools_used >= soft_limit`, default 15), if not previously warned, a notice is injected:
+
   ```xml
   <system_notice>
   You have used {tools_used} of ~{soft_limit} expected tools; begin converging.
   </system_notice>
   ```
+
 - **Hard Budget Cutoff (Termination Guarantee)**: When `budget.is_exhausted(iteration)` is reached (`iteration >= max_iterations - 1` or `tools_used >= hard_limit`, default 30):
   - Injects terminal notice:
+
     ```xml
     <system_notice>
     ABSOLUTE TOOL BUDGET OR MAX ITERATIONS REACHED. You may NOT call any more tools. Respond to the user NOW using ONLY the information you have already gathered.
     </system_notice>
     ```
+
   - `tools` is set to `None` in the `KernelRequest`, structurally preventing further tool calls.
   - `enable_thinking` is forced to `False` so the final answer cannot be buried inside an unparsed reasoning block.
   - UI status updates to "Finalizing".
@@ -238,6 +243,7 @@ When tool calls are returned and the hard budget is not blown:
 
 6. **Error Notice Injection**:
    - If any tool returned an error (`[TOOL ERROR]` or `[ERROR]`), injects:
+
      ```bash
      TOOL EXECUTION FAILED. One or more tools returned an error. Think carefully about WHY it failed. If it was a simple typo or syntax error, correct your arguments and try again. If the tool is the wrong approach entirely, attempt a different strategy.
      ```
@@ -253,9 +259,11 @@ A per-turn `StagnationDetector` compares tool calls across iterations to prevent
   *(Digits in the first 500 characters of the result are stripped so that line numbers, timestamps, or counters do not disguise identical loop outcomes.)*
 - Tracks signature sets across a sliding window of 4 iterations (`window_size = 4`).
 - If an identical signature set repeats consecutively $\ge$ `repeat_intercept_threshold` (default 2), a `<system_notice>` is injected:
+
   ```bash
   STAGNANT LOOP DETECTED: You executed the exact same sequence of tools {N+1} times consecutively, and the outputs were IDENTICAL every time...
   ```
+
   The counter resets after injection to allow course correction.
 
 ### 6. Stuck-Agent Recovery & Think Lobotomy
