@@ -1,12 +1,12 @@
 # Citrine Web Architecture
 
-This document details the architecture, design conventions, event protocol, and frontend implementation of Citrine's Web Interface subsystem ([`web/`](file:///mnt/970_Evo/Projects/Citrine/web/) and [`web/frontend/`](file:///mnt/970_Evo/Projects/Citrine/web/frontend/)). It serves as the primary technical reference for maintaining and extending the browser interface.
+This document details the architecture, design conventions, event protocol, and frontend implementation of Citrine's Web Interface subsystem ([`web/`](web/) and [`web/frontend/`](web/frontend/)). It serves as the primary technical reference for maintaining and extending the browser interface.
 
 ---
 
 ## 1. System Overview & Boundaries
 
-Citrine's web subsystem provides a high-performance, browser-based user interface that functions as an alternative or companion to the Textual terminal UI ([`CitrineOS`](file:///mnt/970_Evo/Projects/Citrine/main.py)), offering full feature parity for agentic ReAct workflows.
+Citrine's web subsystem provides a high-performance, browser-based user interface that functions as an alternative or companion to the Textual terminal UI ([`CitrineOS`](main.py)), offering full feature parity for agentic ReAct workflows.
 
 ```mermaid
 graph TD
@@ -47,22 +47,22 @@ graph TD
 
 ### Clean Layering & Zero Core Modifications
 
-- **Protocol Adherence**: The agent loop communicates exclusively through the [`AgentUIBridge`](file:///mnt/970_Evo/Projects/Citrine/src/agents/interfaces.py) protocol. Core agent logic ([`ReActAgent`](file:///mnt/970_Evo/Projects/Citrine/src/agents/agent_loop.py), [`StreamHandler`](file:///mnt/970_Evo/Projects/Citrine/src/agents/stream_handler.py), [`KernelAdapter`](file:///mnt/970_Evo/Projects/Citrine/src/kernel/kernel_adapter.py)) remains 100% untouched and unaware of whether it is driving a terminal or a web browser.
-- **Import Boundary**: The [`web/`](file:///mnt/970_Evo/Projects/Citrine/web/) package resides at the workspace root, preserving the layered architecture boundaries enforced by `import-linter` for `src/`.
-- **Concurrency Model**: While the TUI runs a single session per terminal process, the web backend supports concurrent independent sessions (one per browser tab / connection) via [`WebSession`](file:///mnt/970_Evo/Projects/Citrine/web/session.py) instances.
-- **Thread Safety**: Unlike Textual where the agent loop runs inside an OS thread (`@work(thread=True)`) requiring `call_from_thread()`, web sessions execute within native asyncio tasks. The [`WebUIBridge`](file:///mnt/970_Evo/Projects/Citrine/web/bridge.py) uses a standard non-blocking `asyncio.Queue` (`put_nowait`) to bridge the agent loop and the WebSocket drainer.
+- **Protocol Adherence**: The agent loop communicates exclusively through the [`AgentUIBridge`](src/agents/interfaces.py) protocol. Core agent logic ([`ReActAgent`](src/agents/agent_loop.py), [`StreamHandler`](src/agents/stream_handler.py), [`KernelAdapter`](src/kernel/kernel_adapter.py)) remains 100% untouched and unaware of whether it is driving a terminal or a web browser.
+- **Import Boundary**: The [`web/`](web/) package resides at the workspace root, preserving the layered architecture boundaries enforced by `import-linter` for `src/`.
+- **Concurrency Model**: While the TUI runs a single session per terminal process, the web backend supports concurrent independent sessions (one per browser tab / connection) via [`WebSession`](web/session.py) instances.
+- **Thread Safety**: Unlike Textual where the agent loop runs inside an OS thread (`@work(thread=True)`) requiring `call_from_thread()`, web sessions execute within native asyncio tasks. The [`WebUIBridge`](web/bridge.py) uses a standard non-blocking `asyncio.Queue` (`put_nowait`) to bridge the agent loop and the WebSocket drainer.
 
 ---
 
 ## 2. Backend Architecture (`web/`)
 
-The backend is organized into three core modules under [`web/`](file:///mnt/970_Evo/Projects/Citrine/web/):
+The backend is organized into three core modules under [`web/`](web/):
 
 ### `web/bridge.py` — `WebUIBridge`
 
-Implements the [`AgentUIBridge`](file:///mnt/970_Evo/Projects/Citrine/src/agents/interfaces.py) protocol by transforming every semantic UI lifecycle method into a serialized JSON event dictionary pushed into an `asyncio.Queue`:
+Implements the [`AgentUIBridge`](src/agents/interfaces.py) protocol by transforming every semantic UI lifecycle method into a serialized JSON event dictionary pushed into an `asyncio.Queue`:
 
-- **Non-blocking Synchronous Puts**: Calls use `self._queue.put_nowait(...)`, ensuring synchronous callbacks in [`StreamHandler`](file:///mnt/970_Evo/Projects/Citrine/src/agents/stream_handler.py) and [`ReActAgent`](file:///mnt/970_Evo/Projects/Citrine/src/agents/agent_loop.py) never block the execution loop.
+- **Non-blocking Synchronous Puts**: Calls use `self._queue.put_nowait(...)`, ensuring synchronous callbacks in [`StreamHandler`](src/agents/stream_handler.py) and [`ReActAgent`](src/agents/agent_loop.py) never block the execution loop.
 - **Dual Queue Draining**: Exposes `await drain()` (async blocking wait for the WebSocket worker) and `drain_nowait()` (sync non-blocking poll to flush leftover events on task cancellation or disconnect).
 - **Status Context Manager**: Provides `status(msg)` context manager capturing `_prev_status` and restoring the prior status state on exit, mirroring the TUI's state stack.
 - **Protocol Method Mapping**:
@@ -88,7 +88,7 @@ Implements the [`AgentUIBridge`](file:///mnt/970_Evo/Projects/Citrine/src/agents
 
 Encapsulates runtime state for an individual browser connection:
 
-- **Isolated Runtime Stack**: Manages per-session instances of [`KernelAdapter`](file:///mnt/970_Evo/Projects/Citrine/src/kernel/kernel_adapter.py), [`PromptBuilder`](file:///mnt/970_Evo/Projects/Citrine/src/kernel/prompt_builder.py), [`SessionLog`](file:///mnt/970_Evo/Projects/Citrine/src/agents/session_log.py), [`MemoryScribe`](file:///mnt/970_Evo/Projects/Citrine/src/memory/memory_scribe.py), [`ToolExecutor`](file:///mnt/970_Evo/Projects/Citrine/src/tools/tool_executor.py), and [`ReActAgent`](file:///mnt/970_Evo/Projects/Citrine/src/agents/agent_loop.py) (with `enable_tts=False`).
+- **Isolated Runtime Stack**: Manages per-session instances of [`KernelAdapter`](src/kernel/kernel_adapter.py), [`PromptBuilder`](src/kernel/prompt_builder.py), [`SessionLog`](src/agents/session_log.py), [`MemoryScribe`](src/memory/memory_scribe.py), [`ToolExecutor`](src/tools/tool_executor.py), and [`ReActAgent`](src/agents/agent_loop.py) (with `enable_tts=False`).
 - **Capability Management**:
   - `toggle_tool(name, enabled)`: Enables or disables specific tools per session. Enforces strict `final_answer` permanent immunity (cannot be disabled).
   - `toggle_all_tools(enabled)`: Bulk enables/disables tools while preserving `final_answer`.
@@ -137,7 +137,7 @@ Coordinates HTTP REST endpoints, WebSocket connections, Kokoro TTS pipelines, an
 
 Accepts connections with optional `?session_id=` query parameter:
 
-1. **Handshake**: Initializes a [`WebSession`](file:///mnt/970_Evo/Projects/Citrine/web/session.py) and emits a `session_init` payload containing the session ID, active model, command list, memory metrics, tools, skills, and disabled capability lists.
+1. **Handshake**: Initializes a [`WebSession`](web/session.py) and emits a `session_init` payload containing the session ID, active model, command list, memory metrics, tools, skills, and disabled capability lists.
 2. **Concurrent Workers**:
    - `_drainer`: Background task that continuously awaits `session.bridge.drain()` and forwards JSON frames to the browser. Flushes remaining events via `drain_nowait()` on cancellation.
    - `_reader`: Message loop listening for incoming client frames (`user_message`, `command`, `abort`, `select_model`, `toggle_tool`, `toggle_all_tools`, `toggle_skill`, `toggle_all_skills`).
@@ -249,7 +249,7 @@ When the user clicks the "Read" audio button on an agent response:
 
 ### Design System & Tokyo Night Palette
 
-The frontend ports the semantic palette from [`src/ui/theme.py`](file:///mnt/970_Evo/Projects/Citrine/src/ui/theme.py) into Tailwind tokens:
+The frontend ports the semantic palette from [`src/ui/theme.py`](src/ui/theme.py) into Tailwind tokens:
 
 - **Backgrounds**: `bg` (`#1a1b26`), `surface` (`#24283b`), `surface-elevated` (`#292e42`), `surface-dim` (`#1f2335`)
 - **Accents**: `primary` (`#7aa2f7`), `accent` (`#bb9af7`), `cyan` (`#7dcfff`)
@@ -269,9 +269,9 @@ The FastAPI server hosts the compiled static bundle directly:
 cd web/frontend
 npm install
 npm run build
+cd ../..
 
 # 2. Start the web server from workspace root
-cd /mnt/970_Evo/Projects/Citrine
 PYTHONPATH=. .venv/bin/python -m web
 ```
 
@@ -282,12 +282,11 @@ The interface is served at **`http://127.0.0.1:8000`**.
 For rapid frontend development with instant HMR:
 
 ```bash
-# Terminal 1: Start backend
-cd /mnt/970_Evo/Projects/Citrine
+# Terminal 1: Start backend (from workspace root)
 PYTHONPATH=. .venv/bin/python -m web
 
 # Terminal 2: Start Vite dev server
-cd /mnt/970_Evo/Projects/Citrine/web/frontend
+cd web/frontend
 npm run dev
 ```
 

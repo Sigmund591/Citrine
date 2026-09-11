@@ -69,7 +69,7 @@ Prompt caching is a critical latency and cost optimization. In Citrine, `PromptB
 
 By placing the frequently changing `scratchpad.yaml` and mode blocks at the absolute end, Citrine preserves the prefix cache for the heavy invariants.
 
-Prompt configurations and mode definitions live in [`.citrine/prompts/os_prompts_config.yaml`](file:///mnt/970_Evo/Projects/Citrine/.citrine/prompts/os_prompts_config.yaml). Success criteria carries the terminal-contract guarantee (the model must be explicitly instructed to use `final_answer`), so `PromptBuilder` provides hard-coded fallbacks (`_DEFAULT_SUCCESS_CRITERIA` and `_DEFAULT_SUCCESS_CRITERIA_CHAT`) if `os_prompts_config.yaml` is missing or unreadable (see `tests/kernel/test_terminal_contract.py`). All other components are optional and gracefully omitted if their files cannot be read.
+Prompt configurations and mode definitions live in [`.citrine/prompts/os_prompts_config.yaml`](.citrine/prompts/os_prompts_config.yaml). Success criteria carries the terminal-contract guarantee (the model must be explicitly instructed to use `final_answer`), so `PromptBuilder` provides hard-coded fallbacks (`_DEFAULT_SUCCESS_CRITERIA` and `_DEFAULT_SUCCESS_CRITERIA_CHAT`) if `os_prompts_config.yaml` is missing or unreadable (see `tests/kernel/test_terminal_contract.py`). All other components are optional and gracefully omitted if their files cannot be read.
 
 ### Context Compaction & Dynamic Retrieval
 

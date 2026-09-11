@@ -26,16 +26,16 @@ To efficiently work in this repository, you should proactively load the followin
 
 Always verify system behavior before making assumptions. If you need deep architectural context to complete a task, read these reference files:
 
-- **Prompting Conventions:** [`docs/PROMPT_ARCHITECTURE.md`](file:///mnt/970_Evo/Projects/Citrine/docs/PROMPT_ARCHITECTURE.md) (Read for "Less is More" and XML boundary constraints)
-- **ReAct Loop & Streaming:** [`docs/REACT_LOOP.md`](file:///mnt/970_Evo/Projects/Citrine/docs/REACT_LOOP.md) (Read for the execution pipeline, stuck-agent recovery, and UI bridge)
-- **UI Conventions:** [`docs/UI_CONVENTIONS.md`](file:///mnt/970_Evo/Projects/Citrine/docs/UI_CONVENTIONS.md) (Read before touching any widgets in `src/ui/`)
-- **Web Architecture:** [`docs/WEB_ARCHITECTURE.md`](file:///mnt/970_Evo/Projects/Citrine/docs/WEB_ARCHITECTURE.md) (Read before modifying `web/` or the WebSocket event bridge)
-- **Memory Architecture:** [`docs/MEMORY_SYSTEM.md`](file:///mnt/970_Evo/Projects/Citrine/docs/MEMORY_SYSTEM.md) (Read for the session timeline, FTS5 search, and exit-time consolidation)
-- **Tool Registry (CitrineToolBox):** [`docs/TOOL_SYSTEM.md`](file:///mnt/970_Evo/Projects/Citrine/docs/TOOL_SYSTEM.md) (Read before modifying tool definitions or the dispatch pipeline)
-- **Kernel & Telemetry:** [`docs/KERNEL.md`](file:///mnt/970_Evo/Projects/Citrine/docs/KERNEL.md) (Read for LiteLLM adapters and metric emissions)
-- **Configuration Engine:** [`docs/CONFIG.md`](file:///mnt/970_Evo/Projects/Citrine/docs/CONFIG.md) (Read for runtime config overrides and validation)
-- **TTS Engine:** [`docs/TTS_CONVENTIONS.md`](file:///mnt/970_Evo/Projects/Citrine/docs/TTS_CONVENTIONS.md) (Read for text-to-speech routing)
-- **STT Engine:** [`docs/STT_ENGINE.md`](file:///mnt/970_Evo/Projects/Citrine/docs/STT_ENGINE.md) (Read for Whisper speech-to-text integration, daemon isolation, and push-to-talk IPC flow)
+- **Prompting Conventions:** [`docs/PROMPT_ARCHITECTURE.md`](docs/PROMPT_ARCHITECTURE.md) (Read for "Less is More" and XML boundary constraints)
+- **ReAct Loop & Streaming:** [`docs/REACT_LOOP.md`](docs/REACT_LOOP.md) (Read for the execution pipeline, stuck-agent recovery, and UI bridge)
+- **UI Conventions:** [`docs/UI_CONVENTIONS.md`](docs/UI_CONVENTIONS.md) (Read before touching any widgets in `src/ui/`)
+- **Web Architecture:** [`docs/WEB_ARCHITECTURE.md`](docs/WEB_ARCHITECTURE.md) (Read before modifying `web/` or the WebSocket event bridge)
+- **Memory Architecture:** [`docs/MEMORY_SYSTEM.md`](docs/MEMORY_SYSTEM.md) (Read for the session timeline, FTS5 search, and exit-time consolidation)
+- **Tool Registry (CitrineToolBox):** [`docs/TOOL_SYSTEM.md`](docs/TOOL_SYSTEM.md) (Read before modifying tool definitions or the dispatch pipeline)
+- **Kernel & Telemetry:** [`docs/KERNEL.md`](docs/KERNEL.md) (Read for LiteLLM adapters and metric emissions)
+- **Configuration Engine:** [`docs/CONFIG.md`](docs/CONFIG.md) (Read for runtime config overrides and validation)
+- **TTS Engine:** [`docs/TTS_CONVENTIONS.md`](docs/TTS_CONVENTIONS.md) (Read for text-to-speech routing)
+- **STT Engine:** [`docs/STT_ENGINE.md`](docs/STT_ENGINE.md) (Read for Whisper speech-to-text integration, daemon isolation, and push-to-talk IPC flow)
 </documentation_pointers>
 
 <feature_development>
@@ -43,7 +43,7 @@ Always verify system behavior before making assumptions. If you need deep archit
 ## ADDING NEW FEATURES
 
 1. **Incremental Delivery:** Build features incrementally. Write the core logic, test it, and iterate before expanding to multiple files.
-2. **Tool Creation:** All new tools must use the `@toolbox.tool()` decorator from [`src.tools.tool_executor`](file:///mnt/970_Evo/Projects/Citrine/src/tools/tool_executor.py). Use explicit Pydantic-compatible type annotations (e.g., `Annotated[str, Field(...)]`) so `CitrineToolBox` can enforce strict schema validation.
+2. **Tool Creation:** All new tools must use the `@toolbox.tool()` decorator from [`src.tools.tool_executor`](src/tools/tool_executor.py). Use explicit Pydantic-compatible type annotations (e.g., `Annotated[str, Field(...)]`) so `CitrineToolBox` can enforce strict schema validation.
 </feature_development>
 
 <refactoring_rules>
@@ -68,7 +68,7 @@ Always verify system behavior before making assumptions. If you need deep archit
 
 When modifying the core `ReActAgent` loop, `PromptMiddleware`, or the system prompts, you must verify that the underlying LLM can still successfully follow tool schemas without context collapse.
 
-1. **Harness:** Use the test harness at [`evals/run_evals.py`](file:///mnt/970_Evo/Projects/Citrine/evals/run_evals.py) to test models against real tasks.
+1. **Harness:** Use the test harness at [`evals/run_evals.py`](evals/run_evals.py) to test models against real tasks.
 2. **Execution:** Run the harness with a supported model: `PYTHONPATH=. .venv/bin/python evals/run_evals.py <model_name>`
 3. **Mock Constraints:** The test harness utilizes a `MockUI` and `MockScribe`. Keep their synchronous stub methods strictly synchronous, as `agent_loop.py` often calls them synchronously, which will silently swallow coroutines and result in an empty test trace.
 </testing_protocol>
@@ -100,7 +100,7 @@ These rules codify anti-patterns that were identified and resolved. Do not reint
 
 ### Token Estimation
 
-- **Single source of truth:** All per-message token estimation MUST go through [`src/utils/llm_utils.estimate_tokens()`](file:///mnt/970_Evo/Projects/Citrine/src/utils/llm_utils.py). Route all per-message token estimation exclusively through this utility instead of importing `tiktoken`, calling `litellm.token_counter()` for per-message estimates, or inlining your own `len // N` heuristic. The one exception is `kernel_adapter.py`, which uses `litellm.token_counter(messages=...)` for full-payload telemetry.
+- **Single source of truth:** All per-message token estimation MUST go through [`src/utils/llm_utils.estimate_tokens()`](src/utils/llm_utils.py). Route all per-message token estimation exclusively through this utility instead of importing `tiktoken`, calling `litellm.token_counter()` for per-message estimates, or inlining your own `len // N` heuristic. The one exception is `kernel_adapter.py`, which uses `litellm.token_counter(messages=...)` for full-payload telemetry.
 
 ### Context Management
 
@@ -114,12 +114,12 @@ These rules codify anti-patterns that were identified and resolved. Do not reint
 ### Terminal Contracts & Think Channels
 
 - **The `final_answer` Attractor:** Enforce the use of the `final_answer` tool for all terminal responses. Small reasoning models (like DeepSeek R1 or QwQ) will often compose their entire final answer inside a `<think>` block and stop generating. The explicit JSON schema of the `final_answer` tool acts as a structural "format attractor" that successfully pulls them out of the think channel.
-- **Think Lobotomy on Recovery:** When the agent exhausts its budget or gets stranded in a pure-thought loop, the recovery turn MUST explicitly pass `think=False` to the backend (via [`KernelAdapter`](file:///mnt/970_Evo/Projects/Citrine/src/kernel/kernel_adapter.py)). This forcibly disables the think channel for one turn, preventing the model from burying its apology inside another `<think>` block and getting stuck forever.
+- **Think Lobotomy on Recovery:** When the agent exhausts its budget or gets stranded in a pure-thought loop, the recovery turn MUST explicitly pass `think=False` to the backend (via [`KernelAdapter`](src/kernel/kernel_adapter.py)). This forcibly disables the think channel for one turn, preventing the model from burying its apology inside another `<think>` block and getting stuck forever.
 
 ### Main.py Discipline
 
-- **Extract, don't expand:** [`main.py`](file:///mnt/970_Evo/Projects/Citrine/main.py) (`CitrineOS`) should stay lean. Feature logic is encapsulated into dedicated composition controllers under [`src/ui/controllers/`](file:///mnt/970_Evo/Projects/Citrine/src/ui/controllers/) (`self.sessions`, `self.memory_status`, `self.murmurs`, `self.stt`) attached to `CitrineOS`. The app class itself inherits only from `UIBridgeMixin` (the thread-safety boundary) and `MessageHandlersMixin` (the Textual message router).
-- **Worker thread for the agent loop (CRITICAL):** `run_orchestrator_turn` runs inside a `@work(exclusive=True, thread=True)` worker — a real OS thread, NOT an async task on the event loop. All UI mutations from the worker MUST go through [`src/ui/bridge.py`](file:///mnt/970_Evo/Projects/Citrine/src/ui/bridge.py) using `self.ui._invoke()`, which detects the worker thread and marshals via `call_from_thread()`. Never mutate widgets, reactives, or DOM directly from the worker thread.
+- **Extract, don't expand:** [`main.py`](main.py) (`CitrineOS`) should stay lean. Feature logic is encapsulated into dedicated composition controllers under [`src/ui/controllers/`](src/ui/controllers/) (`self.sessions`, `self.memory_status`, `self.murmurs`, `self.stt`) attached to `CitrineOS`. The app class itself inherits only from `UIBridgeMixin` (the thread-safety boundary) and `MessageHandlersMixin` (the Textual message router).
+- **Worker thread for the agent loop (CRITICAL):** `run_orchestrator_turn` runs inside a `@work(exclusive=True, thread=True)` worker — a real OS thread, NOT an async task on the event loop. All UI mutations from the worker MUST go through [`src/ui/bridge.py`](src/ui/bridge.py) using `self.ui._invoke()`, which detects the worker thread and marshals via `call_from_thread()`. Never mutate widgets, reactives, or DOM directly from the worker thread.
 
 ### History Management
 
@@ -136,15 +136,15 @@ Keep modules cohesive: one clear purpose per file, stated in its one-line `# Pur
 ### Tool Sandboxing & Paths
 
 - **File System Operations:** Do not manually sanitize paths (e.g., stripping bash escapes or converting to relative). `read_file`, `write_file`, and `ToolExecutor` automatically handle bash-escaped spaces (`\`), convert absolute paths into workspace-relative paths, and strip redundant workspace folder names. Do not hallucinate nested workspace folders.
-- **Read-Only System Rules:** Agents must never overwrite or mutate [`AGENTS.md`](file:///mnt/970_Evo/Projects/Citrine/AGENTS.md). File operation tools strictly enforce read-only access on project rules.
+- **Read-Only System Rules:** Agents must never overwrite or mutate [`AGENTS.md`](AGENTS.md). File operation tools strictly enforce read-only access on project rules.
 
 ### Audio & Daemon Isolation
 
-- **Subprocess & Thread Isolation:** Keep heavy ML audio inference isolated from the Textual async event loop. Speech-to-Text inference runs in a standalone daemon process communicating via JSON IPC over a Unix domain socket ([`src/audio/stt_server.py`](file:///mnt/970_Evo/Projects/Citrine/src/audio/stt_server.py)). TTS speech generation runs in background worker threads or streaming generators ([`src/audio/tts_engine.py`](file:///mnt/970_Evo/Projects/Citrine/src/audio/tts_engine.py)), preventing C extension execution or GIL contention from freezing the UI.
+- **Subprocess & Thread Isolation:** Keep heavy ML audio inference isolated from the Textual async event loop. Speech-to-Text inference runs in a standalone daemon process communicating via JSON IPC over a Unix domain socket ([`src/audio/stt_server.py`](src/audio/stt_server.py)). TTS speech generation runs in background worker threads or streaming generators ([`src/audio/tts_engine.py`](src/audio/tts_engine.py)), preventing C extension execution or GIL contention from freezing the UI.
 
 ### Web Subsystem Discipline
 
-- **Preserve the AgentUIBridge Protocol:** [`web/`](file:///mnt/970_Evo/Projects/Citrine/web/) lives at the workspace root outside `src/` to respect `import-linter` architecture boundaries. It integrates with Citrine exclusively via `WebUIBridge(AgentUIBridge)` and `WebSession`. Never import internal Textual TUI widgets into `web/` or mutate agent state directly outside the bridge abstraction.
+- **Preserve the AgentUIBridge Protocol:** [`web/`](web/) lives at the workspace root outside `src/` to respect `import-linter` architecture boundaries. It integrates with Citrine exclusively via `WebUIBridge(AgentUIBridge)` and `WebSession`. Never import internal Textual TUI widgets into `web/` or mutate agent state directly outside the bridge abstraction.
 
 ### Workspace Indexing
 
