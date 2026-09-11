@@ -6,16 +6,7 @@
 import { useState, useEffect } from 'react'
 import type { SystemInfo } from '../types'
 
-// WE DO NOT CHANGE THIS HEADER. 
-// THIS IS THE 'WELCOME HEADER' FROM src/ui/widgets/banner.py
-const WELCOME_HEADER = `   █████████   ███   █████               ███                     
-  ███░░░░░███ ░░░   ░░███               ░░░                      
- ███     ░░░  ████  ███████   ████████  ████  ████████    ██████ 
-░███         ░░███ ░░░███░   ░░███░░███░░███ ░░███░░███  ███░░███
-░███          ░███   ░███     ░███ ░░░  ░███  ░███ ░███ ░███████ 
-░░███     ███ ░███   ░███ ███ ░███      ░███  ░███ ░███ ░███░░░  
- ░░█████████  █████  ░░█████  █████     █████ ████ █████░░██████ 
-  ░░░░░░░░░  ░░░░░    ░░░░░  ░░░░░     ░░░░░ ░░░░ ░░░░░  ░░░░░░  `
+
 
 const SUGGESTIONS = [
   {
@@ -88,19 +79,31 @@ export default function DashboardBanner({ onSelectPrompt }: DashboardBannerProps
 
   return (
     <div className="flex flex-col items-center justify-center min-h-full py-8 px-4 max-w-4xl mx-auto animate-fade-in text-text">
-      {/* ASCII Logo for medium+ displays */}
-      <div className="hidden sm:block text-center select-none mb-3">
-        <pre className="font-mono text-primary text-[10px] sm:text-[11px] md:text-xs leading-none drop-shadow-sm inline-block text-left">
-          {WELCOME_HEADER}
-        </pre>
-      </div>
+      {/* Modern Brand Logo & Hero Header */}
+      <div className="text-center select-none mb-6 relative w-full max-w-lg">
+        {/* Subtle ambient radial glow behind logo */}
+        <div className="absolute inset-0 -top-3 bg-gradient-to-b from-primary/15 via-primary/5 to-transparent blur-2xl rounded-full pointer-events-none" />
 
-      {/* Fallback Header for small mobile displays */}
-      <div className="sm:hidden text-center select-none mb-3">
-        <div className="text-2xl text-primary font-bold tracking-wider font-mono flex items-center justify-center gap-2">
-          <span>◆</span> CITRINE
+        <div className="relative flex flex-col items-center justify-center">
+          {/* Glowing Gem Icon + Wordmark */}
+          <div className="flex items-center justify-center gap-3.5 mb-2">
+            <div className="relative flex items-center justify-center w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-primary/25 via-primary/10 to-surface border border-primary/30 shadow-md shadow-primary/10">
+              <span className="text-primary text-2xl sm:text-3xl font-mono animate-pulse-subtle select-none leading-none">
+                ◆
+              </span>
+            </div>
+            <h1 className="text-3xl sm:text-4xl md:text-5xl font-black tracking-[0.22em] font-mono bg-gradient-to-r from-primary via-[#ffb787] to-text-bright bg-clip-text text-transparent drop-shadow-sm">
+              CITRINE
+            </h1>
+          </div>
+
+          {/* Subtitle / Tagline */}
+          <div className="flex items-center gap-2 text-xs sm:text-sm font-mono tracking-widest text-dim uppercase">
+            <span className="h-px w-6 bg-rule-subtle" />
+            <span>Unified Agentic Framework</span>
+            <span className="h-px w-6 bg-rule-subtle" />
+          </div>
         </div>
-        <p className="text-xs text-dim mt-0.5">Unified Agentic Framework</p>
       </div>
 
       {/* Model & Workspace badge */}
