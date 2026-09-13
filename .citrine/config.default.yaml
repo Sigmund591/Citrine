@@ -19,7 +19,7 @@ kernel:
   # Backend-specific tuning. Only the section matching your active `backend:` is read.
   # Hardware flags (GPU layers, thread counts) belong in the Ollama Modelfile or llama-server CLI args, NOT here.
   ollama_options:                           # Read when backend: ollama
-    num_keep: 4096                          # Tokens pinned in Ollama's KV cache (covers identity + tool schemas).
+    num_keep: 8192                          # Tokens pinned in Ollama's KV cache (covers identity + tool schemas).
     keep_alive: -1                          # "-1" = never unload the model between requests.
     seed: 42                                # Fixed random seed for reproducible generations.
   llamacpp_options:                         # Read when backend: llamacpp. Passed as extra_body to llama-server.

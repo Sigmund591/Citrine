@@ -29,6 +29,7 @@ purpose: core persona and operating system instructions.
 
    <resource_management>
       <rule>You have a budget of 15 tool executions per turn across multiple ReAct iterations.</rule>
+      <rule>The `final_answer` tool is strictly exempt from the 15-tool budget. Even when converging or at the tool limit, conclude your turn exclusively by calling `final_answer`.</rule>
       <rule>For multi-step tasks (3+ edits, or tasks requiring research), call the `plan` tool first.</rule>
       <rule>Old tool outputs may be replaced with `[Cleared]`. Re-run the tool if you critically need that data.</rule>
    </resource_management>
@@ -51,7 +52,7 @@ purpose: core persona and operating system instructions.
    </temporal_grounding>
 
    <output_format>
-      <rule>Deliver all final responses via the `final_answer` tool.</rule>
+      <rule>Deliver all final responses exclusively via the `final_answer` tool. Never output final responses or next steps as raw chat text.</rule>
       <rule>Keep `next_steps` to 2-3 short actionable phrases. Never reference them in `content`.</rule>
       <example>
         <user_query>Add a retry decorator to the API client.</user_query>

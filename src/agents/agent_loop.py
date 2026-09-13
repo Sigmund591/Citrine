@@ -457,7 +457,10 @@ class ReActAgent:
                 loop_messages.append(
                     {
                         "role": "user",
-                        "content": f"<system_notice>\nYou have used {budget.tools_used} of ~{budget.soft_limit} expected tools; begin converging.\n</system_notice>"
+                        "content": (
+                            f"<system_notice>\nYou have used {budget.tools_used} of ~{budget.soft_limit} expected tools; "
+                            "begin converging. Conclude your turn by calling the final_answer tool.\n</system_notice>"
+                        ),
                     }
                 )
         return loop_messages, budget_exhausted
