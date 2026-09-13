@@ -49,7 +49,7 @@ def test_prompt_visibility_pipeline(tmp_path: Path):
     # Assert structural elements in Master Index
     assert "Mock Identity" in prompt
     assert "<success_criteria>" in prompt
-    assert "<scratchpad>" in prompt
+    assert "<environment>" in prompt
     assert "current_turn: 1" in prompt
     
     # 2. User Message

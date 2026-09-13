@@ -1,9 +1,9 @@
 # Citrine v0.3.0
 # src/tools/builtin/working_memory_ops.py
 # Purpose: Agent-writable, per-iteration working memory (distinct from plan.md
-#          and the kernel-owned scratchpad.yaml telemetry block).
+#          and the kernel-owned <environment> telemetry block).
 # Owns: working_memory.md read/write for the active session.
-# Does NOT own: plan.md (memory_ops.py), scratchpad.yaml (turn_bootstrap.py).
+# Does NOT own: plan.md (memory_ops.py), environment telemetry (turn_bootstrap.py).
 
 import asyncio
 from pathlib import Path

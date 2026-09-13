@@ -132,10 +132,10 @@ async def bootstrap_turn(
 
     replay_tool_unlocks(tool_registry, session_log)
 
+    environment_data: dict[str, Any] = {}
     if session_id:
         from datetime import timezone
         from zoneinfo import ZoneInfo
-        import yaml
         from src.core import config as _cfg
         from src.utils import llm_utils
 
@@ -153,7 +153,7 @@ async def bootstrap_turn(
         now_iso = now.strftime("%Y-%m-%dT%H:%M:%S%z")
         current_turn = session_log.events[-1].turn if session_log.events else 0
 
-        scratchpad_data = {
+        environment_data = {
             "current_time": now_iso,
             "session_id": session_id,
             "current_turn": current_turn,
@@ -167,38 +167,32 @@ async def bootstrap_turn(
                 session_log.events[-1].timestamp, datetime.now(), gap_threshold
             )
             if idle:
-                scratchpad_data["time_since_last_activity"] = idle
+                environment_data["time_since_last_activity"] = idle
 
         # Context Budget & Token Utilization
         context_limit = int(_cfg.get("kernel.context_window", 65535))
         approx_tokens = llm_utils.estimate_tokens(str(session_log.to_disk())) if session_log else 0
         pct = min(100, round((approx_tokens / max(1, context_limit)) * 100))
 
-        scratchpad_data["context_tokens_used"] = approx_tokens
-        scratchpad_data["context_window_limit"] = context_limit
-        scratchpad_data["context_utilization_pct"] = f"{pct}%"
+        environment_data["context_tokens_used"] = approx_tokens
+        environment_data["context_window_limit"] = context_limit
+        environment_data["context_utilization_pct"] = f"{pct}%"
 
         # Runtime & Model Backend Info
-        scratchpad_data["active_backend"] = str(_cfg.get("kernel.backend", "ollama"))
-        scratchpad_data["active_model"] = str(_cfg.get("kernel.citrine_model", "qwen3.5_9b_citrine:latest"))
+        environment_data["active_backend"] = str(_cfg.get("kernel.backend", "ollama"))
+        environment_data["active_model"] = str(_cfg.get("kernel.citrine_model", "qwen3.5_9b_citrine:latest"))
 
         # Unlocked Skills
         unlocked = sorted(list(getattr(tool_registry, "discovered_skills", [])))
         if unlocked:
-            scratchpad_data["unlocked_skills"] = unlocked
+            environment_data["unlocked_skills"] = unlocked
 
         # Git Status Anchor
         branch, dirty_cnt = _get_git_info(workspace_root)
         if branch:
-            scratchpad_data["git_branch"] = branch
+            environment_data["git_branch"] = branch
             if dirty_cnt is not None:
-                scratchpad_data["git_dirty_files_count"] = dirty_cnt
-        
-        session_dir = workspace_root / ".citrine" / "sessions" / session_id
-        session_dir.mkdir(parents=True, exist_ok=True)
-        scratchpad_path = session_dir / "scratchpad.yaml"
-        with open(scratchpad_path, "w", encoding="utf-8") as f:
-            yaml.dump(scratchpad_data, f, default_flow_style=False, sort_keys=False)
+                environment_data["git_dirty_files_count"] = dirty_cnt
 
     # Ensure MEMORY.md index is up-to-date before assembling system prompt
     if hasattr(scribe, "rebuild_index"):
@@ -213,6 +207,7 @@ async def bootstrap_turn(
         required_context=[],
         session_id=session_id,
         active_mode=active_mode,
+        environment=environment_data,
     )
 
     return TurnSetup(

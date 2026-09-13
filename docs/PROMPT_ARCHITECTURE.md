@@ -62,12 +62,12 @@ Prompt caching is a critical latency and cost optimization. In Citrine, `PromptB
 │ 4. <system_file name="FILE_TREE.md">       (omitted in /chat mode)     │
 │ 5. <system_file name="MEMORY.md">          (curated memory index)      │
 │ 6. <system_file name="USER.md">            (curated user profile)      │
-│ 7. <scratchpad>                            (dynamic environment YAML)  │
+│ 7. <environment>                           (dynamic runtime YAML)      │
 │ 8. <mode>                                  (mode_chat / mode_plan)     │
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
-By placing the frequently changing `scratchpad.yaml` and mode blocks at the absolute end, Citrine preserves the prefix cache for the heavy invariants.
+By placing the frequently changing `<environment>` block and mode blocks at the absolute end, Citrine preserves the prefix cache for the heavy invariants.
 
 Prompt configurations and mode definitions live in [`.citrine/prompts/os_prompts_config.yaml`](.citrine/prompts/os_prompts_config.yaml). Success criteria carries the terminal-contract guarantee (the model must be explicitly instructed to use `final_answer`), so `PromptBuilder` provides hard-coded fallbacks (`_DEFAULT_SUCCESS_CRITERIA` and `_DEFAULT_SUCCESS_CRITERIA_CHAT`) if `os_prompts_config.yaml` is missing or unreadable (see `tests/kernel/test_terminal_contract.py`). All other components are optional and gracefully omitted if their files cannot be read.
 
@@ -135,7 +135,7 @@ Citrine defines a single interactive persona:
        <resource_management>   ← 15-tool soft limit, plan tool for complex work, [Cleared] stub awareness
        <working_memory>        ← Multi-step hypothesis and scratch tracking between tool calls
        <skills>                ← Progressive disclosure flow (list_skills → load_skill)
-       <temporal_grounding>    ← <scratchpad> environment anchor and <execution_metrics> elapsed timing
+       <temporal_grounding>    ← <environment> anchor and <execution_metrics> elapsed timing
        <output_format>         ← final_answer output delivery and next_steps structure with few-shot example
      ```
 
@@ -161,7 +161,7 @@ The operational shield. This layer validates runtime stability and neutralizes a
 | Large user payload | `<context_document>...</context_document>` followed by a notice | Applied only when the estimated message size exceeds `agent.payload_token_threshold` and the content is not already framed. |
 | Working memory | `<working_memory>...</working_memory>` in system prompt | Re-injected on every ReAct iteration from active session's `working_memory.md` to reflect running hypotheses and findings. |
 | Tool result | `<execution_metrics ... />\n<tool_result>...</tool_result>` in a tool-role message | The tool name and `tool_call_id` remain on the message. The metrics tag contains elapsed execution time and historical turn number. |
-| Environment Anchor | `<scratchpad>...</scratchpad>` placed at the tail end of the system prompt | Contains `current_time` (timezone-aware), `time_since_last_activity` (humanized idle gap), token utilization metrics, active backend/model, unlocked skills, and git working tree status in YAML to ground the LLM without per-message calculation. Placed at the tail end to preserve the prefix cache. |
+| Environment Anchor | `<environment>...</environment>` placed at the tail end of the system prompt | Contains `current_time` (timezone-aware), `time_since_last_activity` (humanized idle gap), token utilization metrics, active backend/model, unlocked skills, and git working tree status in YAML injected directly in-memory to ground the LLM without per-message calculation. Placed at the tail end to preserve the prefix cache. |
 
 This is a formatting and provenance boundary, not a claim that XML alone prevents prompt injection. The implementation does not generate randomized tag names or expose a `PromptMiddleware` component.
 

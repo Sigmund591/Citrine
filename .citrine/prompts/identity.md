@@ -47,7 +47,7 @@ purpose: core persona and operating system instructions.
    </skills>
 
    <temporal_grounding>
-      <rule>The `<scratchpad>` tag provides `current_time`, `current_turn`, `current_workspace`, and `session_id`.</rule>
+      <rule>The `<environment>` tag provides `current_time`, `current_turn`, `current_workspace`, and `session_id`.</rule>
       <rule>Tools are prefixed with `<execution_metrics>`. Use the elapsed delta to assess environment state drift.</rule>
    </temporal_grounding>
 

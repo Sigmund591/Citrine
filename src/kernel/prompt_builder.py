@@ -4,7 +4,7 @@
 #
 
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Union, Any
 import yaml
 
 class PromptBuilder:
@@ -43,10 +43,8 @@ class PromptBuilder:
     )
 
     def _read_config(self, path: Path) -> dict:
-        """Reads a yaml config file directly."""
         try:
-            content = path.read_text(encoding="utf-8")
-            return yaml.safe_load(content) or {}
+            return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         except (OSError, UnicodeDecodeError, yaml.YAMLError):
             return {}
 
@@ -79,6 +77,7 @@ class PromptBuilder:
         required_context: Optional[list[str]] = None,
         session_id: Optional[str] = None,
         active_mode: str = "agent",
+        environment: Optional[Union[dict, str]] = None,
     ) -> str:
         """Loads identity and auxiliary prompt files to build the Master Index."""
         global_prompts = install_dir / ".citrine" / "prompts"
@@ -126,13 +125,23 @@ class PromptBuilder:
         )
 
         
-        # Injected dynamic scratchpad (Time, Turn, State) at the very tail end
-        if session_id:
-            scratchpad_yaml = self._read_optional(
+        # Dynamic environment anchor (Time, Turn, State, Git, Tokens) at the very tail end
+        env_content = ""
+        if isinstance(environment, str):
+            env_content = environment.strip()
+        elif isinstance(environment, dict) and environment:
+            env_content = yaml.dump(environment, default_flow_style=False, sort_keys=False).strip()
+        elif session_id:
+            # Backward compatibility fallback if legacy scratchpad.yaml exists on disk
+            legacy_yaml = self._read_optional(
                 local_citrine / "sessions" / session_id / "scratchpad.yaml"
             ).strip()
-            if scratchpad_yaml:
-                system_content += f"\n\n<scratchpad>\n{scratchpad_yaml}\n</scratchpad>\n\n"
+            if legacy_yaml:
+                env_content = legacy_yaml
+
+        if env_content:
+            system_content += f"\n\n<environment>\n{env_content}\n</environment>\n\n"
+
         if active_mode in ("chat", "plan"):
             mode_block = config.get(f"mode_{active_mode}", "").strip()
             if mode_block:

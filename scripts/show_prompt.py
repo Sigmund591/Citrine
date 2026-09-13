@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Citrine v0.3.0
 # scripts/show_prompt.py
-# Purpose: Inspect system prompts, dynamic scratchpads, tool schemas, and session message stacks.
+# Purpose: Inspect system prompts, environment telemetry, tool schemas, and session message stacks.
 
 import argparse
 import asyncio
@@ -22,7 +22,7 @@ from src.agents.turn_bootstrap import bootstrap_turn
 
 
 async def main():
-    parser = argparse.ArgumentParser(description="Inspect Citrine system prompts, scratchpads, and tool schemas.")
+    parser = argparse.ArgumentParser(description="Inspect Citrine system prompts, environment telemetry, and tool schemas.")
     parser.add_argument("--session", type=str, default="", help="Session ID to inspect (e.g. 20260813_022334).")
     parser.add_argument("--mode", type=str, default="agent", choices=["agent", "chat", "plan"], help="Active agent mode.")
     args = parser.parse_args()

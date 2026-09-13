@@ -19,7 +19,7 @@ The ReAct system spans several core modules:
 | File | Responsibility |
 | --- | --- |
 | [`agent_loop.py`](src/agents/agent_loop.py) | The `ReActAgent` class: turn setup delegation, the main loop, tool dispatch, budget enforcement, and stuck-agent recovery. |
-| [`turn_bootstrap.py`](src/agents/turn_bootstrap.py) | `bootstrap_turn()`: turn directory creation, tool-unlock replay (`replay_tool_unlocks()`), dynamic environment anchor logging (`scratchpad.yaml`), pre-turn memory index rebuild, and system prompt assembly. |
+| [`turn_bootstrap.py`](src/agents/turn_bootstrap.py) | `bootstrap_turn()`: turn directory creation, tool-unlock replay (`replay_tool_unlocks()`), dynamic environment anchor assembly (`<environment>`), pre-turn memory index rebuild, and system prompt assembly. |
 | [`stagnation.py`](src/agents/stagnation.py) | `StagnationDetector`: sliding-window repeat-call loop detection using normalized string signatures with digit stripping. |
 | [`interfaces.py`](src/agents/interfaces.py) | Defines `AgentUIBridge` protocol establishing the formal typing boundary between the agent and UI adapters (`UIBridgeMixin` for Textual TUI, `WebUIBridge` for FastAPI WebSockets). |
 | [`session_log.py`](src/agents/session_log.py) | Owns typed turn events (`TurnEvent`), v1 session migration, and the LLM-compatible request projection pipeline (`to_request()`) without mutating stored history. |
@@ -39,7 +39,7 @@ User Message
 execute_turn()          ◄── Delegates setup to bootstrap_turn()
     │
     ├──► bootstrap_turn()                 ◄── Turn dir creation, tool-unlock replay,
-    │                                          scratchpad anchor, pre-turn memory sync,
+    │                                          environment anchor, pre-turn memory sync,
     │                                          system prompt assembly
     │
     ▼
@@ -82,8 +82,8 @@ Every user message initiates a **turn**. A turn is the full lifecycle from user 
 
 3. **Tool Scope Reset**: `replay_tool_unlocks()` clears previously discovered tools from `tool_registry`, then replays them from the `unlocked_tools` field on prior tool events in `session_log`. The field is populated from registry unlock events (drained after `load_skill`), ensuring untrusted tool output cannot forge unlock markers.
 
-4. **Environment Anchor & Dynamic Scratchpad**:
-   `bootstrap_turn` generates `.citrine/sessions/{session_id}/scratchpad.yaml` with live session context:
+4. **Dynamic Environment Anchor**:
+   `bootstrap_turn` constructs live environment context directly in memory and passes it to `PromptBuilder`:
    - `current_time`: Timestamp formatted using the configured timezone (`agent.timezone`, supporting `"local"`, `"utc"`, or IANA timezone strings).
    - `time_since_last_activity`: Computed via `_humanize_idle_gap` to surface tokenless elapsed wall-clock time (e.g. "4 hours") between user turns (addressing model time blindness; arXiv:2506.05790). Measured strictly against naive local time to prevent phantom UTC offset gaps.
    - `context_tokens_used`, `context_window_limit`, `context_utilization_pct`: Estimated token count and percentage of the context window consumed.
@@ -100,7 +100,7 @@ Every user message initiates a **turn**. A turn is the full lifecycle from user 
    - Optional required context files.
    - Mode-gated success criteria loaded from `os_prompts_config.yaml` (`success_criteria` for agent/plan, `success_criteria_chat` for chat), falling back to hardcoded constants that preserve the `final_answer` terminal contract.
    - Volatile context: `FILE_TREE.md` (excluded in chat mode), `MEMORY.md`, and `USER.md`.
-   - Dynamic scratchpad: Serialized `scratchpad.yaml` wrapped in `<scratchpad>` XML tags.
+   - Dynamic environment: In-memory runtime telemetry wrapped in `<environment>` XML tags.
    - Mode block: `<mode>` XML block for `chat` or `plan` modes.
 
 7. **Raw Logging & Telemetry**:

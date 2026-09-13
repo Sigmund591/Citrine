@@ -61,3 +61,31 @@ def test_prompt_still_includes_identity_and_agents_md(tmp_path):
 
     assert "You are Citrine." in prompt
     assert "<success_criteria>" in prompt
+
+
+def test_prompt_injects_in_memory_environment(tmp_path):
+    """Direct in-memory environment dictionary is formatted and wrapped in <environment>."""
+    workspace_root = tmp_path / "workspace"
+    install_dir = tmp_path / "install"
+    workspace_root.mkdir()
+    install_dir.mkdir()
+
+    prompts_dir = install_dir / ".citrine" / "prompts"
+    prompts_dir.mkdir(parents=True)
+    (prompts_dir / "identity.md").write_text("You are Citrine.", encoding="utf-8")
+
+    builder = PromptBuilder()
+    env_data = {
+        "current_time": "2026-09-12T23:55:00-04:00",
+        "current_turn": 2,
+        "git_branch": "main",
+    }
+    prompt = builder.build_master_index_prompt(
+        workspace_root, install_dir, environment=env_data
+    )
+
+    assert "<environment>" in prompt
+    assert "</environment>" in prompt
+    assert "current_time: '2026-09-12T23:55:00-04:00'" in prompt or "current_time: 2026-09-12T23:55:00-04:00" in prompt
+    assert "current_turn: 2" in prompt
+    assert "git_branch: main" in prompt
