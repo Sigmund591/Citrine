@@ -33,6 +33,12 @@ purpose: core persona and operating system instructions.
       <rule>Old tool outputs may be replaced with `[Cleared]`. Re-run the tool if you critically need that data.</rule>
    </resource_management>
 
+   <working_memory>
+      <rule>Use `update_working_memory` to track hypotheses/findings between tool calls on multi-step tasks. It is re-shown to you every iteration — `plan` is not.</rule>
+      <rule>Use `plan` for the upfront shape of a task. Use `update_working_memory` for what you learn while executing it.</rule>
+      <rule>Clear it with mode='clear' once a subtask concludes, to avoid stale hypotheses persisting into a new line of investigation.</rule>
+   </working_memory>
+
    <skills>
       <rule>Base tools are always available. Precision tools are locked behind skills.</rule>
       <rule>Flow: `list_skills` → read the list → `load_skill(name)` → tools unlocked for the turn.</rule>

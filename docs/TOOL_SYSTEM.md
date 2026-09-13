@@ -32,6 +32,7 @@ src/tools/
     ├── code_ops.py          ← AST exploration (outlines, references, symbols, imports) & type_check_file
     ├── search_ops.py        ← list_skills, load_skill
     ├── memory_ops.py        ← list_past_sessions, read_past_session, search_past_sessions, add/replace/remove_user_profile_fact, plan
+    ├── working_memory_ops.py ← update_working_memory (per-iteration scratchpad)
     ├── sys_ops.py           ← run_python_snippet, run_bash_command, get_env, final_answer, list_workspaces
     └── web_ops.py           ← web_search, read_urls
 ```
@@ -232,7 +233,14 @@ Defined canonically in [`DEFAULT_UNLOCKED_TOOLS`](src/tools/tool_allowlist.py), 
 - **Atomic Profile Fact Management:** `add_user_profile_fact`, `replace_user_profile_fact`, and `remove_user_profile_fact` curate `USER.md` with explicit, flat arguments.
 - **Character budget enforcement:** Profile updates enforce `memory.user_profile_max_chars`, prompting consolidation via replacement if exceeded.
 - **Backup before edit:** Profile updates trigger `WorkspaceManager.backup_file()` before every edit.
-- **Task Planning (`plan`):** Validates and writes structured operational roadmaps to `.citrine/PLAN.md`.
+- **Task Planning (`plan`):** Validates and writes structured operational roadmaps to `.citrine/PLAN.md`. Exempt from the 15-tool execution budget.
+
+#### Working Memory Operations ([`working_memory_ops.py`](src/tools/builtin/working_memory_ops.py))
+
+- **Per-Iteration Scratchpad (`update_working_memory`):** Allows the agent to read/write scratch notes during multi-step tasks (hypotheses, intermediate results, ruled-out ideas) across `append`, `replace`, and `clear` modes.
+- **Tail-Preserving Truncation:** Caps content at 4000 characters, retaining the most recent notes (`[-4000:]`) when truncated.
+- **Budget Exemption:** Dispatched without consuming the per-turn 15-tool execution budget.
+- **Continuous Injection:** Re-read and injected directly into the system prompt block `<working_memory>` on every ReAct iteration.
 
 #### System Operations ([`sys_ops.py`](src/tools/builtin/sys_ops.py))
 

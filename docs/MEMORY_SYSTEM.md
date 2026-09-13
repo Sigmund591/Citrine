@@ -8,7 +8,7 @@ Citrine's memory is deliberately lean: **two storage layers, one search database
 
 | Level | Name | Scope | Mechanism | Persistence | Access Tools |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **0** | Working Memory | Per-turn | [`PromptBuilder`](src/kernel/prompt_builder.py) injects identity, criteria, file tree, memory index, user profile, and dynamic scratchpad | Rebuilt per turn | Automatic injection |
+| **0** | Working Memory | Per-iteration & Per-turn | Injected system prompt context: turn bootstrap (`scratchpad.yaml`, `USER.md`) + live ReAct loop (`working_memory.md`) | Re-read every ReAct step; cleared on `/clear`/`/home` | Automatic injection, [`update_working_memory`](src/tools/builtin/working_memory_ops.py) |
 | **1** | Session Timeline | Cross-session | [`MemoryScribe`](src/memory/memory_scribe.py) writes turns & artifacts to disk + SQLite FTS5 database ([`database.py`](src/memory/database.py)) | Session directory & `.citrine/memory/citrine_memory.db` | [`search_past_sessions`](src/tools/builtin/memory_ops.py), [`list_past_sessions`](src/tools/builtin/memory_ops.py), [`read_past_session`](src/tools/builtin/memory_ops.py) |
 | **2** | Instant Memory | Cross-session | Atomic profile tools update `USER.md`; `plan` tool updates session `plan.md` | `.citrine/memory/USER.md` + `.citrine/sessions/{id}/plan.md` | [`add_user_profile_fact`](src/tools/builtin/memory_ops.py), [`replace_user_profile_fact`](src/tools/builtin/memory_ops.py), [`remove_user_profile_fact`](src/tools/builtin/memory_ops.py), [`plan`](src/tools/builtin/memory_ops.py) |
 
@@ -34,6 +34,7 @@ Consolidation is **deterministic and live**: [`MemoryScribe.rebuild_memory_index
 │   ├── 20260701_015858/            ← Session ID (timestamp-based)
 │   │   ├── scratchpad.yaml         ← Dynamic temporal anchor (Time, Turn, Idle Gap, Context Metrics)
 │   │   ├── plan.md                 ← Live session plan written via the `plan` tool
+│   │   ├── working_memory.md       ← Iteration-scoped scratch notes (re-injected every ReAct step)
 │   │   ├── session_raw.log         ← Raw asynchronous model I/O stream
 │   │   └── turns/
 │   │       └── turn_2026-07-01_0200_{uuid}/
@@ -212,6 +213,14 @@ Managed via the **[`plan(content)`](src/tools/builtin/memory_ops.py)** tool. For
 
 - **Context Preservation**: Prose plans narrated directly in chat messages risk eviction or truncation during Phase 1/Phase 2 context window budget compression. By writing to `plan.md`, the plan remains permanently stored on disk and can be retrieved via `read_past_session`.
 - **Mode Integration**: In `plan` mode, the agent's instructions explicitly enforce maintaining and executing from `plan.md`.
+
+### Per-Iteration Working Memory (`working_memory.md`)
+
+Managed via the **[`update_working_memory(content, mode)`](src/tools/builtin/working_memory_ops.py)** tool. Stored at `.citrine/sessions/{session_id}/working_memory.md`.
+
+- **Per-Iteration Injection**: Unlike `plan.md` (which persists across sessions and is read on demand) or `scratchpad.yaml` (kernel telemetry injected once at turn start), `working_memory.md` is re-read and re-injected within `<working_memory>` tags on **every ReAct iteration**.
+- **Ephemeral Scratchpad**: Within a session, the model tracks evolving hypotheses, ruled-out options, and intermediate results. Cleared automatically upon `/clear` or `/home`.
+- **Budget Exemption**: Calls to `update_working_memory` (and `plan`) are exempt from the 15-tool `turn_tool_budget`, allowing the agent to formulate and revise hypotheses without consuming action quota.
 
 ---
 

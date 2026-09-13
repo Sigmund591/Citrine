@@ -373,6 +373,14 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
         self._active_work_group = None
         self._active_mode = "agent"
 
+        if hasattr(self, "scribe") and self.scribe:
+            try:
+                wm_file = self.scribe.session_dir / "working_memory.md"
+                if wm_file.exists():
+                    wm_file.write_text("", encoding="utf-8")
+            except Exception:
+                pass
+
         if self._panel:
             self._panel.turn_count = 1
             self._panel.skill = "—"

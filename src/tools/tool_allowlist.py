@@ -23,6 +23,7 @@ DEFAULT_UNLOCKED_TOOLS: frozenset[str] = frozenset(
         "replace_user_profile_fact",
         "remove_user_profile_fact",
         "plan",
+        "update_working_memory",
         "load_skill",
         "list_skills",
         "list_workspaces",

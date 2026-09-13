@@ -248,6 +248,20 @@ class ReActAgent:
         return assistant_msg, user_msgs
 
     _CHAT_MODE_TOOLS: frozenset[str] = frozenset({"final_answer", "web_search"})
+    _BUDGET_EXEMPT_TOOLS: frozenset[str] = frozenset({"update_working_memory", "plan"})
+
+    def _get_working_memory_path(self) -> Optional[Path]:
+        """Resolve the path to the active session's working_memory.md if available."""
+        if not self.scribe:
+            return None
+        session_dir = getattr(self.scribe, "session_dir", None)
+        if isinstance(session_dir, (str, Path)):
+            return Path(session_dir) / "working_memory.md"
+        workspace_root = getattr(self.scribe, "workspace_root", None)
+        session_id = getattr(self.scribe, "session_id", None)
+        if isinstance(workspace_root, (str, Path)) and isinstance(session_id, str):
+            return Path(workspace_root) / ".citrine" / "sessions" / session_id / "working_memory.md"
+        return None
 
     def _get_chat_mode_tools(self) -> list[dict] | None:
         """Return the restricted tool schema for chat mode: only final_answer + web_search."""
@@ -285,13 +299,23 @@ class ReActAgent:
 
         try:
             for iteration in range(budget.max_iterations):
-                
+                # Per-iteration working memory injection
+                iter_system_content = system_content
+                wm_path = self._get_working_memory_path()
+                if wm_path and wm_path.exists():
+                    try:
+                        wm_text = wm_path.read_text(encoding="utf-8").strip()
+                        if wm_text:
+                            iter_system_content = f"{system_content}\n\n<working_memory>\n{wm_text}\n</working_memory>\n"
+                    except Exception as e:
+                        logger.debug("Failed reading working memory: %s", e)
+
                 request_messages = session_log.to_request(
-                    system_content,
+                    iter_system_content,
                     self.context_window,
                     self.max_output_tokens,
                     payload_token_threshold=self.payload_token_threshold,
-                    session_id=self.scribe.session_id,
+                    session_id=self.scribe.session_id if isinstance(getattr(self.scribe, "session_id", None), str) else None,
                 )
 
                 loop_messages, budget_exhausted = self._prepare_iteration_messages(
@@ -494,7 +518,8 @@ class ReActAgent:
 
             if tc.get("_citrine_error"):
                 tool_result = tc["_citrine_error"]
-                budget.use_tool()
+                if tool_name not in self._BUDGET_EXEMPT_TOOLS:
+                    budget.use_tool()
                 self._render_tool_error(tc.get("id", ""), tool_name, "JSON Parse", tool_result, budget)
                 any_errors = True
                 self._append_tool_error(session_log, tc, tool_name, tool_result, timestamp, current_turn)
@@ -502,7 +527,8 @@ class ReActAgent:
                 
             if tc.get("type") == "error":
                 tool_result = f"[TOOL ERROR] {tc.get('error')}"
-                budget.use_tool()
+                if tool_name not in self._BUDGET_EXEMPT_TOOLS:
+                    budget.use_tool()
                 self._render_tool_error(tc.get("id", ""), "system_parser", "Syntax", tool_result, budget)
                 any_errors = True
                 self._append_tool_error(session_log, tc, "system_parser", tool_result, timestamp, current_turn)
@@ -565,7 +591,8 @@ class ReActAgent:
         status = "error" if is_error else "success"
 
         stagnation.record_call(tool_name, arguments_raw, tool_result)
-        budget.use_tool()
+        if tool_name not in self._BUDGET_EXEMPT_TOOLS:
+            budget.use_tool()
 
         # Collect tools this call unlocked (load_skill calls unlock_tool
         # at execution time) so they land on the history entry as data.

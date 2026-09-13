@@ -133,6 +133,7 @@ Citrine defines a single interactive persona:
      <instructions>          ← Operational protocols:
        <execution_guidelines>  ← Evidentiary tool reliance, web_search for fresh APIs, direct response, final_answer contract
        <resource_management>   ← 15-tool soft limit, plan tool for complex work, [Cleared] stub awareness
+       <working_memory>        ← Multi-step hypothesis and scratch tracking between tool calls
        <skills>                ← Progressive disclosure flow (list_skills → load_skill)
        <temporal_grounding>    ← <scratchpad> environment anchor and <execution_metrics> elapsed timing
        <output_format>         ← final_answer output delivery and next_steps structure with few-shot example
@@ -158,6 +159,7 @@ The operational shield. This layer validates runtime stability and neutralizes a
 | --- | --- | --- |
 | Notice | `<system_notice>...</system_notice>` in a user-role message | Notices remain separate `TurnEvent` records and are not stored as user goals. |
 | Large user payload | `<context_document>...</context_document>` followed by a notice | Applied only when the estimated message size exceeds `agent.payload_token_threshold` and the content is not already framed. |
+| Working memory | `<working_memory>...</working_memory>` in system prompt | Re-injected on every ReAct iteration from active session's `working_memory.md` to reflect running hypotheses and findings. |
 | Tool result | `<execution_metrics ... />\n<tool_result>...</tool_result>` in a tool-role message | The tool name and `tool_call_id` remain on the message. The metrics tag contains elapsed execution time and historical turn number. |
 | Environment Anchor | `<scratchpad>...</scratchpad>` placed at the tail end of the system prompt | Contains `current_time` (timezone-aware), `time_since_last_activity` (humanized idle gap), token utilization metrics, active backend/model, unlocked skills, and git working tree status in YAML to ground the LLM without per-message calculation. Placed at the tail end to preserve the prefix cache. |
 

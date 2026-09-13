@@ -129,12 +129,14 @@ In the `finally` block of `execute_turn`:
 
 Each iteration of `run_loop` follows this sequence:
 
-### 1. Context Hygiene & Projection (`SessionLog.to_request`)
+### 1. Working Memory Re-read & Message Projection (`SessionLog.to_request`)
 
-Before every LLM call, `SessionLog.to_request()` builds a fresh request payload from durable `TurnEvent` records through an ordered pipeline without mutating underlying history:
+Before every LLM call, `run_loop` checks the active session directory for `working_memory.md`. If present and non-empty, it appends `\n\n<working_memory>\n{wm_text}\n</working_memory>` to `system_content`.
+
+Then `SessionLog.to_request()` builds a fresh request payload from durable `TurnEvent` records through an ordered pipeline without mutating underlying history:
 
 1. **Schema Projection**: Converts `TurnEvent` items to LiteLLM message dicts with transient tags (`_kind`, `_turn`, `_elapsed_ms`).
-2. **System Message Insertion**: Inserts `system_content` at index 0 *before* context budgeting so that its token footprint is counted against the budget.
+2. **System Message Insertion**: Inserts `system_content` (including `<working_memory>`) at index 0 *before* context budgeting so that its token footprint is counted against the budget.
 3. **Context Budget Pass (`manage_context_budget`)**:
    Runs a single-pass context manager in `src/agents/history.py`:
    - Calculates available budget: `max(4000, context_window - max(1500, reserve_tokens))`, where `reserve_tokens` defaults to `max_output_tokens` (preventing prompt starvation for large generation budgets).
@@ -232,7 +234,7 @@ When tool calls are returned and the hard budget is not blown:
    - UI mounts a streaming terminal widget prior to execution: `self.ui.create_streaming_terminal(call_id, tool_name, target)`.
    - `tool_registry.dispatch(tool_name, arguments_raw)` executes the tool (sync or async).
    - Records signature in `stagnation.record_call()`.
-   - Increments `budget.use_tool()`.
+   - Increments `budget.use_tool()` (reasoning tools in `_BUDGET_EXEMPT_TOOLS` like `update_working_memory` and `plan` are exempt).
    - Drains runtime unlocked skills via `tool_registry.drain_unlock_events()`.
    - Outputs tool result to the streaming terminal and updates the UI tool budget counter.
    - Large output archival: `scribe.archive_if_large()` checks if output length exceeds `max_tool_result_chars` (default 12000). Oversized results are saved to `.citrine/sessions/{session_id}/turns/{turn_id}/tool_results/tool_out_{tool}_{uuid}.txt` and truncated with a pointer notice.

@@ -1,0 +1,84 @@
+# Citrine v0.3.0
+# src/tools/builtin/working_memory_ops.py
+# Purpose: Agent-writable, per-iteration working memory (distinct from plan.md
+#          and the kernel-owned scratchpad.yaml telemetry block).
+# Owns: working_memory.md read/write for the active session.
+# Does NOT own: plan.md (memory_ops.py), scratchpad.yaml (turn_bootstrap.py).
+
+import asyncio
+from pathlib import Path
+from typing import Annotated, Literal, Optional
+from pydantic import Field
+from src.tools.tool_executor import toolbox
+from src.tools.workspace_context import get_executor
+
+MAX_CHARS = 4000  # keep it cheap to re-inject every iteration
+
+
+def _wm_path() -> Path | None:
+    try:
+        ex = get_executor()
+    except Exception:
+        return None
+    if not hasattr(ex, "workspace_root") or not getattr(ex, "session_id", None):
+        return None
+    p = ex.workspace_root / ".citrine" / "sessions" / ex.session_id / "working_memory.md"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+@toolbox.tool(
+    name="update_working_memory",
+    description=(
+        "Read/write your own scratch notes DURING a multi-step task — running "
+        "hypotheses, intermediate findings, what you've ruled out. Unlike `plan` "
+        "(upfront structure, coarse overwrite), this is meant to be revised "
+        "after every tool result and is re-shown to you on the next step. "
+        "mode='append' adds a line; mode='replace' rewrites the whole note; "
+        "mode='clear' wipes it; mode='read' (or omitting content) returns current notes."
+    ),
+)
+async def update_working_memory(
+    content: Annotated[
+        str,
+        Field(description="Note content. Ignored for mode='clear' or mode='read'."),
+    ] = "",
+    mode: Annotated[
+        Literal["append", "replace", "clear", "read"],
+        Field(description="How to apply content: 'append', 'replace', 'clear', or 'read'."),
+    ] = "append",
+) -> str:
+    def _blocking_io() -> str:
+        path = _wm_path()
+        if path is None:
+            return "[ERROR] No active session for working memory."
+
+        if mode == "clear":
+            path.write_text("", encoding="utf-8")
+            return "[SYSTEM SUCCESS] Working memory cleared."
+
+        existing = path.read_text(encoding="utf-8") if path.exists() else ""
+
+        if mode == "read" or (mode == "append" and not content.strip()):
+            if existing.strip():
+                return f"[SYSTEM SUCCESS] Current working memory:\n\n--- Working Memory ---\n{existing}"
+            return "[SYSTEM SUCCESS] Working memory is empty."
+
+        if mode not in ("append", "replace"):
+            return f"[ERROR] Invalid mode '{mode}'. Must be 'append', 'replace', 'clear', or 'read'."
+
+        if mode == "replace":
+            new_text = content.strip()
+        else:  # mode == "append"
+            new_text = (existing + f"\n- {content.strip()}").strip() if existing else f"- {content.strip()}".strip()
+
+        if len(new_text) > MAX_CHARS:
+            new_text = new_text[-MAX_CHARS:]
+            return_msg = f"[SYSTEM SUCCESS] Updated (truncated to last {MAX_CHARS} chars)."
+        else:
+            return_msg = "[SYSTEM SUCCESS] Working memory updated."
+
+        path.write_text(new_text, encoding="utf-8")
+        return f"{return_msg}\n\n--- Working Memory ---\n{new_text}"
+
+    return await asyncio.to_thread(_blocking_io)

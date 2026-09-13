@@ -564,6 +564,13 @@ class WebSession:
         if cmd in ("/clear", "/c", "/cls"):
             self.session_log = SessionLog()
             self.turn_count = 1
+            if self.scribe:
+                try:
+                    wm_file = self.scribe.session_dir / "working_memory.md"
+                    if wm_file.exists():
+                        wm_file.write_text("", encoding="utf-8")
+                except Exception:
+                    pass
             self.bridge.clear_timeline()
             self.bridge.info("Cognitive timeline cleared.")
             return True

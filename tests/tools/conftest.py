@@ -14,9 +14,9 @@ from pathlib import Path
 @pytest.fixture
 def tool_executor(tmp_path: Path):
     """Provide a fresh ToolExecutor scoped to a temp workspace."""
-    import src.tools.tool_executor as te
+    import src.tools.workspace_context as wc
 
-    previous = te._executor
-    executor = te.ToolExecutor(tmp_path, tmp_path)
+    previous = wc._executor
+    executor = wc.ToolExecutor(tmp_path, tmp_path)
     yield executor
-    te._executor = previous
+    wc._executor = previous

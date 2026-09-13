@@ -498,6 +498,31 @@
   {
     "type": "function",
     "function": {
+      "name": "update_working_memory",
+      "description": "Read/write your own scratch notes DURING a multi-step task \u2014 running hypotheses, intermediate findings, what you've ruled out. Unlike `plan` (upfront structure, coarse overwrite), this is meant to be revised after every tool result and is re-shown to you on the next step. mode='append' adds a line; mode='replace' rewrites the whole note; mode='clear' wipes it; mode='read' (or omitting content) returns current notes.",
+      "parameters": {
+        "properties": {
+          "content": {
+            "description": "Note content. Ignored for mode='clear' or mode='read'.",
+            "type": "string"
+          },
+          "mode": {
+            "description": "How to apply content: 'append', 'replace', 'clear', or 'read'.",
+            "enum": [
+              "append",
+              "replace",
+              "clear",
+              "read"
+            ],
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
       "name": "web_search",
       "description": "Perform a web search. Append the current year for 'latest' information.",
       "parameters": {
