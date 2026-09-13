@@ -13,6 +13,7 @@ from src.tools.tool_executor import toolbox
 from src.tools.workspace_context import get_executor
 
 MAX_CHARS = 4000  # keep it cheap to re-inject every iteration
+MAX_ENTRY_CHARS = 1000  # max chars for a single append entry
 
 
 def _wm_path() -> Path | None:
@@ -70,10 +71,33 @@ async def update_working_memory(
         if mode == "replace":
             new_text = content.strip()
         else:  # mode == "append"
-            new_text = (existing + f"\n- {content.strip()}").strip() if existing else f"- {content.strip()}".strip()
+            note = content.strip()
+            if len(note) > MAX_ENTRY_CHARS:
+                note = note[:MAX_ENTRY_CHARS].rstrip() + "... [truncated]"
+            new_text = (existing + f"\n- {note}").strip() if existing else f"- {note}".strip()
 
         if len(new_text) > MAX_CHARS:
-            new_text = new_text[-MAX_CHARS:]
+            tail = new_text[-MAX_CHARS:]
+            if not tail.startswith("- "):
+                cut_idx = tail.find("\n- ")
+                if cut_idx != -1:
+                    new_text = tail[cut_idx + 1:]
+                else:
+                    nl_idx = tail.find("\n")
+                    if nl_idx != -1:
+                        new_text = tail[nl_idx + 1:]
+                    else:
+                        sent_idx = tail.find(". ")
+                        if sent_idx != -1 and sent_idx < 300:
+                            new_text = tail[sent_idx + 2:]
+                        else:
+                            sp_idx = tail.find(" ")
+                            if sp_idx != -1 and sp_idx < 100:
+                                new_text = tail[sp_idx + 1:]
+                            else:
+                                new_text = tail
+            else:
+                new_text = tail
             return_msg = f"[SYSTEM SUCCESS] Updated (truncated to last {MAX_CHARS} chars)."
         else:
             return_msg = "[SYSTEM SUCCESS] Working memory updated."
