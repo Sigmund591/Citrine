@@ -99,3 +99,15 @@ class AgentUIBridge(Protocol):
         present_turn_response flow.
         """
         ...
+
+    # ── Approval gate (Human-in-the-Loop) ────────────────────────────────
+    def request_tool_approval(
+        self, tool_call_id: str, tool_name: str, target: str, arguments: dict
+    ) -> None:
+        """Emit an approval request for a gated tool. No-op by default."""
+        ...
+
+    async def wait_for_approval(self, tool_call_id: str) -> str:
+        """Block until the user approves or rejects. Returns 'approve' by default."""
+        ...
+

@@ -82,6 +82,13 @@ export type ServerEvent =
   | { type: 'clear_timeline' }
   | { type: 'toggle_sidebar' }
   | { type: 'error'; text: string }
+  | {
+      type: 'approval_request'
+      tool_call_id: string
+      name: string
+      target: string
+      arguments: Record<string, unknown>
+    }
 
 // ── Client → Server Messages ────────────────────────────────────────────
 
@@ -94,6 +101,11 @@ export type ClientMessage =
   | { type: 'toggle_all_tools'; enabled: boolean }
   | { type: 'toggle_skill'; name: string; enabled: boolean }
   | { type: 'toggle_all_skills'; enabled: boolean; skills?: string[] }
+  | {
+      type: 'approval_response'
+      tool_call_id: string
+      decision: 'approve' | 'reject'
+    }
 
 // ── UI State Model ──────────────────────────────────────────────────────
 
@@ -133,7 +145,22 @@ export interface DirectoryTreeBlock {
   content: string
 }
 
-export type Block = ThinkingBlock | AgentBlock | ToolBlock | NoticeBlock | DirectoryTreeBlock
+export interface ApprovalBlock {
+  kind: 'approval'
+  toolCallId: string
+  name: string
+  target: string
+  arguments: Record<string, unknown>
+  decision: 'pending' | 'approved' | 'rejected'
+}
+
+export type Block =
+  | ThinkingBlock
+  | AgentBlock
+  | ToolBlock
+  | NoticeBlock
+  | DirectoryTreeBlock
+  | ApprovalBlock
 
 export interface WorkGroup {
   blocks: Block[]
@@ -216,3 +243,8 @@ export type SessionAction =
   | { type: 'TOGGLE_ALL_TOOLS'; enabled: boolean }
   | { type: 'TOGGLE_SKILL'; name: string; enabled: boolean }
   | { type: 'TOGGLE_ALL_SKILLS'; enabled: boolean }
+  | {
+      type: 'RESOLVE_APPROVAL'
+      toolCallId: string
+      decision: 'approved' | 'rejected'
+    }

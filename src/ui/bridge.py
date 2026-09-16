@@ -143,3 +143,12 @@ class UIBridgeMixin(BaseClass):
 
     def update_tool_budget(self, used: int, total: int) -> None:
         self.post_message(ToolBudgetUpdate(used, total))
+
+    # ── Approval gate (Human-in-the-Loop) ────────────────────────────────
+    def request_tool_approval(
+        self, tool_call_id: str, tool_name: str, target: str, arguments: dict
+    ) -> None:
+        self.info(f"Auto-approved: {tool_name}")
+
+    async def wait_for_approval(self, tool_call_id: str) -> str:
+        return "approve"

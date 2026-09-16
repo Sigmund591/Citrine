@@ -12,9 +12,10 @@ import DashboardBanner from './DashboardBanner'
 interface ChatTimelineProps {
   turns: Turn[]
   onNextStep: (step: string) => void
+  onApprovalDecision?: (toolCallId: string, decision: 'approve' | 'reject') => void
 }
 
-export default function ChatTimeline({ turns, onNextStep }: ChatTimelineProps) {
+export default function ChatTimeline({ turns, onNextStep, onApprovalDecision }: ChatTimelineProps) {
   const { containerRef, sentinelRef, handleScroll } = useAutoScroll(turns)
 
   return (
@@ -38,6 +39,7 @@ export default function ChatTimeline({ turns, onNextStep }: ChatTimelineProps) {
             <WorkGroup
               blocks={turn.workGroup.blocks}
               finalized={turn.workGroup.finalized}
+              onApprovalDecision={onApprovalDecision}
             />
           )}
 

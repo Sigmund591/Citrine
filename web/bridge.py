@@ -25,6 +25,8 @@ class WebUIBridge:
     def __init__(self) -> None:
         self._queue: asyncio.Queue[dict] = asyncio.Queue()
         self._prev_status: str = "Idle"
+        self._pending_approvals: dict[str, asyncio.Event] = {}
+        self._approval_decisions: dict[str, str] = {}
 
     # ── Internal helpers ─────────────────────────────────────────────────
 
@@ -174,3 +176,39 @@ class WebUIBridge:
                 return False
 
         return _StatusContext(msg)
+
+    # ── Approval gate (Human-in-the-Loop) ────────────────────────────────
+
+    def request_tool_approval(
+        self, tool_call_id: str, tool_name: str, target: str, arguments: dict
+    ) -> None:
+        """Emit an approval request for a gated tool and create a pending Event."""
+        event = asyncio.Event()
+        self._pending_approvals[tool_call_id] = event
+        self._approval_decisions.pop(tool_call_id, None)
+        self._put({
+            "type": "approval_request",
+            "tool_call_id": tool_call_id,
+            "name": tool_name,
+            "target": target,
+            "arguments": arguments,
+        })
+
+    async def wait_for_approval(self, tool_call_id: str) -> str:
+        """Block until the user approves or rejects."""
+        event = self._pending_approvals.get(tool_call_id)
+        if not event:
+            return "approve"
+        try:
+            await event.wait()
+            return self._approval_decisions.get(tool_call_id, "approve")
+        finally:
+            self._pending_approvals.pop(tool_call_id, None)
+            self._approval_decisions.pop(tool_call_id, None)
+
+    def resolve_approval(self, tool_call_id: str, decision: str = "approve") -> None:
+        """Resolve a pending approval request with 'approve' or 'reject'."""
+        self._approval_decisions[tool_call_id] = decision
+        event = self._pending_approvals.get(tool_call_id)
+        if event:
+            event.set()

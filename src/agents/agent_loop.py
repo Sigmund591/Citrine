@@ -249,6 +249,7 @@ class ReActAgent:
 
     _CHAT_MODE_TOOLS: frozenset[str] = frozenset({"final_answer", "web_search"})
     _BUDGET_EXEMPT_TOOLS: frozenset[str] = frozenset({"update_working_memory", "plan"})
+    _GATED_TOOLS: frozenset[str] = frozenset({"run_bash_command", "run_python_snippet"})
 
     def _get_working_memory_path(self) -> Optional[Path]:
         """Resolve the path to the active session's working_memory.md if available."""
@@ -575,6 +576,38 @@ class ReActAgent:
         self.ui.update_status(state=f"Executing {tool_name}")
         self.ui.create_streaming_terminal(tc.get("id", ""), tool_name, target)
 
+        # ── Approval gate (Human-in-the-Loop) ────────────────────────
+        if tool_name in self._GATED_TOOLS:
+            try:
+                args_parsed = json.loads(arguments_raw) if isinstance(arguments_raw, str) else arguments_raw
+            except Exception:
+                args_parsed = {"raw": arguments_raw}
+            if not isinstance(args_parsed, dict):
+                args_parsed = {"value": args_parsed}
+
+            call_id = tc.get("id", "")
+            self.ui.request_tool_approval(call_id, tool_name, target, args_parsed)
+            self.ui.update_status(state=f"Awaiting approval: {tool_name}")
+
+            decision = await self.ui.wait_for_approval(call_id)
+
+            if decision == "reject":
+                reject_msg = "[TOOL SKIPPED] User rejected execution."
+                self.ui.stream_to_terminal(call_id, reject_msg)
+                self.ui.print_tool_call(tool_name, target, "error", tool_call_id=call_id)
+                self.ui.update_tool_budget(budget.tools_used, budget.soft_limit)
+                if telemetry:
+                    telemetry.emit(
+                        "CHAT_TOOL_CALL",
+                        tool_name=tool_name,
+                        target=target,
+                        status="rejected",
+                        output_char_count=len(reject_msg),
+                    )
+                return reject_msg, [], True, target, 0
+
+            self.ui.update_status(state=f"Executing {tool_name}")
+
         start_time = time.perf_counter()
         tool_result = self.tool_registry.dispatch(tool_name, arguments_raw)  # type: ignore
         if asyncio.iscoroutine(tool_result):
@@ -720,8 +753,12 @@ class ReActAgent:
                     target = f"'{old_t}' → '{new_f[:40]}...'" if len(new_f) > 40 else f"'{old_t}' → '{new_f}'"
                 elif tool_name == "remove_user_profile_fact":
                     target = f"'{args.get('old_text', '')}'"
+                elif tool_name == "run_python_snippet":
+                    code = str(args.get("code", "")).strip()
+                    first_line = code.split("\n", 1)[0]
+                    target = f"{first_line[:60]}..." if len(first_line) > 60 else first_line
                 else:
-                    target = str(args.get("command") or args.get("directory") or args.get("pattern") or args.get("func_name") or args.get("query") or args.get("name") or args.get("fact") or args.get("old_text") or "")
+                    target = str(args.get("command") or args.get("code") or args.get("directory") or args.get("pattern") or args.get("func_name") or args.get("query") or args.get("name") or args.get("fact") or args.get("old_text") or "")
                 
                 if "action" in args:
                     target = f"{args['action']} {target}".strip()

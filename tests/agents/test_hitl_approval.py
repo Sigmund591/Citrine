@@ -1,0 +1,226 @@
+# Citrine v0.3.0
+# tests/agents/test_hitl_approval.py
+# Purpose: Verify Human-in-the-Loop approval gate in ReActAgent loop.
+
+import json
+import pytest
+from unittest.mock import AsyncMock, MagicMock
+from src.agents.agent_loop import ReActAgent, TurnBudget
+from src.agents.session_log import SessionLog
+from src.agents.stagnation import StagnationDetector
+
+TS = "2026-09-16 12:00:00"
+
+
+def _make_agent():
+    kernel = MagicMock()
+    kernel.config = {"citrine_model": "test-model"}
+    ui = MagicMock()
+    ui.wait_for_approval = AsyncMock()
+    scribe = MagicMock()
+    scribe.archive_if_large = AsyncMock(side_effect=lambda name, result, *_: result)
+    tool_registry = MagicMock()
+    agent = ReActAgent(
+        kernel=kernel,
+        ui=ui,
+        scribe=scribe,
+        tool_registry=tool_registry,
+    )
+    return agent, ui, tool_registry
+
+
+@pytest.mark.asyncio
+async def test_gated_tool_approved_executes_normally():
+    agent, ui, tool_registry = _make_agent()
+    ui.wait_for_approval.return_value = "approve"
+    tool_registry.dispatch.return_value = "total 12\nfile1.txt\nfile2.txt"
+    tool_registry.drain_unlock_events.return_value = []
+
+    session_log = SessionLog()
+    budget = TurnBudget(soft_limit=10, hard_limit=15)
+    stagnation = StagnationDetector()
+
+    tool_calls = [
+        {
+            "id": "call_bash_1",
+            "type": "function",
+            "function": {
+                "name": "run_bash_command",
+                "arguments": json.dumps({"command": "ls -la"}),
+            },
+        }
+    ]
+
+    is_final_answer, budget_blown, any_errors = await agent._dispatch_tool_calls(
+        session_log=session_log,
+        tool_calls=tool_calls,
+        clean_text="",
+        budget=budget,
+        stagnation=stagnation,
+        iteration=0,
+        timestamp=TS,
+        current_turn=1,
+        turn_id="turn-1",
+    )
+
+    # 1. Approval was requested on UI bridge
+    ui.request_tool_approval.assert_called_once_with(
+        "call_bash_1", "run_bash_command", "ls -la", {"command": "ls -la"}
+    )
+    ui.wait_for_approval.assert_called_once_with("call_bash_1")
+
+    # 2. Tool was dispatched
+    tool_registry.dispatch.assert_called_once_with(
+        "run_bash_command", json.dumps({"command": "ls -la"})
+    )
+
+    # 3. Output was written to session_log
+    assert any_errors is False
+    assert is_final_answer is False
+    assert len(session_log.events) == 2
+    assert session_log.events[0].kind == "assistant"
+    tool_event = session_log.events[1]
+    assert tool_event.kind == "tool"
+    assert tool_event.name == "run_bash_command"
+    assert tool_event.tool_call_id == "call_bash_1"
+    assert "file1.txt" in tool_event.content
+
+
+@pytest.mark.asyncio
+async def test_gated_tool_rejected_skips_execution():
+    agent, ui, tool_registry = _make_agent()
+    ui.wait_for_approval.return_value = "reject"
+
+    session_log = SessionLog()
+    budget = TurnBudget(soft_limit=10, hard_limit=15)
+    stagnation = StagnationDetector()
+
+    tool_calls = [
+        {
+            "id": "call_bash_2",
+            "type": "function",
+            "function": {
+                "name": "run_bash_command",
+                "arguments": json.dumps({"command": "rm -rf /tmp/important"}),
+            },
+        }
+    ]
+
+    is_final_answer, budget_blown, any_errors = await agent._dispatch_tool_calls(
+        session_log=session_log,
+        tool_calls=tool_calls,
+        clean_text="",
+        budget=budget,
+        stagnation=stagnation,
+        iteration=0,
+        timestamp=TS,
+        current_turn=1,
+        turn_id="turn-1",
+    )
+
+    # 1. Approval requested
+    ui.request_tool_approval.assert_called_once_with(
+        "call_bash_2", "run_bash_command", "rm -rf /tmp/important", {"command": "rm -rf /tmp/important"}
+    )
+
+    # 2. Tool was NEVER dispatched
+    tool_registry.dispatch.assert_not_called()
+
+    # 3. Marked as error/skipped in UI
+    ui.print_tool_call.assert_called_with("run_bash_command", "rm -rf /tmp/important", "error", tool_call_id="call_bash_2")
+
+    # 4. Session log contains skipped tool reply so OpenAI tool invariants are preserved
+    assert len(session_log.events) == 2
+    assert session_log.events[0].kind == "assistant"
+    tool_event = session_log.events[1]
+    assert tool_event.kind == "tool"
+    assert tool_event.name == "run_bash_command"
+    assert tool_event.tool_call_id == "call_bash_2"
+    assert "[TOOL SKIPPED] User rejected execution." in tool_event.content
+    assert any_errors is True
+
+
+@pytest.mark.asyncio
+async def test_nongated_tool_executes_without_approval():
+    agent, ui, tool_registry = _make_agent()
+    tool_registry.dispatch.return_value = "file content"
+    tool_registry.drain_unlock_events.return_value = []
+
+    session_log = SessionLog()
+    budget = TurnBudget(soft_limit=10, hard_limit=15)
+    stagnation = StagnationDetector()
+
+    tool_calls = [
+        {
+            "id": "call_read_1",
+            "type": "function",
+            "function": {
+                "name": "read_file",
+                "arguments": json.dumps({"file_path": "README.md"}),
+            },
+        }
+    ]
+
+    await agent._dispatch_tool_calls(
+        session_log=session_log,
+        tool_calls=tool_calls,
+        clean_text="",
+        budget=budget,
+        stagnation=stagnation,
+        iteration=0,
+        timestamp=TS,
+        current_turn=1,
+        turn_id="turn-1",
+    )
+
+    # Approval NOT called for read_file
+    ui.request_tool_approval.assert_not_called()
+    ui.wait_for_approval.assert_not_called()
+
+    # Tool executed directly
+    tool_registry.dispatch.assert_called_once_with(
+        "read_file", json.dumps({"file_path": "README.md"})
+    )
+
+
+@pytest.mark.asyncio
+async def test_python_snippet_gated_and_approved():
+    agent, ui, tool_registry = _make_agent()
+    ui.wait_for_approval.return_value = "approve"
+    tool_registry.dispatch.return_value = "42"
+    tool_registry.drain_unlock_events.return_value = []
+
+    session_log = SessionLog()
+    budget = TurnBudget(soft_limit=10, hard_limit=15)
+    stagnation = StagnationDetector()
+
+    tool_calls = [
+        {
+            "id": "call_py_1",
+            "type": "function",
+            "function": {
+                "name": "run_python_snippet",
+                "arguments": json.dumps({"code": "print(42)"}),
+            },
+        }
+    ]
+
+    await agent._dispatch_tool_calls(
+        session_log=session_log,
+        tool_calls=tool_calls,
+        clean_text="",
+        budget=budget,
+        stagnation=stagnation,
+        iteration=0,
+        timestamp=TS,
+        current_turn=1,
+        turn_id="turn-1",
+    )
+
+    ui.request_tool_approval.assert_called_once_with(
+        "call_py_1", "run_python_snippet", "print(42)", {"code": "print(42)"}
+    )
+    tool_registry.dispatch.assert_called_once_with(
+        "run_python_snippet", json.dumps({"code": "print(42)"})
+    )
+

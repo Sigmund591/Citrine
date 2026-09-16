@@ -227,6 +227,16 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
       }
     }
 
+    case 'approval_request':
+      return appendBlock(state, {
+        kind: 'approval',
+        toolCallId: event.tool_call_id,
+        name: event.name,
+        target: event.target,
+        arguments: event.arguments,
+        decision: 'pending',
+      })
+
     case 'turn_response':
       return updateCurrentTurn(state, (turn) => {
         const trimmedResponse = event.content.trim()
@@ -431,6 +441,16 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
         disabledSkills: action.enabled ? [] : [...state.skills],
       }
     }
+
+    case 'RESOLVE_APPROVAL':
+      return updateCurrentTurn(state, (turn) => {
+        const blocks = turn.workGroup.blocks.map((b) =>
+          b.kind === 'approval' && b.toolCallId === action.toolCallId
+            ? { ...b, decision: action.decision }
+            : b,
+        )
+        return { ...turn, workGroup: { ...turn.workGroup, blocks } }
+      })
 
     case 'SERVER_EVENT':
       return handleServerEvent(state, action.event)

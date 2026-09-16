@@ -171,3 +171,47 @@ class TestAsyncDrain:
         event = await bridge.drain()
         assert event["type"] == "notice"
         assert event["text"] == "delayed"
+
+
+class TestApprovalGate:
+    def test_request_tool_approval_event(self, bridge: WebUIBridge):
+        bridge.request_tool_approval(
+            "call_123", "run_bash_command", "ls -la", {"command": "ls -la"}
+        )
+        event = bridge.drain_nowait()
+        assert event == {
+            "type": "approval_request",
+            "tool_call_id": "call_123",
+            "name": "run_bash_command",
+            "target": "ls -la",
+            "arguments": {"command": "ls -la"},
+        }
+
+    @pytest.mark.asyncio
+    async def test_wait_and_resolve_approval_approve(self, bridge: WebUIBridge):
+        bridge.request_tool_approval("call_123", "run_bash_command", "ls", {})
+        
+        async def _resolve_later():
+            await asyncio.sleep(0.02)
+            bridge.resolve_approval("call_123", "approve")
+
+        asyncio.create_task(_resolve_later())
+        decision = await bridge.wait_for_approval("call_123")
+        assert decision == "approve"
+
+    @pytest.mark.asyncio
+    async def test_wait_and_resolve_approval_reject(self, bridge: WebUIBridge):
+        bridge.request_tool_approval("call_456", "run_bash_command", "rm -rf", {})
+
+        async def _resolve_later():
+            await asyncio.sleep(0.02)
+            bridge.resolve_approval("call_456", "reject")
+
+        asyncio.create_task(_resolve_later())
+        decision = await bridge.wait_for_approval("call_456")
+        assert decision == "reject"
+
+    @pytest.mark.asyncio
+    async def test_wait_for_approval_unknown_id(self, bridge: WebUIBridge):
+        decision = await bridge.wait_for_approval("unknown_id")
+        assert decision == "approve"

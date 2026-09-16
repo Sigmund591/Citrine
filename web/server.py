@@ -529,16 +529,27 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
                     # Command handled — drain any resulting events
                     continue
 
-                # Run the agent turn as a task so we can cancel it on abort
-                session._active_task = asyncio.create_task(
-                    session.submit_message(content)
-                )
-                try:
-                    await session._active_task
-                except asyncio.CancelledError:
-                    logger.info("Agent turn cancelled")
-                finally:
-                    session._active_task = None
+                if session._active_task and not session._active_task.done():
+                    session.bridge.warn("Agent is already running a turn.")
+                    continue
+
+                # Run the agent turn as a task so we can cancel it on abort and receive concurrent messages
+                async def _run_agent_turn(msg: str) -> None:
+                    try:
+                        await session.submit_message(msg)
+                    except asyncio.CancelledError:
+                        logger.info("Agent turn cancelled")
+                    except Exception as e:
+                        logger.error("Agent turn failed: %s", e, exc_info=True)
+                    finally:
+                        session._active_task = None
+
+                session._active_task = asyncio.create_task(_run_agent_turn(content))
+
+            elif msg_type == "approval_response":
+                tool_call_id = data.get("tool_call_id", "")
+                decision = data.get("decision", "approve")
+                session.bridge.resolve_approval(tool_call_id, decision)
 
             elif msg_type == "abort":
                 session.abort()

@@ -148,6 +148,22 @@ export default function App() {
     send({ type: 'abort' })
   }, [send])
 
+  const handleApprovalDecision = useCallback(
+    (toolCallId: string, decision: 'approve' | 'reject') => {
+      dispatch({
+        type: 'RESOLVE_APPROVAL',
+        toolCallId,
+        decision: decision === 'approve' ? 'approved' : 'rejected',
+      })
+      send({
+        type: 'approval_response',
+        tool_call_id: toolCallId,
+        decision,
+      })
+    },
+    [send],
+  )
+
   const handleNextStep = useCallback(
     (step: string) => {
       if (!currentSessionId && state.sessionId) {
@@ -293,7 +309,11 @@ export default function App() {
         </header>
 
         {/* Chat timeline — takes up all available space */}
-        <ChatTimeline turns={state.turns} onNextStep={handleNextStep} />
+        <ChatTimeline
+          turns={state.turns}
+          onNextStep={handleNextStep}
+          onApprovalDecision={handleApprovalDecision}
+        />
 
         {/* Status bar */}
         <StatusBar

@@ -10,21 +10,30 @@ import ThinkingBlock from './ThinkingBlock'
 import ToolTerminal from './ToolTerminal'
 import SystemNotice from './SystemNotice'
 import StreamingAgentBlock from './StreamingAgentBlock'
+import ApprovalGate from './ApprovalGate'
 
 interface WorkGroupProps {
   blocks: Block[]
   finalized: boolean
+  onApprovalDecision?: (toolCallId: string, decision: 'approve' | 'reject') => void
 }
 
-export default function WorkGroup({ blocks, finalized }: WorkGroupProps) {
+export default function WorkGroup({ blocks, finalized, onApprovalDecision }: WorkGroupProps) {
   const [open, setOpen] = useState(true)
 
-  // Auto-collapse when finalized
+  const hasPendingApproval = useMemo(
+    () => blocks.some((b) => b.kind === 'approval' && b.decision === 'pending'),
+    [blocks],
+  )
+
+  // Auto-collapse when finalized, but force open when an approval is pending
   useEffect(() => {
-    if (finalized) {
+    if (hasPendingApproval) {
+      setOpen(true)
+    } else if (finalized) {
       setOpen(false)
     }
-  }, [finalized])
+  }, [finalized, hasPendingApproval])
 
   const toolCount = useMemo(
     () => blocks.filter((b) => b.kind === 'tool').length,
@@ -39,9 +48,11 @@ export default function WorkGroup({ blocks, finalized }: WorkGroupProps) {
   // Don't render empty work groups
   if (blocks.length === 0) return null
 
-  const summaryText = finalized
-    ? `✓ Completed (${toolCount} tool${toolCount !== 1 ? 's' : ''})`
-    : `⧫ Working… (${toolCount} tool${toolCount !== 1 ? 's' : ''})`
+  const summaryText = hasPendingApproval
+    ? `⚡ Approval Needed (${toolCount} tool${toolCount !== 1 ? 's' : ''})`
+    : finalized
+      ? `✓ Completed (${toolCount} tool${toolCount !== 1 ? 's' : ''})`
+      : `⧫ Working… (${toolCount} tool${toolCount !== 1 ? 's' : ''})`
 
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen} className="my-1 animate-fade-in">
@@ -53,9 +64,11 @@ export default function WorkGroup({ blocks, finalized }: WorkGroupProps) {
             ▶
           </span>
           <span className={`text-[10px] font-mono tracking-wider ${
-            finalized
-              ? hasErrors ? 'text-warning' : 'text-dim'
-              : 'text-dim animate-pulse-subtle'
+            hasPendingApproval
+              ? 'text-warning font-semibold animate-pulse'
+              : finalized
+                ? hasErrors ? 'text-warning' : 'text-dim'
+                : 'text-dim animate-pulse-subtle'
           }`}>
             {summaryText}
           </span>
@@ -73,6 +86,18 @@ export default function WorkGroup({ blocks, finalized }: WorkGroupProps) {
                     title={block.title}
                     content={block.content}
                     finalized={block.finalized}
+                  />
+                )
+              case 'approval':
+                return (
+                  <ApprovalGate
+                    key={`approval-${block.toolCallId}`}
+                    toolCallId={block.toolCallId}
+                    name={block.name}
+                    target={block.target}
+                    arguments={block.arguments}
+                    decision={block.decision}
+                    onDecision={onApprovalDecision}
                   />
                 )
               case 'tool':
@@ -120,3 +145,4 @@ export default function WorkGroup({ blocks, finalized }: WorkGroupProps) {
     </Collapsible.Root>
   )
 }
+
