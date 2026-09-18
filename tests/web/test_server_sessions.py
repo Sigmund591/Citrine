@@ -226,6 +226,52 @@ class TestSessionFilesystem:
         assert not s_dir.exists()
         assert len(list_sessions(tmp_path)) == 0
 
+    def test_list_sessions_chat_history_title(self, tmp_path: Path):
+        citrine_dir = tmp_path / ".citrine" / "sessions"
+        session_id = "20260918_100000"
+        turns_dir = citrine_dir / session_id / "turns" / "turn_001"
+        turns_dir.mkdir(parents=True)
+
+        history = {
+            "events": [
+                {"kind": "user", "content": "How do I build a search engine with SQLite FTS5?", "turn": 1},
+                {"kind": "assistant", "content": "Here is how...", "turn": 1},
+            ]
+        }
+        (turns_dir / "chat_history.json").write_text(json.dumps(history), encoding="utf-8")
+
+        sessions = list_sessions(tmp_path)
+        assert len(sessions) == 1
+        assert sessions[0]["id"] == session_id
+        assert sessions[0]["title"] == "How do I build a search engine with SQLite FTS5?"
+        assert sessions[0]["turn_count"] == 1
+
+    def test_list_sessions_multi_turn_preserves_first_user_goal(self, tmp_path: Path):
+        citrine_dir = tmp_path / ".citrine" / "sessions"
+        session_id = "20260918_110000"
+        t1_dir = citrine_dir / session_id / "turns" / "turn_2026-09-18_1100_001"
+        t2_dir = citrine_dir / session_id / "turns" / "turn_2026-09-18_1101_002"
+        t1_dir.mkdir(parents=True)
+        t2_dir.mkdir(parents=True)
+
+        (t1_dir / "turn.md").write_text("**User Goal:** Initial task goal\n", encoding="utf-8")
+        (t2_dir / "turn.md").write_text("**User Goal:** Intermediate tool run\n", encoding="utf-8")
+
+        cumulative_history = {
+            "events": [
+                {"kind": "user", "content": "Initial prompt from user", "turn": 1},
+                {"kind": "assistant", "content": "Working on it...", "turn": 1},
+                {"kind": "user", "content": "Follow-up question", "turn": 2},
+                {"kind": "assistant", "content": "Follow-up response", "turn": 2},
+            ]
+        }
+        (t2_dir / "chat_history.json").write_text(json.dumps(cumulative_history), encoding="utf-8")
+
+        sessions = list_sessions(tmp_path)
+        assert len(sessions) == 1
+        assert sessions[0]["title"] == "Initial prompt from user"
+        assert sessions[0]["turn_count"] == 2
+
     def test_path_traversal_protection(self, tmp_path: Path):
         with pytest.raises(ValueError):
             delete_session(tmp_path, "../../../etc/passwd")
@@ -305,6 +351,13 @@ class TestRestEndpoints:
             assert isinstance(init_msg["memory"]["index_lines"], int)
             assert isinstance(init_msg["memory"]["user_lines"], int)
             assert isinstance(init_msg["memory"]["docs_count"], int)
+
+    def test_websocket_session_init_with_custom_session_id(self, client: TestClient):
+        custom_id = "20260918_custom_123"
+        with client.websocket_connect(f"/ws?session_id={custom_id}") as ws:
+            init_msg = ws.receive_json()
+            assert init_msg["type"] == "session_init"
+            assert init_msg["session_id"] == custom_id
 
 
 class TestMemoryAndSystemInfoDirect:

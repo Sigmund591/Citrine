@@ -28,7 +28,30 @@ export default function App() {
   // Whether the user is actively in a session (has a session_id in the URL)
   const inSession = Boolean(currentSessionId)
 
-  const { send } = useSocket({ sessionId: currentSessionId, dispatch })
+  // Sidebar refresh trigger
+  const [sidebarRefreshKey, setSidebarRefreshKey] = useState(0)
+  const refreshSidebar = useCallback(() => {
+    setSidebarRefreshKey((k) => k + 1)
+  }, [])
+
+  // Auto-refresh sidebar when an agent turn completes
+  const prevAgentBusy = useRef(state.agentBusy)
+  useEffect(() => {
+    if (prevAgentBusy.current && !state.agentBusy) {
+      refreshSidebar()
+    }
+    prevAgentBusy.current = state.agentBusy
+  }, [state.agentBusy, refreshSidebar])
+
+  const handleSessionInit = useCallback((sessionId: string) => {
+    setCurrentSessionId((prev) => prev || sessionId)
+  }, [])
+
+  const { send } = useSocket({
+    sessionId: currentSessionId,
+    dispatch,
+    onSessionInit: handleSessionInit,
+  })
 
   // Load history if launched with an existing session_id on initial mount
   useEffect(() => {
@@ -81,7 +104,8 @@ export default function App() {
     const url = new URL(window.location.href)
     url.searchParams.set('session_id', sessionId)
     window.history.replaceState(null, '', url.toString())
-  }, [])
+    refreshSidebar()
+  }, [refreshSidebar])
 
   const handleNewSession = useCallback(async () => {
     try {
@@ -94,20 +118,39 @@ export default function App() {
         const url = new URL(window.location.href)
         url.searchParams.set('session_id', newId)
         window.history.replaceState(null, '', url.toString())
+        refreshSidebar()
       }
     } catch (err) {
       console.error('[Citrine] Failed to create new session:', err)
     }
-  }, [])
+  }, [refreshSidebar])
 
-  const handleGoHome = useCallback(() => {
+  const handleGoHome = useCallback(async () => {
+    try {
+      const res = await fetch('/api/sessions', { method: 'POST' })
+      if (res.ok) {
+        const data = await res.json()
+        const newId = data.sessionId
+        setCurrentSessionId(newId)
+        dispatch({ type: 'LOAD_SESSION', sessionId: newId, turns: [] })
+        setInspectorOpen(false)
+        const url = new URL(window.location.href)
+        url.searchParams.delete('session_id')
+        window.history.replaceState(null, '', url.toString())
+        refreshSidebar()
+        return
+      }
+    } catch (err) {
+      console.error('[Citrine] Failed to reset session on home:', err)
+    }
     setCurrentSessionId(undefined)
     dispatch({ type: 'CLEAR_TIMELINE' })
     setInspectorOpen(false)
     const url = new URL(window.location.href)
     url.searchParams.delete('session_id')
     window.history.replaceState(null, '', url.toString())
-  }, [])
+    refreshSidebar()
+  }, [refreshSidebar])
 
   const handleSubmit = useCallback(
     (content: string) => {
@@ -232,6 +275,7 @@ export default function App() {
         activeSessionId={currentSessionId || null}
         onSelectSession={handleSelectSession}
         onNewSession={handleNewSession}
+        refreshTrigger={sidebarRefreshKey}
       />
 
       {/* Main chat column */}

@@ -205,17 +205,38 @@ def list_sessions(workspace_root: Path) -> list[dict]:
             turns = sorted(list(turns_dir.glob("turn_*")))
             turn_count = len(turns)
             if turns:
-                first_turn_md = turns[0] / "turn.md"
-                if first_turn_md.exists():
-                    try:
-                        content = first_turn_md.read_text(encoding="utf-8")
-                        goal_match = re.search(r"\*\*User Goal:\*\*\s*(.*)", content)
-                        if goal_match:
-                            goal = goal_match.group(1).strip()
-                            if goal and goal != "Chat":
-                                title = goal[:60] + ("…" if len(goal) > 60 else "")
-                    except Exception:
-                        pass
+                # 1. Primary: extract first user message from chat_history.json
+                for t in reversed(turns):
+                    ch_file = t / "chat_history.json"
+                    if ch_file.exists():
+                        try:
+                            data = json.loads(ch_file.read_text(encoding="utf-8"))
+                            for ev in data.get("events", []):
+                                if ev.get("kind") == "user" and ev.get("content"):
+                                    prompt_text = " ".join(ev["content"].strip().split())
+                                    if prompt_text and prompt_text.lower() != "chat":
+                                        title = prompt_text[:60] + ("…" if len(prompt_text) > 60 else "")
+                                        break
+                            if title != s.name:
+                                break
+                        except Exception:
+                            pass
+
+                # 2. Fallback: parse turn.md User Goal if chat_history didn't yield a title
+                if title == s.name:
+                    for t in turns:
+                        first_turn_md = t / "turn.md"
+                        if first_turn_md.exists():
+                            try:
+                                content = first_turn_md.read_text(encoding="utf-8")
+                                goal_match = re.search(r"\*\*User Goal:\*\*\s*(.*)", content)
+                                if goal_match:
+                                    goal = " ".join(goal_match.group(1).strip().split())
+                                    if goal and goal.lower() != "chat":
+                                        title = goal[:60] + ("…" if len(goal) > 60 else "")
+                                        break
+                            except Exception:
+                                pass
 
         created_at = s.name
         try:

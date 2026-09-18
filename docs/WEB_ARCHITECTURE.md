@@ -102,7 +102,7 @@ Encapsulates runtime state for an individual browser connection:
 - **Slash Commands**: Server-side command router supporting `/clear` (`/c`, `/cls`), `/agent` (`/a`), `/chat`, `/plan` (`/p`), `/sidebar` (`/sb`), `/consolidate` (`/cons`), and `/help` (`/h`, `/?`).
 - **Turn Reconstruction**: `reconstruct_turns_from_events(events)` converts persisted session log events into frontend `Turn` objects (`turnNumber`, `userMessage`, `workGroup`, `response`). Correctly identifies `final_answer` payloads, preventing duplicate intermediate thought blocks while preserving tool execution histories.
 - **Session File Management**:
-  - `list_sessions(workspace_root)`: Lists stored sessions with relative timestamps and user goal previews extracted from `turn_1/turn.md`.
+  - `list_sessions(workspace_root)`: Lists stored sessions with relative timestamps, turn counts, and user goal previews extracted primarily from the initial user message in cumulative `chat_history.json` (falling back to `turn.md` `**User Goal:**` for test fixtures and legacy logs), formatted to a clean single line up to 60 characters with ellipsis.
   - `load_session_history(workspace_root, session_id)`: Reconstructs turns from `chat_history.json`. Guarded against directory traversal via regex and `is_relative_to(sessions_dir)`.
   - `delete_session(workspace_root, session_id)`: Safely removes archived session folders with directory traversal validation.
 - **System Telemetry & Metrics**:
@@ -240,6 +240,16 @@ State management is centralized in `sessionReducer`:
 - **Immutability & Turn Scoping**: Events are mapped into the active turn or append new turns when `turn_start` fires.
 - **WorkGroup Lifecycle**: Intermediate blocks (`thinking`, `agent`, `tool`, `notice`, `directory_tree`, `approval`) accumulate within `turn.workGroup.blocks`. When an `approval_request` arrives, the pending `ApprovalBlock` forces the work group open with a pulsing "⚡ Approval Needed" header. The `RESOLVE_APPROVAL` action transitions the block state to `approved` or `rejected`. When `turn_response` arrives, the work group is finalized and auto-collapsed, presenting the polished agent response cleanly.
 - **Capability Synchronization**: Actions like `SET_CAPABILITIES`, `TOGGLE_TOOL`, and `TOGGLE_SKILL` keep client toggle states aligned with backend registries.
+
+### Session Lifecycle, Accumulation & Clean Socket Transitions
+
+The web client mirrors modern AI chat interfaces (such as Gemini and ChatGPT) where conversation sessions accumulate smoothly as turns are processed:
+
+- **Clean WebSocket Teardown (`useSocket.ts`)**: When switching sessions or creating a new chat, `closeCurrentSocket()` proactively strips all event handlers (`onopen`, `onmessage`, `onerror`, `onclose`) from the retiring socket before calling `ws.close()`. This eliminates race conditions where an old socket's delayed asynchronous close event inadvertently dispatches `DISCONNECTED`, zeroes out `wsRef.current`, or triggers phantom reconnect loops on active sessions.
+- **Instance-Guarded Callbacks**: All WebSocket callbacks check `if (wsRef.current !== ws) return` to ensure stale closures from discarded connections can never mutate active state.
+- **Accurate Topic Extraction (`session.py`)**: `list_sessions()` derives session titles from the first `"kind": "user"` event in `chat_history.json`. Multi-turn conversations permanently retain their opening question as the sidebar title rather than having it replaced by intermediate tool goals. Fallback to `turn.md` `**User Goal:**` is maintained for legacy sessions and test fixtures.
+- **Event-Driven & Polling Auto-Refresh (`SessionSidebar.tsx` & `App.tsx`)**: The sidebar listens to a `refreshTrigger` signal incremented whenever an agent turn concludes (`state.agentBusy` transitions from `true` to `false`) or a new session is created. A 20-second polling interval while the sidebar is open provides secondary synchronization.
+- **Home & New Chat Routing**: Clicking "Citrine" (home) or "+ New Chat" generates a fresh session ID and mounts a clean timeline. Empty sessions do not clutter the disk until the user sends their first prompt, at which point the session is committed to `.citrine/sessions/<session_id>/turns/` and instantly appears in the sidebar.
 
 ### Message Bubble & Card Architecture (`UserMessage.tsx` & `AgentMessage.tsx`)
 

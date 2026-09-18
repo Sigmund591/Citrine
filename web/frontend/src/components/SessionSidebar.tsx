@@ -10,6 +10,7 @@ interface SessionSidebarProps {
   activeSessionId: string | null
   onSelectSession: (sessionId: string) => void
   onNewSession: () => void
+  refreshTrigger?: number
 }
 
 export default function SessionSidebar({
@@ -18,6 +19,7 @@ export default function SessionSidebar({
   activeSessionId,
   onSelectSession,
   onNewSession,
+  refreshTrigger,
 }: SessionSidebarProps) {
   const [sessions, setSessions] = useState<SessionItemInfo[]>([])
   const [searchQuery, setSearchQuery] = useState('')
@@ -43,6 +45,15 @@ export default function SessionSidebar({
     if (isOpen) {
       fetchSessions()
     }
+  }, [isOpen, fetchSessions, refreshTrigger])
+
+  // Periodic background refresh while sidebar is visible
+  useEffect(() => {
+    if (!isOpen) return
+    const interval = setInterval(() => {
+      fetchSessions()
+    }, 20000)
+    return () => clearInterval(interval)
   }, [isOpen, fetchSessions])
 
   const handleDelete = async (e: MouseEvent, id: string) => {

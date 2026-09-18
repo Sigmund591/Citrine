@@ -104,6 +104,7 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
       return {
         ...state,
         turns: [],
+        sessionId: null,
       }
 
     case 'toggle_sidebar':
@@ -365,6 +366,8 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
       return {
         ...state,
         turns: [],
+        sessionId: null,
+        agentBusy: false,
       }
 
     case 'SET_COMMANDS':

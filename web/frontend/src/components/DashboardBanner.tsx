@@ -10,24 +10,34 @@ import type { SystemInfo } from '../types'
 
 const SUGGESTIONS = [
   {
-    title: 'Explore Workspace',
-    prompt: 'Explore the workspace file tree and summarize the project structure.',
-    icon: '📂',
+    title: 'Depth Psychology',
+    prompt: 'Explore an archetypal motif through the analytical psychology of C.G. Jung and Marie-Louise von Franz.',
+    icon: '🕯️',
   },
   {
-    title: 'Git Status & Commits',
-    prompt: 'Check recent git commits and git status for pending changes.',
-    icon: '🌿',
+    title: 'Existential Philosophy',
+    prompt: "Discuss Friedrich Nietzsche's critique of traditional values and the path toward human potential.",
+    icon: '📜',
   },
   {
-    title: 'Memory Architecture',
-    prompt: "Explain Citrine's 3-level memory architecture and how notes are consolidated.",
+    title: 'Classic Cinema & Epics',
+    prompt: "Dive into the history of the great 1950s–1960s Hollywood epics — what they accomplished for cinema, the behind-the-scenes scandals, on-set turmoil, and the financial disasters that nearly destroyed studios (e.g. Cleopatra, Ben-Hur, Fall of the Roman Empire).",
+    icon: '🎬',
+  },
+  {
+    title: 'Emulation & Modding',
+    prompt: 'Discuss game preservation, arcade/console emulation setups, and PC game modding architecture.',
+    icon: '🕹️',
+  },
+  {
+    title: 'Agentic Architecture',
+    prompt: "Explain Citrine's 3-level memory system, ReAct execution loop, and architectural design.",
     icon: '🧠',
   },
   {
-    title: 'Code Review',
-    prompt: 'Run a code review on recently modified files and check for potential issues.',
-    icon: '✨',
+    title: 'Explore Workspace',
+    prompt: 'Explore the workspace file tree and summarize the project structure and capabilities.',
+    icon: '📂',
   },
 ]
 

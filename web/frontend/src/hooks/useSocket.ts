@@ -7,35 +7,80 @@ import type { ServerEvent, ClientMessage, SessionAction } from '../types'
 interface UseSocketOptions {
   sessionId?: string
   dispatch: React.Dispatch<SessionAction>
+  onSessionInit?: (sessionId: string) => void
 }
 
-export function useSocket({ sessionId, dispatch }: UseSocketOptions) {
+export function useSocket({ sessionId, dispatch, onSessionInit }: UseSocketOptions) {
   const wsRef = useRef<WebSocket | null>(null)
   const connectedSessionIdRef = useRef<string | null>(null)
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const sessionIdRef = useRef<string | undefined>(sessionId)
+  sessionIdRef.current = sessionId
+
+  const closeCurrentSocket = useCallback(() => {
+    if (reconnectTimerRef.current) {
+      clearTimeout(reconnectTimerRef.current)
+      reconnectTimerRef.current = null
+    }
+    if (wsRef.current) {
+      const ws = wsRef.current
+      ws.onopen = null
+      ws.onmessage = null
+      ws.onerror = null
+      ws.onclose = null
+      if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+        ws.close()
+      }
+      wsRef.current = null
+      connectedSessionIdRef.current = null
+    }
+  }, [])
 
   const connect = useCallback(() => {
-    if (wsRef.current?.readyState === WebSocket.OPEN) return
+    if (reconnectTimerRef.current) {
+      clearTimeout(reconnectTimerRef.current)
+      reconnectTimerRef.current = null
+    }
+
+    const targetSession = sessionIdRef.current
+
+    // If socket is already open or connecting to this exact session, reuse it
+    if (
+      wsRef.current &&
+      (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING) &&
+      connectedSessionIdRef.current === (targetSession || null)
+    ) {
+      return
+    }
+
+    // Cleanly close any old socket before establishing a new one
+    closeCurrentSocket()
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
     const host = window.location.host
-    const params = sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : ''
+    const params = targetSession ? `?session_id=${encodeURIComponent(targetSession)}` : ''
     const url = `${protocol}//${host}/ws${params}`
 
     const ws = new WebSocket(url)
     wsRef.current = ws
+    connectedSessionIdRef.current = targetSession || null
 
     ws.onopen = () => {
-      console.log('[Citrine] WebSocket connected')
+      if (wsRef.current !== ws) return
+      console.log('[Citrine] WebSocket connected (session: %s)', targetSession || '<new>')
     }
 
     ws.onmessage = (evt) => {
+      if (wsRef.current !== ws) return
       try {
         const event: ServerEvent = JSON.parse(evt.data)
 
         // session_init is special — we use it to confirm the connection
         if (event.type === 'session_init') {
           connectedSessionIdRef.current = event.session_id
+          if (onSessionInit) {
+            onSessionInit(event.session_id)
+          }
           dispatch({
             type: 'CONNECTED',
             sessionId: event.session_id,
@@ -56,6 +101,7 @@ export function useSocket({ sessionId, dispatch }: UseSocketOptions) {
     }
 
     ws.onclose = () => {
+      if (wsRef.current !== ws) return
       console.log('[Citrine] WebSocket disconnected')
       dispatch({ type: 'DISCONNECTED' })
       wsRef.current = null
@@ -68,43 +114,25 @@ export function useSocket({ sessionId, dispatch }: UseSocketOptions) {
     }
 
     ws.onerror = (err) => {
+      if (wsRef.current !== ws) return
       console.error('[Citrine] WebSocket error:', err)
       ws.close()
     }
-  }, [sessionId, dispatch])
+  }, [closeCurrentSocket, dispatch, onSessionInit])
 
   useEffect(() => {
-    // If already connected to this session, don't drop the connection
-    if (
-      wsRef.current?.readyState === WebSocket.OPEN &&
-      ((sessionId && connectedSessionIdRef.current === sessionId) ||
-       (!sessionId && connectedSessionIdRef.current !== null))
-    ) {
-      return
+    // Reconnect whenever sessionId changes
+    if (connectedSessionIdRef.current !== (sessionId || null)) {
+      connect()
     }
-
-    // If socket is open to a different session, close it before connecting
-    if (wsRef.current) {
-      wsRef.current.close()
-      wsRef.current = null
-      connectedSessionIdRef.current = null
-    }
-
-    connect()
   }, [sessionId, connect])
 
   useEffect(() => {
+    connect()
     return () => {
-      if (reconnectTimerRef.current) {
-        clearTimeout(reconnectTimerRef.current)
-      }
-      if (wsRef.current) {
-        wsRef.current.close()
-        wsRef.current = null
-        connectedSessionIdRef.current = null
-      }
+      closeCurrentSocket()
     }
-  }, [])
+  }, [connect, closeCurrentSocket])
 
   const send = useCallback((message: ClientMessage) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
