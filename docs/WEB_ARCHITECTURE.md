@@ -65,6 +65,7 @@ Implements the [`AgentUIBridge`](src/agents/interfaces.py) protocol by transform
 - **Non-blocking Synchronous Puts**: Calls use `self._queue.put_nowait(...)`, ensuring synchronous callbacks in [`StreamHandler`](src/agents/stream_handler.py) and [`ReActAgent`](src/agents/agent_loop.py) never block the execution loop.
 - **Dual Queue Draining**: Exposes `await drain()` (async blocking wait for the WebSocket worker) and `drain_nowait()` (sync non-blocking poll to flush leftover events on task cancellation or disconnect).
 - **Status Context Manager**: Provides `status(msg)` context manager capturing `_prev_status` and restoring the prior status state on exit, mirroring the TUI's state stack.
+- **Approval Gate Synchronization**: Manages `_pending_approvals` (dict of `asyncio.Event`) and `_approval_decisions` (dict of decision strings). `request_tool_approval` creates the `Event` and emits the request; `wait_for_approval` blocks on `Event.wait()` with `try/finally` cleanup that clears both dicts even on `CancelledError` (abort-safe); `resolve_approval` is called by the server's WebSocket reader to unblock the gate.
 - **Protocol Method Mapping**:
   - `info(msg)`, `warn(msg)`, `error(msg)` $\to$ `{"type": "notice", "text": msg, "level": ...}`
   - `clear_timeline()` $\to$ `{"type": "clear_timeline"}`
@@ -83,6 +84,9 @@ Implements the [`AgentUIBridge`](src/agents/interfaces.py) protocol by transform
   - `stream_chunk(chunk)` $\to$ `{"type": "chunk", ...}`
   - `stream_finalize()` $\to$ `{"type": "block_end"}`
   - `end_work_group()` $\to$ `{"type": "work_group_end"}`
+  - `request_tool_approval(tool_call_id, tool_name, target, arguments)` $\to$ `{"type": "approval_request", ...}`
+  - `wait_for_approval(tool_call_id)` $\to$ async `Event.wait()` gate; returns `"approve"` or `"reject"`
+  - `resolve_approval(tool_call_id, decision)` $\to$ sets `Event`, unblocking `wait_for_approval`
 
 ### `web/session.py` — `WebSession` & Helpers
 
@@ -140,8 +144,8 @@ Accepts connections with optional `?session_id=` query parameter:
 1. **Handshake**: Initializes a [`WebSession`](web/session.py) and emits a `session_init` payload containing the session ID, active model, command list, memory metrics, tools, skills, and disabled capability lists.
 2. **Concurrent Workers**:
    - `_drainer`: Background task that continuously awaits `session.bridge.drain()` and forwards JSON frames to the browser. Flushes remaining events via `drain_nowait()` on cancellation.
-   - `_reader`: Message loop listening for incoming client frames (`user_message`, `command`, `abort`, `select_model`, `toggle_tool`, `toggle_all_tools`, `toggle_skill`, `toggle_all_skills`).
-3. **Turn Execution**: Runs `session.submit_message(content)` inside a cancelable `asyncio.Task`. The `finally` block in `submit_message` guarantees emission of `turn_complete` and resets status to `Idle`.
+   - `_reader`: Message loop listening for incoming client frames (`user_message`, `command`, `abort`, `select_model`, `toggle_tool`, `toggle_all_tools`, `toggle_skill`, `toggle_all_skills`, `approval_response`).
+3. **Turn Execution**: Spawns `session.submit_message(content)` as a fire-and-forget `asyncio.Task`, keeping the WebSocket reader active for concurrent mid-turn messages (e.g. `approval_response`, `abort`). Duplicate submissions while a turn is active are rejected. The `finally` block in `submit_message` guarantees emission of `turn_complete` and resets status to `Idle`.
 4. **Teardown**: On client disconnect or error, removes session from active registry, cancels drainer, and runs `session.shutdown()`.
 
 ---
@@ -176,6 +180,7 @@ All communication over `/ws` is formatted as UTF-8 JSON frames.
 | `clear_timeline` | — | Directs frontend to wipe cognitive timeline. |
 | `toggle_sidebar` | — | Directs frontend to toggle session sidebar visibility. |
 | `error` | `text` | System or protocol error message. |
+| `approval_request` | `tool_call_id`, `name`, `target`, `arguments` | Suspends turn execution and requests user confirmation for a gated tool. |
 
 ### Client $\to$ Server Messages
 
@@ -189,6 +194,7 @@ All communication over `/ws` is formatted as UTF-8 JSON frames.
 | `toggle_all_tools` | `enabled` | Bulk enables or disables all tools. |
 | `toggle_skill` | `name`, `enabled` | Enables or disables an individual skill. |
 | `toggle_all_skills` | `enabled`, `skills` | Bulk enables or disables all skills. |
+| `approval_response` | `tool_call_id`, `decision` (`approve`\|`reject`) | Resolves a pending approval gate, resuming or skipping tool execution. |
 
 ---
 
@@ -223,6 +229,7 @@ web/frontend/src/
     ├── AgentMessage.tsx      # Markdown response renderer, next-step pills, and streaming Web Audio TTS queue
     ├── UserMessage.tsx       # Right-aligned user chat bubble
     ├── SystemNotice.tsx      # Styled alerts for info, warning, and error notices
+    ├── ApprovalGate.tsx      # HITL approval card: pending/approved/rejected states with inspectable args
     └── ModelSelector.tsx     # Modal dialog for browsing and switching Ollama models
 ```
 
@@ -231,7 +238,7 @@ web/frontend/src/
 State management is centralized in `sessionReducer`:
 
 - **Immutability & Turn Scoping**: Events are mapped into the active turn or append new turns when `turn_start` fires.
-- **WorkGroup Lifecycle**: Intermediate blocks (`thinking`, `agent`, `tool`, `notice`, `directory_tree`) accumulate within `turn.workGroup.blocks`. When `turn_response` arrives, the work group is finalized and auto-collapsed, presenting the polished agent response cleanly.
+- **WorkGroup Lifecycle**: Intermediate blocks (`thinking`, `agent`, `tool`, `notice`, `directory_tree`, `approval`) accumulate within `turn.workGroup.blocks`. When an `approval_request` arrives, the pending `ApprovalBlock` forces the work group open with a pulsing "⚡ Approval Needed" header. The `RESOLVE_APPROVAL` action transitions the block state to `approved` or `rejected`. When `turn_response` arrives, the work group is finalized and auto-collapsed, presenting the polished agent response cleanly.
 - **Capability Synchronization**: Actions like `SET_CAPABILITIES`, `TOGGLE_TOOL`, and `TOGGLE_SKILL` keep client toggle states aligned with backend registries.
 
 ### Streaming Web Audio TTS Pipeline (`AgentMessage.tsx`)

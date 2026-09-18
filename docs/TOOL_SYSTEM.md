@@ -430,6 +430,7 @@ All AST operations use `iter_ast_trees()` from [`src/utils/file_utils.py`](src/u
 | **Termination immunity** | `final_answer` is permanently immune to all disable toggles/policies | Agent becoming trapped in an inescapable non-terminal state |
 | **Download limits** | 5MB fetch limit, binary type rejection in `web_ops.py` | Memory exhaustion and processing unsafe content |
 | **Subprocess timeouts** | 10s (Python), 30s (bash), 10-20s (git/type check) | Hanging processes and frozen worker threads |
+| **HITL approval gate** | `_GATED_TOOLS` in `ReActAgent` + `AgentUIBridge.wait_for_approval()` | Unsupervised execution of shell commands and code snippets |
 
 ---
 

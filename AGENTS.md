@@ -146,6 +146,12 @@ Keep modules cohesive: one clear purpose per file, stated in its one-line `# Pur
 
 - **Preserve the AgentUIBridge Protocol:** [`web/`](web/) lives at the workspace root outside `src/` to respect `import-linter` architecture boundaries. It integrates with Citrine exclusively via `WebUIBridge(AgentUIBridge)` and `WebSession`. Never import internal Textual TUI widgets into `web/` or mutate agent state directly outside the bridge abstraction.
 
+### Human-in-the-Loop Approval Gate
+
+- **Gated tools require explicit approval:** Tools in `ReActAgent._GATED_TOOLS` (`run_bash_command`, `run_python_snippet`) suspend execution and surface an approval card via the `AgentUIBridge` protocol before dispatch. The TUI adapter auto-approves; the Web adapter blocks on an `asyncio.Event` until the frontend sends an `approval_response`.
+- **Preserve tool invariants on rejection:** When the user rejects a gated tool, a `[TOOL SKIPPED]` stub must be recorded as the tool result to maintain the OpenAI-compatible tool_call/tool response pairing. Never silently drop a rejected tool call.
+- **Abort safety:** `wait_for_approval` must clean up `_pending_approvals` and `_approval_decisions` dicts in a `try/finally` block so that turn cancellation does not leak dangling entries.
+
 ### Workspace Indexing
 
 - **`FILE_TREE.md`:** This file automatically excludes `AGENTS.md` to prevent duplicate system instructions from confusing the context window.

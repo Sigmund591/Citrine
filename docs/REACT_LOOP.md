@@ -112,6 +112,8 @@ Every user message initiates a **turn**. A turn is the full lifecycle from user 
 
 - Budget state is tracked by a single `TurnBudget` instance encapsulating soft limit (`turn_tool_budget`, default 15), hard limit (`turn_hard_tool_budget`, default 30 / 2× soft), max iterations, tools used, and stranded count.
 - In `/chat` mode, the `KernelRequest` `tools` field is architecturally restricted to `_CHAT_MODE_TOOLS: frozenset({"final_answer", "web_search"})` on every iteration.
+- Execution-gated tools (`_GATED_TOOLS: frozenset({"run_bash_command", "run_python_snippet"})`) require interactive human confirmation before dispatch.
+- Reasoning tools (`_BUDGET_EXEMPT_TOOLS: frozenset({"update_working_memory", "plan"})`) bypass tool budget consumption.
 - A `StagnationDetector` instance tracks repeat-call loop detection over a sliding window for the turn's lifetime.
 - The UI initializes the turn's work group via `ui.prepare_turn(turn_number=0)`.
 
@@ -230,8 +232,15 @@ When tool calls are returned and the hard budget is not blown:
    - These stubs are mandatory to satisfy the OpenAI-compatible requirement that every `tool_call` has a corresponding `tool` response.
 
 4. **Single Tool Execution**:
-   - Resolves target string via `_resolve_target(arguments_raw, tool_name)` (formats readable targets for `grep`, `read_file` line slices, `list_past_sessions`, profile facts, etc.).
+   - Resolves target string via `_resolve_target(arguments_raw, tool_name)` (formats readable targets for `grep`, `read_file` line slices, `list_past_sessions`, profile facts, `run_python_snippet` first line, etc.).
    - UI mounts a streaming terminal widget prior to execution: `self.ui.create_streaming_terminal(call_id, tool_name, target)`.
+   - **Approval Gate (Human-in-the-Loop)**: If `tool_name` is in `_GATED_TOOLS: frozenset({"run_bash_command", "run_python_snippet"})`, execution suspends pending explicit user confirmation via the `AgentUIBridge` protocol:
+     1. Parses arguments into a display-friendly dict (`args_parsed`).
+     2. Calls `self.ui.request_tool_approval(call_id, tool_name, target, args_parsed)` to surface the approval card and sets status to `"Awaiting approval: <tool_name>"`.
+     3. `await self.ui.wait_for_approval(call_id)` asynchronously blocks the loop until the user responds.
+     4. On **reject**: streams `[TOOL SKIPPED] User rejected execution.` to terminal, marks tool call status as `"error"`, emits telemetry with `status="rejected"`, and records the skipped stub in `session_log` (preserving the OpenAI tool-call/tool-response pairing invariant without executing the tool).
+     5. On **approve**: resets status to `"Executing <tool_name>"` and resumes execution into `tool_registry.dispatch()`.
+     - *Bridge Behavior*: The TUI adapter (`UIBridgeMixin`) auto-approves all gates, whereas the Web adapter (`WebUIBridge`) blocks on an `asyncio.Event` until a client WebSocket message resolves it.
    - `tool_registry.dispatch(tool_name, arguments_raw)` executes the tool (sync or async).
    - Records signature in `stagnation.record_call()`.
    - Increments `budget.use_tool()` (reasoning tools in `_BUDGET_EXEMPT_TOOLS` like `update_working_memory` and `plan` are exempt).
