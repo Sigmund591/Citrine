@@ -226,7 +226,7 @@ web/frontend/src/
     ├── ThinkingBlock.tsx     # Collapsible reasoning block (auto-collapses on finalize)
     ├── StreamingAgentBlock.tsx # Live streaming thought/plan block
     ├── ToolTerminal.tsx      # Terminal emulator block with stdout and status badge
-    ├── AgentMessage.tsx      # Markdown response renderer, next-step pills, and streaming Web Audio TTS queue
+    ├── AgentMessage.tsx      # Framed agent response card, external action toolbar (TTS/Copy), and next-step pills
     ├── UserMessage.tsx       # Right-aligned user chat bubble
     ├── SystemNotice.tsx      # Styled alerts for info, warning, and error notices
     ├── ApprovalGate.tsx      # HITL approval card: pending/approved/rejected states with inspectable args
@@ -240,6 +240,15 @@ State management is centralized in `sessionReducer`:
 - **Immutability & Turn Scoping**: Events are mapped into the active turn or append new turns when `turn_start` fires.
 - **WorkGroup Lifecycle**: Intermediate blocks (`thinking`, `agent`, `tool`, `notice`, `directory_tree`, `approval`) accumulate within `turn.workGroup.blocks`. When an `approval_request` arrives, the pending `ApprovalBlock` forces the work group open with a pulsing "⚡ Approval Needed" header. The `RESOLVE_APPROVAL` action transitions the block state to `approved` or `rejected`. When `turn_response` arrives, the work group is finalized and auto-collapsed, presenting the polished agent response cleanly.
 - **Capability Synchronization**: Actions like `SET_CAPABILITIES`, `TOGGLE_TOOL`, and `TOGGLE_SKILL` keep client toggle states aligned with backend registries.
+
+### Message Bubble & Card Architecture (`UserMessage.tsx` & `AgentMessage.tsx`)
+
+Conversational turns use complementary framed bubbles with width caps to maintain readability across arbitrary window sizes:
+
+- **`UserMessage`**: Right-aligned (`flex justify-end`) bubble capped at `max-w-[80%]` with `bg-surface-hover border border-rule-subtle rounded-2xl rounded-br-md`.
+- **`AgentMessage`**: Left-aligned (`flex flex-col items-start`) card bubble capped at `max-w-[85%] sm:max-w-[80%]` with `bg-surface border border-rule-subtle rounded-2xl rounded-bl-md shadow-sm`.
+  - **Code Fences**: Styled with `bg-bg/90 border border-rule-subtle` for sunken editor contrast against the `bg-surface` card.
+  - **External Toolbars**: The action toolbar (`Read aloud`, `Copy`) and interactive `next_steps` buttons sit directly outside beneath the card bubble (`mt-1.5 px-1`), keeping message content clean and uncluttered.
 
 ### Streaming Web Audio TTS Pipeline (`AgentMessage.tsx`)
 
