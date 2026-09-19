@@ -296,9 +296,15 @@ export default function AgentMessage({ content, title, nextSteps, onNextStep }: 
 
   if (!content.trim()) return null
 
+  const hasTable = /\|.*\|/.test(content)
+
   return (
     <div className="flex flex-col items-start px-4 pb-3 animate-slide-up">
-      <div className="w-fit max-w-[85%] sm:max-w-[80%] min-w-0 bg-surface rounded-2xl rounded-bl-md px-4 py-3 sm:px-5 sm:py-3.5 border border-rule-subtle shadow-sm">
+      <div
+        className={`w-fit min-w-0 bg-surface rounded-2xl rounded-bl-md px-4 py-3 sm:px-5 sm:py-3.5 border border-rule-subtle shadow-sm ${
+          hasTable ? 'max-w-[96%] sm:max-w-[92%]' : 'max-w-[85%] sm:max-w-[80%]'
+        }`}
+      >
         {/* Header */}
         <div className="flex items-center gap-2 mb-2">
           <div className="w-1.5 h-1.5 rounded-full bg-accent" />
@@ -310,6 +316,13 @@ export default function AgentMessage({ content, title, nextSteps, onNextStep }: 
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             rehypePlugins={[rehypeHighlight]}
+            components={{
+              table: ({ node, ...props }) => (
+                <div className="my-3 overflow-x-auto max-w-full rounded-lg border border-rule bg-bg/40 shadow-inner">
+                  <table className="min-w-full border-collapse text-left" {...props} />
+                </div>
+              ),
+            }}
           >
             {content}
           </ReactMarkdown>
@@ -400,7 +413,11 @@ export default function AgentMessage({ content, title, nextSteps, onNextStep }: 
 
       {/* Next steps (outside the bubble) */}
       {nextSteps.length > 0 && (
-        <div className="flex flex-wrap gap-2 mt-2 px-1 max-w-[85%] sm:max-w-[80%]">
+        <div
+          className={`flex flex-wrap gap-2 mt-2 px-1 ${
+            hasTable ? 'max-w-[96%] sm:max-w-[92%]' : 'max-w-[85%] sm:max-w-[80%]'
+          }`}
+        >
           {nextSteps.map((step, i) => (
             <button
               key={i}

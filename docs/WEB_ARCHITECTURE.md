@@ -256,8 +256,9 @@ The web client mirrors modern AI chat interfaces (such as Gemini and ChatGPT) wh
 Conversational turns use complementary framed bubbles with width caps to maintain readability across arbitrary window sizes:
 
 - **`UserMessage`**: Right-aligned (`flex justify-end`) bubble capped at `max-w-[80%]` with `bg-surface-hover border border-rule-subtle rounded-2xl rounded-br-md`.
-- **`AgentMessage`**: Left-aligned (`flex flex-col items-start`) card bubble capped at `max-w-[85%] sm:max-w-[80%]` with `bg-surface border border-rule-subtle rounded-2xl rounded-bl-md shadow-sm`.
+- **`AgentMessage`**: Left-aligned (`flex flex-col items-start`) card bubble capped at `max-w-[85%] sm:max-w-[80%]` (dynamically expanding to `max-w-[96%] sm:max-w-[92%]` when markdown tables are present) with `bg-surface border border-rule-subtle rounded-2xl rounded-bl-md shadow-sm`.
   - **Code Fences**: Styled with `bg-bg/90 border border-rule-subtle` for sunken editor contrast against the `bg-surface` card.
+  - **Markdown Tables**: Wrapped in an `overflow-x-auto` container with `bg-bg/40 border border-rule shadow-inner rounded-lg` so wide multi-column tables stay completely contained inside the bubble without clipping or edge bleeding. Styled with high-contrast `bg-surface-bright/70` headers, subtle row borders, hover highlights, and compact code badges (`text-xs bg-bg/80 border border-rule-subtle/50`).
   - **External Toolbars**: The action toolbar (`Read aloud`, `Copy`) and interactive `next_steps` buttons sit directly outside beneath the card bubble (`mt-1.5 px-1`), keeping message content clean and uncluttered.
 
 ### Streaming Web Audio TTS Pipeline (`AgentMessage.tsx`)

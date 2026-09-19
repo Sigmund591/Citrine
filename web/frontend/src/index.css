@@ -65,14 +65,24 @@
 .markdown-content hr {
   @apply border-rule my-4;
 }
+/* Tables */
 .markdown-content table {
-  @apply w-full border-collapse my-2;
+  @apply w-full border-collapse text-left;
 }
 .markdown-content th {
-  @apply border border-rule px-3 py-1.5 text-left text-text-bright bg-surface font-medium;
+  @apply border-b border-rule px-3.5 py-2.5 text-left text-text-bright bg-surface-bright/70 font-semibold text-xs tracking-wider uppercase whitespace-nowrap;
 }
 .markdown-content td {
-  @apply border border-rule-subtle px-3 py-1.5;
+  @apply border-b border-rule-subtle/50 px-3.5 py-2 text-xs text-text leading-relaxed;
+}
+.markdown-content tr:last-child td {
+  @apply border-b-0;
+}
+.markdown-content tbody tr:hover td {
+  @apply bg-surface-hover/30 transition-colors duration-150;
+}
+.markdown-content table code:not(pre code) {
+  @apply text-xs bg-bg/80 border border-rule-subtle/50 px-1 py-0.5;
 }
 
 /* Inline code */
