@@ -25,8 +25,8 @@ const SUGGESTIONS = [
     icon: '🎬',
   },
   {
-    title: 'Emulation & Modding',
-    prompt: 'Discuss game preservation, arcade/console emulation setups, and PC game modding architecture.',
+    title: 'Gaming Rabbit Holes',
+    prompt: "Pick a fascinating gaming rabbit hole to dive into — whether it's an infamous fall-and-redemption arc, a chaotic development saga, or an engrossing community mystery — and unpack the full story in depth.",
     icon: '🕹️',
   },
   {
