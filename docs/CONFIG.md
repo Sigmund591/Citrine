@@ -293,7 +293,6 @@ verbose: false
 
 agent:
   max_thinking_chars: 8000
-  final_answer_chunk_size: 30
   max_tool_result_chars: 12000
   stream_flush_ms: 150
   stream_telemetry_interval: 10

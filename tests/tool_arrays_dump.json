@@ -92,11 +92,11 @@
     "type": "function",
     "function": {
       "name": "get_file_outline",
-      "description": "Get the structural outline (classes, functions, methods) of a Python file.",
+      "description": "Get the structural outline (classes, functions, methods, imports) of a source file (Python, JavaScript, TypeScript, Rust, Go, C/C++).",
       "parameters": {
         "properties": {
           "path": {
-            "description": "Workspace-relative file path to parse for an AST map.",
+            "description": "Workspace-relative file path to parse for a structural map.",
             "type": "string"
           }
         },
@@ -128,7 +128,7 @@
     "type": "function",
     "function": {
       "name": "get_imports",
-      "description": "Get all modules that the target file imports.",
+      "description": "Get all modules that the target file imports (Python, JavaScript, TypeScript, Rust, Go, C/C++).",
       "parameters": {
         "properties": {
           "path": {
@@ -146,7 +146,7 @@
     "type": "function",
     "function": {
       "name": "get_project_outline",
-      "description": "Return a structural map of all classes and functions across the Python project.",
+      "description": "Return a structural map of all classes and functions across the project (Python, JavaScript, TypeScript, Rust, Go, C/C++).",
       "parameters": {
         "properties": {}
       }
@@ -342,7 +342,7 @@
     "type": "function",
     "function": {
       "name": "read_symbol",
-      "description": "Read the full source code of a specific class or function.",
+      "description": "Read the full source code of a specific class or function (Python, JavaScript, TypeScript, Rust, Go, C/C++).",
       "parameters": {
         "properties": {
           "path": {

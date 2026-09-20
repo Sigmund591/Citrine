@@ -22,7 +22,7 @@ src/tools/
 ├── workspace_context.py    ← WorkspaceContext (formerly ToolExecutor), path sandbox, session binding
 ├── tool_executor.py        ← Backward-compatible facade re-exporting registry & workspace_context
 ├── tool_allowlist.py       ← DEFAULT_UNLOCKED_TOOLS (canonical startup set)
-├── code_intelligence.py    ← ASTManager (Python structural analysis)
+├── code_intelligence.py    ← ASTManager (multi-language structural analysis)
 ├── subprocess_utils.py     ← Async subprocess runner with timeouts
 ├── providers/
 │   └── mcp_provider.py     ← MCPProvider: external stdio MCP server client lifecycle
@@ -148,7 +148,7 @@ The `WorkspaceContext` class (aliased as `ToolExecutor` for backward compatibili
 - `workspace_root`: The resolved project root. All relative paths are resolved against this.
 - `install_dir`: The Citrine installation directory (where `skills/`, `identity.md`, etc. live).
 - `session_id`: Set per-session through the single mutation point `bind_session(session_id)`. Every caller that (re)points the executor at a session — `main.py` (mount / home reset) and `SessionController.load_session` — goes through this method rather than assigning `session_id` directly, so `grep bind_session` is a complete inventory of who changes session state. Per-turn output folder routing is handled directly in `agent_loop.execute_turn`.
-- `ast_manager`: The `ASTManager` instance for Python structural analysis.
+- `ast_manager`: The `ASTManager` instance for multi-language structural analysis.
 
 **Path resolution (`_resolve_path`)** is the primary security mechanism:
 
@@ -263,7 +263,7 @@ Defined canonically in [`DEFAULT_UNLOCKED_TOOLS`](src/tools/tool_allowlist.py), 
 
 ### Locked Tools (Require Skill Loading)
 
-Advanced capabilities like Python AST structural analysis ([`code_ops.py`](src/tools/builtin/code_ops.py)) and Environment Variable inspection (`get_env`) exist in `CitrineToolBox` but are hidden from the LLM until explicitly unlocked via `load_skill("code-intelligence")` or relevant skill playbooks. This keeps prompt tokens minimal and prevents unneeded tool distraction during non-coding tasks.
+Advanced capabilities like multi-language structural analysis ([`code_ops.py`](src/tools/builtin/code_ops.py)) and Environment Variable inspection (`get_env`) exist in `CitrineToolBox` but are hidden from the LLM until explicitly unlocked via `load_skill("code-intelligence")` or relevant skill playbooks. This keeps prompt tokens minimal and prevents unneeded tool distraction during non-coding tasks.
 
 ---
 
@@ -387,14 +387,14 @@ When a workspace has no `workspace.yaml`, `list_skills` returns a helpful regist
 
 ## Code Intelligence ([`code_intelligence.py`](src/tools/code_intelligence.py) & [`code_ops.py`](src/tools/builtin/code_ops.py))
 
-The `ASTManager` provides Python-specific structural analysis without reading full file contents, exposed directly to the model as built-in tools in [`src/tools/builtin/code_ops.py`](src/tools/builtin/code_ops.py) when the `code-intelligence` skill is unlocked:
+The `ASTManager` provides structural analysis without reading full file contents, exposed directly to the model as built-in tools in [`src/tools/builtin/code_ops.py`](src/tools/builtin/code_ops.py) when the `code-intelligence` skill is unlocked. Python is parsed with the stdlib `ast` module; JavaScript, TypeScript, TSX, Rust, Go, and C/C++ are parsed with tree-sitter via [`src/utils/lang_parse.py`](src/utils/lang_parse.py). If the tree-sitter packs are not installed, the system degrades gracefully to Python-only.
 
 ### Capabilities
 
 | Tool / Method | Purpose |
 | --- | --- |
-| `get_project_outline()` | Walk every `.py` file and list `CLASS: name` / `FUNC: name(args)` across the workspace |
-| `get_file_outline(path)` | Detailed single-file AST: docstrings, imports, classes with methods |
+| `get_project_outline()` | Walk every supported source file and list `CLASS: name` / `FUNC: name(args)` across the workspace |
+| `get_file_outline(path)` | Detailed single-file map: imports, classes with methods, function signatures |
 | `find_function_references(func_name)` | Find `[DEF]` and `[CALL]` sites for a specific function across the project |
 | `find_class_references(class_name)` | Find `[DEF]`, `[INHERIT]`, and `[INSTANTIATE]` sites for a class |
 | `read_symbol(path, symbol_name)` | Extract exact source code of a specific class or function with line numbers |
@@ -406,7 +406,7 @@ The `ASTManager` provides Python-specific structural analysis without reading fu
 
 These tools exist to reduce context window consumption. Instead of reading a 400-line file to inspect a single function, `read_symbol` extracts exactly the relevant lines. Instead of grepping for a class name and sifting through noisy comment hits, `find_class_references` uses Python's AST to distinguish definitions from instantiations from class inheritance.
 
-All AST operations use `iter_ast_trees()` from [`src/utils/file_utils.py`](src/utils/file_utils.py), which yields `(path, tree_or_error)` pairs — parse errors are captured per-file rather than crashing the whole operation.
+All Python AST operations use `iter_ast_trees()` from [`src/utils/file_utils.py`](src/utils/file_utils.py), which yields `(path, tree_or_error)` pairs — parse errors are captured per-file rather than crashing the whole operation. Non-Python languages go through `lang_parse.parse_file()`, which returns `None` per-file on failure, with languages cached process-wide and missing packs logged once at debug level.
 
 ---
 

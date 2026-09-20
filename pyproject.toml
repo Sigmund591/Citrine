@@ -25,6 +25,13 @@ dependencies = [
     "uvicorn>=0.30.0",            # ASGI server for web UI
     "websockets>=12.0",           # WebSocket support for uvicorn
     "orjson>=3.11.9",
+    "tree-sitter>=0.24",           # Multi-language parsing for code intelligence
+    "tree-sitter-javascript>=0.23",
+    "tree-sitter-typescript>=0.23",
+    "tree-sitter-rust>=0.23",
+    "tree-sitter-go>=0.23",
+    "tree-sitter-c>=0.23",
+    "tree-sitter-cpp>=0.23",
 ]
 
 [project.optional-dependencies]

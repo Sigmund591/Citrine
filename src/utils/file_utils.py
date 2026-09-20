@@ -4,32 +4,39 @@
 
 import ast
 import logging
+import os
 from pathlib import Path
 from typing import Iterator
 
 logger = logging.getLogger(__name__)
 
 
+IGNORED_PARTS = frozenset({
+    ".venv",
+    "__pycache__",
+    ".git",
+    "node_modules",
+    "dist",
+    "build",
+    ".citrine",
+})
+
+
 def is_ignored_path(path: Path) -> bool:
     """Checks if a path should be ignored during workspace traversal."""
-    ignored_parts = {
-        ".venv",
-        "__pycache__",
-        ".git",
-        "node_modules",
-        "dist",
-        "build",
-        ".citrine",
-    }
-    return any(part in ignored_parts for part in path.parts)
+    return any(part in IGNORED_PARTS for part in path.parts)
 
 
 def iter_workspace_files(root: Path, extensions: tuple[str, ...]) -> Iterator[Path]:
     """Yields files in the workspace matching the given extensions, skipping ignored directories."""
-    for ext in extensions:
-        for path in root.rglob(f"*{ext}"):
-            if not is_ignored_path(path):
-                yield path
+    ext_set = {e.lower() for e in extensions}
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in IGNORED_PARTS]
+        p_dir = Path(dirpath)
+        for fname in filenames:
+            ext = os.path.splitext(fname)[1].lower()
+            if ext in ext_set:
+                yield p_dir / fname
 
 
 def iter_ast_trees(root: Path) -> Iterator[tuple[Path, ast.AST | Exception]]:

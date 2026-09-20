@@ -11,7 +11,7 @@ metadata:
   author: "Citrine Core"
   version: "1.0.0"
   citrine:
-    tags: [codebase, refactoring, navigation, static-analysis, python]
+    tags: [codebase, refactoring, navigation, static-analysis, multi-language, python, typescript, javascript, rust, go, c, cpp]
     related_skills: [writing-plans]
 ---
 
@@ -20,6 +20,13 @@ metadata:
 ## Overview
 
 This skill provides the execution protocols for exploring, understanding, and modifying codebases safely and efficiently. It ensures you perform targeted, surgical edits rather than monolithic rewrites, and maps structural dependencies prior to making alterations.
+
+## Supported Languages for Structural Tools
+
+- **Python:** Parsed via stdlib `ast`.
+- **JavaScript, TypeScript, TSX, Rust, Go, C, C++:** Parsed via `tree-sitter` (when language packs are present; degrades gracefully if unavailable).
+- **Multi-language tools:** `get_project_outline`, `get_file_outline`, `read_symbol`, `get_imports`, `get_imported_by`, `find_function_references`, `find_class_references`.
+- **Python-only tools:** `type_check_file` (runs `ruff` and `mypy`).
 
 ## When to Use
 
@@ -37,9 +44,8 @@ Do not use this skill for:
 
 ## Codebase Environment Standards
 
-- **Language & Runtime:** Python 3.11+
-- **Architecture:** Async-First codebase structure (`asyncio`, native Textual coroutines). Do not introduce blocking synchronous calls.
-- **Testing Standard:** Pytest. Always run `pytest` (using `run_bash_command`) to verify your code modifications before responding to the user.
+- **Language & Runtime:** Multi-language. Respect the workspace's target language, runtime, and concurrency patterns (e.g. `asyncio` for Citrine).
+- **Testing Standard:** Always run the project's native test runner (e.g., `pytest`, `cargo test`, `npm test`, `go test`) using `run_bash_command` to verify your code modifications before concluding your turn.
 
 ## Boundaries & Safety
 
@@ -51,13 +57,13 @@ Do not use this skill for:
 
 1. **Reading large files blindly**: Causes token waste and context pollution. Always run `get_file_outline` or use grep/search tools first.
 2. **Rewriting entire files**: Introducing unnecessary edits can cause syntax errors or destroy untracked work. Use precise patches.
-3. **Omitting test execution**: Making modifications without running `pytest` risks regression bugs. Always run tests after code changes.
+3. **Omitting test execution**: Making modifications without running tests risks regression bugs. Always run tests after code changes.
 
 ## Verification Checklist
 
 - [ ] File outline maps verified before deep reads.
 - [ ] Code modifications performed surgically.
-- [ ] Pytest suite executed successfully (`pytest`) with no regression failures.
+- [ ] Native test suite executed successfully with no regression failures.
 - [ ] Hidden paths and environment files ignored.
 
 ## Codebase Navigation & Modification Protocols
