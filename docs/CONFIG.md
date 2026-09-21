@@ -161,11 +161,10 @@ kernel:
     openrouter:
       api_key:                             # Optional. Falls back to OPENROUTER_API_KEY in .env
       models:
-        - deepseek/deepseek-r1
-        - deepseek/deepseek-chat
+        - deepseek/deepseek-v4-flash
+        - minimax/minimax-m2.7
         - anthropic/claude-sonnet-4.5
         - google/gemini-2.5-flash
-        - meta-llama/llama-3.3-70b-instruct
         - qwen/qwen-2.5-coder-32b-instruct
 
     gemini:

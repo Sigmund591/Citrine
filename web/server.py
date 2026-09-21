@@ -214,6 +214,7 @@ def get_active_session(session_id: str | None = None) -> WebSession | None:
 @app.get("/api/models")
 async def api_get_models():
     """List available models across backends and current active model."""
+    citrine_config.reload()
     models = await get_pulled_models()
     current = citrine_config.get("kernel.citrine_model") or citrine_config.get("citrine_model", "qwen3.5_9b_citrine:latest")
     active_backend = citrine_config.get("kernel.active_backend") or citrine_config.get("kernel.backend", "ollama")

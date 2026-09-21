@@ -412,6 +412,7 @@ def get_system_info(workspace_root: Path | None = None, install_dir: Path | None
 async def get_pulled_models() -> list[dict[str, Any]]:
     """Query backends configured in config.yaml and local Ollama instance for models."""
     import httpx
+    citrine_config.reload()
     current_model = citrine_config.get("kernel.citrine_model") or citrine_config.get("citrine_model", "qwen3.5_9b_citrine:latest")
     active_backend = citrine_config.get("kernel.active_backend") or citrine_config.get("kernel.backend", "ollama")
     models: list[dict[str, Any]] = []
