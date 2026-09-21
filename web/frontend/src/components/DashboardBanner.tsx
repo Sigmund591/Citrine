@@ -102,7 +102,7 @@ export default function DashboardBanner({ onSelectPrompt }: DashboardBannerProps
                 ◆
               </span>
             </div>
-            <h1 className="text-3xl sm:text-4xl md:text-5xl font-black tracking-[0.22em] font-mono bg-gradient-to-r from-primary via-[#ffb787] to-text-bright bg-clip-text text-transparent drop-shadow-sm">
+            <h1 className="text-3xl sm:text-4xl md:text-5xl font-black tracking-[0.22em] font-mono bg-gradient-to-r from-primary via-primary-bright to-text-bright bg-clip-text text-transparent drop-shadow-sm">
               CITRINE
             </h1>
           </div>

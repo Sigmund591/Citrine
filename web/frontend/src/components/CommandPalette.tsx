@@ -3,6 +3,7 @@
 
 import { useState, useEffect, useRef, useMemo, type KeyboardEvent } from 'react'
 import type { SlashCommandDef } from '../types'
+import { THEME_LIST, applyTheme } from '../themes'
 
 interface PaletteItem {
   id: string
@@ -123,6 +124,17 @@ export default function CommandPalette({
           onClose()
         },
       },
+      // Theme switching actions
+      ...THEME_LIST.map((theme) => ({
+        id: `theme_${theme.id}`,
+        label: `Theme: ${theme.name}`,
+        description: theme.tagline,
+        category: 'Actions' as const,
+        action: () => {
+          applyTheme(theme.id)
+          onClose()
+        },
+      })),
     ]
 
     // Add registered slash commands

@@ -204,11 +204,12 @@ The web frontend is a single-page application built with **React 19**, **TypeScr
 
 ```text
 web/frontend/src/
-├── main.tsx                  # React application mount point
+├── main.tsx                  # React application mount point (zero-FOUC theme hydration)
 ├── App.tsx                   # Three-pane layout, shortcut handlers, & WebSocket orchestration
 ├── types.ts                  # Protocol event schemas & UI state definitions
+├── themes.ts                 # Multi-theme metadata, palette definitions, & DOM theme helpers
 ├── reducer.ts                # Pure session state machine (sessionReducer)
-├── index.css                 # Tokyo Night design tokens, scrollbars, markdown styles
+├── index.css                 # Dynamic CSS variables, scrollbars, markdown styles
 ├── vite-env.d.ts             # Vite client types
 ├── hooks/
 │   ├── useSocket.ts          # WebSocket connection lifecycle, message dispatch, reconnect loop
@@ -218,7 +219,8 @@ web/frontend/src/
     ├── ChatTimeline.tsx      # Central scrollable timeline of turns
     ├── AgentStatePanel.tsx   # Right drawer: memory stats, murmurs, tool history, capabilities
     ├── DashboardBanner.tsx   # ASCII banner and workspace stats
-    ├── CommandPalette.tsx    # Quick command dialog (Ctrl+P) mirroring Textual command palette
+    ├── CommandPalette.tsx    # Quick command dialog (Ctrl+P / Ctrl+K) with theme switching
+    ├── ThemeSelector.tsx     # Palette popover (🎨) with Alchemical & Developer swatches
     ├── SlashHints.tsx        # Floating slash autocomplete menu triggered by "/" in PromptBar
     ├── StatusBar.tsx         # Real-time state, model, TPS, context %, tool budget
     ├── PromptBar.tsx         # Auto-resizing textarea with Send/Stop toggle and history navigation
@@ -288,13 +290,43 @@ When the user clicks the "Read" audio button on an agent response:
 5. **Interruption & Teardown**: Clicking "Stop" or aborting stops active `AudioBufferSourceNode` instances, cancels the HTTP fetch, and resets timeline refs. Reader loops and async decode handlers check `controller.signal.aborted` to discard stale buffers and prevent post-abort state leaks.
 6. **Fallback**: If server TTS is disabled (HTTP 503) or fails, the component automatically falls back to browser speech synthesis (`window.speechSynthesis`).
 
-### Design System & Tokyo Night Palette
+### Multi-Theme Architecture & Design System
 
-The frontend ports the semantic palette from [`src/ui/theme.py`](src/ui/theme.py) into Tailwind tokens:
+Citrine features an alchemical, multi-palette styling engine supporting **11 total themes** organized into two distinct collections. Unlike superficial filter overlays, each theme redefines the fundamental canvas, panel elevations, borders, syntax highlights, and accent hierarchies:
 
-- **Backgrounds**: `bg` (`#1a1b26`), `surface` (`#24283b`), `surface-elevated` (`#292e42`), `surface-dim` (`#1f2335`)
-- **Accents**: `primary` (`#7aa2f7`), `accent` (`#bb9af7`), `cyan` (`#7dcfff`)
-- **States**: `success` (`#9ece6a`), `warning` (`#e0af68`), `error` (`#f7768e`)
+#### The Alchemical Magnum Opus Collection
+
+Rooted in Citrine's alchemical namesake and the stages of the *Magnum Opus*:
+
+1. **Rubedo** (*The Red Work / Ultimate Wholeness*): Deep garnet wine velvet canvas (`#18080d` / `#240c14`), ruby crimson primary (`#ff385c`), warm gold accent (`#f5a623`), and ethereal violet thinking traces.
+2. **Albedo** (*The White Work / Purification*): Luminous high-clarity light theme with a pearl/alabaster canvas (`#f0f2f7` / `#ffffff`), hermetic sapphire primary (`#2563eb`), jade green accent (`#059669`), and slate typography.
+3. **Nigredo** (*The Black Work / Prime Matter*): Abyssal OLED void black canvas (`#060608` / `#0f0f14`), electric violet primary (`#9d72ff`), cyan accent (`#38bdf8`), and crisp bone white typography (`#dedee8`).
+4. **Emerald Tablet** (*Hermetic Wisdom*): Deep mystical malachite green canvas (`#06180e` / `#0c2617`), radiant neon emerald primary (`#00f59b`), and warm gold accent (`#fbbf24`).
+
+#### The Developer Classics Collection
+
+Industry-standard dark palettes curated for zero-fatigue development:
+5. **Tokyo Night** *(Default)*: Neon-noir deep twilight canvas (`#13111c` / `#1a1626`) & vibrant amber/cyan accents.
+6. **Catppuccin Mocha**: Cozy, soothing dark pastel palette on warm mocha slate (`#1e1e2e` / `#252538`) with soft mauve primary (`#cba6f7`).
+7. **Nord**: Arctic cool, minimalist Polar Night slate canvas (`#242933` / `#2e3440`) and frost cyan/ice blue accents (`#88c0d0`).
+8. **Dracula**: High-contrast vampiric dark purple-slate (`#1e1f29` / `#282a36`) with neon pink primary (`#ff79c6`) and purple accent (`#bd93f9`).
+9. **Gruvbox Dark**: Warm retro earth tones and sepia-charcoal canvas (`#1d2021` / `#282828`) with bright orange primary (`#fe8019`) and bamboo parchment text (`#ebdbb2`).
+10. **Rosé Pine**: Soho chic, muted dark pine canvas (`#191724` / `#1f1d2e`), rose gold primary (`#ebbcba`), and iris lavender accent (`#c4a7e7`).
+11. **One Dark Pro**: The iconic balanced slate editor theme (`#21252b` / `#282c34`) with cyan primary (`#61afef`) and purple accent (`#c678dd`).
+
+#### Technical Implementation
+
+- **Dynamic CSS Variables & Opacity Modifiers**: `web/frontend/src/index.css` defines root CSS variables using space-separated RGB channel numbers (`--c-bg: 24 8 13;`). Tailwind tokens in `tailwind.config.js` map to `rgb(var(--c-token) / <alpha-value>)`, enabling full Tailwind alpha-modifier support across all components (`bg-surface/90`, `bg-accent/20`, etc.).
+- **Zero-FOUC Hydration**: In `main.tsx`, the stored theme is read synchronously from `localStorage.getItem("citrine-theme")` and immediately assigned to `document.documentElement.setAttribute("data-theme", theme)` before the React tree mounts, eliminating visual flash of unstyled content.
+- **Theme Selection UI**:
+  - **`ThemeSelector.tsx`**: Accessible popover button in the top navigation bar (`🎨`) with grouped category sections, active indicators, keyboard accessibility, and 3-swatch color previews (canvas, primary, accent).
+  - **`CommandPalette.tsx`**: Direct theme switching commands via `Ctrl+K` or `Ctrl+P` (e.g., `theme:rubedo`, `theme:emerald-tablet`).
+- **Syntax Highlighting & Terminal Adaptability**: Code blocks and terminal stdout windows inherit active theme tokens, ensuring high-contrast readability across all 11 dark and light palettes.
+
+- **Backgrounds**: `bg`, `surface`, `surface-hover`, `surface-bright`
+- **Accents**: `primary`, `primary-dim`, `primary-bright`, `accent`, `accent-dim`, `accent-bright`, `thinking`
+- **States**: `success`, `success-dim`, `warning`, `warning-dim`, `danger`, `danger-dim`
+- **Dividers & Text**: `rule`, `rule-subtle`, `text`, `text-bright`, `dim`
 - **Typography**: Inter for UI labels; JetBrains Mono for code blocks, terminals, and status indicators.
 
 ---

@@ -293,6 +293,7 @@ Murmurs are read from a separate file: `.citrine/murmurs.yaml`. The config secti
 
 | Key | Type | Default | Consumer | Effect |
 | --- | --- | --- | --- | --- |
+| `theme` | str | `"tokyo-night"` | [theme.py](src/ui/theme.py#L266) | Active UI color scheme (`rubedo`, `albedo`, `nigredo`, `emerald-tablet`, `tokyo-night`, `catppuccin-mocha`, `nord`, `dracula`, `gruvbox-dark`, `rose-pine`, `one-dark-pro`). |
 | `max_recent_tools` | int | `8` | [main.py](main.py#L110) | Max tool calls shown in the sidebar panel history. |
 
 ---
@@ -351,6 +352,7 @@ workspace:
   ignore_dirs: [.git, node_modules, .citrine, __pycache__, venv, .venv]
 
 ui:
+  theme: "tokyo-night"
   max_recent_tools: 8
 ```
 

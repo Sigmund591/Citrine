@@ -10,6 +10,7 @@ import StatusBar from './components/StatusBar'
 import SessionSidebar from './components/SessionSidebar'
 import CommandPalette from './components/CommandPalette'
 import AgentStatePanel from './components/AgentStatePanel'
+import ThemeSelector from './components/ThemeSelector'
 import { stopAllTTS } from './components/AgentMessage'
 
 export default function App() {
@@ -346,6 +347,9 @@ export default function App() {
                 </kbd>
               </button>
             )}
+
+            {/* Theme Selector */}
+            <ThemeSelector />
 
             <button
               type="button"

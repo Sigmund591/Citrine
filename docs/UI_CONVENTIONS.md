@@ -57,11 +57,26 @@ Textual enforces strict event-loop thread discipline. Citrine bridges worker thr
 
 ## 4. Theme & Design System
 
-Citrine employs a refined Tokyo Night palette with design tokens centralized in [`src/ui/theme.py`](src/ui/theme.py):
+Citrine employs a centralized multi-theme design system with tokens declared in [`src/ui/theme.py`](src/ui/theme.py), supporting **11 total themes** organized into two collections:
 
-- **Contrast-Compliant Palette:** `_DIM` (`#737ca8`) is calibrated to achieve a ~4.6:1 contrast ratio against `_DEEP` (`#13111c`), strictly satisfying WCAG AA standards.
-- **Centralized Semantic Tokens:** Widgets import semantic roles directly from `theme.py` (`PRIMARY`, `PRIMARY_DIM`, `ACCENT`, `ACCENT_DIM`, `SUCCESS`, `SUCCESS_DIM`, `WARNING`, `DANGER`, `THINKING`, `FOCUS`).
-- **Semantic Icons:** Consistent iconography is enforced via `theme.ICON_*` constants (`ICON_SUCCESS = "✓"`, `ICON_ERROR = "✗"`, `ICON_TOOL = "⚙"`, `ICON_THINKING = "◐"`, `ICON_WORK = "⧫"`). Hardcoding raw emoji is prohibited.
+- **Alchemical Magnum Opus Collection:**
+  - `rubedo`: Deep garnet wine canvas (`#18080d`), panel `#240c14`, crimson primary `#ff385c`, gold accent `#f5a623`.
+  - `albedo`: Luminous pearl/alabaster light theme canvas (`#f0f2f7`), panel `#ffffff`, sapphire primary `#2563eb`, jade accent `#059669`.
+  - `nigredo`: Abyssal OLED void black canvas (`#060608`), panel `#0f0f14`, electric violet primary `#9d72ff`, cyan accent `#38bdf8`.
+  - `emerald-tablet`: Mystical malachite green canvas (`#06180e`), panel `#0c2617`, neon emerald primary `#00f59b`, gold accent `#fbbf24`.
+- **Developer Classics Collection:**
+  - `tokyo-night` *(Default)*: Neon-noir twilight canvas (`#13111c`), panel `#1a1626`, amber primary `#e0af68`, cyan accent `#7aa2f7`.
+  - `catppuccin-mocha`: Cozy mocha slate canvas (`#1e1e2e`), panel `#252538`, mauve primary `#cba6f7`, blue accent `#89b4fa`.
+  - `nord`: Polar Night arctic slate canvas (`#242933`), panel `#2e3440`, frost cyan primary `#88c0d0`, blue accent `#81a1c1`.
+  - `dracula`: Vampiric purple-slate canvas (`#1e1f29`), panel `#282a36`, neon pink primary `#ff79c6`, purple accent `#bd93f9`.
+  - `gruvbox-dark`: Warm sepia-charcoal canvas (`#1d2021`), panel `#282828`, bright orange primary `#fe8019`, aqua accent `#8ec07c`.
+  - `rose-pine`: Soho dark pine canvas (`#191724`), panel `#1f1d2e`, rose gold primary `#ebbcba`, iris accent `#c4a7e7`.
+  - `one-dark-pro`: Balanced slate canvas (`#21252b`), panel `#282c34`, cyan primary `#61afef`, purple accent `#c678dd`.
+
+- **Contrast-Compliant Palettes:** Text colors and dim tokens are calibrated across all palettes to achieve WCAG AA contrast standards (>= 4.5:1 ratio) against their respective backgrounds in both dark and light modes.
+- **Centralized Semantic Tokens:** Widgets import semantic roles directly from `theme.py` (`PRIMARY`, `PRIMARY_DIM`, `ACCENT`, `ACCENT_DIM`, `SUCCESS`, `SUCCESS_DIM`, `WARNING`, `DANGER`, `THINKING`, `FOCUS`, `BG`, `PANEL`, `ELEVATED`, `TEXT`, `TEXT_DIM`).
+- **Catalog & Palette Access:** `THEMES` dictionary maps theme names to full token dictionaries. `get_theme_palette(name)` provides safe retrieval with fallback to `DEFAULT_THEME` (`"tokyo-night"`).
+- **Semantic Icons:** Consistent iconography is enforced via `theme.ICON_*` constants (`ICON_SUCCESS = "✓"`, `ICON_ERROR = "✗"`, `ICON_TOOL = "⚙"`, `ICON_THINKING = "◐"`, `ICON_WORK = "⧫"`, `ICON_STREAMING = "▸"`, `ICON_IDLE = "●"`). Hardcoding raw emoji is prohibited.
 - **Dynamic Helper Functions:**
   - `theme.status_color(ratio)`: Returns `SUCCESS` (< 60%), `WARNING` (60–85%), or `DANGER` (> 85%) for budget gauges and context usage.
   - `theme.phase_style(phase)`: Maps status strings to corresponding `(color_hex, icon)` tuples for status bar indicators.

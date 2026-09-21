@@ -32,13 +32,13 @@ Instead of relying on single-pass stochastic text generation, the agent relies o
 
 ### Core Capabilities
 
-- ⚡ **Textual TUI**: A production-grade, asynchronous terminal user interface. Features a reactive component-driven architecture, a unified Tokyo Night semantic CSS and Python design system, and a robust zero-latency streaming pipeline that seamlessly parses thought processes.
+- ⚡ **Textual TUI**: A production-grade, asynchronous terminal user interface. Features a reactive component-driven architecture, a centralized multi-theme semantic CSS and Python design system (supporting 11 Alchemical and Developer themes), and a robust zero-latency streaming pipeline that seamlessly parses thought processes.
 
 ![Citrine Terminal UI](docs/images/Citrine_ui_hero_page.png)
 
 ---
 
-- 🌐 **Modern Web Interface (FastAPI + React)**: A browser-based interface running alongside or as an alternative to the TUI. Built with React 19, TypeScript, Tailwind CSS, Tokyo Night design system, Radix UI collapsibles, live stdout streaming, and multi-session concurrency (one session per browser tab).
+- 🌐 **Modern Web Interface (FastAPI + React)**: A browser-based interface running alongside or as an alternative to the TUI. Built with React 19, TypeScript, Tailwind CSS, dynamic multi-theme engine (featuring the **Alchemical Magnum Opus** collection and developer classics), Radix UI collapsibles, live stdout streaming, and multi-session concurrency (one session per browser tab).
 
 ---
 
@@ -231,8 +231,9 @@ Controls session search, the memory index, loop detection, and the user profile.
 
 | Category | Key | Type | Default | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| `workspace` | `ignore_dirs` | `list` | `[.git, node_modules]` | Dirs excluded from FILE_TREE.md |
+| `ui` | `theme` | `str` | `tokyo-night` | Active UI theme (`rubedo`, `albedo`, `nigredo`, `emerald-tablet`, `tokyo-night`, `catppuccin-mocha`, `nord`, `dracula`, `gruvbox-dark`, `rose-pine`, `one-dark-pro`) |
 | `ui` | `max_recent_tools` | `int` | `8` | Max tool calls shown in history |
+| `workspace` | `ignore_dirs` | `list` | `[.git, node_modules]` | Dirs excluded from FILE_TREE.md |
 | `(root)` | `verbose` | `bool` | `false` | Prints prompt and raw response to terminal |
 
 ## Folder Structure
@@ -346,7 +347,7 @@ Each subsystem has its own deep-dive document in `docs/`:
 | [Prompt Architecture](docs/PROMPT_ARCHITECTURE.md) | Prompt philosophy — the Attention Tax, three prompt personas, runtime injection taxonomy, murmurs, XML conventions |
 | [Configuration](docs/CONFIG.md) | Unified config reference — every key, type, default, consumer, tuning guides |
 | [UI Conventions](docs/UI_CONVENTIONS.md) | Widget rules, key binding priorities, theme tokens |
-| [Web Architecture](docs/WEB_ARCHITECTURE.md) | FastAPI WebSocket bridge, React SPA, Radix collapsibles, Tokyo Night design tokens, event protocol |
+| [Web Architecture](docs/WEB_ARCHITECTURE.md) | FastAPI WebSocket bridge, React SPA, Radix collapsibles, dynamic multi-theme engine (Alchemical & Developer palettes), event protocol |
 | [TTS Conventions](docs/TTS_CONVENTIONS.md) | Kokoro TTS — three-thread architecture, 19-stage normalization pipeline, pronunciation overrides, streaming integration, interrupt mechanism |
 | [STT Engine](docs/STT_ENGINE.md) | Whisper Speech-to-Text integration — real-time transcription, daemon process isolation |
 
