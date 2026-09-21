@@ -28,6 +28,7 @@ export interface ModelInfo {
   size: string
   family: string
   quantization: string
+  backend?: string
 }
 
 export interface SystemInfo {
@@ -54,6 +55,7 @@ export type ServerEvent =
       type: 'session_init'
       session_id: string
       model: string
+      backend?: string
       commands?: SlashCommandDef[]
       memory?: MemoryMetrics
       tools?: string[]
@@ -61,7 +63,7 @@ export type ServerEvent =
       disabled_tools?: string[]
       disabled_skills?: string[]
     }
-  | { type: 'model_changed'; model: string }
+  | { type: 'model_changed'; model: string; backend?: string }
   | { type: 'capabilities_updated'; disabled_tools: string[]; disabled_skills: string[] }
   | { type: 'block_start'; title: string; kind: string; style: string }
   | { type: 'chunk'; text: string }
@@ -96,7 +98,7 @@ export type ClientMessage =
   | { type: 'user_message'; content: string }
   | { type: 'command'; command: string }
   | { type: 'abort' }
-  | { type: 'select_model'; model: string }
+  | { type: 'select_model'; model: string; backend?: string }
   | { type: 'toggle_tool'; name: string; enabled: boolean }
   | { type: 'toggle_all_tools'; enabled: boolean }
   | { type: 'toggle_skill'; name: string; enabled: boolean }
@@ -192,6 +194,7 @@ export interface ToolBudgetState {
 export interface SessionState {
   sessionId: string | null
   model: string
+  backend?: string
   turns: Turn[]
   status: StatusState
   toolBudget: ToolBudgetState
@@ -215,6 +218,7 @@ export type SessionAction =
       type: 'CONNECTED'
       sessionId: string
       model: string
+      backend?: string
       commands?: SlashCommandDef[]
       memory?: MemoryMetrics
       tools?: string[]
@@ -231,7 +235,7 @@ export type SessionAction =
   | { type: 'SET_MODE'; mode: 'agent' | 'chat' | 'plan' }
   | { type: 'SET_MEMORY'; memory: MemoryMetrics }
   | { type: 'SET_SKILL'; skill: string }
-  | { type: 'SET_MODEL'; model: string }
+  | { type: 'SET_MODEL'; model: string; backend?: string }
   | {
       type: 'SET_CAPABILITIES'
       disabledTools: string[]

@@ -7,6 +7,7 @@ import type { SessionState, SessionAction, ServerEvent, Turn, Block } from './ty
 export const initialState: SessionState = {
   sessionId: null,
   model: 'Citrine',
+  backend: 'ollama',
   turns: [],
   status: { state: 'Disconnected', tps: 0, ctxPct: 0 },
   toolBudget: { used: 0, total: 15 },
@@ -77,6 +78,7 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
         ...state,
         sessionId: event.session_id,
         model: event.model,
+        backend: event.backend || state.backend || 'ollama',
         commands: event.commands || state.commands,
         memory: event.memory || state.memory,
         tools: event.tools ? event.tools.filter((t) => t !== 'final_answer') : state.tools,
@@ -91,6 +93,7 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
       return {
         ...state,
         model: event.model,
+        backend: event.backend || state.backend,
       }
 
     case 'capabilities_updated':
@@ -327,6 +330,7 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
         connected: true,
         sessionId: action.sessionId,
         model: action.model,
+        backend: action.backend || state.backend || 'ollama',
         commands: action.commands || state.commands,
         memory: action.memory || state.memory,
         tools: action.tools ? action.tools.filter((t) => t !== 'final_answer') : state.tools,
@@ -398,6 +402,7 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
       return {
         ...state,
         model: action.model,
+        backend: action.backend || state.backend,
       }
 
     case 'SET_CAPABILITIES':

@@ -222,14 +222,14 @@ export default function App() {
   )
 
   const handleSelectModel = useCallback(
-    async (modelName: string) => {
-      dispatch({ type: 'SET_MODEL', model: modelName })
-      send({ type: 'select_model', model: modelName })
+    async (modelName: string, backend?: string) => {
+      dispatch({ type: 'SET_MODEL', model: modelName, backend })
+      send({ type: 'select_model', model: modelName, backend })
       try {
         await fetch('/api/models/select', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: modelName, session_id: state.sessionId }),
+          body: JSON.stringify({ model: modelName, backend, session_id: state.sessionId }),
         })
       } catch (err) {
         console.error('[Citrine] Failed to select model via API:', err)
@@ -366,6 +366,7 @@ export default function App() {
           connected={state.connected}
           agentBusy={state.agentBusy}
           model={state.model}
+          backend={state.backend}
           onSelectModel={handleSelectModel}
         />
 

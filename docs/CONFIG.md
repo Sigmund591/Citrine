@@ -130,47 +130,76 @@ Controls the LLM transport layer, model selection, and generation parameters.
 
 | Key | Type | Default | Consumer | Effect |
 | --- | --- | --- | --- | --- |
-| `backend` | str | `"ollama"` | [KernelAdapter](src/kernel/kernel_adapter.py#L38) | LLM provider: `ollama`, `llamacpp`, `gemini`, or `openai`. Determines how kwargs are prepared. |
+| `active_backend` | str | `"ollama"` | [KernelAdapter](src/kernel/kernel_adapter.py#L38) | Active LLM backend: `ollama`, `openrouter`, `gemini`, `openai`, or `llamacpp`. |
+| `backend` | str | `"ollama"` | [KernelAdapter](src/kernel/kernel_adapter.py#L38) | Backward-compatibility alias for `active_backend`. |
 | `custom_base_url` | str | *(none)* | [KernelAdapter](src/kernel/kernel_adapter.py#L52) | Optional global override. When set, ignores the per-backend `base_url` below. Useful for pointing all backends at a single non-standard endpoint. |
 | `citrine_model` | str | *(required)* | [ReActAgent](src/agents/agent_loop.py#L70), UI widgets | Model name for all generation. Backend prefix added automatically. |
 | `context_window` | int | `65536` | [ReActAgent](src/agents/agent_loop.py#L71), history trimming | Total context budget in tokens. Drives all trimming/clearing math. |
 | `max_output_tokens` | int | `32768` | [ReActAgent](src/agents/agent_loop.py#L72) | Max generation tokens per request. Also sets Ollama's `num_predict`. |
 | `timeout_seconds` | int | `300` | [KernelAdapter](src/kernel/kernel_adapter.py#L48) | Per-request network timeout. |
 | `chat_temperature` | float | `0.5` | [ReActAgent](src/agents/agent_loop.py#L79) | Temperature for the main agent loop. |
-| `enable_model_thinking` | bool | `true` | [ReActAgent](src/agents/agent_loop.py#L73) | Passes `think=True` to the Ollama backend to enable reasoning/thinking tokens for compatible models. (Native for `llamacpp`). |
+| `enable_model_thinking` | bool | `true` | [ReActAgent](src/agents/agent_loop.py#L73) | Enables reasoning/thinking tokens for compatible models (Ollama: `think=True`, llamacpp: `extra_body.think=True`, OpenRouter: `include_reasoning=True`). |
+| `backends` | dict | *(see below)* | [KernelAdapter](src/kernel/kernel_adapter.py), Web UI | Per-backend options and model lists used to populate the Web UI Model Selector. |
 
-#### `kernel.ollama_options:` — Ollama Backend
+#### `kernel.backends:` — Multi-Provider Configuration
 
-Read only when `backend: ollama`. Merged as top-level LiteLLM kwargs.
+The `backends` map groups provider-specific configuration knobs and curated model lists. Pre-filling models here automatically organizes and populates the **Provider Selector** and **Model Selector** in the Web UI.
 
-| Key | Type | Default | Effect |
-| --- | --- | --- | --- |
-| `base_url` | str | `"http://127.0.0.1:11434"` | Ollama API endpoint. Strips `/v1` suffix automatically. |
-| `num_keep` | int | `8192` | Tokens pinned in Ollama's KV cache (covers identity + tool schemas). |
-| `keep_alive` | int | `-1` | Model unload timeout. `-1` = never unload (prevents cold starts). |
-| `seed` | int | `42` | Fixed random seed for reproducible generations. |
+```yaml
+kernel:
+  active_backend: ollama
+  backends:
+    ollama:
+      base_url: http://127.0.0.1:11434
+      num_keep: 8192
+      keep_alive: -1
+      seed: 42
+      models:
+        - ornith_1.5_9b_citrine:latest
+        - qwen3.5_9b_citrine:latest
 
-#### `kernel.llamacpp_options:` — Llama.cpp Backend
+    openrouter:
+      api_key:                             # Optional. Falls back to OPENROUTER_API_KEY in .env
+      models:
+        - deepseek/deepseek-r1
+        - deepseek/deepseek-chat
+        - anthropic/claude-sonnet-4.5
+        - google/gemini-2.5-flash
+        - meta-llama/llama-3.3-70b-instruct
+        - qwen/qwen-2.5-coder-32b-instruct
 
-Read only when `backend: llamacpp`. Passed into `extra_body`, which `llama-server` receives as raw JSON payload fields.
+    gemini:
+      api_key:                             # Optional. Falls back to GEMINI_API_KEY in .env
+      models:
+        - gemini-2.5-pro
+        - gemini-2.5-flash
 
-| Key | Type | Default | Effect |
-| --- | --- | --- | --- |
-| `base_url` | str | `"http://127.0.0.1:8080/v1"` | llama-server API endpoint. Auto-appends `/v1` if missing. |
-| `cache_prompt` | bool | `true` | Reuse KV cache for overlapping prompt prefixes (big speedup for repeated system prompts). |
-| `seed` | int | `42` | Fixed random seed for reproducible generations. |
-| `min_p` | float | *(server default)* | Minimum probability relative to the top token. |
-| `top_k` | int | *(server default)* | Limits next token selection to the K most likely tokens. |
-| `tfs_z` | float | *(server default)* | Tail Free Sampling threshold. |
-| `typical_p` | float | *(server default)* | Locally Typical Sampling threshold. |
-| `mirostat` | int | *(server default)* | 0=disabled, 1=Mirostat, 2=Mirostat 2.0. |
-| `mirostat_tau` | float | *(server default)* | Target entropy for Mirostat. |
-| `mirostat_eta` | float | *(server default)* | Learning rate for Mirostat. |
+    openai:
+      base_url: https://api.openai.com/v1  # Point to custom endpoints (e.g. vLLM) if desired
+      api_key:                             # Optional. Falls back to OPENAI_API_KEY in .env
+      models:
+        - gpt-4o
+        - o3-mini
 
-> [!WARNING]
-> Hardware flags (GPU layers, thread counts, etc.) belong in the Ollama Modelfile or `llama-server` CLI args, not here. Setting them in config options causes VRAM thrashing when different models have different optimal GPU configurations.
-> [!NOTE]
-> The old `kernel.advanced_options` key is deprecated. The adapter will log a warning and fall back to it if the new backend-specific keys are missing.
+    llamacpp:
+      base_url: http://127.0.0.1:8080/v1
+      cache_prompt: true
+      seed: 42
+      models: []
+```
+
+| Backend | Option Keys | Description |
+| --- | --- | --- |
+| `ollama` | `base_url`, `num_keep`, `keep_alive`, `seed`, `models` | Local Ollama parameters and model pool. Models pulled in Ollama are also automatically aggregated. |
+| `openrouter` | `api_key`, `models` | OpenRouter model list. Automatically prefixes models with `openrouter/` and passes `include_reasoning=True` when thinking is enabled. |
+| `gemini` | `api_key`, `models` | Direct Google Gemini models (`gemini/` prefix handled automatically). |
+| `openai` | `base_url`, `api_key`, `models` | OpenAI or OpenAI-compatible endpoint parameters. |
+| `llamacpp` | `base_url`, `cache_prompt`, `seed`, `min_p`, `top_k`, `models` | Local llama-server endpoint parameters and model pool. |
+
+> [!TIP]
+> API keys for remote providers (`OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`) can be placed in `.env` or set directly under each backend's `api_key` field in `config.yaml`.
+>
+> Legacy keys (`kernel.ollama_options` and `kernel.llamacpp_options`) remain fully supported as backward-compatible fallbacks.
 
 ---
 

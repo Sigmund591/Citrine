@@ -14,6 +14,10 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 
+from dotenv import load_dotenv
+
+load_dotenv()
+
 import uvicorn
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
 from fastapi.staticfiles import StaticFiles
@@ -180,6 +184,7 @@ class TTSRequest(BaseModel):
 
 class SelectModelRequest(BaseModel):
     model: str
+    backend: str | None = None
 
 
 class ToggleCapabilityRequest(BaseModel):
@@ -208,13 +213,15 @@ def get_active_session(session_id: str | None = None) -> WebSession | None:
 
 @app.get("/api/models")
 async def api_get_models():
-    """List pulled models and current active model."""
+    """List available models across backends and current active model."""
     models = await get_pulled_models()
     current = citrine_config.get("kernel.citrine_model") or citrine_config.get("citrine_model", "qwen3.5_9b_citrine:latest")
+    active_backend = citrine_config.get("kernel.active_backend") or citrine_config.get("kernel.backend", "ollama")
     active_sess = get_active_session()
     if active_sess:
         current = active_sess.kernel.config.get("citrine_model", current)
-    return {"models": models, "current_model": current}
+        active_backend = active_sess.kernel.backend
+    return {"models": models, "current_model": current, "active_backend": active_backend}
 
 
 @app.post("/api/models/select")
@@ -224,14 +231,19 @@ async def api_select_model(req: SelectModelRequest):
     if not new_model:
         raise HTTPException(status_code=400, detail="Model name cannot be empty")
 
+    new_backend = req.backend.strip() if req.backend else None
+
     for sess in ACTIVE_SESSIONS.values():
-        sess.set_model(new_model)
+        sess.set_model(new_model, backend=new_backend)
 
     kernel_cfg = citrine_config.raw().get("kernel")
     if isinstance(kernel_cfg, dict):
         kernel_cfg["citrine_model"] = new_model
+        if new_backend:
+            kernel_cfg["backend"] = new_backend
+            kernel_cfg["active_backend"] = new_backend
 
-    return {"status": "ok", "model": new_model}
+    return {"status": "ok", "model": new_model, "backend": new_backend}
 
 
 @app.get("/api/system/capabilities")
@@ -468,6 +480,7 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
             "type": "session_init",
             "session_id": session.session_id,
             "model": session.kernel.config.get("citrine_model", "unknown"),
+            "backend": session.kernel.backend,
             "commands": [
                 {
                     "name": cmd.name,
@@ -561,9 +574,14 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
 
             elif msg_type == "select_model":
                 model_name = data.get("model", "").strip()
+                backend_name = data.get("backend", "").strip() or None
                 if model_name:
-                    session.set_model(model_name)
-                    await ws.send_json({"type": "model_changed", "model": model_name})
+                    session.set_model(model_name, backend=backend_name)
+                    await ws.send_json({
+                        "type": "model_changed",
+                        "model": model_name,
+                        "backend": session.kernel.backend,
+                    })
 
             elif msg_type == "toggle_tool":
                 name = data.get("name", "")

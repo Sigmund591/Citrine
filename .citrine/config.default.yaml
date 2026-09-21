@@ -7,7 +7,8 @@
 
 # Kernel Adapter settings: transport endpoint, model selection, reasoning mode, and backend generation knobs.
 kernel:
-  backend: ollama                           # Supported: ollama, llamacpp, openai, gemini, openrouter
+  active_backend: ollama                     # Currently active backend on boot: ollama, openrouter, gemini, openai, llamacpp
+  backend: ollama                           # Backward-compatibility alias for active_backend
   # custom_base_url:                        # Optional global override. When set, ignores the per-backend base_url below.
   citrine_model: qwen3.5_9b_citrine:latest
   context_window: 65535                     # Total context budget in tokens. Drives conversation trimming. MUST NOT exceed the num_ctx baked into the active Modelfile — Ollama silently truncates the OLDEST tokens (the system prompt) past that limit; the kernel does not pass num_ctx per request.
@@ -16,23 +17,41 @@ kernel:
   chat_temperature: 0.5                     # Creativity limit for the main chat agent's tool-loop and responses.
   enable_model_thinking: true               # Enables reasoning/thinking tokens for compatible models (Ollama: think=True, llamacpp: extra_body.think=True).
 
-  # Backend-specific tuning. Only the section matching your active `backend:` is read.
-  # Hardware flags (GPU layers, thread counts) belong in the Ollama Modelfile or llama-server CLI args, NOT here.
-  ollama_options:                           # Read when backend: ollama
-    num_keep: 8192                          # Tokens pinned in Ollama's KV cache (covers identity + tool schemas).
-    keep_alive: -1                          # "-1" = never unload the model between requests.
-    seed: 42                                # Fixed random seed for reproducible generations.
-  llamacpp_options:                         # Read when backend: llamacpp. Passed as extra_body to llama-server.
-    cache_prompt: true                      # Reuse KV cache for overlapping prompt prefixes (big speedup for system prompts).
-    seed: 42                                # Fixed random seed for reproducible generations.
-    # Uncomment to override default samplers:
-    # min_p: 0.05                           # Dynamic threshold relative to the most likely token.
-    # top_k: 40                             # Hard cutoff keeping only the K most likely tokens.
-    # tfs_z: 1.0                            # Tail Free Sampling (uses derivatives to cut off the long tail).
-    # typical_p: 1.0                        # Picks tokens matching expected human entropy (less robotic).
-    # mirostat: 0                           # 0=disabled, 1=Mirostat, 2=Mirostat 2.0 (active perplexity control).
-    # mirostat_tau: 5.0                     # Target complexity/surprise level for Mirostat.
-    # mirostat_eta: 0.1                     # Learning rate (reaction speed) for Mirostat.
+  # Per-backend options and model pools.
+  # Pre-filling models here automatically populates the Model Selector in the web app.
+  backends:
+    ollama:
+      num_keep: 8192                          # Tokens pinned in Ollama's KV cache (covers identity + tool schemas).
+      keep_alive: -1                          # "-1" = never unload the model between requests.
+      seed: 42                                # Fixed random seed for reproducible generations.
+      models:
+        - qwen3.5_9b_citrine:latest
+        - ornith_1.5_9b_citrine:latest
+
+    openrouter:
+      models:
+        - deepseek/deepseek-r1
+        - deepseek/deepseek-chat
+        - anthropic/claude-sonnet-4.5
+        - google/gemini-2.5-flash
+        - meta-llama/llama-3.3-70b-instruct
+        - qwen/qwen-2.5-coder-32b-instruct
+
+    gemini:
+      models:
+        - gemini-2.5-pro
+        - gemini-2.5-flash
+
+    openai:
+      models:
+        - gpt-4o
+        - o3-mini
+
+    llamacpp:
+      base_url: http://127.0.0.1:8080/v1
+      cache_prompt: true                      # Reuse KV cache for overlapping prompt prefixes (big speedup for system prompts).
+      seed: 42                                # Fixed random seed for reproducible generations.
+      models: []
 
 
 # Terminal output. 

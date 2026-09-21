@@ -147,15 +147,20 @@ class KernelAdapter:
 On init, the adapter:
 
 1. Reads the shared configuration singleton (`citrine_config.raw()`) and extracts the `kernel:` section. Using the singleton ensures dynamic runtime updates (e.g. `config.reload()`) propagate immediately without stale caching.
-2. Sets `litellm.set_verbose` based on the global `verbose` flag.
-3. Resolves `base_url` following a strict hierarchy:
+2. Bootstraps environment variables via `load_dotenv()` if external provider keys (such as `OPENROUTER_API_KEY`) are not yet populated.
+3. Sets `active_backend` (falling back to legacy `backend`, default `"ollama"`).
+4. Sets `litellm.set_verbose` based on the global `verbose` flag.
+5. Resolves `base_url` and backend options following a strict hierarchy:
    - `custom_base_url` (global override in config)
-   - Active backend's options block (`f"{self.backend}_options.base_url"`)
+   - `kernel.backends.<backend>` block (new modular configuration)
+   - Active backend's legacy options block (`f"{self.backend}_options.base_url"`)
    - Hardcoded default per backend:
      - `ollama`: `http://127.0.0.1:11434`
      - `llamacpp`: `http://127.0.0.1:8080/v1`
      - `openai`: `https://api.openai.com/v1`
-4. Reads `timeout_seconds` (default 300).
+6. Reads `timeout_seconds` (default 300).
+
+`set_backend(backend: str)` enables dynamic backend switching at runtime, re-resolving base URLs, samplers, and credentials without reconstructing the adapter.
 
 The `full_config` (entire YAML) is stored alongside `config` (just the `kernel:` section). The ReAct agent reads from `self.kernel.config` to retrieve model names, temperatures, budgets, and backend-specific samplers.
 
@@ -216,11 +221,17 @@ if self.backend == "ollama":
 
 ```python
 elif self.backend == "gemini":
+    model_name = request.model
+    if not model_name.startswith("gemini/"):
+        kwargs["model"] = f"gemini/{model_name}"
     if "api_base" in kwargs:
         del kwargs["api_base"]
+    api_key = b_cfg.get("api_key") or os.environ.get("GEMINI_API_KEY")
+    if api_key:
+        kwargs["api_key"] = api_key
 ```
 
-Gemini uses LiteLLM's built-in routing (API key from environment). The adapter strips `api_base` since Gemini routes directly to Google APIs.
+Gemini uses LiteLLM's built-in routing (`api_key` resolved from `kernel.backends.gemini.api_key` or `GEMINI_API_KEY` in the environment). The adapter auto-prefixes models with `gemini/` and strips `api_base` since Gemini routes directly to Google APIs.
 
 #### OpenRouter Backend
 
@@ -231,6 +242,9 @@ elif self.backend == "openrouter":
         kwargs["model"] = f"openrouter/{model_name}"
     if "api_base" in kwargs:
         del kwargs["api_base"]
+    api_key = b_cfg.get("api_key") or os.environ.get("OPENROUTER_API_KEY")
+    if api_key:
+        kwargs["api_key"] = api_key
 
     # Reasoning tokens — only when the model is thinking-capable
     # AND the request hasn't forced thinking off (stranded recovery).
@@ -238,7 +252,7 @@ elif self.backend == "openrouter":
         kwargs["include_reasoning"] = True
 ```
 
-LiteLLM natively routes `openrouter/*` models using `OPENROUTER_API_KEY` from the environment. The adapter auto-prefixes the model name with `openrouter/` if not already present. Like Gemini, `api_base` is stripped since LiteLLM handles endpoint routing internally.
+LiteLLM natively routes `openrouter/*` models using `OPENROUTER_API_KEY` from `kernel.backends.openrouter.api_key` or the environment (auto-loaded from `.env`). The adapter auto-prefixes the model name with `openrouter/` if not already present. `api_base` is stripped since LiteLLM handles endpoint routing internally.
 
 **Reasoning tokens:** When `enable_model_thinking` is `true` in config and the request has thinking enabled, the adapter passes `include_reasoning=True` as a top-level LiteLLM kwarg. LiteLLM normalizes the returned reasoning into `reasoning_content` on chunk deltas.
 

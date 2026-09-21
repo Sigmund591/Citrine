@@ -23,29 +23,50 @@ class KernelAdapter:
         self.config = _raw.get("kernel", {})
         self.verbose = _raw.get("verbose", False)
 
-        self.backend = self.config.get("backend", "ollama")
+        self.backend = (
+            self.config.get("active_backend")
+            or self.config.get("backend", "ollama")
+        )
+
+        if not os.environ.get("OPENROUTER_API_KEY") or not os.environ.get("GEMINI_API_KEY"):
+            try:
+                from dotenv import load_dotenv
+                load_dotenv()
+            except ImportError:
+                pass
 
         if self.verbose:
             litellm.set_verbose = True  # type: ignore
         else:
             litellm.set_verbose = False  # type: ignore
 
-        # Per-backend base_url with sensible defaults.
-        # Resolution order: custom_base_url (global override) → active backend's
-        # options block → hardcoded default per backend.
+        self._resolve_backend_settings()
+
+    def _resolve_backend_settings(self) -> None:
+        """Resolve base_url and timeout for the current active backend."""
         _backend_defaults = {
             "ollama": "http://127.0.0.1:11434",
             "llamacpp": "http://127.0.0.1:8080/v1",
             "openai": "https://api.openai.com/v1",
         }
-        _backend_opts = self.config.get(f"{self.backend}_options", {}) or {}
+        backends = self.config.get("backends", {})
+        backend_cfg = backends.get(self.backend, {}) if isinstance(backends, dict) else {}
+        legacy_opts = self.config.get(f"{self.backend}_options", {}) or {}
         self.base_url = (
             self.config.get("custom_base_url")
             or self.config.get("base_url")  # backward compat with old configs
-            or _backend_opts.get("base_url")
+            or backend_cfg.get("base_url")
+            or legacy_opts.get("base_url")
             or _backend_defaults.get(self.backend, "http://127.0.0.1:11434")
         )
         self.timeout = self.config.get("timeout_seconds", 300)
+
+    def set_backend(self, backend: str) -> None:
+        """Switch active backend for this kernel adapter."""
+        self.backend = backend
+        self.config["backend"] = backend
+        self.config["active_backend"] = backend
+        self._resolve_backend_settings()
 
     def _think_kwarg(self, request: KernelRequest) -> bool | None:
         """Resolve the think boolean flag for models supporting think-channel toggles.
@@ -93,16 +114,19 @@ class KernelAdapter:
             if api_base.endswith("/v1") or api_base.endswith("/v1/"):
                 api_base = api_base.replace("/v1", "").rstrip("/")
             kwargs["api_base"] = api_base
-            ollama_opts = self.config.get("ollama_options", {})
+
+            backends = self.config.get("backends", {})
+            backend_cfg = backends.get("ollama", {}) if isinstance(backends, dict) else {}
+            ollama_opts = backend_cfg if backend_cfg else self.config.get("ollama_options", {})
             if not ollama_opts:
                 ollama_opts = self.config.get("advanced_options", {})
                 if ollama_opts:
                     logging.warning(
                         "kernel.advanced_options is deprecated. "
-                        "Use kernel.ollama_options instead."
+                        "Use kernel.backends.ollama or kernel.ollama_options instead."
                     )
             for k, v in ollama_opts.items():
-                if k == "base_url":
+                if k in ("base_url", "models"):
                     continue  # Citrine-only; already resolved in __init__
                 kwargs[k] = v
             kwargs["num_predict"] = request.max_output_tokens
@@ -111,30 +135,44 @@ class KernelAdapter:
                 kwargs["think"] = think
 
         elif self.backend == "gemini":
+            model_name = request.model
+            if not model_name.startswith("gemini/"):
+                kwargs["model"] = f"gemini/{model_name}"
             if "api_base" in kwargs:
                 del kwargs["api_base"]
+            backends = self.config.get("backends", {})
+            b_cfg = backends.get("gemini", {}) if isinstance(backends, dict) else {}
+            api_key = b_cfg.get("api_key") or os.environ.get("GEMINI_API_KEY")
+            if api_key:
+                kwargs["api_key"] = api_key
 
         elif self.backend == "openrouter":
             # LiteLLM natively routes openrouter/* models using
-            # OPENROUTER_API_KEY from the environment. Auto-prefix
+            # OPENROUTER_API_KEY from environment or config. Auto-prefix
             # the model name if the user didn't include it.
             model_name = request.model
             if not model_name.startswith("openrouter/"):
                 kwargs["model"] = f"openrouter/{model_name}"
             if "api_base" in kwargs:
                 del kwargs["api_base"]
-                
+
+            backends = self.config.get("backends", {})
+            b_cfg = backends.get("openrouter", {}) if isinstance(backends, dict) else {}
+            api_key = b_cfg.get("api_key") or os.environ.get("OPENROUTER_API_KEY")
+            if api_key:
+                kwargs["api_key"] = api_key
+
             # OpenRouter requires an explicit flag to return reasoning tokens
-            # for toggleable models (like Claude 3.7). Uses LiteLLM's native
-            # kwarg — it handles the provider-specific body injection internally.
+            # for toggleable models. Uses LiteLLM's native kwarg.
             if self.config.get("enable_model_thinking", False) and request.enable_thinking:
                 kwargs["include_reasoning"] = True
 
         elif self.backend == "openai":
             kwargs["api_base"] = self.base_url
-            # Use a real key from the environment when available (e.g. OpenAI API),
-            # fall back to "dummy" for local servers that don't need auth.
-            kwargs["api_key"] = os.environ.get("OPENAI_API_KEY", "dummy")
+            backends = self.config.get("backends", {})
+            b_cfg = backends.get("openai", {}) if isinstance(backends, dict) else {}
+            api_key = b_cfg.get("api_key") or os.environ.get("OPENAI_API_KEY", "dummy")
+            kwargs["api_key"] = api_key
 
         elif self.backend == "llamacpp":
             model_name = request.model
@@ -152,16 +190,19 @@ class KernelAdapter:
             kwargs["api_key"] = os.environ.get("OPENAI_API_KEY", "dummy")
 
             # Backend-specific options → extra_body
-            llama_opts = self.config.get("llamacpp_options", {})
+            backends = self.config.get("backends", {})
+            backend_cfg = backends.get("llamacpp", {}) if isinstance(backends, dict) else {}
+            llama_opts = backend_cfg if backend_cfg else self.config.get("llamacpp_options", {})
             if not llama_opts:
                 llama_opts = self.config.get("advanced_options", {})
                 if llama_opts:
                     logging.warning(
                         "kernel.advanced_options is deprecated. "
-                        "Use kernel.llamacpp_options instead."
+                        "Use kernel.backends.llamacpp or kernel.llamacpp_options instead."
                     )
             extra = llama_opts.copy() if llama_opts else {}
             extra.pop("base_url", None)  # Citrine-only; already resolved in __init__
+            extra.pop("models", None)
 
             # Thinking support: llama-server with --jinja respects
             # "think": true/false in the request body for <think>-capable models.

@@ -410,13 +410,37 @@ def get_system_info(workspace_root: Path | None = None, install_dir: Path | None
 
 
 async def get_pulled_models() -> list[dict[str, Any]]:
-    """Query local Ollama instance for pulled models and combine with current config."""
+    """Query backends configured in config.yaml and local Ollama instance for models."""
     import httpx
     current_model = citrine_config.get("kernel.citrine_model") or citrine_config.get("citrine_model", "qwen3.5_9b_citrine:latest")
+    active_backend = citrine_config.get("kernel.active_backend") or citrine_config.get("kernel.backend", "ollama")
     models: list[dict[str, Any]] = []
-    seen: set[str] = set()
+    seen: set[tuple[str, str]] = set()
 
-    # Query Ollama
+    # 1. Configured backends models
+    backends_cfg = citrine_config.get("kernel.backends", {})
+    if isinstance(backends_cfg, dict):
+        for backend_name, b_info in backends_cfg.items():
+            if not isinstance(b_info, dict):
+                continue
+            configured_models = b_info.get("models", [])
+            if isinstance(configured_models, list):
+                for m in configured_models:
+                    if not isinstance(m, str) or not m.strip():
+                        continue
+                    m_name = m.strip()
+                    key = (m_name, backend_name)
+                    if key not in seen:
+                        seen.add(key)
+                        models.append({
+                            "name": m_name,
+                            "backend": backend_name,
+                            "size": "",
+                            "family": backend_name,
+                            "quantization": "",
+                        })
+
+    # 2. Query Ollama for pulled local models
     try:
         async with httpx.AsyncClient(timeout=2.0) as client:
             resp = await client.get("http://127.0.0.1:11434/api/tags")
@@ -434,20 +458,25 @@ async def get_pulled_models() -> list[dict[str, Any]]:
                     if "embed" in name.lower() or family.lower() == "nomic-bert":
                         continue
 
-                    seen.add(name)
-                    models.append({
-                        "name": name,
-                        "size": details.get("parameter_size", ""),
-                        "family": family,
-                        "quantization": details.get("quantization_level", ""),
-                    })
+                    key = (name, "ollama")
+                    if key not in seen:
+                        seen.add(key)
+                        models.append({
+                            "name": name,
+                            "backend": "ollama",
+                            "size": details.get("parameter_size", ""),
+                            "family": family or "ollama",
+                            "quantization": details.get("quantization_level", ""),
+                        })
     except Exception as e:
         logger.debug("Could not reach Ollama for pulled models: %s", e)
 
     # Ensure current model is present
-    if current_model not in seen:
+    current_key = (current_model, active_backend)
+    if current_key not in seen and not any(m["name"] == current_model for m in models):
         models.insert(0, {
             "name": current_model,
+            "backend": active_backend,
             "size": "",
             "family": "active",
             "quantization": "",
@@ -643,8 +672,19 @@ class WebSession:
 
         return False
 
-    def set_model(self, model_name: str) -> None:
-        """Switch active model for this session and update kernel configuration."""
+    def set_model(self, model_name: str, backend: Optional[str] = None) -> None:
+        """Switch active model and optionally backend for this session and update kernel configuration."""
+        if not backend:
+            backends_cfg = citrine_config.get("kernel.backends", {})
+            if isinstance(backends_cfg, dict):
+                for b_name, b_info in backends_cfg.items():
+                    if isinstance(b_info, dict) and model_name in b_info.get("models", []):
+                        backend = b_name
+                        break
+
+        if backend:
+            self.kernel.set_backend(backend)
+
         self.kernel.config["citrine_model"] = model_name
         if self.agent:
             self.agent.citrine_model = model_name
@@ -653,7 +693,15 @@ class WebSession:
         kernel_cfg = citrine_config.raw().get("kernel")
         if isinstance(kernel_cfg, dict):
             kernel_cfg["citrine_model"] = model_name
-        logger.info("WebSession %s switched model to %s", self.session_id, model_name)
+            if backend:
+                kernel_cfg["backend"] = backend
+                kernel_cfg["active_backend"] = backend
+        logger.info(
+            "WebSession %s switched model to %s (backend: %s)",
+            self.session_id,
+            model_name,
+            backend or self.kernel.backend,
+        )
 
     def toggle_tool(self, name: str, enabled: bool) -> None:
         """Enable or disable a specific tool for this session."""

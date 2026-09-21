@@ -38,6 +38,7 @@ def test_api_models_endpoint(client):
     data = res.json()
     assert "models" in data
     assert "current_model" in data
+    assert "active_backend" in data
     assert isinstance(data["models"], list)
 
 
@@ -46,11 +47,12 @@ def test_api_models_select_endpoint(client):
     res = client.post("/api/models/select", json={"model": ""})
     assert res.status_code == 400
 
-    # With valid model name (no active session)
-    res = client.post("/api/models/select", json={"model": "test-model:latest"})
+    # With valid model name and backend (no active session)
+    res = client.post("/api/models/select", json={"model": "test-model:latest", "backend": "openrouter"})
     assert res.status_code == 200
     assert res.json()["status"] == "ok"
     assert res.json()["model"] == "test-model:latest"
+    assert res.json()["backend"] == "openrouter"
 
 
 def test_api_system_capabilities_endpoint(client):

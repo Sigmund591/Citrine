@@ -10,7 +10,8 @@ interface StatusBarProps {
   connected: boolean
   agentBusy: boolean
   model: string
-  onSelectModel?: (modelName: string) => void
+  backend?: string
+  onSelectModel?: (modelName: string, backend?: string) => void
 }
 
 function statusColor(state: string): string {
@@ -40,6 +41,7 @@ export default function StatusBar({
   connected,
   agentBusy,
   model,
+  backend,
   onSelectModel,
 }: StatusBarProps) {
   const budgetRatio = toolBudget.total > 0 ? toolBudget.used / toolBudget.total : 0
@@ -59,11 +61,12 @@ export default function StatusBar({
         )}
       </div>
 
-      {/* Center: model selector */}
+      {/* Center: provider & model selectors */}
       <div className="flex items-center justify-center">
         {onSelectModel ? (
           <ModelSelector
             currentModel={model}
+            currentBackend={backend}
             onSelectModel={onSelectModel}
             disabled={agentBusy || !connected}
           />

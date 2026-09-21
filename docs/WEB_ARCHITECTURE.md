@@ -98,7 +98,7 @@ Encapsulates runtime state for an individual browser connection:
   - `toggle_all_tools(enabled)`: Bulk enables/disables tools while preserving `final_answer`.
   - `toggle_skill(name, enabled)`: Toggles skills and invokes `_unlock_skill_tools()` to auto-unlock tools declared in the skill's `allowed-tools` frontmatter without waiting for an agent turn.
   - `toggle_all_skills(enabled, all_skills)`: Bulk toggles skills.
-- **Model Switching**: `set_model(model_name)` updates session kernel configuration, agent model parameters, and stream handler.
+- **Model & Backend Switching**: `set_model(model_name, backend=None)` dynamically resolves the backend from `kernel.backends` if omitted, invokes `kernel.set_backend()`, and updates session kernel configuration, agent model parameters, and stream handler without resetting turn history.
 - **Slash Commands**: Server-side command router supporting `/clear` (`/c`, `/cls`), `/agent` (`/a`), `/chat`, `/plan` (`/p`), `/sidebar` (`/sb`), `/consolidate` (`/cons`), and `/help` (`/h`, `/?`).
 - **Turn Reconstruction**: `reconstruct_turns_from_events(events)` converts persisted session log events into frontend `Turn` objects (`turnNumber`, `userMessage`, `workGroup`, `response`). Correctly identifies `final_answer` payloads, preventing duplicate intermediate thought blocks while preserving tool execution histories.
 - **Session File Management**:
@@ -108,7 +108,7 @@ Encapsulates runtime state for an individual browser connection:
 - **System Telemetry & Metrics**:
   - `get_memory_metrics(workspace_root)`: Computes line counts for `MEMORY.md`, `USER.md`, and document counts in `domain/` and `tools/`.
   - `get_system_info(workspace_root, install_dir)`: Gathers active model, workspace root, murmurs, unlocked tools, and available skills.
-  - `get_pulled_models()`: Queries local Ollama `/api/tags`, filters out embedding-only models, parses parameter size, family, and quantization levels.
+  - `get_pulled_models()`: Aggregates models configured across all backends in `.citrine/config.yaml` (`kernel.backends.<backend>.models`) and queries local Ollama `/api/tags` for pulled models. Returns a unified list of models tagged with their respective `backend` (`ollama`, `openrouter`, `gemini`, `openai`, `llamacpp`), parameter size, family, and quantization levels.
 - **Graceful Lifecycle**:
   - `abort()`: Cancels the active agent task immediately and emits user warnings.
   - `shutdown()`: Triggers exit-time memory consolidation via `scribe.consolidate()` and shuts down background tool providers (e.g. MCP stdio transports).
@@ -129,8 +129,8 @@ Coordinates HTTP REST endpoints, WebSocket connections, Kokoro TTS pipelines, an
 | `GET` | `/api/commands` | Returns slash command registry with descriptions and aliases. |
 | `GET` | `/api/system/info` | Returns system identity, workspace name, murmurs, tools, skills, and memory metrics. |
 | `GET` | `/api/system/state` | Returns live memory state (`index_lines`, `user_lines`, `docs_count`). |
-| `GET` | `/api/models` | Lists pulled Ollama models alongside current active model. |
-| `POST` | `/api/models/select` | Updates active model across active sessions and runtime configuration. |
+| `GET` | `/api/models` | Lists models across configured backends and local Ollama, the active model, and `active_backend`. |
+| `POST` | `/api/models/select` | Updates active model and backend (`{"model": str, "backend": str | None}`) across active sessions and runtime configuration. |
 | `GET` | `/api/system/capabilities` | Returns unlocked tools, available skills, and disabled tool/skill lists. |
 | `POST` | `/api/system/capabilities/toggle` | Toggles an individual tool or skill on/off. |
 | `POST` | `/api/system/capabilities/toggle-all` | Bulk enables or disables all tools or skills. |
@@ -141,7 +141,7 @@ Coordinates HTTP REST endpoints, WebSocket connections, Kokoro TTS pipelines, an
 
 Accepts connections with optional `?session_id=` query parameter:
 
-1. **Handshake**: Initializes a [`WebSession`](web/session.py) and emits a `session_init` payload containing the session ID, active model, command list, memory metrics, tools, skills, and disabled capability lists.
+1. **Handshake**: Initializes a [`WebSession`](web/session.py) and emits a `session_init` payload containing the session ID, active model, active backend, command list, memory metrics, tools, skills, and disabled capability lists.
 2. **Concurrent Workers**:
    - `_drainer`: Background task that continuously awaits `session.bridge.drain()` and forwards JSON frames to the browser. Flushes remaining events via `drain_nowait()` on cancellation.
    - `_reader`: Message loop listening for incoming client frames (`user_message`, `command`, `abort`, `select_model`, `toggle_tool`, `toggle_all_tools`, `toggle_skill`, `toggle_all_skills`, `approval_response`).
@@ -158,8 +158,8 @@ All communication over `/ws` is formatted as UTF-8 JSON frames.
 
 | Event `type` | Payload Fields | Description |
 | --- | --- | --- |
-| `session_init` | `session_id`, `model`, `commands`, `memory`, `tools`, `skills`, `disabled_tools`, `disabled_skills` | Emitted immediately after WebSocket connection handshake. |
-| `model_changed` | `model` | Confirms active model switch. |
+| `session_init` | `session_id`, `model`, `backend`, `commands`, `memory`, `tools`, `skills`, `disabled_tools`, `disabled_skills` | Emitted immediately after WebSocket connection handshake. |
+| `model_changed` | `model`, `backend` | Confirms active model and backend switch. |
 | `capabilities_updated` | `disabled_tools`, `disabled_skills` | Broadcasts updated tool/skill disabled states. |
 | `turn_start` | `turn_number` | Signals start of an execution turn. |
 | `block_start` | `title`, `kind`, `style` | Initiates an intermediate content block (`thinking` or `agent`). |
@@ -189,7 +189,7 @@ All communication over `/ws` is formatted as UTF-8 JSON frames.
 | `user_message` | `content` | Submits a prompt for agent execution. |
 | `command` | `command` | Dispatches a slash command (e.g. `/clear`, `/agent`, `/plan`). |
 | `abort` | — | Requests immediate cancellation of the active turn. |
-| `select_model` | `model` | Requests active model switch. |
+| `select_model` | `model`, `backend` (optional) | Requests active model and backend switch. |
 | `toggle_tool` | `name`, `enabled` | Enables or disables an individual tool. |
 | `toggle_all_tools` | `enabled` | Bulk enables or disables all tools. |
 | `toggle_skill` | `name`, `enabled` | Enables or disables an individual skill. |
@@ -230,7 +230,7 @@ web/frontend/src/
     ├── UserMessage.tsx       # Right-aligned user chat bubble
     ├── SystemNotice.tsx      # Styled alerts for info, warning, and error notices
     ├── ApprovalGate.tsx      # HITL approval card: pending/approved/rejected states with inspectable args
-    └── ModelSelector.tsx     # Modal dialog for browsing and switching Ollama models
+    └── ModelSelector.tsx     # Dual Provider Selector dropdown + provider-scoped Model Selector dropdown
 ```
 
 ### State Machine (`reducer.ts`)
@@ -238,8 +238,18 @@ web/frontend/src/
 State management is centralized in `sessionReducer`:
 
 - **Immutability & Turn Scoping**: Events are mapped into the active turn or append new turns when `turn_start` fires.
+- **Backend & Model Tracking**: Tracks the active `backend` in `SessionState` across `session_init`, `model_changed`, `CONNECTED`, and `SET_MODEL`.
 - **WorkGroup Lifecycle**: Intermediate blocks (`thinking`, `agent`, `tool`, `notice`, `directory_tree`, `approval`) accumulate within `turn.workGroup.blocks`. When an `approval_request` arrives, the pending `ApprovalBlock` forces the work group open with a pulsing "⚡ Approval Needed" header. The `RESOLVE_APPROVAL` action transitions the block state to `approved` or `rejected`. When `turn_response` arrives, the work group is finalized and auto-collapsed, presenting the polished agent response cleanly.
 - **Capability Synchronization**: Actions like `SET_CAPABILITIES`, `TOGGLE_TOOL`, and `TOGGLE_SKILL` keep client toggle states aligned with backend registries.
+
+### Dual Provider & Model Selectors (`ModelSelector.tsx` & `StatusBar.tsx`)
+
+The model selection interface positioned in the status bar uses an integrated companion dual-dropdown pattern:
+
+- **Provider Selector**: Upward-opening popover displaying all configured providers (`⚡ OpenRouter`, `✦ Gemini`, `◈ OpenAI`, `◆ Local (Ollama)`, `▲ llama.cpp`) along with model count badges. Selecting a provider switches the active backend, updates runtime configuration, and automatically selects the first model for that provider if the currently selected model belongs to a different backend.
+- **Provider-Scoped Model Selector**: Upward-opening popover displaying **strictly the models belonging to the currently selected provider**. Models are grouped and filtered by backend, preventing cluttered menus and eliminating cross-provider selection errors.
+- **Conversation State Continuity**: Switching backends and models mid-conversation does not reset the turn history or cognitive timeline. Full session context and tools remain active across switches.
+- **Environment & Key Bootstrap**: The web server automatically loads `.env` on boot via `load_dotenv()`, ensuring credentials (`OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`) are available for direct provider calls. Alternatively, API keys can be specified directly in `config.yaml` under `kernel.backends.<backend>.api_key`.
 
 ### Session Lifecycle, Accumulation & Clean Socket Transitions
 
