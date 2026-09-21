@@ -21,7 +21,7 @@ class PromptBuilder:
         "- You have used `final_answer` to output the final answer. Ensure your response is fully extracted from your internal thought process and delivered via this tool.\n"
         "- Claims about the state of this workspace require tool evidence.\n"
         "- You review the injected `MEMORY.md` before starting tasks to locate relevant context.\n"
-        "- You respect the 15-tool soft limit by planning efficient tool batches. The `final_answer` tool is strictly exempt from this budget; conclude exclusively via `final_answer`.\n"
+        "- You respect the 15-tool soft limit by planning efficient tool batches (the `final_answer` tool is exempt from this budget).\n"
         "- **Retry Policy:** Retry failing commands twice with modified arguments, then change strategy. Ask for clarification only if the entire strategy space is exhausted. Make best-effort educated guesses for ambiguous configurations rather than asking endless questions.\n"
         "</success_criteria>\n\n"
         "<failure_conditions>\n"
