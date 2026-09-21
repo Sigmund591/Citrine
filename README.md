@@ -66,8 +66,8 @@ Instead of relying on single-pass stochastic text generation, the agent relies o
 ### Memory Architecture
 
 - 💉 **Level 0 (System Prompt Injection)**: Dynamically injects working memory every turn (`MEMORY.md`, `<environment>`, and `USER.md`) and echoes live per-iteration notes (`working_memory.md` via `update_working_memory`) on every ReAct step.
-- 📜 **Level 1 (Session Timeline)**: Features continuous timeline logging (`MemoryScribe`) that writes raw turns to disk and indexes them in a SQLite FTS5 database for instantaneous cross-session keyword search via the `search_past_sessions`, `list_past_sessions`, and `read_past_session` tools.
-- 🕰️ **Level 2 (Instant Memory)**: The model uses atomic user profile tools (`add_user_profile_fact`, `replace_user_profile_fact`, `remove_user_profile_fact`) and `plan` to manage permanent user facts and task roadmaps (`USER.md`, `plan.md`).
+- 📜 **Level 1 (Session Timeline)**: Features continuous timeline logging (`MemoryScribe`) that writes raw turns to disk and indexes them in a SQLite FTS5 database for instantaneous cross-session keyword search via the `session-recall` skill (`search_past_sessions`, `list_past_sessions`, `read_past_session`).
+- 🕰️ **Level 2 (Instant Memory)**: The model uses the `user-profile` skill (`add_user_profile_fact`, `replace_user_profile_fact`, `remove_user_profile_fact`) and `plan` skill to manage permanent user facts and task roadmaps (`USER.md`, `plan.md`).
 
 Consolidation is deterministic: on app exit, `MemoryScribe.consolidate()` rebuilds the `MEMORY.md` index — no background daemons, no LLM calls, instant shutdown.
 

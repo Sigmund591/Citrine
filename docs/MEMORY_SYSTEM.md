@@ -9,8 +9,8 @@ Citrine's memory is deliberately lean: **two storage layers, one search database
 | Level | Name | Scope | Mechanism | Persistence | Access Tools |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **0** | Working Memory | Per-iteration & Per-turn | Injected system prompt context: turn bootstrap (`<environment>`, `USER.md`) + live ReAct loop (`working_memory.md`) | Re-read every ReAct step; cleared on `/clear`/`/home` | Automatic injection, [`update_working_memory`](src/tools/builtin/working_memory_ops.py) |
-| **1** | Session Timeline | Cross-session | [`MemoryScribe`](src/memory/memory_scribe.py) writes turns & artifacts to disk + SQLite FTS5 database ([`database.py`](src/memory/database.py)) | Session directory & `.citrine/memory/citrine_memory.db` | [`search_past_sessions`](src/tools/builtin/memory_ops.py), [`list_past_sessions`](src/tools/builtin/memory_ops.py), [`read_past_session`](src/tools/builtin/memory_ops.py) |
-| **2** | Instant Memory | Cross-session | Atomic profile tools update `USER.md`; `plan` tool updates session `plan.md` | `.citrine/memory/USER.md` + `.citrine/sessions/{id}/plan.md` | [`add_user_profile_fact`](src/tools/builtin/memory_ops.py), [`replace_user_profile_fact`](src/tools/builtin/memory_ops.py), [`remove_user_profile_fact`](src/tools/builtin/memory_ops.py), [`plan`](src/tools/builtin/memory_ops.py) |
+| **1** | Session Timeline | Cross-session | [`MemoryScribe`](src/memory/memory_scribe.py) writes turns & artifacts to disk + SQLite FTS5 database ([`database.py`](src/memory/database.py)) | Session directory & `.citrine/memory/citrine_memory.db` | [`search_past_sessions`](src/tools/builtin/memory_ops.py), [`list_past_sessions`](src/tools/builtin/memory_ops.py), [`read_past_session`](src/tools/builtin/memory_ops.py) (unlocked on demand via `session-recall` skill) |
+| **2** | Instant Memory | Cross-session | Atomic profile tools update `USER.md`; `plan` tool updates session `plan.md` | `.citrine/memory/USER.md` + `.citrine/sessions/{id}/plan.md` | Profile mutation tools (unlocked via `user-profile` skill), [`plan`](src/tools/builtin/memory_ops.py) (unlocked via `plan` skill) |
 
 Consolidation is **deterministic and live**: [`MemoryScribe.rebuild_memory_index()`](src/memory/memory_scribe.py) runs on boot, immediately on tool writes to staging directories, at the conclusion of every turn, before prompt assembly on turn bootstrap, on demand via `/consolidate`, and on app exit. FTS tables are updated per-turn, so no indexing daemon is needed — no LLM calls, zero network overhead, and instant updates and shutdown.
 
@@ -167,7 +167,7 @@ Whenever `write_turn()` or `write_artifact()` executes, records are inserted imm
 
 ### Past Session Tool Suite ([`memory_ops.py`](src/tools/builtin/memory_ops.py))
 
-The agent accesses historical sessions using three dedicated tools:
+To preserve prompt attention during routine editing, the agent accesses historical sessions only when explicitly needed by loading the **`session-recall`** skill (`load_skill("session-recall")`), which unlocks three dedicated tools:
 
 1. **[`search_past_sessions(query)`](src/tools/builtin/memory_ops.py)**:
    Performs a full-text search against `turns_fts` using SQLite's BM25 ranking and returns bracket-delimited match snippets:
@@ -193,9 +193,9 @@ Level 2 memory consists of two tool-mediated stores designed for immediate cross
 
 ### User Profile Facts (`USER.md`)
 
-Located at `.citrine/memory/USER.md`, this file maintains enduring user facts, preferences, and project-specific instructions (e.g. "User prefers pytest over unittest"). It is directly injected into the system prompt working memory on every turn.
+Located at `.citrine/memory/USER.md`, this file maintains enduring user facts, preferences, and project-specific instructions (e.g. "User prefers pytest over unittest"). It is directly injected into the system prompt working memory on every turn under `<system_file name="USER.md">`.
 
-Managed by three atomic tools in [`src/tools/builtin/memory_ops.py`](src/tools/builtin/memory_ops.py):
+Reading the profile incurs zero tool calls. When the agent needs to record or mutate facts, it loads the **`user-profile`** skill (`load_skill("user-profile")`), which unlocks three atomic tools in [`src/tools/builtin/memory_ops.py`](src/tools/builtin/memory_ops.py):
 
 - **`add_user_profile_fact(fact)`**: Appends a new fact to `USER.md`.
 - **`replace_user_profile_fact(old_text, new_fact)`**: Matches an existing fact by substring and replaces it. Fails if the substring is ambiguous or not found.
@@ -208,7 +208,7 @@ Managed by three atomic tools in [`src/tools/builtin/memory_ops.py`](src/tools/b
 
 ### Live Task Plan (`plan.md`)
 
-Managed via the **[`plan(content)`](src/tools/builtin/memory_ops.py)** tool. For complex multi-step tasks (3+ file modifications or research-then-act pipelines), the agent writes its planned approach to `.citrine/sessions/{session_id}/plan.md`.
+Managed via the **[`plan(content)`](src/tools/builtin/memory_ops.py)** tool (unlocked via the **`plan`** or **`writing-plans`** skill). For complex multi-step tasks (3+ file modifications or research-then-act pipelines), the agent writes its planned approach to `.citrine/sessions/{session_id}/plan.md`.
 
 - **Context Preservation**: Prose plans narrated directly in chat messages risk eviction or truncation during Phase 1/Phase 2 context window budget compression. By writing to `plan.md`, the plan remains permanently stored on disk and can be retrieved via `read_past_session`.
 - **Mode Integration**: In `plan` mode, the agent's instructions explicitly enforce maintaining and executing from `plan.md`.

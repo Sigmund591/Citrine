@@ -39,6 +39,10 @@ skills:
     description: "Kokoro TTS optimization: text normalization, pronunciation overrides, phoneme tuning, voice config."
     path: software-development/tts-kokoro/SKILL.md
 
+  - name: user-profile
+    description: "Curate permanent user facts, workflow preferences, and persistent traits in USER.md."
+    path: software-development/user-profile/SKILL.md
+
   # ── Research ────────────────────────────────────────────────────────
   - name: arxiv
     description: "Search arXiv papers by keyword, author, category, or ID."
@@ -47,6 +51,10 @@ skills:
   - name: llm-wiki
     description: "Karpathy's LLM Wiki: build/query interlinked markdown KB."
     path: research/llm-wiki/SKILL.md
+
+  - name: session-recall
+    description: "Excavate past conversation history, prior turn transcripts, plans, and session artifacts via FTS5 search."
+    path: research/session-recall/SKILL.md
 
   # ── Creative ────────────────────────────────────────────────────────
   - name: ascii-art

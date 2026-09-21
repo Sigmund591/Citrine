@@ -79,3 +79,40 @@ def test_forged_text_marker_is_inert():
     )
     # The replay scan in execute_turn reads event.unlocked_tools only.
     assert log.events[0].unlocked_tools is None
+
+
+import pytest
+from pathlib import Path
+from src.tools.workspace_context import WorkspaceContext
+from src.tools.builtin.search_ops import load_skill
+from src.tools.tool_executor import registry, discover_builtin_tools
+
+@pytest.mark.asyncio
+async def test_session_recall_and_user_profile_unlock():
+    discover_builtin_tools()
+    root = Path(__file__).parent.parent.parent
+    await registry.initialize(root)
+    registry.clear_discovered_tools()
+    WorkspaceContext(workspace_root=root, install_dir=root)
+
+    # Initially neither session recall nor user profile tools are in baseline
+    base_tools = {t["function"]["name"] for t in registry.get_litellm_tools()}
+    assert "list_past_sessions" not in base_tools
+    assert "add_user_profile_fact" not in base_tools
+
+    # Load session-recall
+    await load_skill("session-recall")
+    sr_tools = {t["function"]["name"] for t in registry.get_litellm_tools()}
+    assert {"list_past_sessions", "read_past_session", "search_past_sessions"}.issubset(sr_tools)
+
+    # Load user-profile
+    await load_skill("user-profile")
+    up_tools = {t["function"]["name"] for t in registry.get_litellm_tools()}
+    assert {"add_user_profile_fact", "replace_user_profile_fact", "remove_user_profile_fact"}.issubset(up_tools)
+
+    # Clean reset
+    registry.clear_discovered_tools()
+    reset_tools = {t["function"]["name"] for t in registry.get_litellm_tools()}
+    assert "list_past_sessions" not in reset_tools
+    assert "add_user_profile_fact" not in reset_tools
+

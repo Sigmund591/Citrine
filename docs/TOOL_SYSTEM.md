@@ -205,9 +205,9 @@ class MCPProvider:
 
 *Note: The exact schema and capabilities of each tool are maintained as single sources of truth in their respective Python files under [`src/tools/builtin/`](src/tools/builtin/). What follows are the architectural and opinionated design decisions for these tool domains, rather than duplicate API documentation.*
 
-### Always Unlocked (Default Set)
+### Always Unlocked (Default Set — 11 Core Tools)
 
-Defined canonically in [`DEFAULT_UNLOCKED_TOOLS`](src/tools/tool_allowlist.py), these tools form the core capability baseline available at turn startup.
+Defined canonically in [`DEFAULT_UNLOCKED_TOOLS`](src/tools/tool_allowlist.py), these 11 tools form the ultra-lean capability baseline available at turn startup before any skills are loaded:
 
 #### File Operations ([`file_ops.py`](src/tools/builtin/file_ops.py))
 
@@ -219,21 +219,10 @@ Defined canonically in [`DEFAULT_UNLOCKED_TOOLS`](src/tools/tool_allowlist.py), 
 - **Read-Only Rule Protection (`_is_read_only`):** Critical governance files such as `AGENTS.md` are marked read-only. The agent may freely inspect them via `read_file` for rule discovery, but any mutation attempts via `write_file` or `multi_edit` are strictly rejected.
 - **Git-versioned memory commits:** Any write/patch/delete to files under `.citrine/memory/` triggers an automatic `_maybe_commit_memory()` call, rebuilding `MEMORY.md` and committing changes when `memory.git_versioning` is enabled.
 
-#### Skill Discovery ([`search_ops.py`](src/tools/builtin/search_ops.py))
+#### Skill Discovery & Workspace Context ([`search_ops.py`](src/tools/builtin/search_ops.py) & [`sys_ops.py`](src/tools/builtin/sys_ops.py))
 
-- `list_skills` / `load_skill`: discover and unlock capability packs declared in `.citrine/workspace.yaml`.
-- Loading a skill unlocks its `allowed-tools` in the `ToolRegistry` for the current turn.
-- Validates against `registry.disabled_skills`: attempts to load a skill disabled by policy or user settings return a descriptive rejection error.
-
-#### Memory Operations ([`memory_ops.py`](src/tools/builtin/memory_ops.py))
-
-- **Blind to current session:** `read_past_session` and `list_past_sessions` filter out the active `session_id`. The agent can only recall *past* sessions.
-- **Atomic Session Recall:** `list_past_sessions`, `read_past_session`, and `search_past_sessions` provide zero-conditional access to session history.
-- **SQLite FTS5 search:** `search_past_sessions` uses FTS5 via `DatabaseManager` with bracket-delimited match highlights.
-- **Atomic Profile Fact Management:** `add_user_profile_fact`, `replace_user_profile_fact`, and `remove_user_profile_fact` curate `USER.md` with explicit, flat arguments.
-- **Character budget enforcement:** Profile updates enforce `memory.user_profile_max_chars`, prompting consolidation via replacement if exceeded.
-- **Backup before edit:** Profile updates trigger `WorkspaceManager.backup_file()` before every edit.
-- **Task Planning (`plan`):** Validates and writes structured operational roadmaps to `.citrine/PLAN.md`. Exempt from the 15-tool execution budget.
+- **`list_skills` / `load_skill`:** Discover and unlock capability packs declared in `.citrine/workspace.yaml`. Loading a skill dynamically unlocks its `allowed-tools` in the `ToolRegistry` for the current turn. Replays automatically at subsequent turns via structured event metadata.
+- **`list_workspaces`:** Lists active workspace roots known to the Citrine daemon.
 
 #### Working Memory Operations ([`working_memory_ops.py`](src/tools/builtin/working_memory_ops.py))
 
@@ -242,18 +231,6 @@ Defined canonically in [`DEFAULT_UNLOCKED_TOOLS`](src/tools/tool_allowlist.py), 
 - **Budget Exemption:** Dispatched without consuming the per-turn 15-tool execution budget.
 - **Continuous Injection:** Re-read and injected directly into the system prompt block `<working_memory>` on every ReAct iteration.
 
-#### System Operations ([`sys_ops.py`](src/tools/builtin/sys_ops.py))
-
-- **Print-Only Script Interceptor (`_is_print_only_script`):** Smaller LLMs frequently misuse code execution tools to output plain conversational answers. `run_python_snippet` analyzes the AST of submitted code; if $\ge 80\%$ of meaningful statements are `print()` calls with static string literals, execution is short-circuited with a redirect instructing the model to use `final_answer` instead.
-- **Network sandboxing and isolation:** `run_python_snippet` executes with `sys.executable -I` (isolated mode, ignoring user environment and site packages) and optionally blocks network access via `unshare -rn` (governed by `agent.block_python_network` and validated via `is_unshare_supported()`).
-- **Virtual Environment Auto-Sourcing:** `run_bash_command` automatically detects local virtual environments (`.venv/bin/activate` or `venv/bin/activate`) in the workspace root and prepends `source ... &&` so command invocations (like `pytest` or `ruff`) effortlessly use installed workspace packages.
-- **Destructive command blocklists:** `run_bash_command` enforces a regex blocklist rejecting dangerous patterns (`rm -rf`, `sudo`, `mkfs`, `chown`, `chmod`, `rm *.git`, `rm *.citrine`).
-- **Masking sensitive keys:** `get_env` redacts values for keys containing `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `AUTH`, etc.
-- **Identity tool for `final_answer`:**
-  - Signature: accepts `content: str` (the complete markdown response) and `next_steps: list[str]` (optional actionable follow-up actions rendered as UI buttons).
-  - Terminal Attractor: The function body simply returns `"SUCCESS"` while the ReAct loop intercepts the parameters directly. Reasoning models often compose entire answers in `<think>` blocks; the structured schema of `final_answer` acts as an inescapable format attractor.
-  - Immune to disabling: Cannot be disabled by policy or manual tool toggles.
-
 #### Web Operations ([`web_ops.py`](src/tools/builtin/web_ops.py))
 
 - **Explicit Tools:** `web_search` and `read_urls` are separated so the model has explicit, easily selectable capabilities rather than struggling with abstract enum flags.
@@ -261,9 +238,40 @@ Defined canonically in [`DEFAULT_UNLOCKED_TOOLS`](src/tools/tool_allowlist.py), 
 - **Trafilatura extraction:** Extracts main content with fallback to regex stripping; binary content is rejected.
 - **Context protection:** Hard truncation at 20,000 characters per URL and a 5MB download limit.
 
+#### Terminal Finalizer ([`sys_ops.py`](src/tools/builtin/sys_ops.py))
+
+- **Identity tool for `final_answer`:**
+  - Signature: accepts `content: str` (the complete markdown response) and `next_steps: list[str]` (optional actionable follow-up actions rendered as UI buttons).
+  - Terminal Attractor: The function body simply returns `"SUCCESS"` while the ReAct loop intercepts the parameters directly. Reasoning models often compose entire answers in `<think>` blocks; the structured schema of `final_answer` acts as an inescapable format attractor.
+  - Immune to disabling: Cannot be disabled by policy or manual tool toggles. Always unlocked across all turns and modes.
+
+---
+
 ### Locked Tools (Require Skill Loading)
 
-Advanced capabilities like multi-language structural analysis ([`code_ops.py`](src/tools/builtin/code_ops.py)) and Environment Variable inspection (`get_env`) exist in `CitrineToolBox` but are hidden from the LLM until explicitly unlocked via `load_skill("code-intelligence")` or relevant skill playbooks. This keeps prompt tokens minimal and prevents unneeded tool distraction during non-coding tasks.
+To minimize the Attention Tax on smaller (<12B) models and preserve prompt cache capacity, all execution, code intelligence, planning, episodic recall, and user profile mutation tools are gated behind on-demand skills:
+
+#### Terminal & System Execution (`terminal-ops`, `version-control`)
+- **`run_bash_command`**: Runs workspace-confined bash commands. Features virtual environment auto-sourcing, regex pattern safety blocks (`rm -rf`, `chmod`), and Human-in-the-Loop approval gating.
+- **`run_python_snippet`**: Runs sandboxed Python code in isolated mode (`sys.executable -I`). Includes a Print-Only Script Interceptor (`_is_print_only_script`) to prevent model output abuse.
+- **`get_env`**: Returns environment variables visible to the sandbox with sensitive token/key masking.
+
+#### Code Intelligence (`code-intelligence`)
+- AST-based structural analysis tools in [`code_ops.py`](src/tools/builtin/code_ops.py): `get_file_outline`, `get_project_outline`, `read_symbol`, `find_function_references`, `find_class_references`, `get_imports`, `get_imported_by`, `type_check_file`.
+
+#### Task Planning (`plan`, `writing-plans`)
+- **`plan`**: Writes structured operational roadmaps to `.citrine/sessions/{session_id}/plan.md`. Exempt from the 15-tool execution budget.
+
+#### Session Retrieval (`session-recall`)
+- **`search_past_sessions`**: Fast full-text keyword search across past conversational turns using SQLite FTS5 with bracketed snippet highlights.
+- **`list_past_sessions`**: Enumerates past session IDs, turn counts, and prompt titles (blind to active session).
+- **`read_past_session`**: Reads full conversation history, plan, and artifact metadata for a specific prior session.
+
+#### User Profile Curation (`user-profile`)
+- **`add_user_profile_fact`**: Appends an enduring fact or preference to `.citrine/memory/USER.md`.
+- **`replace_user_profile_fact`**: Updates an existing fact by substring matching.
+- **`remove_user_profile_fact`**: Removes an existing fact by unique substring matching.
+- *Note:* Reading `USER.md` requires no tools; it is automatically injected into the system prompt at Level 0.
 
 ---
 

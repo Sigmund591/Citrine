@@ -308,7 +308,7 @@ class TestToolRegistryIntegration:
     def test_clear_discovered_tools_uses_policy_base(self):
         from src.tools.tool_executor import ToolRegistry
         reg = ToolRegistry()
-        policy = ToolPolicy(mode="deny", names=frozenset({"run_python_snippet"}))
+        policy = ToolPolicy(mode="deny", names=frozenset({"grep"}))
         reg.apply_tool_policy(policy)
 
         # Simulate skill unlock expanding the set
@@ -318,7 +318,7 @@ class TestToolRegistryIntegration:
         # Reset should go back to policy-adjusted base, not raw defaults
         reg.clear_discovered_tools()
         assert "special_tool" not in reg.unlocked_tools
-        assert "run_python_snippet" not in reg.unlocked_tools
+        assert "grep" not in reg.unlocked_tools
         assert "final_answer" in reg.unlocked_tools
 
     def test_default_policy_preserves_all_defaults(self):

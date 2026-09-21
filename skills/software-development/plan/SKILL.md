@@ -1,6 +1,7 @@
 ---
 name: plan
 description: "Plan mode: write markdown plan to .citrine/workspace/[session id]/plans/, no exec."
+allowed-tools: plan
 version: 1.0.0
 author: Citrine Core
 license: MIT

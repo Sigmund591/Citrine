@@ -1,6 +1,7 @@
 ---
 name: writing-plans
 description: "Write implementation plans: bite-sized tasks, paths, code."
+allowed-tools: plan
 version: 1.1.0
 author: Citrine Core (adapted from obra/superpowers)
 license: MIT
