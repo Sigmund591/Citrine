@@ -81,3 +81,29 @@ def test_extract_xml_tools_ignore_code_blocks():
     
     # Should ignore XML tools in markdown code blocks
     assert tool_calls is None or len(tool_calls) == 0
+
+
+def test_extract_xml_tools_fenced_final_answer():
+    agent_text = """Friedrich Nietzsche’s philosophy is characterized by a radical revaluation of all values.
+
+### Summary
+Nietzsche's critique is a call to action.
+
+```final_answer
+{
+  "content": "Friedrich Nietzsche's philosophy...",
+  "next_steps": [
+    "Explore Nietzsche's 'Will to Power'",
+    "Analyze Amor Fati"
+  ]
+}
+```"""
+    thinking_text = ""
+    tool_calls, clean_agent, clean_thinking = extract_xml_tools(agent_text, thinking_text)
+
+    assert tool_calls is not None
+    assert len(tool_calls) == 1
+    assert tool_calls[0]["function"]["name"] == "final_answer"
+    assert "```final_answer" not in clean_agent
+    assert "Nietzsche's critique is a call to action." in clean_agent
+

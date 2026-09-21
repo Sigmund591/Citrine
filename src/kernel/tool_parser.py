@@ -82,33 +82,66 @@ def extract_xml_tools(
                 tool_calls = []
             
             for match in matches:
-                # If group 1 matched, it's a code block (inline or block). Skip it.
+                tag_name = None
+                inner_content = None
+
+                # Check if group 1 matched (code block)
                 if match.group(1) is not None:
-                    continue
-            
-                try:
+                    block = match.group(1)
+                    # Check if this code block is a fenced tool call (e.g. ```final_answer or ```tool_call)
+                    fence_match = re.match(
+                        r"^```([a-zA-Z0-9_:-]+)\s*\n(.*?)```$",
+                        block,
+                        re.DOTALL | re.IGNORECASE,
+                    )
+                    if not fence_match:
+                        continue
+                    fence_lang = fence_match.group(1).lower()
+                    if fence_lang not in {"final_answer", "tool_code", "tool_call", "tool", "function_call", "call", "action", "invoke"}:
+                        continue
+                    tag_name = fence_lang
+                    inner_content = fence_match.group(2).strip()
+                else:
                     tag_name = match.group(2).lower()
                     inner_content = match.group(4).strip()
-                
+
+                try:
                     name = None
                     arguments = {}
-                
-                    wrapper_tags = {"tool_code", "tool_call", "tool", "function_call", "call", "action", "invoke"}
+
+                    wrapper_tags = {"tool_code", "tool_call", "tool", "function_call", "call", "action", "invoke", "final_answer"}
 
                     if tag_name in wrapper_tags:
-                        # 1. Try parsing as pure JSON
-                        if inner_content.startswith("{") and inner_content.endswith("}"):
-                            try:
-                                payload = json.loads(inner_content)
-                                name = payload.get("name")
-                                arguments = payload.get("arguments", {})
-                                
-                                # Fallback for flattened JSON formats (e.g. {"action": "list_dir", "path": "."})
-                                if not name and "action" in payload:
-                                    name = payload.get("action")
-                                    arguments = {k: v for k, v in payload.items() if k != "action"}
-                            except json.JSONDecodeError:
-                                pass
+                        if tag_name == "final_answer":
+                            name = "final_answer"
+                            if inner_content.startswith("{") and inner_content.endswith("}"):
+                                try:
+                                    payload = json.loads(inner_content)
+                                    if isinstance(payload, dict):
+                                        if "content" in payload or "next_steps" in payload:
+                                            arguments = payload
+                                        elif "arguments" in payload and isinstance(payload["arguments"], dict):
+                                            arguments = payload["arguments"]
+                                        else:
+                                            arguments = payload
+                                except json.JSONDecodeError:
+                                    arguments = {"content": inner_content}
+                            else:
+                                arguments = {"content": inner_content}
+                        else:
+                            # 1. Try parsing as pure JSON
+                            if inner_content.startswith("{") and inner_content.endswith("}"):
+                                try:
+                                    payload = json.loads(inner_content)
+                                    name = payload.get("name")
+                                    arguments = payload.get("arguments", {})
+                                    
+                                    # Fallback for flattened JSON formats (e.g. {"action": "list_dir", "path": "."})
+                                    if not name and "action" in payload:
+                                        name = payload.get("action")
+                                        arguments = {k: v for k, v in payload.items() if k != "action"}
+                                except json.JSONDecodeError:
+                                    pass
                     
                         # 2. Mythos/Hermes format: <function=name> ... </function>
                         if not name:

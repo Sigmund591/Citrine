@@ -6,6 +6,22 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeHighlight from 'rehype-highlight'
+import InteractiveWidget from './InteractiveWidget'
+import ChartWidget from './ChartWidget'
+import WidgetErrorBoundary from './WidgetErrorBoundary'
+
+function extractTextFromChildren(children: any): string {
+  if (!children) return ''
+  if (typeof children === 'string') return children
+  if (typeof children === 'number') return String(children)
+  if (Array.isArray(children)) {
+    return children.map(extractTextFromChildren).join('')
+  }
+  if (children.props?.children) {
+    return extractTextFromChildren(children.props.children)
+  }
+  return ''
+}
 
 interface AgentMessageProps {
   content: string
@@ -408,6 +424,63 @@ export default function AgentMessage({ content, title, nextSteps, onNextStep }: 
                   <table className="min-w-full border-collapse text-left" {...props} />
                 </div>
               ),
+              pre: ({ node, children, ...props }: any) => {
+                const codeChild = Array.isArray(children) ? children[0] : children
+                const className = codeChild?.props?.className || ''
+                const codeText = String(codeChild?.props?.children || '')
+
+                const isWidget =
+                  className.includes('language-widget') ||
+                  className.includes('language-chart') ||
+                  className.includes('language-html:widget') ||
+                  (className.includes('language-html') &&
+                    (codeText.includes('<script') ||
+                      codeText.includes('onclick=') ||
+                      codeText.includes('onchange=')))
+
+                if (isWidget) {
+                  return <div className="not-prose my-1">{children}</div>
+                }
+
+                return <pre {...props}>{children}</pre>
+              },
+              code: ({ node, className, children, ...props }: any) => {
+                const codeString = extractTextFromChildren(children).replace(/\n$/, '')
+                const langMatch = /language-([\w:-]+)/.exec(className || '')
+                const lang = langMatch ? langMatch[1].toLowerCase() : ''
+
+                // 1. Declarative Chart (Line, Bar, Area)
+                if (lang === 'widget:chart' || lang === 'chart' || lang === 'json:chart') {
+                  return (
+                    <WidgetErrorBoundary rawContent={codeString} fallbackTitle="Chart Rendering Error">
+                      <ChartWidget specJson={codeString} />
+                    </WidgetErrorBoundary>
+                  )
+                }
+
+                // 2. Sandboxed Interactive HTML/SVG (Timeline sliders, maps, mini-apps)
+                if (
+                  lang === 'widget:html' ||
+                  lang === 'html:widget' ||
+                  lang === 'widget' ||
+                  (lang === 'html' &&
+                    (codeString.includes('<script') ||
+                      codeString.includes('onclick=') ||
+                      codeString.includes('onchange=')))
+                ) {
+                  return (
+                    <WidgetErrorBoundary rawContent={codeString} fallbackTitle="Interactive Widget Error">
+                      <InteractiveWidget htmlContent={codeString} />
+                    </WidgetErrorBoundary>
+                  )
+                }
+
+                return (
+                  <code className={className} {...props}>
+                    {children}
+                  </code>
+                )
+              },
             }}
           >
             {content}

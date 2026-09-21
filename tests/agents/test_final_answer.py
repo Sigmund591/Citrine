@@ -154,3 +154,116 @@ def test_raw_text_fallback_preserves_invariants_and_calls_ui():
             }
             for tc in msg["tool_calls"]:
                 assert tc["id"] in following_ids
+
+
+def test_extract_and_clean_xml_tool_call_leakage():
+    from src.agents.agent_loop import extract_suggested_next_steps_and_clean
+
+    raw = (
+        "Here is the breakdown of the system.\n\n"
+        "<tool_call>\n"
+        "<function=next_steps>\n"
+        '{"next_steps": ["Inspect log files", "Verify unit tests"]}\n'
+        "</tool_call>"
+    )
+    cleaned, steps = extract_suggested_next_steps_and_clean(raw)
+    assert cleaned == "Here is the breakdown of the system."
+    assert steps == ["Inspect log files", "Verify unit tests"]
+
+
+def test_extract_and_clean_unclosed_xml_tool_call():
+    from src.agents.agent_loop import extract_suggested_next_steps_and_clean
+
+    raw = (
+        "Analysis complete.\n\n"
+        "<tool_call>\n"
+        "<function=next_steps>\n"
+        '{"next_steps": ["Check database", "Restart server"]}'
+    )
+    cleaned, steps = extract_suggested_next_steps_and_clean(raw)
+    assert cleaned == "Analysis complete."
+    assert steps == ["Check database", "Restart server"]
+
+
+def test_extract_and_clean_python_assignment():
+    from src.agents.agent_loop import extract_suggested_next_steps_and_clean
+
+    raw = (
+        "Refactoring complete.\n\n"
+        'next_steps = ["Review diffs", "Run integration tests"]'
+    )
+    cleaned, steps = extract_suggested_next_steps_and_clean(raw)
+    assert cleaned == "Refactoring complete."
+    assert steps == ["Review diffs", "Run integration tests"]
+
+
+def test_extract_and_clean_empty_assignment():
+    from src.agents.agent_loop import extract_suggested_next_steps_and_clean
+
+    raw = (
+        "The project is up to date.\n\n"
+        "next_steps = []"
+    )
+    cleaned, steps = extract_suggested_next_steps_and_clean(raw)
+    assert cleaned == "The project is up to date."
+    assert steps == []
+
+
+def test_handle_final_answer_fallback_text():
+    """When final_answer has empty content, fallback_text from streamed clean_text is used."""
+    agent = _make_agent()
+    log = SessionLog()
+
+    streamed_text = "Here is the answer that was streamed to the user."
+    agent._handle_final_answer(
+        json.dumps({"content": "", "next_steps": ["Follow up A"]}),
+        log,
+        TS,
+        1,
+        fallback_text=streamed_text,
+    )
+
+    agent.ui.present_turn_response.assert_called_once_with(
+        streamed_text, title="test-model", next_steps=["Follow up A"]
+    )
+
+
+def test_extract_and_clean_fenced_final_answer():
+    from src.agents.agent_loop import extract_suggested_next_steps_and_clean
+
+    raw = (
+        "Friedrich Nietzsche's philosophy is characterized by a radical revaluation.\n\n"
+        "### Summary\n"
+        "Nietzsche's critique is a call to action.\n\n"
+        "```final_answer\n"
+        "{\n"
+        '  "content": "Friedrich Nietzsche\'s philosophy...",\n'
+        '  "next_steps": [\n'
+        '    "Explore Will to Power",\n'
+        '    "Analyze Amor Fati"\n'
+        "  ]\n"
+        "}\n"
+        "```"
+    )
+    cleaned, steps = extract_suggested_next_steps_and_clean(raw)
+    assert "```final_answer" not in cleaned
+    assert cleaned.startswith("Friedrich Nietzsche's philosophy")
+    assert cleaned.endswith("Nietzsche's critique is a call to action.")
+    assert steps == ["Explore Will to Power", "Analyze Amor Fati"]
+
+
+def test_extract_and_clean_bare_json_final_answer():
+    from src.agents.agent_loop import extract_suggested_next_steps_and_clean
+
+    raw = (
+        "Overview complete.\n\n"
+        "{\n"
+        '  "content": "Overview complete.",\n'
+        '  "next_steps": ["Step 1", "Step 2"]\n'
+        "}"
+    )
+    cleaned, steps = extract_suggested_next_steps_and_clean(raw)
+    assert cleaned == "Overview complete."
+    assert steps == ["Step 1", "Step 2"]
+
+
