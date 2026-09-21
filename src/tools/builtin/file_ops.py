@@ -192,6 +192,7 @@ IGNORED_DIRECTORIES = {
     ".import_linter_cache",
     "node_modules",
     "sessions",
+    "logs",
     ".sys_backup",
 }
 
@@ -333,6 +334,30 @@ async def grep(
 
             if not resolved.exists():
                 return f"[ERROR] Search target path does not exist: {path}"
+
+            # Direct search of .citrine/sessions or .citrine/logs is blocked to prevent context token flooding
+            citrine_dir = workspace_root / ".citrine"
+            sessions_dir = (citrine_dir / "sessions").resolve()
+            logs_dir = (citrine_dir / "logs").resolve()
+
+            is_blocked = False
+            try:
+                if resolved == sessions_dir or resolved.is_relative_to(sessions_dir):
+                    is_blocked = True
+                elif resolved == logs_dir or resolved.is_relative_to(logs_dir):
+                    is_blocked = True
+            except AttributeError:
+                if resolved == sessions_dir or sessions_dir in resolved.parents:
+                    is_blocked = True
+                elif resolved == logs_dir or logs_dir in resolved.parents:
+                    is_blocked = True
+
+            if is_blocked:
+                return (
+                    "[ERROR] Direct filesystem search of .citrine/sessions or .citrine/logs is blocked to prevent context token flooding. "
+                    "Use the 'session-recall' skill (load_skill('session-recall') -> search_past_sessions, list_past_sessions, read_past_session) "
+                    "for historical session retrieval."
+                )
 
             import re
             import os

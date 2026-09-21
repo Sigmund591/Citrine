@@ -9,6 +9,7 @@ import asyncio
 import logging
 import time
 import re
+import uuid
 from datetime import datetime
 from typing import Any, Optional
 
@@ -33,6 +34,62 @@ from src.kernel.tool_parser import sanitize_json_arguments, extract_xml_tools  #
 
 from src.agents.interfaces import AgentUIBridge  # noqa: E402
 from dataclasses import dataclass
+
+
+def extract_suggested_next_steps(text: str) -> list[str]:
+    """Extract actionable next steps or suggestions from raw model text.
+
+    Used when models breach the terminal contract by emitting conversational
+    text without explicitly calling the final_answer tool.
+    """
+    if not text:
+        return []
+
+    lines = [line.strip() for line in text.strip().splitlines() if line.strip()]
+    if not lines:
+        return []
+
+    # 1. Look for explicit lists following a next-steps/options/follow-up header
+    header_idx = -1
+    for i, line in enumerate(lines):
+        clean = re.sub(r"[*#_:`]", "", line).strip().lower()
+        if clean in (
+            "next steps", "suggested next steps", "potential next steps",
+            "follow-ups", "options", "what next", "suggestions", "next actions"
+        ) or clean.startswith("next step"):
+            header_idx = i
+            break
+
+    if header_idx != -1 and header_idx < len(lines) - 1:
+        extracted = []
+        for line in lines[header_idx + 1:]:
+            m = re.match(r"^(?:[-*•]|\d+[.)])\s+(.+)$", line)
+            if m:
+                item = re.sub(r"[*_`]", "", m.group(1)).strip()
+                if item:
+                    extracted.append(item[:80])
+            elif extracted:
+                break
+        if extracted:
+            return extracted[:3]
+
+    # 2. Look for closing question offering choices (e.g. "Want to X, or Y?")
+    last_line = lines[-1]
+    question_match = re.search(
+        r"(?:(?:do you want to|would you like to|want to|shall we|should we)\s+)(.+?)\s*,\s*or\s+(.+?)\??$",
+        last_line,
+        re.IGNORECASE,
+    )
+    if question_match:
+        opt1 = question_match.group(1).strip()
+        opt2 = question_match.group(2).rstrip("?").strip()
+        opt1 = re.sub(r"[*_`]", "", opt1)
+        opt2 = re.sub(r"[*_`]", "", opt2)
+        if opt1 and opt2 and len(opt1) < 60 and len(opt2) < 60:
+            return [opt1[:1].upper() + opt1[1:], opt2[:1].upper() + opt2[1:]]
+
+    return []
+
 
 _LINES_SUFFIX_RE = re.compile(r"\s*\((?:Lines.*?|Entire File)\)$")
 
@@ -420,9 +477,40 @@ class ReActAgent:
                     continue
 
                 if clean_text.strip():
-                    self.ui.present_turn_response(clean_text, title=self.citrine_model)
+                    synthetic_call_id = f"call_synth_{uuid.uuid4().hex[:8]}"
+                    extracted_next_steps = self._extract_suggested_next_steps(clean_text)
 
-                session_log.append("assistant", clean_text, timestamp, current_turn)
+                    # 1. Append assistant turn carrying synthetic tool call to satisfy protocol invariants
+                    session_log.append(
+                        "assistant",
+                        "",
+                        timestamp,
+                        current_turn,
+                        tool_calls=[{
+                            "id": synthetic_call_id,
+                            "type": "function",
+                            "function": {
+                                "name": "final_answer",
+                                "arguments": json.dumps({
+                                    "content": clean_text,
+                                    "next_steps": extracted_next_steps,
+                                }),
+                            },
+                        }],
+                    )
+                    # 2. Handle through standard final_answer delivery path (closes tool call,
+                    # presents to UI with interactive next_steps buttons, invokes TTS)
+                    self._handle_final_answer(
+                        {"content": clean_text, "next_steps": extracted_next_steps},
+                        session_log,
+                        timestamp,
+                        current_turn,
+                        tool_call_id=synthetic_call_id,
+                    )
+                    if telemetry:
+                        telemetry.emit("FINAL_ANSWER_SYNTHESIZED", turn=current_turn)
+                else:
+                    session_log.append("assistant", clean_text, timestamp, current_turn)
                 break
 
         except Exception as e:
@@ -447,8 +535,8 @@ class ReActAgent:
                 {
                     "role": "user",
                     "content": (
-                        "<system_notice>\nABSOLUTE TOOL BUDGET OR MAX ITERATIONS REACHED. You may NOT call any more tools. "
-                        "Respond to the user NOW using ONLY the information you have already gathered.\n</system_notice>"
+                        "<system_notice>\nABSOLUTE TOOL BUDGET OR MAX ITERATIONS REACHED. You may NOT call any more tools except final_answer. "
+                        "Conclude your turn NOW by calling final_answer using ONLY the information you have already gathered.\n</system_notice>"
                     ),
                 }
             )
@@ -675,6 +763,8 @@ class ReActAgent:
             tts.speak_raw(clean_text)
         except Exception:
             pass
+
+    _extract_suggested_next_steps = staticmethod(extract_suggested_next_steps)
 
     def _handle_final_answer(
         self,

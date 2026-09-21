@@ -1,7 +1,7 @@
 ---
 name: terminal-ops
-description: Use when you need to execute arbitrary Python code or bash commands within the secure workspace.
-allowed-tools: run_python_snippet run_bash_command get_env
+description: Use when you need to execute arbitrary Python code, run bash commands, or inspect active workspaces.
+allowed-tools: run_python_snippet run_bash_command get_env list_workspaces
 compatibility: ">=gpt-4o, >=claude-3-5-sonnet"
 version: 1.0.0
 author: Citrine Core
@@ -13,7 +13,7 @@ platforms: [linux, macos, windows]
 
 ## Overview
 
-This skill provides the authorization and constraints for executing arbitrary Python snippets and bash commands in the local workspace. 
+This skill provides the authorization and constraints for executing arbitrary Python snippets, running bash commands, inspecting environment variables, and listing active workspace roots. 
 
 ## When to Use
 
@@ -21,6 +21,7 @@ Use this skill when you need to:
 - Run test suites (e.g., `pytest`).
 - Execute build scripts (e.g., `npm run build`, `make`).
 - Run custom Python scripts to quickly debug logic or analyze data.
+- List other registered workspace roots (`list_workspaces`).
 
 ## Rules of Engagement
 

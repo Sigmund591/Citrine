@@ -108,3 +108,27 @@ async def test_grep_nonexistent_path(tmp_path):
 
     assert "[ERROR]" in result
     assert "does not exist" in result
+
+
+@pytest.mark.asyncio
+async def test_grep_blocks_sessions_and_logs_directory(tmp_path):
+    """Direct search of .citrine/sessions or .citrine/logs must be blocked to prevent token flooding."""
+    executor = _make_executor(tmp_path)
+    sessions_dir = tmp_path / ".citrine" / "sessions" / "20260920_000000"
+    sessions_dir.mkdir(parents=True, exist_ok=True)
+    (sessions_dir / "turn.md").write_text("historical conversation", encoding="utf-8")
+
+    logs_dir = tmp_path / ".citrine" / "logs"
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    (logs_dir / "debug.log").write_text("verbose logs", encoding="utf-8")
+
+    with patch("src.tools.builtin.file_ops.get_executor", return_value=executor):
+        result_sessions = await grep(pattern=".*", path=".citrine/sessions", is_regex=True)
+        result_logs = await grep(pattern=".*", path=".citrine/logs", is_regex=True)
+
+    assert "[ERROR]" in result_sessions
+    assert "blocked to prevent context token flooding" in result_sessions
+    assert "session-recall" in result_sessions
+
+    assert "[ERROR]" in result_logs
+    assert "blocked to prevent context token flooding" in result_logs

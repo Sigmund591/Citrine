@@ -116,3 +116,24 @@ async def test_session_recall_and_user_profile_unlock():
     assert "list_past_sessions" not in reset_tools
     assert "add_user_profile_fact" not in reset_tools
 
+
+@pytest.mark.asyncio
+async def test_terminal_ops_unlocks_list_workspaces():
+    discover_builtin_tools()
+    root = Path(__file__).parent.parent.parent
+    await registry.initialize(root)
+    registry.clear_discovered_tools()
+    WorkspaceContext(workspace_root=root, install_dir=root)
+
+    base_tools = {t["function"]["name"] for t in registry.get_litellm_tools()}
+    assert "list_workspaces" not in base_tools
+    assert len(base_tools) == 10
+
+    await load_skill("terminal-ops")
+    unlocked = {t["function"]["name"] for t in registry.get_litellm_tools()}
+    assert {"run_python_snippet", "run_bash_command", "get_env", "list_workspaces"}.issubset(unlocked)
+
+    registry.clear_discovered_tools()
+    reset_tools = {t["function"]["name"] for t in registry.get_litellm_tools()}
+    assert "list_workspaces" not in reset_tools
+

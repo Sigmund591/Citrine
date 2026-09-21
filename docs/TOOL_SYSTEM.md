@@ -205,24 +205,23 @@ class MCPProvider:
 
 *Note: The exact schema and capabilities of each tool are maintained as single sources of truth in their respective Python files under [`src/tools/builtin/`](src/tools/builtin/). What follows are the architectural and opinionated design decisions for these tool domains, rather than duplicate API documentation.*
 
-### Always Unlocked (Default Set — 11 Core Tools)
+### Always Unlocked (Default Set — 10 Core Tools)
 
-Defined canonically in [`DEFAULT_UNLOCKED_TOOLS`](src/tools/tool_allowlist.py), these 11 tools form the ultra-lean capability baseline available at turn startup before any skills are loaded:
+Defined canonically in [`DEFAULT_UNLOCKED_TOOLS`](src/tools/tool_allowlist.py), these 10 tools form the ultra-lean capability baseline available at turn startup before any skills are loaded:
 
 #### File Operations ([`file_ops.py`](src/tools/builtin/file_ops.py))
 
 - **Atomic file operations (`read_file`, `write_file`):** Dedicated, single-purpose tools with flat schemas eliminate conditional parameters and cognitive overhead for smaller models.
 - **Batched Atomic Editing (`multi_edit`):** `multi_edit` validates all search/replace blocks atomically in memory before writing to disk, producing a single unified diff and saving iteration budget. All file modifications are consolidated on `multi_edit`.
-- **Dedicated Content Grep (`grep`):** `grep` performs regex or substring content searches across files and directories, returning line numbers and configurable surrounding context lines without requiring follow-up reads. All content searches are consolidated on `grep`.
+- **Dedicated Content Grep (`grep`):** `grep` performs regex or substring content searches across files and directories, returning line numbers and configurable surrounding context lines without requiring follow-up reads. All content searches are consolidated on `grep`. Direct searches against `.citrine/sessions` and `.citrine/logs` are strictly blocked to prevent context token flooding; historical session retrieval is routed through the `session-recall` skill.
 - **Smart Context Truncation:** `read_file` uses a budget-aware "Top & Tail" approach. It ensures large files don't exceed `agent.max_tool_result_chars` by extracting the top ~45%, the bottom ~45%, and injecting an actionable `[TRUNCATED]` stub so the agent can query the missing middle. It also prepends line numbers so the model can orient itself for edits.
 - **System prompt files read-blocked:** `identity.md`, `FILE_TREE.md`, etc., return an error explaining the content is already in the system prompt.
 - **Read-Only Rule Protection (`_is_read_only`):** Critical governance files such as `AGENTS.md` are marked read-only. The agent may freely inspect them via `read_file` for rule discovery, but any mutation attempts via `write_file` or `multi_edit` are strictly rejected.
 - **Git-versioned memory commits:** Any write/patch/delete to files under `.citrine/memory/` triggers an automatic `_maybe_commit_memory()` call, rebuilding `MEMORY.md` and committing changes when `memory.git_versioning` is enabled.
 
-#### Skill Discovery & Workspace Context ([`search_ops.py`](src/tools/builtin/search_ops.py) & [`sys_ops.py`](src/tools/builtin/sys_ops.py))
+#### Skill Discovery ([`search_ops.py`](src/tools/builtin/search_ops.py))
 
 - **`list_skills` / `load_skill`:** Discover and unlock capability packs declared in `.citrine/workspace.yaml`. Loading a skill dynamically unlocks its `allowed-tools` in the `ToolRegistry` for the current turn. Replays automatically at subsequent turns via structured event metadata.
-- **`list_workspaces`:** Lists active workspace roots known to the Citrine daemon.
 
 #### Working Memory Operations ([`working_memory_ops.py`](src/tools/builtin/working_memory_ops.py))
 
@@ -243,6 +242,7 @@ Defined canonically in [`DEFAULT_UNLOCKED_TOOLS`](src/tools/tool_allowlist.py), 
 - **Identity tool for `final_answer`:**
   - Signature: accepts `content: str` (the complete markdown response) and `next_steps: list[str]` (optional actionable follow-up actions rendered as UI buttons).
   - Terminal Attractor: The function body simply returns `"SUCCESS"` while the ReAct loop intercepts the parameters directly. Reasoning models often compose entire answers in `<think>` blocks; the structured schema of `final_answer` acts as an inescapable format attractor.
+  - Fallback Auto-Synthesis: When reasoning models terminate with conversational text without calling `final_answer`, the ReAct loop automatically synthesizes a matching `final_answer` protocol event and runs `extract_suggested_next_steps` to parse actionable suggestions or closing questions into interactive UI buttons, ensuring UI delivery and tool pairing invariants are never broken.
   - Immune to disabling: Cannot be disabled by policy or manual tool toggles. Always unlocked across all turns and modes.
 
 ---
@@ -255,6 +255,7 @@ To minimize the Attention Tax on smaller (<12B) models and preserve prompt cache
 - **`run_bash_command`**: Runs workspace-confined bash commands. Features virtual environment auto-sourcing, regex pattern safety blocks (`rm -rf`, `chmod`), and Human-in-the-Loop approval gating.
 - **`run_python_snippet`**: Runs sandboxed Python code in isolated mode (`sys.executable -I`). Includes a Print-Only Script Interceptor (`_is_print_only_script`) to prevent model output abuse.
 - **`get_env`**: Returns environment variables visible to the sandbox with sensitive token/key masking.
+- **`list_workspaces`**: Lists active workspace roots known to the Citrine daemon.
 
 #### Code Intelligence (`code-intelligence`)
 - AST-based structural analysis tools in [`code_ops.py`](src/tools/builtin/code_ops.py): `get_file_outline`, `get_project_outline`, `read_symbol`, `find_function_references`, `find_class_references`, `get_imports`, `get_imported_by`, `type_check_file`.
