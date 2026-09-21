@@ -275,14 +275,18 @@ Conversational turns use complementary framed bubbles with width caps to maintai
 
 When the user clicks the "Read" audio button on an agent response:
 
-1. **AudioContext Initialization**: Resumes or initializes browser `AudioContext` on user gesture.
-2. **NDJSON Chunk Fetch**: Initiates a `POST` request to `/api/tts/stream` with `{ "text": content }` using an `AbortController`.
-3. **Queue Scheduling**:
+1. **Single-Speaker Playback Coordinator (`stopAllTTS`)**:
+   - To prevent overlapping audio ("double-speak") when clicking "Read" on a new response while a previous response is still reading aloud, the UI invokes [`stopAllTTS()`](../web/frontend/src/components/AgentMessage.tsx).
+   - Any previous message's in-flight HTTP fetch is aborted via `abortController.abort()`, scheduled `AudioBufferSourceNode`s are immediately stopped, and its button state reverts to `"Read"` (`idle`).
+   - `stopAllTTS()` is also invoked on new prompt submissions (`handleSubmit`), user abort requests (`handleAbort`), and session switching in [`App.tsx`](../web/frontend/src/App.tsx).
+2. **AudioContext Initialization**: Resumes or initializes browser `AudioContext` on user gesture.
+3. **NDJSON Chunk Fetch**: Initiates a `POST` request to `/api/tts/stream` with `{ "text": content }` using an `AbortController`.
+4. **Queue Scheduling**:
    - As NDJSON lines (`{"idx": int, "text": str, "audio": "<base64_wav>"}`) stream in, each base64 chunk is converted to an `ArrayBuffer` and decoded via `audioCtx.decodeAudioData()`.
    - Chunks are scheduled seamlessly along a timeline: `startTime = Math.max(audioCtx.currentTime, nextStartTime); nextStartTime = startTime + audioBuffer.duration`.
    - Playback starts immediately on chunk 0 (~350–400ms latency) while subsequent sentences synthesize in the background.
-4. **Interruption & Teardown**: Clicking "Stop" or aborting stops active `AudioBufferSourceNode` instances and cancels the HTTP fetch.
-5. **Fallback**: If server TTS is disabled (HTTP 503) or fails, the component automatically falls back to browser speech synthesis (`window.speechSynthesis`).
+5. **Interruption & Teardown**: Clicking "Stop" or aborting stops active `AudioBufferSourceNode` instances, cancels the HTTP fetch, and resets timeline refs. Reader loops and async decode handlers check `controller.signal.aborted` to discard stale buffers and prevent post-abort state leaks.
+6. **Fallback**: If server TTS is disabled (HTTP 503) or fails, the component automatically falls back to browser speech synthesis (`window.speechSynthesis`).
 
 ### Design System & Tokyo Night Palette
 

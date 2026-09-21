@@ -10,6 +10,7 @@ import StatusBar from './components/StatusBar'
 import SessionSidebar from './components/SessionSidebar'
 import CommandPalette from './components/CommandPalette'
 import AgentStatePanel from './components/AgentStatePanel'
+import { stopAllTTS } from './components/AgentMessage'
 
 export default function App() {
   const [state, dispatch] = useReducer(sessionReducer, initialState)
@@ -91,6 +92,7 @@ export default function App() {
   }, [inSession])
 
   const handleSelectSession = useCallback(async (sessionId: string) => {
+    stopAllTTS()
     try {
       const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/history`)
       if (res.ok) {
@@ -108,6 +110,7 @@ export default function App() {
   }, [refreshSidebar])
 
   const handleNewSession = useCallback(async () => {
+    stopAllTTS()
     try {
       const res = await fetch('/api/sessions', { method: 'POST' })
       if (res.ok) {
@@ -126,6 +129,7 @@ export default function App() {
   }, [refreshSidebar])
 
   const handleGoHome = useCallback(async () => {
+    stopAllTTS()
     try {
       const res = await fetch('/api/sessions', { method: 'POST' })
       if (res.ok) {
@@ -154,6 +158,7 @@ export default function App() {
 
   const handleSubmit = useCallback(
     (content: string) => {
+      stopAllTTS()
       // Check for slash commands
       if (content.startsWith('/')) {
         const cmd = content.toLowerCase().split(' ')[0]
@@ -188,6 +193,7 @@ export default function App() {
   )
 
   const handleAbort = useCallback(() => {
+    stopAllTTS()
     send({ type: 'abort' })
   }, [send])
 

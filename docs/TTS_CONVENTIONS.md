@@ -97,6 +97,7 @@ TTS is invoked across four distinct modalities:
 
 > [!NOTE]
 > When the agent generates a plain text response without calling tools, the speech is voiced in real-time as chunks stream through `StreamHandler`. The loop does *not* re-speak the plain text response at turn end, preventing double-playback. Conversely, `final_answer` content arrives inside a structured tool-call payload (which is not streamed as visible agent text), so `_handle_final_answer` explicitly routes it to `_speak()`.
+> In the Web UI, `ReActAgent` runs with `enable_tts=False` to prevent host hardware playback. Speech is triggered on-demand via the "Read" button on `AgentMessage.tsx`. Playback across responses is coordinated via `stopAllTTS()` to guarantee mutual exclusion and prevent double-speak when reading subsequent turns.
 > [!IMPORTANT]
 > Both streaming and final-response paths run text through the same normalization pipeline (`sanitize_text()`), imported from [`tts_parser.py`](src/audio/tts_parser.py). There must be only **one** normalization pipeline. Never duplicate sanitization logic.
 
@@ -544,3 +545,5 @@ Python-level `stderr` redirects (e.g., `contextlib.redirect_stderr`) don't catch
 5. **Setting `torch_threads` too high on low-core machines**: Causes the Textual event loop to starve, making the entire TUI unresponsive during speech generation. The default of `4` assumes a ≥6-core machine.
 
 6. **Forgetting `tts.interrupt()` in new abort paths**: If you add any new "cancel current work" flow, it must call `tts.interrupt()` to prevent stale speech from continuing.
+ 
+7. **Neglecting Web UI single-speaker coordination (`stopAllTTS`)**: Each `AgentMessage` in the web frontend renders an independent TTS button. Any new audio playback (or turn transition / abort / navigation) must call `stopAllTTS()` from `web/frontend/src/components/AgentMessage.tsx` to abort active fetches, stop playing Web Audio buffers, and reset prior message button states to avoid overlapping audio (double-speak).

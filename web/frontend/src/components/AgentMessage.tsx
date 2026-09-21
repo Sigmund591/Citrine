@@ -16,6 +16,18 @@ interface AgentMessageProps {
 
 type AudioStatus = 'idle' | 'loading' | 'playing'
 
+// Module-level reference to the stop function of whichever AgentMessage is currently speaking.
+// Ensures only ONE message reads aloud at any time across the app, preventing double-speak.
+let activePlaybackStopFn: (() => void) | null = null
+
+export function stopAllTTS(): void {
+  if (activePlaybackStopFn) {
+    const prevStop = activePlaybackStopFn
+    activePlaybackStopFn = null
+    prevStop()
+  }
+}
+
 // Shared singleton AudioContext to unlock audio output during user click gestures
 let sharedAudioCtx: AudioContext | null = null
 
@@ -51,6 +63,9 @@ export default function AgentMessage({ content, title, nextSteps, onNextStep }: 
   const objectUrlRef = useRef<string | null>(null)
 
   const stopPlayback = useCallback(() => {
+    if (activePlaybackStopFn === stopPlayback) {
+      activePlaybackStopFn = null
+    }
     if (abortControllerRef.current) {
       abortControllerRef.current.abort()
       abortControllerRef.current = null
@@ -110,6 +125,9 @@ export default function AgentMessage({ content, title, nextSteps, onNextStep }: 
     }
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
       setTtsState('idle')
+      if (activePlaybackStopFn === stopPlayback) {
+        activePlaybackStopFn = null
+      }
       return
     }
     try {
@@ -124,18 +142,34 @@ export default function AgentMessage({ content, title, nextSteps, onNextStep }: 
 
       if (!cleaned) {
         setTtsState('idle')
+        if (activePlaybackStopFn === stopPlayback) {
+          activePlaybackStopFn = null
+        }
         return
       }
 
       const utterance = new SpeechSynthesisUtterance(cleaned)
-      utterance.onend = () => setTtsState('idle')
-      utterance.onerror = () => setTtsState('idle')
+      utterance.onend = () => {
+        setTtsState('idle')
+        if (activePlaybackStopFn === stopPlayback) {
+          activePlaybackStopFn = null
+        }
+      }
+      utterance.onerror = () => {
+        setTtsState('idle')
+        if (activePlaybackStopFn === stopPlayback) {
+          activePlaybackStopFn = null
+        }
+      }
       setTtsState('playing')
       window.speechSynthesis.speak(utterance)
     } catch {
       setTtsState('idle')
+      if (activePlaybackStopFn === stopPlayback) {
+        activePlaybackStopFn = null
+      }
     }
-  }, [])
+  }, [stopPlayback])
 
   const handleToggleTTS = useCallback(async () => {
     if (ttsState === 'playing' || ttsState === 'loading') {
@@ -143,7 +177,11 @@ export default function AgentMessage({ content, title, nextSteps, onNextStep }: 
       return
     }
 
-    stopPlayback()
+    // Stop any other message currently reading aloud to prevent double-speak
+    stopAllTTS()
+
+    // Register this instance's stop callback
+    activePlaybackStopFn = stopPlayback
 
     // 1. Synchronously unlock AudioContext during the user's click gesture.
     const audioCtx = getAudioContext()
@@ -172,10 +210,21 @@ export default function AgentMessage({ content, title, nextSteps, onNextStep }: 
     } catch (fetchErr: any) {
       if (controller.signal.aborted) {
         setTtsState('idle')
+        if (activePlaybackStopFn === stopPlayback) {
+          activePlaybackStopFn = null
+        }
         return
       }
       console.warn('Server TTS fetch failed, falling back to browser speech:', fetchErr)
       playBrowserSpeechFallback(content)
+      return
+    }
+
+    if (controller.signal.aborted) {
+      setTtsState('idle')
+      if (activePlaybackStopFn === stopPlayback) {
+        activePlaybackStopFn = null
+      }
       return
     }
 
@@ -195,6 +244,14 @@ export default function AgentMessage({ content, title, nextSteps, onNextStep }: 
     try {
       if (audioCtx.state === 'suspended') {
         await audioCtx.resume()
+      }
+
+      if (controller.signal.aborted) {
+        setTtsState('idle')
+        if (activePlaybackStopFn === stopPlayback) {
+          activePlaybackStopFn = null
+        }
+        return
       }
 
       const reader = res.body.getReader()
@@ -220,19 +277,25 @@ export default function AgentMessage({ content, title, nextSteps, onNextStep }: 
         pendingCountRef.current++
         activeSourcesRef.current.push(source)
 
-        // As soon as chunk 0 begins playback, transition to 'playing'
-        setTtsState('playing')
+        // As soon as chunk 0 begins playback, transition to 'playing' (if not aborted)
+        if (!controller.signal.aborted) {
+          setTtsState('playing')
+        }
 
         source.onended = () => {
           activeSourcesRef.current = activeSourcesRef.current.filter((s) => s !== source)
           pendingCountRef.current = Math.max(0, pendingCountRef.current - 1)
           if (streamEnded && pendingCountRef.current === 0) {
             setTtsState('idle')
+            if (activePlaybackStopFn === stopPlayback) {
+              activePlaybackStopFn = null
+            }
           }
         }
       }
 
       while (true) {
+        if (controller.signal.aborted) break
         const { done, value } = await reader.read()
         if (done) break
         buffer += decoder.decode(value, { stream: true })
@@ -240,6 +303,7 @@ export default function AgentMessage({ content, title, nextSteps, onNextStep }: 
         buffer = lines.pop() || ''
 
         for (const line of lines) {
+          if (controller.signal.aborted) break
           if (!line.trim()) continue
           try {
             const data = JSON.parse(line)
@@ -251,6 +315,14 @@ export default function AgentMessage({ content, title, nextSteps, onNextStep }: 
             console.warn('Error parsing TTS NDJSON line:', jsonErr)
           }
         }
+      }
+
+      if (controller.signal.aborted) {
+        setTtsState('idle')
+        if (activePlaybackStopFn === stopPlayback) {
+          activePlaybackStopFn = null
+        }
+        return
       }
 
       if (buffer.trim()) {
@@ -265,6 +337,14 @@ export default function AgentMessage({ content, title, nextSteps, onNextStep }: 
         }
       }
 
+      if (controller.signal.aborted) {
+        setTtsState('idle')
+        if (activePlaybackStopFn === stopPlayback) {
+          activePlaybackStopFn = null
+        }
+        return
+      }
+
       streamEnded = true
       if (chunkCount === 0) {
         if (!controller.signal.aborted) {
@@ -273,10 +353,16 @@ export default function AgentMessage({ content, title, nextSteps, onNextStep }: 
         }
       } else if (pendingCountRef.current === 0) {
         setTtsState('idle')
+        if (activePlaybackStopFn === stopPlayback) {
+          activePlaybackStopFn = null
+        }
       }
     } catch (streamErr: any) {
       if (controller.signal.aborted) {
         setTtsState('idle')
+        if (activePlaybackStopFn === stopPlayback) {
+          activePlaybackStopFn = null
+        }
         return
       }
       console.error('Error during TTS streaming playback:', streamErr)
