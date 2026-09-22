@@ -32,7 +32,7 @@ All listed fixes have been applied and the full test suite passes (344 passed).
 
 ## 1. Circular Imports & Architecture
 
-### Methodology
+### Architecture Audit Methodology
 
 1. Ran the project's configured architectural checker:
 
@@ -68,7 +68,7 @@ There are no circular import cycles and no layer violations. The architecture ru
 
 ## 2. Import-Time Profile
 
-### Methodology
+### Import Profiling Methodology
 
 Used Python's built-in `-X importtime` flag, parsed by:
 
@@ -101,14 +101,14 @@ Roughly **89% of startup time** comes from importing LiteLLM and its transitive 
 
 ### 3.1 String concatenation in loops
 
-#### Problem
+#### Problem: Quadratic String Concatenation
 
 Two tools built large output strings with `output += ...` inside loops. In Python, strings are immutable, so each `+=` creates a new string and copies the old contents — an O(n²) pattern when the output grows.
 
 - [src/kernel/prompt_builder.py](src/kernel/prompt_builder.py) — `build_master_index_prompt`
 - [src/tools/builtin/memory_ops.py](src/tools/builtin/memory_ops.py) — `read_past_session` and `list_past_sessions`
 
-#### Fix
+#### Fix: Join Buffered Lists
 
 Collect pieces in a `list[str]` and join once with `"".join(parts)`. This is O(n) and avoids repeated reallocation.
 
@@ -132,17 +132,17 @@ return "".join(parts)
 
 ### 3.2 Repeated line scans in memory index rebuild
 
-#### Problem
+#### Problem: Redundant Line Splitting
 
 [src/memory/memory_scribe.py](src/memory/memory_scribe.py)`::rebuild_memory_index` called `search_text.splitlines()` once to find a title, then a second time to find a summary.
 
-#### Fix
+#### Fix: Merged Single-Pass Scan
 
 Merged the two scans into one pass that stops as soon as both values are found.
 
 ### 3.3 Loop and list append anti-patterns (PERF401 / PERF402)
 
-#### Problem
+#### Problem: Loop-Based Append Overhead
 
 Several modules used iterative `list.append()` inside loops where `list.extend()` or list comprehensions are cleaner, more idiomatic, and avoid repeated attribute lookups and dynamic list resize overhead:
 
@@ -151,13 +151,14 @@ Several modules used iterative `list.append()` inside loops where `list.extend()
 - [src/tools/registry.py](src/tools/registry.py) — Built LiteLLM tool representations and MCP server definition structures with manual loop appending.
 - [src/core/workspace.py](src/core/workspace.py) — File tree indexing traversed ignored directory components in loop appends.
 
-#### Fix
+#### Fix: List Comprehensions and Extensions
 
 Refactored AST traversals and prompt assembly to use `list.extend()`, and migrated tool caching loops to direct list comprehensions. Running `ruff check . --select=PERF` now returns **0 warnings** across the entire project.
 
 ### 3.4 Remaining heuristic warnings
 
 The heuristic hotspot scanner (`scripts/audit_hotspots.py`) still flags bounded traversals and string checks:
+
 - Bounded traversals such as AST walking in [src/tools/code_intelligence.py](src/tools/code_intelligence.py).
 - Context-range grouping in [src/tools/builtin/file_ops.py](src/tools/builtin/file_ops.py).
 - Tiny string checks and state trackers in TTS filters.

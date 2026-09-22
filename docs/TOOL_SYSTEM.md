@@ -252,23 +252,28 @@ Defined canonically in [`DEFAULT_UNLOCKED_TOOLS`](src/tools/tool_allowlist.py), 
 To minimize the Attention Tax on smaller (<12B) models and preserve prompt cache capacity, all execution, code intelligence, planning, episodic recall, and user profile mutation tools are gated behind on-demand skills:
 
 #### Terminal & System Execution (`terminal-ops`, `version-control`)
+
 - **`run_bash_command`**: Runs workspace-confined bash commands. Features virtual environment auto-sourcing, regex pattern safety blocks (`rm -rf`, `chmod`), and Human-in-the-Loop approval gating.
 - **`run_python_snippet`**: Runs sandboxed Python code in isolated mode (`sys.executable -I`). Includes a Print-Only Script Interceptor (`_is_print_only_script`) to prevent model output abuse.
 - **`get_env`**: Returns environment variables visible to the sandbox with sensitive token/key masking.
 - **`list_workspaces`**: Lists active workspace roots known to the Citrine daemon.
 
 #### Code Intelligence (`code-intelligence`)
+
 - AST-based structural analysis tools in [`code_ops.py`](src/tools/builtin/code_ops.py): `get_file_outline`, `get_project_outline`, `read_symbol`, `find_function_references`, `find_class_references`, `get_imports`, `get_imported_by`, `type_check_file`.
 
 #### Task Planning (`plan`, `writing-plans`)
+
 - **`plan`**: Writes structured operational roadmaps to `.citrine/sessions/{session_id}/plan.md`. Exempt from the 15-tool execution budget.
 
 #### Session Retrieval (`session-recall`)
+
 - **`search_past_sessions`**: Fast full-text keyword search across past conversational turns using SQLite FTS5 with bracketed snippet highlights.
 - **`list_past_sessions`**: Enumerates past session IDs, turn counts, and prompt titles (blind to active session).
 - **`read_past_session`**: Reads full conversation history, plan, and artifact metadata for a specific prior session.
 
 #### User Profile Curation (`user-profile`)
+
 - **`add_user_profile_fact`**: Appends an enduring fact or preference to `.citrine/memory/USER.md`.
 - **`replace_user_profile_fact`**: Updates an existing fact by substring matching.
 - **`remove_user_profile_fact`**: Removes an existing fact by unique substring matching.

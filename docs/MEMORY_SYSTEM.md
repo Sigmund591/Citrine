@@ -232,7 +232,7 @@ Consolidation in Citrine is entirely deterministic, continuous, and free of back
 │                      DETERMINISTIC CONSOLIDATION SITES                       │
 ├──────────────────────────┬───────────────────────────────────────────────────┤
 │ 1. Boot Initializer      │ MemoryScribe.initialize() on startup              │
-│ 2. Tool Modifications    │ file_ops._maybe_commit_memory on file writes/edits │
+│ 2. Tool Modifications    │ file_ops._maybe_commit_memory on file writes/edits│
 │ 3. Turn Conclusion       │ Orchestrator loop finally block after write_turn  │
 │ 4. Turn Bootstrap        │ turn_bootstrap.py pre-turn setup                  │
 │ 5. User Slash Command    │ /consolidate or /cons in the TUI or Web UI        │

@@ -58,14 +58,14 @@ main.py              ← Lifecycle: ALSA suppression, shutdown on exit, interrup
 │                                                                              │
 │  text_queue.get()                                                            │
 │      │                                                                       │
-│      ├──► KPipeline(text, voice, speed, split_pattern)                      │
+│      ├──► KPipeline(text, voice, speed, split_pattern)                       │
 │      │        │                                                              │
-│      │        ├──► yields (graphemes, phonemes, audio_chunk)                │
-│      │        │        for each chunk → audio_queue.put(audio_chunk)        │
+│      │        ├──► yields (graphemes, phonemes, audio_chunk)                 │
+│      │        │        for each chunk → audio_queue.put(audio_chunk)         │
 │      │        │                                                              │
-│      │        └──► checks _interrupt_event between chunks                   │
+│      │        └──► checks _interrupt_event between chunks                    │
 │      │                                                                       │
-│      └──► polls _interrupt_event, _stop_event                               │
+│      └──► polls _interrupt_event, _stop_event                                │
 └──────┬───────────────────────────────────────────────────────────────────────┘
        │
        │ audio_queue
@@ -75,12 +75,12 @@ main.py              ← Lifecycle: ALSA suppression, shutdown on exit, interrup
 │                                                                              │
 │  audio_queue.get()                                                           │
 │      │                                                                       │
-│      ├──► sounddevice.play(audio, samplerate=24000)                         │
+│      ├──► sounddevice.play(audio, samplerate=24000)                          │
 │      │                                                                       │
-│      ├──► polls sd.get_stream().active every 50ms                           │
-│      │        if _interrupt_event → sd.stop() + break                       │
+│      ├──► polls sd.get_stream().active every 50ms                            │
+│      │        if _interrupt_event → sd.stop() + break                        │
 │      │                                                                       │
-│      └──► catches device errors gracefully (no-audio environments)          │
+│      └──► catches device errors gracefully (no-audio environments)           │
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -545,5 +545,5 @@ Python-level `stderr` redirects (e.g., `contextlib.redirect_stderr`) don't catch
 5. **Setting `torch_threads` too high on low-core machines**: Causes the Textual event loop to starve, making the entire TUI unresponsive during speech generation. The default of `4` assumes a ≥6-core machine.
 
 6. **Forgetting `tts.interrupt()` in new abort paths**: If you add any new "cancel current work" flow, it must call `tts.interrupt()` to prevent stale speech from continuing.
- 
+
 7. **Neglecting Web UI single-speaker coordination (`stopAllTTS`)**: Each `AgentMessage` in the web frontend renders an independent TTS button. Any new audio playback (or turn transition / abort / navigation) must call `stopAllTTS()` from `web/frontend/src/components/AgentMessage.tsx` to abort active fetches, stop playing Web Audio buffers, and reset prior message button states to avoid overlapping audio (double-speak).
