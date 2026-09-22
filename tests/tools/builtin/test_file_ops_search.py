@@ -94,3 +94,31 @@ async def test_write_file_creates_subdirs(tmp_path):
 
     assert "SUCCESS" in result
     assert (tmp_path / "sub/nested/dir/output.txt").read_text() == "nested content"
+
+
+@pytest.mark.asyncio
+async def test_read_file_truncation_informative_stub(tmp_path):
+    """Test that truncating a large file in read_file produces an informative stub with line numbers and tool call hints."""
+    from src.utils.llm_utils import truncate_lines_middle
+
+    # 1. Direct unit test of truncate_lines_middle with start_line and path
+    lines = [f"{i:4d} | Line content {i}\n" for i in range(1, 201)]
+    truncated = truncate_lines_middle(lines, max_chars=500, start_line=1, path="src/example.py")
+    assert "<system_notice>" in truncated
+    assert "</system_notice>" in truncated
+    assert "LINES TRUNCATED: Lines" in truncated
+    assert "To read the middle, call read_file with path='src/example.py', start_line=" in truncated
+
+    # 2. Test via read_file with small mocked budget
+    executor = _make_executor(tmp_path)
+    file_content = "\n".join([f"line content number {i}" for i in range(1, 301)])
+    (tmp_path / "big_file.py").write_text(file_content, encoding="utf-8")
+
+    with patch("src.tools.builtin.file_ops.get_executor", return_value=executor), \
+         patch("src.tools.builtin.file_ops.citrine_config.get", return_value=500):
+        result = await read_file(path="big_file.py")
+
+    assert "<system_notice>" in result
+    assert "</system_notice>" in result
+    assert "LINES TRUNCATED: Lines" in result
+    assert "To read the middle, call read_file with path='big_file.py', start_line=" in result

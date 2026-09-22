@@ -68,7 +68,12 @@ def truncate_head(
     return text[:max_chars] + suffix
 
 
-def truncate_lines_middle(lines: list[str], max_chars: int) -> str:
+def truncate_lines_middle(
+    lines: list[str],
+    max_chars: int,
+    start_line: int | None = None,
+    path: str | None = None,
+) -> str:
     """Slice the middle out of a list of pre-formatted lines, keeping ~45% of
     `max_chars` from the head and ~45% from the tail (the remaining ~10% is
     reserved for the `<system_notice>` stub), then join them back into one
@@ -80,6 +85,10 @@ def truncate_lines_middle(lines: list[str], max_chars: int) -> str:
     corrupt. This is the single authority for that 45/45 split: both
     `read_file` and (where applicable) other line-oriented tools call this
     instead of reimplementing their own top/bottom accumulation loop.
+
+    When `start_line` is provided, the `<system_notice>` stub includes the
+    exact range of hidden line numbers and actionable instructions on how to
+    read the omitted lines (if `path` is also provided).
     """
     total_chars = sum(len(line) for line in lines)
     if total_chars <= max_chars:
@@ -105,6 +114,16 @@ def truncate_lines_middle(lines: list[str], max_chars: int) -> str:
 
     hidden_count = len(lines) - len(top_lines) - len(bottom_lines)
 
-    stub = f"\n<system_notice>\n[... {hidden_count} LINES TRUNCATED ...]\n</system_notice>\n\n"
+    if start_line is not None:
+        hidden_start = start_line + len(top_lines)
+        hidden_end = start_line + len(lines) - len(bottom_lines) - 1
+        msg = f"[... {hidden_count} LINES TRUNCATED: Lines {hidden_start} to {hidden_end} hidden to save context space"
+        if path:
+            msg += f". To read the middle, call read_file with path='{path}', start_line={hidden_start}, end_line={hidden_end}"
+        msg += " ...]"
+    else:
+        msg = f"[... {hidden_count} LINES TRUNCATED ...]"
+
+    stub = f"\n<system_notice>\n{msg}\n</system_notice>\n\n"
 
     return "".join(top_lines) + stub + "".join(bottom_lines)

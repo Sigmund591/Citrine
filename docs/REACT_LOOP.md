@@ -216,7 +216,7 @@ Recognized tool calls are normalized into standard LiteLLM tool call format, and
 
 When tool calls are returned and the hard budget is not blown:
 
-1. **Sanitization**: `sanitize_json_arguments()` validates that every tool call's `arguments` is parseable JSON. Malformed JSON is replaced with `"{}"` and marked with `_citrine_error` to produce a visible error terminal rather than crashing LiteLLM.
+1. **Sanitization & Single Deserialization**: `sanitize_json_arguments()` is the single deserialization point for tool arguments. It validates parseable JSON and attaches the parsed dictionary as `_parsed_arguments` on each tool call for all downstream consumers (`_resolve_target`, HITL approval, and `registry.dispatch`). When appending to `session_log`, internal markers (`_`-prefixed keys) are stripped off so the persisted wire format replayed to LiteLLM remains clean. Malformed JSON is marked with `_citrine_error` and replaced with `"{}"` to produce a visible error terminal rather than crashing LiteLLM.
 
 2. **`final_answer` handling**:
    - The primary and expected path for turn completion.
@@ -232,16 +232,16 @@ When tool calls are returned and the hard budget is not blown:
    - These stubs are mandatory to satisfy the OpenAI-compatible requirement that every `tool_call` has a corresponding `tool` response.
 
 4. **Single Tool Execution**:
-   - Resolves target string via `_resolve_target(arguments_raw, tool_name)` (formats readable targets for `grep`, `read_file` line slices, `list_past_sessions`, profile facts, `run_python_snippet` first line, etc.).
+   - Resolves target string via `_resolve_target(args, tool_name)` using the pre-parsed arguments (formats readable targets for `grep`, `read_file` line slices, `list_past_sessions`, profile facts, `run_python_snippet` first line, etc.).
    - UI mounts a streaming terminal widget prior to execution: `self.ui.create_streaming_terminal(call_id, tool_name, target)`.
    - **Approval Gate (Human-in-the-Loop)**: If `tool_name` is in `_GATED_TOOLS: frozenset({"run_bash_command", "run_python_snippet"})`, execution suspends pending explicit user confirmation via the `AgentUIBridge` protocol:
-     1. Parses arguments into a display-friendly dict (`args_parsed`).
-     2. Calls `self.ui.request_tool_approval(call_id, tool_name, target, args_parsed)` to surface the approval card and sets status to `"Awaiting approval: <tool_name>"`.
+     1. Uses the pre-parsed arguments dict (`args`).
+     2. Calls `self.ui.request_tool_approval(call_id, tool_name, target, args)` to surface the approval card and sets status to `"Awaiting approval: <tool_name>"`.
      3. `await self.ui.wait_for_approval(call_id)` asynchronously blocks the loop until the user responds.
      4. On **reject**: streams `[TOOL SKIPPED] User rejected execution.` to terminal, marks tool call status as `"error"`, emits telemetry with `status="rejected"`, and records the skipped stub in `session_log` (preserving the OpenAI tool-call/tool-response pairing invariant without executing the tool).
      5. On **approve**: resets status to `"Executing <tool_name>"` and resumes execution into `tool_registry.dispatch()`.
      - *Bridge Behavior*: The TUI adapter (`UIBridgeMixin`) auto-approves all gates, whereas the Web adapter (`WebUIBridge`) blocks on an `asyncio.Event` until a client WebSocket message resolves it.
-   - `tool_registry.dispatch(tool_name, arguments_raw)` executes the tool (sync or async).
+   - `tool_registry.dispatch(tool_name, args)` executes the tool (sync or async) with the pre-parsed arguments dict (or deserialized string if called externally).
    - Records signature in `stagnation.record_call()`.
    - Increments `budget.use_tool()` (reasoning tools in `_BUDGET_EXEMPT_TOOLS` like `update_working_memory` and `plan` are exempt).
    - Drains runtime unlocked skills via `tool_registry.drain_unlock_events()`.

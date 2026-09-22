@@ -115,7 +115,7 @@ def _fetch_url(
         # to immediately intercept and archive it to disk.
         budget_chars = int(citrine_config.get("agent.max_tool_result_chars", 12000))
         suffix = f"\n\n[WARNING] Content truncated at {budget_chars:,} characters to protect the context window limit."
-        text = llm_utils.truncate_head(text, budget_chars - len(suffix), suffix=suffix)
+        text = llm_utils.truncate_head(text, max(0, budget_chars - len(suffix)), suffix=suffix)
 
         return text
     except Exception as e:

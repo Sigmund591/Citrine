@@ -764,12 +764,11 @@ class WebSession:
                             skill_file = CITRINE_INSTALL_DIR / "skills" / rel_path
                             if skill_file.exists():
                                 content = skill_file.read_text(encoding="utf-8")
-                                match = re.search(r"allowed-tools:\s*(.+)", content)
-                                if match:
-                                    tools_list = re.findall(r"[\w_-]+", match.group(1))
-                                    for t in tools_list:
-                                        self.tool_registry.unlock_tool(t.strip())
-                                        self.disabled_tools.discard(t.strip())
+                                from src.core import workspace_manifest
+                                tools_list = workspace_manifest.parse_skill_allowed_tools(content)
+                                for t in tools_list:
+                                    self.tool_registry.unlock_tool(t.strip())
+                                    self.disabled_tools.discard(t.strip())
         except Exception as e:
             logger.debug("Could not auto-unlock tools for skill %s: %s", skill_name, e)
 

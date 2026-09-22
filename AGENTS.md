@@ -154,7 +154,7 @@ Keep modules cohesive: one clear purpose per file, stated in its one-line `# Pur
 
 ### Workspace Indexing
 
-- **`FILE_TREE.md`:** This file automatically excludes `AGENTS.md` to prevent duplicate system instructions from confusing the context window.
+- **`FILE_TREE.md`:** This file includes `AGENTS.md` so the agent can discover and read its operational rulebook, while `file_ops.py`'s `_is_read_only` guard strictly enforces rule immutability against writes.
 
 **Rule:** If you need logic that a module's header says it "does NOT own," put it in the module that *does* own it — or create a new module with its own boundary header. Do not inline cross-concern logic to avoid adding a dependency.
 

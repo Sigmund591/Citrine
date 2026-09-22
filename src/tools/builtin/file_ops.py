@@ -118,7 +118,12 @@ async def read_file(
             # llm_utils.truncate_lines_middle so read_file doesn't reimplement
             # it. Reserve the header's own chars from the budget passed in.
             budget_chars = int(citrine_config.get("agent.max_tool_result_chars", 12000))
-            body = llm_utils.truncate_lines_middle(numbered_lines, max(0, budget_chars - len(header)))
+            body = llm_utils.truncate_lines_middle(
+                numbered_lines,
+                max(0, budget_chars - len(header)),
+                start_line=s_idx + 1,
+                path=path,
+            )
 
             return header + body
         except OSError as e:

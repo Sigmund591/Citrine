@@ -127,14 +127,14 @@ active_tools = (self.unlocked_tools - self.disabled_tools) | {"final_answer"}
 
 ### Dispatch Pipeline (`dispatch`)
 
-Tool execution is routed through `ToolRegistry.dispatch(name, raw_args)`:
+Tool execution is routed through `ToolRegistry.dispatch(name, args)`:
 
-1. **JSON Deserialization:** Parses string arguments into dictionaries. Malformed JSON immediately yields a descriptive `[TOOL ERROR] Invalid JSON arguments: ...` message.
+1. **Pre-Parsed Dictionary Input & Fallback:** Expects `args` as an already-parsed dictionary from `tool_parser.sanitize_json_arguments()`. For backwards compatibility with external callers, string inputs are deserialized; malformed JSON yields a descriptive `[TOOL ERROR] Invalid JSON arguments: ...` message.
 2. **$O(1)$ Native Dispatch:** Checks `_native_tools` dictionary. If matched:
    - Validates arguments against the Pydantic `args_model`.
    - Invokes the callable (sync or async) with validated kwargs.
 3. **MCP Provider Fallback:** If not found in native tools, iterates `_mcp_providers` checking `provider.tool_names`. If found:
-   - Dispatches execution to `provider.execute(name, raw_args)`.
+   - Dispatches execution to `provider.execute(name, args)`.
 4. **Uniform Error Containment:** All exceptions are caught and surfaced as formatted `[ERROR]` strings. Dispatch **never throws**, guaranteeing that execution errors remain actionable context for the ReAct loop rather than crashing the agent process.
 
 ---
@@ -147,7 +147,7 @@ The `WorkspaceContext` class (aliased as `ToolExecutor` for backward compatibili
 
 - `workspace_root`: The resolved project root. All relative paths are resolved against this.
 - `install_dir`: The Citrine installation directory (where `skills/`, `identity.md`, etc. live).
-- `session_id`: Set per-session through the single mutation point `bind_session(session_id)`. Every caller that (re)points the executor at a session — `main.py` (mount / home reset) and `SessionController.load_session` — goes through this method rather than assigning `session_id` directly, so `grep bind_session` is a complete inventory of who changes session state. Per-turn output folder routing is handled directly in `agent_loop.execute_turn`.
+- `session_id`: Set per-session through the single mutation point `bind_session(session_id, scribe=None)`. Every caller that (re)points the executor at a session — `main.py` (mount / home reset), `SessionController.load_session`, and `web/session.py` — goes through this method rather than assigning `session_id` directly, so `grep bind_session` is a complete inventory of who changes session state. When provided, the active `MemoryScribe` is bound to the context, and `get_session_dir()` defers to `scribe.session_dir` as the single authority for active session paths. Per-turn output folder routing is handled directly in `agent_loop.execute_turn`.
 - `ast_manager`: The `ASTManager` instance for multi-language structural analysis.
 
 **Path resolution (`_resolve_path`)** is the primary security mechanism:
@@ -214,7 +214,7 @@ Defined canonically in [`DEFAULT_UNLOCKED_TOOLS`](src/tools/tool_allowlist.py), 
 - **Atomic file operations (`read_file`, `write_file`):** Dedicated, single-purpose tools with flat schemas eliminate conditional parameters and cognitive overhead for smaller models.
 - **Batched Atomic Editing (`multi_edit`):** `multi_edit` validates all search/replace blocks atomically in memory before writing to disk, producing a single unified diff and saving iteration budget. All file modifications are consolidated on `multi_edit`.
 - **Dedicated Content Grep (`grep`):** `grep` performs regex or substring content searches across files and directories, returning line numbers and configurable surrounding context lines without requiring follow-up reads. All content searches are consolidated on `grep`. Direct searches against `.citrine/sessions` and `.citrine/logs` are strictly blocked to prevent context token flooding; historical session retrieval is routed through the `session-recall` skill.
-- **Smart Context Truncation:** `read_file` uses a budget-aware "Top & Tail" approach. It ensures large files don't exceed `agent.max_tool_result_chars` by extracting the top ~45%, the bottom ~45%, and injecting an actionable `[TRUNCATED]` stub so the agent can query the missing middle. It also prepends line numbers so the model can orient itself for edits.
+- **Smart Context Truncation:** Centralized in `llm_utils.truncate_lines_middle`, `read_file` uses a budget-aware "Top & Tail" approach. It ensures large files don't exceed `agent.max_tool_result_chars` by extracting the top ~45%, the bottom ~45%, and injecting an actionable `<system_notice>` stub with exact line ranges and command syntax so the agent can query the missing middle. It also prepends line numbers so the model can orient itself for edits.
 - **System prompt files read-blocked:** `identity.md`, `FILE_TREE.md`, etc., return an error explaining the content is already in the system prompt.
 - **Read-Only Rule Protection (`_is_read_only`):** Critical governance files such as `AGENTS.md` are marked read-only. The agent may freely inspect them via `read_file` for rule discovery, but any mutation attempts via `write_file` or `multi_edit` are strictly rejected.
 - **Git-versioned memory commits:** Any write/patch/delete to files under `.citrine/memory/` triggers an automatic `_maybe_commit_memory()` call, rebuilding `MEMORY.md` and committing changes when `memory.git_versioning` is enabled.
@@ -235,7 +235,7 @@ Defined canonically in [`DEFAULT_UNLOCKED_TOOLS`](src/tools/tool_allowlist.py), 
 - **Explicit Tools:** `web_search` and `read_urls` are separated so the model has explicit, easily selectable capabilities rather than struggling with abstract enum flags.
 - **Parallel fetching:** `read_urls` fetches up to 5 URLs concurrently via `asyncio.gather()`.
 - **Trafilatura extraction:** Extracts main content with fallback to regex stripping; binary content is rejected.
-- **Context protection:** Hard truncation at 20,000 characters per URL and a 5MB download limit.
+- **Context protection:** Hard truncation aligned with the global `agent.max_tool_result_chars` budget (default 12,000 characters) per URL and a 5MB download limit.
 
 #### Terminal Finalizer ([`sys_ops.py`](src/tools/builtin/sys_ops.py))
 
@@ -321,10 +321,16 @@ metadata:
 
 **The playbook body**: Markdown instructions the agent reads to learn how to use the skill. This is injected directly into the conversation as a tool result.
 
-**`allowed-tools:` marker** (optional): A line anywhere in the content listing tools to unlock:
+**`allowed-tools:` marker** (optional): Declared in the `---` YAML frontmatter of `SKILL.md` (as a YAML list or space/comma-separated string), parsed formally via `workspace_manifest.parse_skill_allowed_tools()`:
 
-```bash
-allowed-tools: run_bash_command, fetch_urls
+```yaml
+---
+name: arxiv
+description: Academic research skill
+allowed-tools:
+  - run_bash_command
+  - fetch_urls
+---
 ```
 
 ### The Discovery-Load Flow
@@ -350,7 +356,7 @@ search_ops.py: load_skill()
     ├──► Refuses if skill is not registered in manifest
     │
     ├──► Reads SKILL.md content
-    ├──► Parses "allowed-tools:" line
+    ├──► Parses "allowed-tools:" frontmatter via workspace_manifest.parse_skill_allowed_tools()
     ├──► Calls registry.unlock_tool() for each declared tool
     └──► Returns the playbook with a display-only `[UNLOCKED_TOOLS: ...]` marker
           │

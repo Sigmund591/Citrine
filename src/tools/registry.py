@@ -296,14 +296,20 @@ class ToolRegistry:
 
         return all_tools
 
-    async def dispatch(self, name: str, args: dict) -> str:
+    async def dispatch(self, name: str, args: dict | str) -> str:
         """Dispatch a tool invocation.
 
         Checks native tools in O(1) time first, then falls back to MCP providers.
-        Expects `args` as an already-parsed dict — JSON deserialization happens
-        exactly once, in `tool_parser.sanitize_json_arguments`, before dispatch
-        is ever called. This is not a public JSON-accepting entry point.
+        Expects `args` as an already-parsed dict (deserialized once in
+        `tool_parser.sanitize_json_arguments`). For backwards compatibility with
+        external callers, JSON strings are parsed if provided.
         """
+        if isinstance(args, str):
+            import json
+            try:
+                args = json.loads(args) if args else {}
+            except json.JSONDecodeError as e:
+                return f"[TOOL ERROR] Invalid JSON arguments: {e}"
         if not isinstance(args, dict):
             args = {}
 
