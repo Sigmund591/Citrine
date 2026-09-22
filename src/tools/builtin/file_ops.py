@@ -9,6 +9,7 @@ import asyncio
 from src.tools.subprocess_utils import run_async_subprocess
 from pathlib import Path
 from src.core import config as citrine_config
+from src.utils import llm_utils
 
 INJECTED_PROMPT_FILES = {
     "identity.md",
@@ -112,46 +113,14 @@ async def read_file(
                 numbered_lines.append(f"{s_idx + i + 1:4d} | {line}")
 
             header = f"--- {path} (Lines {s_idx + 1}-{s_idx + len(sliced_lines)} of {len(lines)}) ---\n"
-            
-            # 1. Calculate budget constraints
+
+            # Budget constraints — the 45/45 middle-slice is centralized in
+            # llm_utils.truncate_lines_middle so read_file doesn't reimplement
+            # it. Reserve the header's own chars from the budget passed in.
             budget_chars = int(citrine_config.get("agent.max_tool_result_chars", 12000))
-            total_chars = len(header) + sum(len(line) for line in numbered_lines)
-            
-            # 2. If it fits, return the whole thing
-            if total_chars <= budget_chars:
-                return header + "".join(numbered_lines)
-                
-            # 3. If it doesn't fit, calculate how many lines we can afford
-            # Allocate roughly 45% of budget to top, 45% to bottom, leaving 10% for the stub
-            half_budget = int(budget_chars * 0.45)
-            
-            top_lines = []
-            top_chars = len(header)
-            for line in numbered_lines:
-                if top_chars + len(line) > half_budget:
-                    break
-                top_lines.append(line)
-                top_chars += len(line)
-                
-            bottom_lines = []
-            bottom_chars = 0
-            for line in reversed(numbered_lines):
-                if bottom_chars + len(line) > half_budget:
-                    break
-                bottom_lines.insert(0, line)
-                bottom_chars += len(line)
-                
-            # 4. Construct the final output
-            hidden_start = s_idx + len(top_lines) + 1
-            hidden_end = s_idx + len(sliced_lines) - len(bottom_lines)
-            
-            stub = (
-                f"\n... [TRUNCATED: Lines {hidden_start} to {hidden_end} hidden "
-                f"to save context space. To read the middle, call read_file "
-                f"with path='{path}', start_line={hidden_start}, end_line={hidden_end}] ...\n\n"
-            )
-            
-            return header + "".join(top_lines) + stub + "".join(bottom_lines)
+            body = llm_utils.truncate_lines_middle(numbered_lines, max(0, budget_chars - len(header)))
+
+            return header + body
         except OSError as e:
             return f"[ERROR] Could not read file: {e}"
 
@@ -457,6 +426,12 @@ async def grep(
 
             output = header + "\n\n".join(file_matches)
             if len(output) > budget_chars:
+                # Not llm_utils.truncate_lines_middle: that's a head+tail
+                # middle-slice over individual lines, which is the right
+                # model for one continuous file but would splice unrelated
+                # matches from different files together here. Grep results
+                # are independent per-file blocks, so this keeps whole
+                # leading blocks (like `head`) instead.
                 kept_blocks = []
                 curr_len = len(header)
                 for block in file_matches:

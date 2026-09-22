@@ -190,7 +190,7 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
         self.turns_folder = str(self.scribe.turns_dir)
 
         # Attach active session context to the tool executor
-        self.tool_executor.bind_session(self.session_id)
+        self.tool_executor.bind_session(self.session_id, self.scribe)
 
         # Initialize the agent with the session-specific folders
         self.agent = ReActAgent(
@@ -406,7 +406,7 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
         await self.scribe.initialize()
         self.turns_folder = str(self.scribe.turns_dir)
         
-        self.tool_executor.bind_session(self.session_id)
+        self.tool_executor.bind_session(self.session_id, self.scribe)
         if self.agent:
             self.agent.scribe = self.scribe
             
@@ -484,7 +484,6 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
 
         from src.core import workspace_manifest
         from src.tools.tool_executor import registry as tool_registry
-        import re
 
         manifest_skills = workspace_manifest.load(WORKSPACE_ROOT).skills
         entry = next((s for s in manifest_skills if str(s.get("name", "")).lower() == skill_clean.lower()), None)
@@ -494,9 +493,8 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
                 skill_file = CITRINE_INSTALL_DIR / "skills" / entry["path"]
             if skill_file.exists():
                 content = skill_file.read_text(encoding="utf-8")
-                match = re.search(r"allowed-tools:\s*(.+)", content)
-                if match:
-                    tools_list = re.findall(r"[\w_-]+", match.group(1))
+                tools_list = workspace_manifest.parse_skill_allowed_tools(content)
+                if tools_list:
                     for t_name in tools_list:
                         tool_registry.unlock_tool(t_name)
                     self.info(f"Active skill switched to {skill_name} ({len(tools_list)} tools unlocked)")

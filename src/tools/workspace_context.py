@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from src.tools.code_intelligence import ASTManager
 
@@ -31,26 +32,50 @@ class WorkspaceContext:
         self.workspace_root = Path(workspace_root).resolve()
         self.install_dir = Path(install_dir).resolve()
         self.session_id: str | None = None
+        # Bound alongside session_id via bind_session() — see get_session_dir().
+        self._scribe: Any = None
 
         self.ast_manager = ASTManager(self.workspace_root)
 
         global _executor
         _executor = self
 
-    def bind_session(self, session_id: str) -> None:
-        """Single mutation point for session_id.
+    def bind_session(self, session_id: str, scribe: Any = None) -> None:
+        """Single mutation point for session_id (and the active MemoryScribe).
 
         All callers that need to (re)point this executor at a session —
-        `main.py` (mount / home reset) and `SessionController.load_session` —
-        go through this method instead of assigning `session_id` directly,
-        so `grep bind_session` is a complete inventory of who changes
-        session state.
+        `main.py` (mount / home reset), `SessionController.load_session`,
+        and `web/session.py` — go through this method instead of assigning
+        `session_id`/`_scribe` directly, so `grep bind_session` is a
+        complete inventory of who changes session state.
+
+        `scribe`, when given, is what `get_session_dir()` defers to.
+        `MemoryScribe` owns the canonical `.citrine/sessions/<id>` path — if
+        that definition ever changes, every tool reading `get_session_dir()`
+        follows automatically instead of independently reconstructing it.
 
         Per-turn output folder routing (tool_results_dir) is handled
         directly in agent_loop.execute_turn, which sets self.output_folder
         after bootstrap_turn returns the turn directory.
         """
         self.session_id = session_id
+        self._scribe = scribe
+
+    def get_session_dir(self) -> Path | None:
+        """Canonical active-session directory: `.citrine/sessions/<session_id>`.
+
+        Defers to the bound MemoryScribe's `session_dir` — the single source
+        of truth for this path — so tools never reconstruct it themselves.
+        Falls back to recomputing the same formula only when no scribe has
+        been bound (e.g. a WorkspaceContext used standalone in tests).
+        """
+        if self._scribe is not None:
+            scribe_dir = getattr(self._scribe, "session_dir", None)
+            if scribe_dir is not None:
+                return Path(scribe_dir)
+        if not self.session_id:
+            return None
+        return self.workspace_root / ".citrine" / "sessions" / self.session_id
 
     def get_path_hint(self, path: str) -> str:
         """Generate a hint when a path looks like it has a redundant prefix."""

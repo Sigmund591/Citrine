@@ -7,6 +7,7 @@ from typing import Annotated
 from pydantic import Field
 from src.tools.tool_executor import toolbox
 from src.utils import llm_utils
+from src.core import config as citrine_config
 import asyncio
 
 
@@ -108,11 +109,13 @@ def _fetch_url(
             text = re.sub(r"<[^>]+>", " ", text)
             text = re.sub(r"\s+", " ", text).strip()
 
-        text = llm_utils.truncate_head(
-            text,
-            20000,
-            suffix="\n\n[WARNING] Content truncated at 20,000 characters to protect the context window limit.",
-        )
+        # Respect the same global tool-result budget agent_loop.py enforces
+        # (agent.max_tool_result_chars) instead of a hardcoded cap that could
+        # exceed it and let content through this tool only for the agent loop
+        # to immediately intercept and archive it to disk.
+        budget_chars = int(citrine_config.get("agent.max_tool_result_chars", 12000))
+        suffix = f"\n\n[WARNING] Content truncated at {budget_chars:,} characters to protect the context window limit."
+        text = llm_utils.truncate_head(text, budget_chars - len(suffix), suffix=suffix)
 
         return text
     except Exception as e:

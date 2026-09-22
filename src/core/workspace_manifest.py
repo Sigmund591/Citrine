@@ -104,6 +104,43 @@ def _parse_manifest(data: dict[str, Any], source: str) -> WorkspaceManifest:
     )
 
 
+def _parse_skill_frontmatter(content: str) -> dict[str, Any]:
+    """Parse a SKILL.md file's YAML frontmatter block (the `---`-delimited
+    header at the top of the file), returning {} if there is none or it
+    fails to parse."""
+    stripped = content.lstrip()
+    if not stripped.startswith("---"):
+        return {}
+    parts = stripped.split("---", 2)
+    if len(parts) < 3:
+        return {}
+    try:
+        data = yaml.safe_load(parts[1])
+    except yaml.YAMLError as e:
+        logger.warning("Failed to parse SKILL.md frontmatter: %s", e)
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def parse_skill_allowed_tools(content: str) -> list[str]:
+    """Extract the `allowed-tools` list from a SKILL.md's YAML frontmatter.
+
+    Single validation pathway for this field — both the agent-driven
+    `load_skill` tool and the user-driven `/skill` slash command call this
+    instead of each scraping the raw markdown with their own regex, so they
+    agree on what a skill's frontmatter means.
+    """
+    meta = _parse_skill_frontmatter(content)
+    raw = meta.get("allowed-tools")
+    if raw is None:
+        return []
+    if isinstance(raw, list):
+        return [str(t).strip() for t in raw if str(t).strip()]
+    import re
+
+    return re.findall(r"[\w_-]+", str(raw))
+
+
 def load(workspace_root: Path) -> WorkspaceManifest:
     """Load the workspace manifest directly from disk.
 

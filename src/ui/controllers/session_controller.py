@@ -49,7 +49,7 @@ class SessionController:
         await self.app.scribe.initialize()
 
         self.app.turns_folder = str(self.app.scribe.turns_dir)
-        tool_executor.bind_session(self.app.session_id)
+        tool_executor.bind_session(self.app.session_id, self.app.scribe)
         agent = getattr(self.app, "agent", None)
         if agent:
             agent.scribe = self.app.scribe

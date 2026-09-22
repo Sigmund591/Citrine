@@ -406,17 +406,11 @@ async def plan(
             if not hasattr(get_executor(), "workspace_root"):
                 return "[ERROR] Tool execution environment is missing workspace_root."
 
-            session_id = getattr(get_executor(), "session_id", None)
-            if not session_id:
+            session_dir = get_executor().get_session_dir()
+            if session_dir is None:
                 return "[ERROR] Tool execution environment is missing session_id."
 
-            plan_path = (
-                get_executor().workspace_root
-                / ".citrine"
-                / "sessions"
-                / session_id
-                / "plan.md"
-            )
+            plan_path = session_dir / "plan.md"
             plan_path.parent.mkdir(parents=True, exist_ok=True)
 
             plan_path.write_text(content, encoding="utf-8")

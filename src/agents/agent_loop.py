@@ -716,13 +716,21 @@ class ReActAgent:
         """
         tool_calls = sanitize_json_arguments(tool_calls)
 
-        # Always persist the assistant message that triggered tool calls.
+        # Persist a wire-clean copy: _parsed_arguments is an internal marker
+        # (see sanitize_json_arguments) that must never leave this process —
+        # these tool_calls get replayed verbatim as assistant tool_calls on
+        # the next turn's request, and the OpenAI-style tool-calling schema
+        # litellm normalizes every provider to doesn't tolerate unknown keys.
+        persisted_tool_calls = [
+            {k: v for k, v in tc.items() if not k.startswith("_")} if isinstance(tc, dict) else tc
+            for tc in tool_calls
+        ]
         session_log.append(
             "assistant",
             clean_text,
             timestamp,
             current_turn,
-            tool_calls=tool_calls,
+            tool_calls=persisted_tool_calls,
         )
 
         any_errors = False
@@ -731,13 +739,17 @@ class ReActAgent:
 
         for tc in tool_calls:
             tool_name = tc.get("function", {}).get("name", "unknown") if isinstance(tc, dict) else "unknown"
-            arguments_raw = tc.get("function", {}).get("arguments", "{}") if isinstance(tc, dict) else "{}"
+            # sanitize_json_arguments() above is the single deserialization
+            # point — every tc here already carries its arguments pre-parsed.
+            args = tc.get("_parsed_arguments", {}) if isinstance(tc, dict) else {}
+            if not isinstance(args, dict):
+                args = {}
 
             # final_answer is the terminal contract deliverable — always honor it immediately,
             # even if preceding tool calls in the same batch exhausted the budget.
             if tool_name == "final_answer":
                 self._handle_final_answer(
-                    arguments_raw, session_log, timestamp, current_turn, tc.get("id"),
+                    args, session_log, timestamp, current_turn, tc.get("id"),
                     fallback_text=clean_text,
                 )
                 is_final_answer = True
@@ -770,7 +782,7 @@ class ReActAgent:
                 continue
 
             result_compact, unlocked_now, is_error, target, elapsed_ms = await self._execute_single_tool_call(
-                tc, tool_name, arguments_raw, budget, stagnation, telemetry, turn_id
+                tc, tool_name, args, budget, stagnation, telemetry, turn_id
             )
 
             if is_error:
@@ -793,7 +805,7 @@ class ReActAgent:
         return is_final_answer, budget_blown, any_errors
 
     async def _execute_single_tool_call(
-        self, tc: dict, tool_name: str, arguments_raw: Any, budget: TurnBudget,
+        self, tc: dict, tool_name: str, args: dict, budget: TurnBudget,
         stagnation: StagnationDetector, telemetry: TelemetryEmitter | None, turn_id: str,
     ) -> tuple[str, list[str], bool, str, int]:
         """Dispatch one non-final_answer tool call end-to-end.
@@ -801,23 +813,20 @@ class ReActAgent:
         Registry dispatch, UI lifecycle updates, unlock draining, special-
         tool UI (skill/tree), telemetry, stagnation recording, and result
         archival. Returns (result_compact, unlocked_now, is_error, target, elapsed_ms).
+
+        `args` is the tool-call arguments already parsed once by
+        `tool_parser.sanitize_json_arguments` — reused here instead of
+        re-parsing JSON at each consumer.
         """
-        target = self._resolve_target(arguments_raw, tool_name=tool_name)
+        target = self._resolve_target(args, tool_name=tool_name)
 
         self.ui.update_status(state=f"Executing {tool_name}")
         self.ui.create_streaming_terminal(tc.get("id", ""), tool_name, target)
 
         # ── Approval gate (Human-in-the-Loop) ────────────────────────
         if tool_name in self._GATED_TOOLS:
-            try:
-                args_parsed = json.loads(arguments_raw) if isinstance(arguments_raw, str) else arguments_raw
-            except Exception:
-                args_parsed = {"raw": arguments_raw}
-            if not isinstance(args_parsed, dict):
-                args_parsed = {"value": args_parsed}
-
             call_id = tc.get("id", "")
-            self.ui.request_tool_approval(call_id, tool_name, target, args_parsed)
+            self.ui.request_tool_approval(call_id, tool_name, target, args)
             self.ui.update_status(state=f"Awaiting approval: {tool_name}")
 
             decision = await self.ui.wait_for_approval(call_id)
@@ -840,24 +849,19 @@ class ReActAgent:
             self.ui.update_status(state=f"Executing {tool_name}")
 
         start_time = time.perf_counter()
-        tool_result = self.tool_registry.dispatch(tool_name, arguments_raw)  # type: ignore
+        tool_result = self.tool_registry.dispatch(tool_name, args)  # type: ignore
         if asyncio.iscoroutine(tool_result):
             tool_result = await tool_result
         elapsed_ms = int((time.perf_counter() - start_time) * 1000)
 
         display_text = str(tool_result)
-        if tool_name == "plan" and "[SYSTEM SUCCESS]" in display_text:
-            try:
-                args_for_target = json.loads(arguments_raw) if isinstance(arguments_raw, str) else arguments_raw
-                if isinstance(args_for_target, dict) and "content" in args_for_target:
-                    display_text += f"\n\n--- Plan Content ---\n{args_for_target['content']}"
-            except Exception:
-                pass
+        if tool_name == "plan" and "[SYSTEM SUCCESS]" in display_text and "content" in args:
+            display_text += f"\n\n--- Plan Content ---\n{args['content']}"
 
         is_error = tool_result.startswith("[TOOL ERROR]") or tool_result.startswith("[ERROR]")
         status = "error" if is_error else "success"
 
-        stagnation.record_call(tool_name, arguments_raw, tool_result)
+        stagnation.record_call(tool_name, args, tool_result)
         if tool_name not in self._BUDGET_EXEMPT_TOOLS:
             budget.use_tool()
 
@@ -871,7 +875,7 @@ class ReActAgent:
         for t_name in unlocked_now:
             self.ui.warn(f"Skill Unlocked Tool: {t_name}")
 
-        self._render_special_tool_ui(tool_name, target, status, tool_result, arguments_raw, turn_id)
+        self._render_special_tool_ui(tool_name, target, status, tool_result, args, turn_id)
 
         if telemetry:
             telemetry.emit("CHAT_TOOL_CALL", tool_name=tool_name, target=target, status=status, output_char_count=len(tool_result))
@@ -964,9 +968,13 @@ class ReActAgent:
         if self.enable_tts:
             self._speak(final_text)
 
-    def _resolve_target(self, arguments_raw: Any, tool_name: str = "") -> str:
+    def _resolve_target(self, args: dict, tool_name: str = "") -> str:
+        """Render a short human-readable target label from already-parsed tool arguments.
+
+        `args` is pre-parsed by the caller (see `_dispatch_tool_calls`) —
+        argument JSON is parsed exactly once per dispatch, not re-parsed here.
+        """
         try:
-            args = json.loads(arguments_raw) if isinstance(arguments_raw, str) else arguments_raw
             if isinstance(args, dict):
                 target = ""
                 if tool_name == "grep" and "pattern" in args:
