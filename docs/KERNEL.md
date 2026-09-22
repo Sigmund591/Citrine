@@ -477,6 +477,33 @@ Some Ollama models emit all parallel tool calls with `index=0`. When the kernel 
 
 ---
 
+## Rate Limiting & Transport Retry Policy
+
+When running multi-step research turns or hitting rate-limited upstream providers (such as OpenRouter admission control or remote OpenAI/Gemini endpoints), transport calls can encounter transient HTTP 429 rate limits, network connection resets, or API timeouts. `KernelAdapter` implements automatic retry with adaptive backoff to prevent sessions from crashing.
+
+### Transient Error Handling
+
+- **Retryable Errors:** `litellm.RateLimitError` (HTTP 429), `litellm.APIConnectionError`, `litellm.Timeout`, `TimeoutError`, and `ConnectionError`.
+- **Fail-Fast Client Errors:** Non-transient errors such as `litellm.AuthenticationError` (invalid API keys) or `litellm.BadRequestError` (invalid parameters/payloads) are raised immediately on attempt 0 without retrying.
+
+### Adaptive Backoff & Header Inspection (`_extract_retry_delay`)
+
+Retry delays are calculated adaptively:
+
+1. **`Retry-After` HTTP Header:** Inspects `error.headers` or `error.response.headers` for standard `Retry-After` seconds.
+2. **Payload Regex Fallback:** If headers are unavailable, parses raw error messages (such as OpenRouter admission control JSON: `{"error": "Admission control...", "metadata": {"retry_after": 10}}`) using case-insensitive regex for `retry-after` / `retry_after`.
+3. **Exponential Backoff:** If no explicit upstream delay is specified, defaults to exponential backoff: `min(retry_delay * (2 ** attempt), 30.0)`.
+4. **Safety Cap:** All delays are clamped to a maximum of 30.0 seconds to prevent indefinite hangs.
+
+### Stream vs. Non-Stream Execution
+
+- **Non-Streaming (`generate`):** Wraps `litellm.acompletion` in an `attempt in range(max_retries + 1)` loop. Each transient failure logs a warning and awaits `asyncio.sleep(delay)` before retrying.
+- **Streaming (`generate_stream`):** Wraps the initial stream handshake in the retry loop. If rate limits occur before any chunks are yielded, the stream waits and retries cleanly. If a connection drops mid-stream after chunks have already been emitted, it immediately raises a `LiteLLM Transport Failure` to protect stream consistency and avoid fragmented re-generations.
+
+Configured via `kernel.max_retries` (default `3`) and `kernel.retry_delay` (default `2.0`) in `.citrine/config.yaml`.
+
+---
+
 ## How the ReAct Loop Uses the Kernel
 
 The loop constructs a `KernelRequest` per iteration:

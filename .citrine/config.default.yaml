@@ -16,6 +16,8 @@ kernel:
   timeout_seconds: 300                      # Per-request network timeout in seconds when calling the backend API.
   chat_temperature: 0.5                     # Creativity limit for the main chat agent's tool-loop and responses.
   enable_model_thinking: true               # Enables reasoning/thinking tokens for compatible models (Ollama: think=True, llamacpp: extra_body.think=True).
+  max_retries: 3                            # Maximum retry attempts on transient network or rate-limit (HTTP 429) errors.
+  retry_delay: 2.0                          # Base exponential backoff delay in seconds between retries.
 
   # Per-backend options and model pools.
   # Pre-filling models here automatically populates the Model Selector in the web app.

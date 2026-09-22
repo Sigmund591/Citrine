@@ -4,8 +4,11 @@
 # Primary: KernelAdapter - Loads kernel config and normalizes responses into KernelResponse using LiteLLM.
 #
 
+import asyncio
 import logging
 import os
+import re
+import time
 
 import litellm
 
@@ -27,6 +30,9 @@ class KernelAdapter:
             self.config.get("active_backend")
             or self.config.get("backend", "ollama")
         )
+
+        self.max_retries = int(self.config.get("max_retries", 3))
+        self.retry_delay = float(self.config.get("retry_delay", 2.0))
 
         if not os.environ.get("OPENROUTER_API_KEY") or not os.environ.get("GEMINI_API_KEY"):
             try:
@@ -84,6 +90,61 @@ class KernelAdapter:
             # sent to non-thinking models, which reject the parameter.
             return False
         return None
+
+    def _is_retryable_error(self, error: Exception) -> bool:
+        """Determines if a transport error is transient and eligible for retry."""
+        if isinstance(error, (litellm.AuthenticationError, litellm.BadRequestError)):
+            return False
+        if isinstance(
+            error,
+            (
+                litellm.RateLimitError,
+                litellm.APIConnectionError,
+                litellm.Timeout,
+                TimeoutError,
+                ConnectionError,
+            ),
+        ):
+            return True
+        status_code = getattr(error, "status_code", None)
+        if status_code == 429:
+            return True
+        return False
+
+    def _extract_retry_delay(self, error: Exception, attempt: int) -> float:
+        """Extract retry delay in seconds from error headers/body or calculate exponential backoff."""
+        headers = getattr(error, "headers", None)
+        if not headers and hasattr(error, "response") and error.response is not None:
+            headers = getattr(error.response, "headers", None)
+
+        retry_val = None
+        if headers and hasattr(headers, "items"):
+            for k, v in headers.items():
+                if k.lower() == "retry-after":
+                    retry_val = v
+                    break
+
+        if retry_val is not None:
+            try:
+                return min(max(0.1, float(retry_val)), 30.0)
+            except (ValueError, TypeError):
+                pass
+
+        err_str = str(error)
+        match = re.search(
+            r'["\']?(?:retry[-_]after)["\']?\s*[:=]\s*["\']?(\d+(?:\.\d+)?)["\']?',
+            err_str,
+            re.IGNORECASE,
+        )
+        if match:
+            try:
+                return min(max(0.1, float(match.group(1))), 30.0)
+            except (ValueError, TypeError):
+                pass
+
+        if self.retry_delay <= 0:
+            return 0.0
+        return min(max(0.1, self.retry_delay * (2**attempt)), 30.0)
 
     def _prepare_litellm_kwargs(
         self, request: KernelRequest, stream: bool = False
@@ -237,68 +298,74 @@ class KernelAdapter:
 
     async def generate(self, request: KernelRequest) -> KernelResponse:
         """
-        Sends the request to the configured backend using LiteLLM.
+        Sends the request to the configured backend using LiteLLM with automatic retry & backoff.
         """
         kwargs, messages = self._prepare_litellm_kwargs(request, stream=False)
 
-        import time
-
-        start_time = time.perf_counter()
-
         limit, current_tokens = self._calculate_telemetry_metrics(request, messages)
 
-        try:
-            response = await litellm.acompletion(**kwargs)  # type: ignore
-            end_time = time.perf_counter()
-            duration = end_time - start_time
-            usage = getattr(response, "usage", None)
-            p_tok = (
-                usage.prompt_tokens
-                if usage and hasattr(usage, "prompt_tokens")
-                else current_tokens
-            )
-            c_tok = (
-                usage.completion_tokens
-                if usage and hasattr(usage, "completion_tokens")
-                else 0
-            )
+        for attempt in range(self.max_retries + 1):
+            start_time = time.perf_counter()
+            try:
+                response = await litellm.acompletion(**kwargs)  # type: ignore
+                end_time = time.perf_counter()
+                duration = end_time - start_time
+                usage = getattr(response, "usage", None)
+                p_tok = (
+                    usage.prompt_tokens
+                    if usage and hasattr(usage, "prompt_tokens")
+                    else current_tokens
+                )
+                c_tok = (
+                    usage.completion_tokens
+                    if usage and hasattr(usage, "completion_tokens")
+                    else 0
+                )
 
-            choices = getattr(response, "choices", [])
-            choice = choices[0].message if choices else None
+                choices = getattr(response, "choices", [])
+                choice = choices[0].message if choices else None
 
-            content = choice.content or "" if choice else ""
-            text = content
+                content = choice.content or "" if choice else ""
+                text = content
 
-            # Native tool calling for non-streaming response
-            tool_calls = None
-            if (
-                choice is not None
-                and hasattr(choice, "tool_calls")
-                and choice.tool_calls
-            ):
-                tool_calls = [
-                    {
-                        "id": getattr(tc, "id", f"call_{i}"),
-                        "type": "function",
-                        "function": {
-                            "name": tc.function.name,
-                            "arguments": tc.function.arguments,
-                        },
-                    }
-                    for i, tc in enumerate(choice.tool_calls)
-                ]
+                # Native tool calling for non-streaming response
+                tool_calls = None
+                if (
+                    choice is not None
+                    and hasattr(choice, "tool_calls")
+                    and choice.tool_calls
+                ):
+                    tool_calls = [
+                        {
+                            "id": getattr(tc, "id", f"call_{i}"),
+                            "type": "function",
+                            "function": {
+                                "name": tc.function.name,
+                                "arguments": tc.function.arguments,
+                            },
+                        }
+                        for i, tc in enumerate(choice.tool_calls)
+                    ]
 
-            return KernelResponse(
-                text=text,
-                prompt_tokens=p_tok,
-                completion_tokens=c_tok,
-                backend="litellm",
-                context_limit=limit,
-                duration=duration,
-                tool_calls=tool_calls,
-            )
-        except Exception as e:
-            raise Exception(f"LiteLLM Transport Failure: {str(e)}")
+                return KernelResponse(
+                    text=text,
+                    prompt_tokens=p_tok,
+                    completion_tokens=c_tok,
+                    backend="litellm",
+                    context_limit=limit,
+                    duration=duration,
+                    tool_calls=tool_calls,
+                )
+            except Exception as e:
+                if self._is_retryable_error(e) and attempt < self.max_retries:
+                    delay = self._extract_retry_delay(e, attempt)
+                    logging.warning(
+                        f"KernelAdapter transport error ({type(e).__name__}: {e}). "
+                        f"Retrying in {delay:.2f}s (attempt {attempt + 1}/{self.max_retries})..."
+                    )
+                    await asyncio.sleep(delay)
+                    continue
+                raise Exception(f"LiteLLM Transport Failure: {str(e)}")
 
     async def generate_stream(self, request: KernelRequest):
         """
@@ -307,14 +374,30 @@ class KernelAdapter:
         """
         kwargs, messages = self._prepare_litellm_kwargs(request, stream=True)
 
-        import time
-
         limit, current_tokens = self._calculate_telemetry_metrics(request, messages)
+
+        response = None
+        for attempt in range(self.max_retries + 1):
+            try:
+                response = await litellm.acompletion(**kwargs)  # type: ignore
+                break
+            except Exception as e:
+                if self._is_retryable_error(e) and attempt < self.max_retries:
+                    delay = self._extract_retry_delay(e, attempt)
+                    logging.warning(
+                        f"KernelAdapter transport error ({type(e).__name__}: {e}). "
+                        f"Retrying in {delay:.2f}s (attempt {attempt + 1}/{self.max_retries})..."
+                    )
+                    await asyncio.sleep(delay)
+                    continue
+                raise Exception(f"LiteLLM Transport Failure: {str(e)}")
+
+        if response is None:
+            raise Exception("LiteLLM Transport Failure: Failed to initialize stream")
 
         try:
             start_time = None
             completion_tokens = 0
-            response = await litellm.acompletion(**kwargs)  # type: ignore
             tool_calls_buffer = {}
 
             async for chunk in response:  # type: ignore

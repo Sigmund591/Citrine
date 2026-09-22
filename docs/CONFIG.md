@@ -139,6 +139,8 @@ Controls the LLM transport layer, model selection, and generation parameters.
 | `timeout_seconds` | int | `300` | [KernelAdapter](src/kernel/kernel_adapter.py#L48) | Per-request network timeout. |
 | `chat_temperature` | float | `0.5` | [ReActAgent](src/agents/agent_loop.py#L79) | Temperature for the main agent loop. |
 | `enable_model_thinking` | bool | `true` | [ReActAgent](src/agents/agent_loop.py#L73) | Enables reasoning/thinking tokens for compatible models (Ollama: `think=True`, llamacpp: `extra_body.think=True`, OpenRouter: `include_reasoning=True`). |
+| `max_retries` | int | `3` | [KernelAdapter](src/kernel/kernel_adapter.py) | Maximum retry attempts on transient network or rate-limit (HTTP 429) errors. |
+| `retry_delay` | float | `2.0` | [KernelAdapter](src/kernel/kernel_adapter.py) | Base exponential backoff delay in seconds between retries. |
 | `backends` | dict | *(see below)* | [KernelAdapter](src/kernel/kernel_adapter.py), Web UI | Per-backend options and model lists used to populate the Web UI Model Selector. |
 
 #### `kernel.backends:` — Multi-Provider Configuration
@@ -313,6 +315,8 @@ kernel:
   timeout_seconds: 300
   chat_temperature: 0.5
   enable_model_thinking: true
+  max_retries: 3
+  retry_delay: 2.0
   turn_tool_budget: 15
   turn_max_iterations: 20
   advanced_options:
