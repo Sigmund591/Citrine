@@ -264,11 +264,11 @@ When tool calls are returned and the hard budget is not blown:
 A per-turn `StagnationDetector` compares tool calls across iterations to prevent models from repeating identical failing or unproductive commands:
 
 - Call signature:
-  `sig = f"{tool_name}|{json.dumps(args, sort_keys=True, default=str)}"`
+  `sig = f"{tool_name}|{orjson.dumps(args, option=orjson.OPT_SORT_KEYS, default=str).decode()}"`
   `normalized_result = re.sub(r"\d+", "", result)[:500]`
   `signature = f"{sig}|{normalized_result}"`
   *(Digits in the first 500 characters of the result are stripped so that line numbers, timestamps, or counters do not disguise identical loop outcomes.)*
-- Tracks signature sets across a sliding window of 4 iterations (`window_size = 4`).
+- Tracks signature sets across a C-level circular ring buffer (`collections.deque(maxlen=window_size)`) of 4 iterations (`window_size = 4`) with $O(1)$ auto-eviction.
 - If an identical signature set repeats consecutively $\ge$ `repeat_intercept_threshold` (default 2), a `<system_notice>` is injected:
 
   ```bash

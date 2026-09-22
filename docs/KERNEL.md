@@ -323,7 +323,7 @@ Plus `stream=True` and `stream_options={"include_usage": True}` for streaming re
 
 ## Tool Parsing & Validation ([tool_parser.py](src/kernel/tool_parser.py))
 
-Local reasoning models (DeepSeek R1, QwQ, Mythos/Hermes, etc.) frequently deviate from standard OpenAI function-calling formats by emitting XML wrappers or embedding tool invocations inside thought channels. [`src/kernel/tool_parser.py`](src/kernel/tool_parser.py) provides defensive validation, argument repair, and multi-tier XML extraction. All parsing patterns (code block shields, tool wrappers, Hermes functions and parameters) are pre-compiled at module level to eliminate regular expression compilation overhead during stream parsing.
+Local reasoning models (DeepSeek R1, QwQ, Mythos/Hermes, etc.) frequently deviate from standard OpenAI function-calling formats by emitting XML wrappers or embedding tool invocations inside thought channels. [`src/kernel/tool_parser.py`](src/kernel/tool_parser.py) provides defensive validation, argument repair, and multi-tier XML extraction. All parsing patterns (code block shields, tool wrappers, Hermes functions and parameters) are pre-compiled at module level to eliminate regular expression compilation overhead during stream parsing, and argument deserialization/serialization utilizes `orjson` for fast SIMD C/Rust acceleration.
 
 ### JSON Argument Sanitization (`sanitize_json_arguments`)
 

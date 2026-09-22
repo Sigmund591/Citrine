@@ -22,11 +22,14 @@ The codebase is architecturally healthy. No circular imports exist, import bound
 | String building in loops | `read_past_session` and prompt builder used `+=` on large outputs | ⚠️ Fixed |
 | Repeated line scans | `rebuild_memory_index` scanned each file twice | 🟡 Fixed |
 | Loop & list anti-patterns | Resolved ruff `PERF401/402` via `list.extend` and comprehensions (0 warnings) | ⚡ Fixed |
+| C-accelerated JSON | Upgraded `tool_parser`, `session_log`, `stagnation`, and `memory_scribe` to SIMD `orjson` (2.6x–5x faster) | ⚡ Fixed |
+| C ring buffer eviction | Replaced `list.pop(0)` with `collections.deque(maxlen=N)` in `StagnationDetector` ($O(1)$) | ⚡ Fixed |
+| Line truncation reversal | Replaced `list.insert(0)` with `append` + C-level `list.reverse()` in `truncate_lines_middle` (13.5x faster) | ⚡ Fixed |
 | Automated regression tests | Added `tests/test_performance_regression.py` (throughput, leak, memory, and PERF rules) | ⚡ Added |
 | Workload profiling & flamegraph | Live runner `profile_runner.py` and CPU flamegraph `profile_flamegraph.svg` | ⚡ Added |
 | Nested loops | 36 found; most are bounded AST/context traversals | 🟡 Review |
 
-All listed fixes have been applied and the full test suite passes (344 passed).
+All listed fixes have been applied and the full test suite passes (347 passed).
 
 ---
 
@@ -155,7 +158,23 @@ Several modules used iterative `list.append()` inside loops where `list.extend()
 
 Refactored AST traversals and prompt assembly to use `list.extend()`, and migrated tool caching loops to direct list comprehensions. Running `ruff check . --select=PERF` now returns **0 warnings** across the entire project.
 
-### 3.4 Remaining heuristic warnings
+### 3.4 C-Accelerated Primitives & Ring Buffers (orjson, deque, list.reverse)
+
+#### Problem: Pure-Python Overhead in High-Throughput Paths
+
+Several high-traffic core operations used pure-Python primitives that incur significant interpreter overhead or quadratic memory copies:
+
+1. **Standard `json` serialization/deserialization:** Standard library `json` parses and serializes payloads in pure Python/C without CPU vector extensions. High-frequency paths like tool argument parsing ([src/kernel/tool_parser.py](src/kernel/tool_parser.py)), turn history persistence ([src/memory/memory_scribe.py](src/memory/memory_scribe.py)), and session log loading ([src/agents/session_log.py](src/agents/session_log.py)) repeatedly parse structured JSON.
+2. **List element shifting on eviction:** [src/agents/stagnation.py](src/agents/stagnation.py) maintained a sliding signature window using a Python `list` and called `list.pop(0)` when exceeding capacity, shifting all items in RAM on each iteration.
+3. **Quadratic array shifting during line truncation:** [src/utils/llm_utils.py](src/utils/llm_utils.py)`::truncate_lines_middle` accumulated bottom lines using `bottom_lines.insert(0, line)`, an $O(n^2)$ memory-copy pattern across thousands of lines.
+
+#### Fix: Native C / SIMD Acceleration
+
+1. **SIMD C/Rust JSON with `orjson`:** Replaced `json.loads` and `json.dumps` with `orjson` across `tool_parser.py`, `session_log.py`, `stagnation.py`, and `memory_scribe.py`. `orjson` uses CPU SIMD vector instructions, yielding **2.6x to 5x faster** serialization and direct binary read/write via `write_bytes()` and `read_bytes()`.
+2. **C-Level Circular Buffer with `collections.deque`:** Converted `_recent_sigs` in `StagnationDetector` to `collections.deque(maxlen=self.window_size)`. Implemented in C (`_collectionsmodule.c`), it achieves true **$O(1)$ auto-eviction** without manual list popping. Added unit tests in [tests/agents/test_stagnation.py](tests/agents/test_stagnation.py).
+3. **C-Speed Pointer Inversion:** Replaced `insert(0, line)` with `bottom_lines.append(line)` followed by native C-level `bottom_lines.reverse()`. On a 5,000-line sample, this was **13.5x faster** (0.00017s vs 0.00230s).
+
+### 3.5 Remaining heuristic warnings
 
 The heuristic hotspot scanner (`scripts/audit_hotspots.py`) still flags bounded traversals and string checks:
 
@@ -252,7 +271,7 @@ PYTHONPATH=. .venv/bin/pytest tests/ -q
 Result:
 
 ```text
-344 passed in 4.85s
+347 passed in 4.77s
 ```
 
 ```bash
