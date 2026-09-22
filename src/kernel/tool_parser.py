@@ -20,12 +20,26 @@ from typing import Optional, Tuple, List
 
 
 def sanitize_json_arguments(tool_calls: List[dict]) -> List[dict]:
-    """Validate each tool call's `function.arguments` as parseable JSON.
+    """Validate and parse each tool call's `function.arguments`.
 
-    Malformed arguments are replaced with `"{}"` and the call is marked with
-    `_citrine_error` so the dispatch loop can surface a clear error instead of
-    crashing litellm on the next request. Returns a deep-copied list — the
-    input tool_calls are never mutated.
+    This is the single deserialization point for tool-call arguments: valid
+    JSON is parsed here exactly once and attached as `_parsed_arguments` (a
+    native dict) on the returned tool call, so every downstream consumer —
+    target resolution, the HITL approval UI, registry dispatch — reads that
+    dict instead of re-parsing `function.arguments` itself.
+
+    `function.arguments` itself is deliberately left as a JSON string:
+    these tool_call dicts get replayed verbatim as assistant `tool_calls` on
+    the next turn's request (see `_dispatch_tool_calls`, which strips
+    `_parsed_arguments` back off before persisting to the session log so it
+    never reaches that wire payload), and the OpenAI-style tool-calling
+    format litellm normalizes every provider to requires `arguments` to stay
+    a JSON string there — sending a dict would break the next request.
+
+    Malformed arguments are replaced with `"{}"` / `{}` and the call is
+    marked with `_citrine_error` so the dispatch loop can surface a clear
+    error instead of crashing litellm on the next request. Returns a
+    deep-copied list — the input tool_calls are never mutated.
     """
     sanitized = []
     for tc in tool_calls:
@@ -35,11 +49,13 @@ def sanitize_json_arguments(tool_calls: List[dict]) -> List[dict]:
             args_str = tc_copy.get("function", {}).get("arguments", "{}")
             if not isinstance(args_str, str):
                 args_str = json.dumps(args_str)
-            json.loads(args_str)
+            parsed = json.loads(args_str)
+            tc_copy["_parsed_arguments"] = parsed if isinstance(parsed, dict) else {}
         except json.JSONDecodeError:
             if "function" in tc_copy:
                 tc_copy["_citrine_error"] = f"[TOOL ERROR] arguments were not valid JSON: {args_str[:200]}"
                 tc_copy["function"]["arguments"] = "{}"
+            tc_copy["_parsed_arguments"] = {}
         sanitized.append(tc_copy)
     return sanitized
 

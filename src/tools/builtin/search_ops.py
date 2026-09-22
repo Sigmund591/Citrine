@@ -104,12 +104,9 @@ async def load_skill(
 
         try:
             content = skill_file.read_text(encoding="utf-8")
-            import re
+            from src.core import workspace_manifest
 
-            tools_list: list[str] = []
-            match = re.search(r"allowed-tools:\s*(.+)", content)
-            if match:
-                tools_list = re.findall(r"[\w_-]+", match.group(1))
+            tools_list = workspace_manifest.parse_skill_allowed_tools(content)
 
             # Unlock tools directly — this is the single authority for runtime tool
             # unlocking. The registry records these as unlock events, which the agent

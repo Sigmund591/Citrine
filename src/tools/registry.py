@@ -296,25 +296,21 @@ class ToolRegistry:
 
         return all_tools
 
-    async def dispatch(self, name: str, raw_args: dict | str) -> str:
+    async def dispatch(self, name: str, args: dict) -> str:
         """Dispatch a tool invocation.
 
         Checks native tools in O(1) time first, then falls back to MCP providers.
+        Expects `args` as an already-parsed dict — JSON deserialization happens
+        exactly once, in `tool_parser.sanitize_json_arguments`, before dispatch
+        is ever called. This is not a public JSON-accepting entry point.
         """
-        if isinstance(raw_args, str):
-            import json
-
-            try:
-                raw_args = json.loads(raw_args) if raw_args else {}
-            except json.JSONDecodeError as e:
-                return f"[TOOL ERROR] Invalid JSON arguments: {e}"
-        if not isinstance(raw_args, dict):
-            raw_args = {}
+        if not isinstance(args, dict):
+            args = {}
 
         # 1. O(1) lookup for native tools
         if name in self._native_tools:
             try:
-                return await self.call_tool(name, raw_args)
+                return await self.call_tool(name, args)
             except Exception as e:
                 return f"[ERROR] Execution failed: {e}"
 
@@ -322,7 +318,7 @@ class ToolRegistry:
         for provider in self._mcp_providers:
             if name in provider.tool_names:
                 try:
-                    return await provider.execute(name, raw_args)
+                    return await provider.execute(name, args)
                 except Exception as e:
                     return f"[ERROR] Execution failed: {e}"
 

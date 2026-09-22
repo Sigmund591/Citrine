@@ -95,12 +95,15 @@ class WorkspaceManager:
                 items = sorted(
                     list(directory.iterdir()), key=lambda x: (not x.is_dir(), x.name)
                 )
+                # AGENTS.md is intentionally NOT excluded here: the agent must be
+                # able to discover the file exists via this tree before it can read
+                # it. file_ops.py's _is_read_only guard already protects it from
+                # writes — that guard alone is sufficient to keep it safe.
                 filtered = [
                     item
                     for item in items
-                    if item.name not in ignore_dirs 
+                    if item.name not in ignore_dirs
                     and not item.name.startswith(".")
-                    and item.name.lower() != "agents.md"
                 ]
             except PermissionError:
                 return

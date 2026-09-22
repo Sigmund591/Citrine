@@ -66,3 +66,45 @@ def truncate_head(
     if len(text) <= max_chars:
         return text
     return text[:max_chars] + suffix
+
+
+def truncate_lines_middle(lines: list[str], max_chars: int) -> str:
+    """Slice the middle out of a list of pre-formatted lines, keeping ~45% of
+    `max_chars` from the head and ~45% from the tail (the remaining ~10% is
+    reserved for the `<system_notice>` stub), then join them back into one
+    string.
+
+    Unlike `truncate_output`'s raw character split, this respects line
+    boundaries — required when each line carries positional metadata (e.g.
+    `read_file`'s `NNNN | ` line-number prefixes) that a mid-line cut would
+    corrupt. This is the single authority for that 45/45 split: both
+    `read_file` and (where applicable) other line-oriented tools call this
+    instead of reimplementing their own top/bottom accumulation loop.
+    """
+    total_chars = sum(len(line) for line in lines)
+    if total_chars <= max_chars:
+        return "".join(lines)
+
+    half_budget = int(max_chars * 0.45)
+
+    top_lines: list[str] = []
+    top_chars = 0
+    for line in lines:
+        if top_chars + len(line) > half_budget:
+            break
+        top_lines.append(line)
+        top_chars += len(line)
+
+    bottom_lines: list[str] = []
+    bottom_chars = 0
+    for line in reversed(lines):
+        if bottom_chars + len(line) > half_budget:
+            break
+        bottom_lines.insert(0, line)
+        bottom_chars += len(line)
+
+    hidden_count = len(lines) - len(top_lines) - len(bottom_lines)
+
+    stub = f"\n<system_notice>\n[... {hidden_count} LINES TRUNCATED ...]\n</system_notice>\n\n"
+
+    return "".join(top_lines) + stub + "".join(bottom_lines)

@@ -21,9 +21,10 @@ def _wm_path() -> Path | None:
         ex = get_executor()
     except Exception:
         return None
-    if not hasattr(ex, "workspace_root") or not getattr(ex, "session_id", None):
+    session_dir = ex.get_session_dir() if hasattr(ex, "get_session_dir") else None
+    if session_dir is None:
         return None
-    p = ex.workspace_root / ".citrine" / "sessions" / ex.session_id / "working_memory.md"
+    p = session_dir / "working_memory.md"
     p.parent.mkdir(parents=True, exist_ok=True)
     return p
 

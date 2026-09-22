@@ -548,7 +548,7 @@ class WebSession:
                     except Exception as e:
                         logger.error("Failed to load chat_history.json for session %s: %s", self.session_id, e)
 
-        self.tool_executor.bind_session(self.session_id)
+        self.tool_executor.bind_session(self.session_id, self.scribe)
 
         self.agent = ReActAgent(
             self.kernel,

@@ -213,3 +213,64 @@ def test_resolve_target_tools():
     assert agent._resolve_target({"old_text": "prefers tabs"}, tool_name="remove_user_profile_fact") == "'prefers tabs'"
     # grep
     assert agent._resolve_target({"pattern": "def run", "path": "src/"}, tool_name="grep") == "'def run' in src/"
+
+
+@pytest.mark.asyncio
+async def test_persisted_tool_calls_keep_string_arguments_no_internal_leak():
+    """The tool_calls persisted to session_log (replayed to the LLM as
+    conversation history on the next turn) must keep `function.arguments`
+    as a JSON string and must never carry internal-only markers like
+    `_parsed_arguments` / `_citrine_error` — the OpenAI-style tool-calling
+    schema litellm normalizes every provider to doesn't tolerate unknown
+    keys or a non-string `arguments` field there.
+
+    sanitize_json_arguments() parses arguments once into `_parsed_arguments`
+    for internal dispatch use, but _dispatch_tool_calls must persist a
+    wire-clean copy, not the enriched one it iterates over.
+    """
+    agent = _make_agent()
+    agent.scribe.archive_if_large = AsyncMock(side_effect=lambda name, result, *_: result)
+    agent.tool_registry.dispatch = AsyncMock(return_value="ok")
+    agent.tool_registry.drain_unlock_events.return_value = []
+
+    session_log = SessionLog()
+    budget = TurnBudget(soft_limit=10, hard_limit=15)
+    stagnation = StagnationDetector()
+
+    tool_calls = [
+        {
+            "id": "call_1",
+            "type": "function",
+            "function": {"name": "read_file", "arguments": json.dumps({"path": "README.md"})},
+        }
+    ]
+
+    await agent._dispatch_tool_calls(
+        session_log=session_log,
+        tool_calls=tool_calls,
+        clean_text="",
+        budget=budget,
+        stagnation=stagnation,
+        iteration=0,
+        timestamp=TS,
+        current_turn=1,
+        turn_id="turn-1",
+    )
+
+    # dispatch() itself gets the pre-parsed dict (SSOT working)
+    agent.tool_registry.dispatch.assert_called_once_with("read_file", {"path": "README.md"})
+
+    # What actually gets persisted (and replayed to the LLM) stays clean
+    assistant_event = session_log.events[0]
+    persisted_tc = assistant_event.tool_calls[0]
+    assert isinstance(persisted_tc["function"]["arguments"], str)
+    assert json.loads(persisted_tc["function"]["arguments"]) == {"path": "README.md"}
+    assert "_parsed_arguments" not in persisted_tc
+    assert "_citrine_error" not in persisted_tc
+
+    # And the full request projection sent to litellm has no leaked keys either
+    request = session_log.to_request("sys", 8192, 2048)
+    for msg in request:
+        for tc in msg.get("tool_calls") or []:
+            assert isinstance(tc["function"]["arguments"], str)
+            assert not any(k.startswith("_") for k in tc)

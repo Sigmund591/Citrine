@@ -69,9 +69,10 @@ async def test_gated_tool_approved_executes_normally():
     )
     ui.wait_for_approval.assert_called_once_with("call_bash_1")
 
-    # 2. Tool was dispatched
+    # 2. Tool was dispatched with the already-parsed args dict (arguments are
+    # parsed exactly once per dispatch, not re-parsed at each consumer)
     tool_registry.dispatch.assert_called_once_with(
-        "run_bash_command", json.dumps({"command": "ls -la"})
+        "run_bash_command", {"command": "ls -la"}
     )
 
     # 3. Output was written to session_log
@@ -177,9 +178,9 @@ async def test_nongated_tool_executes_without_approval():
     ui.request_tool_approval.assert_not_called()
     ui.wait_for_approval.assert_not_called()
 
-    # Tool executed directly
+    # Tool executed directly with the already-parsed args dict
     tool_registry.dispatch.assert_called_once_with(
-        "read_file", json.dumps({"file_path": "README.md"})
+        "read_file", {"file_path": "README.md"}
     )
 
 
@@ -221,6 +222,6 @@ async def test_python_snippet_gated_and_approved():
         "call_py_1", "run_python_snippet", "print(42)", {"code": "print(42)"}
     )
     tool_registry.dispatch.assert_called_once_with(
-        "run_python_snippet", json.dumps({"code": "print(42)"})
+        "run_python_snippet", {"code": "print(42)"}
     )
 
