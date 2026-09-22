@@ -4,15 +4,41 @@
 
 from __future__ import annotations
 
+import contextvars
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Generator
 
 from src.tools.code_intelligence import ASTManager
 
 # Module-level singleton: exactly one workspace context per process.
-# Module globals are visible from worker threads (unlike ContextVars),
-# so no propagation is needed in main.py's @work(thread=True) worker.
 _executor: WorkspaceContext | None = None
+
+_UNSET = object()
+_active_session_id: contextvars.ContextVar[Any] = contextvars.ContextVar(
+    "active_session_id", default=_UNSET
+)
+_active_scribe: contextvars.ContextVar[Any] = contextvars.ContextVar(
+    "active_scribe", default=_UNSET
+)
+
+
+@contextmanager
+def session_scope(session_id: str | None, scribe: Any = None) -> Generator[None, None, None]:
+    """Context manager setting the active session_id and scribe for the current context.
+
+    Automatically scopes session state to the calling async task and propagates
+    to worker threads spawned via `asyncio.to_thread()`. This isolates concurrent
+    sessions (e.g. multi-client Web UI or parallel tasks) from cross-talk when
+    tools query `WorkspaceContext.get_session_dir()` or `WorkspaceContext.session_id`.
+    """
+    tok_sid = _active_session_id.set(session_id)
+    tok_sc = _active_scribe.set(scribe)
+    try:
+        yield
+    finally:
+        _active_session_id.reset(tok_sid)
+        _active_scribe.reset(tok_sc)
 
 
 def get_executor() -> WorkspaceContext:
@@ -31,17 +57,43 @@ class WorkspaceContext:
     def __init__(self, workspace_root: str | Path, install_dir: str | Path):
         self.workspace_root = Path(workspace_root).resolve()
         self.install_dir = Path(install_dir).resolve()
-        self.session_id: str | None = None
+        self._fallback_session_id: str | None = None
         # Bound alongside session_id via bind_session() — see get_session_dir().
-        self._scribe: Any = None
+        self._fallback_scribe: Any = None
 
         self.ast_manager = ASTManager(self.workspace_root)
 
         global _executor
         _executor = self
 
+    @property
+    def session_id(self) -> str | None:
+        scoped = _active_session_id.get()
+        if scoped is not _UNSET:
+            return scoped
+        return self._fallback_session_id
+
+    @session_id.setter
+    def session_id(self, value: str | None) -> None:
+        self._fallback_session_id = value
+        if _active_session_id.get() is not _UNSET:
+            _active_session_id.set(value)
+
+    @property
+    def _scribe(self) -> Any:
+        scoped = _active_scribe.get()
+        if scoped is not _UNSET:
+            return scoped
+        return self._fallback_scribe
+
+    @_scribe.setter
+    def _scribe(self, value: Any) -> None:
+        self._fallback_scribe = value
+        if _active_scribe.get() is not _UNSET:
+            _active_scribe.set(value)
+
     def bind_session(self, session_id: str, scribe: Any = None) -> None:
-        """Single mutation point for session_id (and the active MemoryScribe).
+        """Single mutation point for fallback session_id (and the active MemoryScribe).
 
         All callers that need to (re)point this executor at a session —
         `main.py` (mount / home reset), `SessionController.load_session`,
@@ -69,13 +121,15 @@ class WorkspaceContext:
         Falls back to recomputing the same formula only when no scribe has
         been bound (e.g. a WorkspaceContext used standalone in tests).
         """
-        if self._scribe is not None:
-            scribe_dir = getattr(self._scribe, "session_dir", None)
+        scribe = self._scribe
+        if scribe is not None:
+            scribe_dir = getattr(scribe, "session_dir", None)
             if scribe_dir is not None:
                 return Path(scribe_dir)
-        if not self.session_id:
+        sid = self.session_id
+        if not sid:
             return None
-        return self.workspace_root / ".citrine" / "sessions" / self.session_id
+        return self.workspace_root / ".citrine" / "sessions" / sid
 
     def get_path_hint(self, path: str) -> str:
         """Generate a hint when a path looks like it has a redundant prefix."""

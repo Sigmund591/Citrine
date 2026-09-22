@@ -519,9 +519,12 @@ class WebSession:
 
     async def initialize(self) -> None:
         """Async initialisation — must be called after __init__."""
-        from src.tools.tool_executor import registry, ToolExecutor
+        from src.tools.tool_executor import registry, ToolExecutor, get_executor
 
-        self.tool_executor = ToolExecutor(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
+        try:
+            self.tool_executor = get_executor()
+        except RuntimeError:
+            self.tool_executor = ToolExecutor(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
         self.tool_registry = registry
         self.tool_registry.discover_builtin_tools()
 

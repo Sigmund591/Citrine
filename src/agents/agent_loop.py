@@ -22,6 +22,7 @@ from src.kernel.kernel_adapter import KernelAdapter  # noqa: E402
 from src.core.schemas import KernelRequest  # noqa: E402
 from src.core.telemetry import TelemetryEmitter  # noqa: E402
 from src.tools.tool_executor import registry  # noqa: E402
+from src.tools.workspace_context import session_scope  # noqa: E402
 from src.utils import llm_utils  # noqa: E402
 from src.core import config  # noqa: E402
 from src.memory.memory_scribe import MemoryScribe  # noqa: E402
@@ -344,49 +345,51 @@ class ReActAgent:
         install_dir: Path,
         active_mode: str = "agent",
     ) -> None:
-        last = session_log.events[-1] if session_log.events else None
-        user_goal = last.content if last else "Chat"
+        sid = getattr(self.scribe, "session_id", None) if self.scribe else None
+        with session_scope(sid, self.scribe):
+            last = session_log.events[-1] if session_log.events else None
+            user_goal = last.content if last else "Chat"
 
-        setup = await bootstrap_turn(
-            self.scribe,
-            self.tool_registry,
-            session_log,
-            prompt_builder,
-            user_goal,
-            workspace_root=workspace_root,
-            install_dir=install_dir,
-            session_id=self.scribe.session_id,
-            active_mode=active_mode,
-            ui=self.ui,
-        )
-
-        self.output_folder = str(setup.turn_dir / "Artifacts")
-
-        telemetry = TelemetryEmitter(setup.turn_id, str(setup.turn_dir))
-        telemetry.emit("TURN_START", user_goal=user_goal, mode="execution")
-        await self.scribe.log_raw_request(user_goal, turn_count)
-
-        self.ui.set_turn(setup.turn_id, "")
-
-        try:
-            await self.run_loop(
-                setup.turn_id,
-                setup.turn_dir,
-                user_goal,
-                telemetry,
+            setup = await bootstrap_turn(
+                self.scribe,
+                self.tool_registry,
                 session_log,
-                setup.system_content,
+                prompt_builder,
+                user_goal,
+                workspace_root=workspace_root,
+                install_dir=install_dir,
+                session_id=sid,
                 active_mode=active_mode,
+                ui=self.ui,
             )
-        finally:
-            # Finalize turn (single write at turn end instead of per-tool-call)
-            await self.scribe.write_turn(setup.turn_dir, setup.turn_id, user_goal, session_log)
-            if hasattr(self.scribe, "rebuild_index"):
-                try:
-                    await asyncio.to_thread(self.scribe.rebuild_index)
-                except Exception as e:
-                    logger.debug("Turn-end memory index rebuild failed: %s", e)
-            telemetry.emit("TURN_END")
+
+            self.output_folder = str(setup.turn_dir / "Artifacts")
+
+            telemetry = TelemetryEmitter(setup.turn_id, str(setup.turn_dir))
+            telemetry.emit("TURN_START", user_goal=user_goal, mode="execution")
+            await self.scribe.log_raw_request(user_goal, turn_count)
+
+            self.ui.set_turn(setup.turn_id, "")
+
+            try:
+                await self.run_loop(
+                    setup.turn_id,
+                    setup.turn_dir,
+                    user_goal,
+                    telemetry,
+                    session_log,
+                    setup.system_content,
+                    active_mode=active_mode,
+                )
+            finally:
+                # Finalize turn (single write at turn end instead of per-tool-call)
+                await self.scribe.write_turn(setup.turn_dir, setup.turn_id, user_goal, session_log)
+                if hasattr(self.scribe, "rebuild_index"):
+                    try:
+                        await asyncio.to_thread(self.scribe.rebuild_index)
+                    except Exception as e:
+                        logger.debug("Turn-end memory index rebuild failed: %s", e)
+                telemetry.emit("TURN_END")
 
 
 

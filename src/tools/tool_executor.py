@@ -17,6 +17,7 @@ from src.tools.workspace_context import (
     ToolExecutor,
     get_executor,
     get_workspace_context,
+    session_scope,
 )
 
 __all__ = [
@@ -30,4 +31,5 @@ __all__ = [
     "ToolExecutor",
     "get_executor",
     "get_workspace_context",
+    "session_scope",
 ]
