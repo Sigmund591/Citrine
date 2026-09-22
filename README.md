@@ -350,6 +350,7 @@ Each subsystem has its own deep-dive document in `docs/`:
 | [Web Architecture](docs/WEB_ARCHITECTURE.md) | FastAPI WebSocket bridge, React SPA, Radix collapsibles, dynamic multi-theme engine (Alchemical & Developer palettes), event protocol |
 | [TTS Conventions](docs/TTS_CONVENTIONS.md) | Kokoro TTS — three-thread architecture, 19-stage normalization pipeline, pronunciation overrides, streaming integration, interrupt mechanism |
 | [STT Engine](docs/STT_ENGINE.md) | Whisper Speech-to-Text integration — real-time transcription, daemon process isolation |
+| [Performance Audit](docs/PERFORMANCE_AUDIT.md) | Whole-codebase performance audit — circular import checks, startup profiling, string optimizations, and diagnostic benchmark scripts |
 
 ---
 *Citrine is an active prototype. Treat paths, commands, and requirements as rapidly evolving.*

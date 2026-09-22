@@ -124,31 +124,28 @@ class MemoryScribe:
                             title = ""
                             if meta.get("title"):
                                 title = str(meta["title"]).strip()
-                            if not title:
-                                # Fallback: scan body for first markdown header
-                                search_text = body if body else content
-                                for line in search_text.splitlines():
-                                    trimmed = line.strip()
-                                    if trimmed.startswith("#"):
-                                        title = trimmed.lstrip("# ").strip()
-                                        break
-                            if not title:
-                                title = f.stem.replace("_", " ").title()
 
                             # 2. Determine Summary/Description
                             summary = ""
                             if meta.get("description"):
                                 summary = str(meta["description"]).strip()
-                            if not summary:
-                                # Fallback: scan body for first non-heading, non-separator line
+
+                            # 3. Single-pass fallback scan for title and summary
+                            if not title or not summary:
                                 search_text = body if body else content
-                                for cl in search_text.splitlines():
-                                    cl = cl.strip()
-                                    if cl and not cl.startswith("#") and not cl.startswith("---"):
+                                for line in search_text.splitlines():
+                                    trimmed = line.strip()
+                                    if not title and trimmed.startswith("#"):
+                                        title = trimmed.lstrip("# ").strip()
+                                    elif not summary and trimmed and not trimmed.startswith("#") and not trimmed.startswith("---"):
                                         summary = llm_utils.truncate_head(
-                                            cl, 120, suffix=""
+                                            trimmed, 120, suffix=""
                                         )  # Cap at 120 chars
+                                    if title and summary:
                                         break
+
+                            if not title:
+                                title = f.stem.replace("_", " ").title()
 
                             # 3. Format Entry (Option A: OKF Type badge + Title + Description + Tags)
                             concept_type = meta.get("type")

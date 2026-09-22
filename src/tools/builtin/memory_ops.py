@@ -104,12 +104,12 @@ async def list_past_sessions(
                 return "[SYSTEM NOTICE] No previous sessions found."
 
             recent_sessions = session_dirs[-limit:]
-            output = f"--- Past Sessions (Most Recent {len(recent_sessions)}) ---\n"
+            output_parts = [f"--- Past Sessions (Most Recent {len(recent_sessions)}) ---\n"]
             for d in reversed(recent_sessions):
                 turn_cnt, prompt_title = _get_session_summary(d)
                 turn_label = f"{turn_cnt} turn" if turn_cnt == 1 else f"{turn_cnt} turns"
-                output += f"- {d.name} ({turn_label}): \"{prompt_title}\"\n"
-            return output
+                output_parts.append(f"- {d.name} ({turn_label}): \"{prompt_title}\"\n")
+            return "".join(output_parts)
 
         return await asyncio.to_thread(_blocking_io)
     except Exception as e:
@@ -152,7 +152,7 @@ async def read_past_session(
                 target_session = sessions_dir / session_id
                 if not target_session.exists() or not target_session.is_dir():
                     return f"[ERROR] Session '{session_id}' not found."
-                output = f"--- Previous Session: {target_session.name} ---\n\n"
+                output_parts = [f"--- Previous Session: {target_session.name} ---\n\n"]
             else:
                 past_sessions_count = len(session_dirs)
                 if past_sessions_count < 1:
@@ -165,12 +165,12 @@ async def read_past_session(
                     return f"[SYSTEM NOTICE] Cannot go back {offset} sessions. Only {past_sessions_count} past session(s) available."
 
                 target_session = session_dirs[-offset]
-                output = f"--- Previous Session: {target_session.name} (Offset: {offset}) ---\n\n"
+                output_parts = [f"--- Previous Session: {target_session.name} (Offset: {offset}) ---\n\n"]
 
             # Look for plan
             plan_file = target_session / "plan.md"
             if plan_file.exists():
-                output += (
+                output_parts.append(
                     f"--- Plan ---\n{plan_file.read_text(encoding='utf-8')}\n\n"
                 )
 
@@ -179,13 +179,13 @@ async def read_past_session(
             if turns_dir.exists():
                 turn_subdirs = sorted([d for d in turns_dir.iterdir() if d.is_dir()], key=lambda x: x.name)
                 if turn_subdirs:
-                    output += "--- Session Conversational History ---\n"
+                    output_parts.append("--- Session Conversational History ---\n")
                     for idx, turn_sub in enumerate(turn_subdirs, start=1):
                         turn_md = turn_sub / "turn.md"
                         if turn_md.exists():
                             try:
                                 turn_text = turn_md.read_text(encoding="utf-8").strip()
-                                output += f"\n--- [Turn {idx}] ---\n{turn_text}\n"
+                                output_parts.append(f"\n--- [Turn {idx}] ---\n{turn_text}\n")
                             except Exception:
                                 pass
                         else:
@@ -201,7 +201,7 @@ async def read_past_session(
                                         content = ev.get("content", "")
                                         if role and content:
                                             turn_lines.append(f"[{role.capitalize()}]: {content}")
-                                    output += "\n".join(turn_lines) + "\n"
+                                    output_parts.append("\n".join(turn_lines) + "\n")
                                 except Exception:
                                     pass
 
@@ -209,13 +209,14 @@ async def read_past_session(
             if turns_dir.exists():
                 artifacts = sorted([f for f in turns_dir.rglob("Artifacts/*") if f.is_file()])
                 if artifacts:
-                    output += "\n--- Session Output Artifacts ---\n"
+                    output_parts.append("\n--- Session Output Artifacts ---\n")
                     for art in artifacts:
-                        output += (
+                        output_parts.append(
                             f"- Artifact [{art.name}]: {len(art.read_bytes())} bytes ({art.relative_to(target_session)})\n"
                         )
 
             # Budget truncation
+            output = "".join(output_parts)
             budget_chars = int(citrine_config.get("agent.max_tool_result_chars", 12000))
             if len(output) > budget_chars:
                 output = llm_utils.truncate_head(

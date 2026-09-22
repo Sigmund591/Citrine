@@ -85,19 +85,18 @@ class PromptBuilder:
         local_citrine = workspace_root / ".citrine"
 
         # 1. Identity (Primacy) — always loaded first.
-        system_content = self._read_optional(global_prompts / "identity.md")
+        identity = self._read_optional(global_prompts / "identity.md")
         if session_id:
-            system_content = system_content.replace("[session_id]", session_id)
-
+            identity = identity.replace("[session_id]", session_id)
 
         # 2. Stable Context (Cache-Aware) - Invariants and protocols
-        
         if required_context is None:
             required_context = []
 
+        system_parts = [identity]
         for file_name in required_context:
-            system_content += self._read_optional(
-                global_prompts / file_name, tag_name=file_name
+            system_parts.append(
+                self._read_optional(global_prompts / file_name, tag_name=file_name)
             )
 
         config = self._read_config(global_prompts / "os_prompts_config.yaml")
@@ -110,21 +109,20 @@ class PromptBuilder:
             criteria_content = (
                 self._DEFAULT_SUCCESS_CRITERIA_CHAT if active_mode == "chat" else self._DEFAULT_SUCCESS_CRITERIA
             )
-        system_content += criteria_content
+        system_parts.append(criteria_content)
 
         # 3. Volatile Context (Cache-Aware) - frequently changing state goes LAST
         if active_mode != "chat":
-            system_content += self._read_optional(
-                local_citrine / "FILE_TREE.md", tag_name="FILE_TREE.md"
+            system_parts.append(
+                self._read_optional(local_citrine / "FILE_TREE.md", tag_name="FILE_TREE.md")
             )
-        system_content += self._read_optional(
-            local_citrine / "memory" / "MEMORY.md", tag_name="MEMORY.md"
+        system_parts.append(
+            self._read_optional(local_citrine / "memory" / "MEMORY.md", tag_name="MEMORY.md")
         )
-        system_content += self._read_optional(
-            global_memory / "USER.md", tag_name="USER.md"
+        system_parts.append(
+            self._read_optional(global_memory / "USER.md", tag_name="USER.md")
         )
 
-        
         # Dynamic environment anchor (Time, Turn, State, Git, Tokens) at the very tail end
         env_content = ""
         if isinstance(environment, str):
@@ -140,11 +138,11 @@ class PromptBuilder:
                 env_content = legacy_yaml
 
         if env_content:
-            system_content += f"\n\n<environment>\n{env_content}\n</environment>\n\n"
+            system_parts.append(f"\n\n<environment>\n{env_content}\n</environment>\n\n")
 
         if active_mode in ("chat", "plan"):
             mode_block = config.get(f"mode_{active_mode}", "").strip()
             if mode_block:
-                system_content += "\n\n" + mode_block
+                system_parts.append("\n\n" + mode_block)
 
-        return system_content
+        return "".join(system_parts)

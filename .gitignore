@@ -31,7 +31,6 @@ modelfiles/*.gguf
 
 #Development
 test-app/*
-scripts/
 scratch/
 citrine.prof
 profile_runner.py
