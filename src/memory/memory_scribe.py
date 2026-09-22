@@ -7,14 +7,15 @@
 import asyncio
 import os
 import uuid
-from pathlib import Path
 from datetime import datetime
-from typing import Optional, Any
+from pathlib import Path
+from typing import Any, Optional
+
+import orjson
+import yaml
+
 from src.memory.database import DatabaseManager
 from src.utils import llm_utils
-
-
-import yaml
 
 
 class MemoryScribe:
@@ -287,10 +288,9 @@ class MemoryScribe:
             def _write_files():
                 file_path.write_text("\n".join(lines), encoding="utf-8")
                 if session_log:
-                    import json
                     json_path = turn_dir / "chat_history.json"
-                    json_path.write_text(
-                        json.dumps(session_log.to_disk(), indent=2), encoding="utf-8"
+                    json_path.write_bytes(
+                        orjson.dumps(session_log.to_disk(), option=orjson.OPT_INDENT_2)
                     )
             await asyncio.to_thread(_write_files)
         except OSError as e:
@@ -394,7 +394,6 @@ class MemoryScribe:
     async def log_raw_response(self, raw_text: str, current_turn: int, tool_calls: Optional[list] = None) -> None:
         """Appends the model response to session_raw.log in a background thread."""
         def _write():
-            import json
             raw_log_file = self.session_dir / "session_raw.log"
             timestamp_now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             with open(raw_log_file, "a", encoding="utf-8") as f:
@@ -403,7 +402,7 @@ class MemoryScribe:
                 )
                 f.write(raw_text)
                 if tool_calls:
-                    f.write(f"\n[Tool Calls: {json.dumps(tool_calls)}]\n")
+                    f.write(f"\n[Tool Calls: {orjson.dumps(tool_calls, default=str).decode()}]\n")
 
         try:
             await asyncio.to_thread(_write)

@@ -110,8 +110,9 @@ def truncate_lines_middle(
     for line in reversed(lines):
         if bottom_chars + len(line) > half_budget:
             break
-        bottom_lines.insert(0, line)
+        bottom_lines.append(line)
         bottom_chars += len(line)
+    bottom_lines.reverse()
 
     hidden_count = len(lines) - len(top_lines) - len(bottom_lines)
 

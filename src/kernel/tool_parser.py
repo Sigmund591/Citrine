@@ -12,12 +12,13 @@
 #    wrappers (`<tool_call>`, `<invoke>`, etc.) or embed tool calls inside thinking blocks (`<think>`).
 
 import copy
-import re
 import json
+import re
 import uuid
 import xml.etree.ElementTree as ET
-from typing import Optional, Tuple, List
+from typing import List, Optional, Tuple
 
+import orjson
 
 _RE_TOOL_PATTERN = re.compile(
     r"(```.*?```|`.*?`)|<([a-zA-Z0-9_]+)([^>]*)>\s*(.*?)\s*</\2>",
@@ -66,10 +67,10 @@ def sanitize_json_arguments(tool_calls: List[dict]) -> List[dict]:
         try:
             args_str = tc_copy.get("function", {}).get("arguments", "{}")
             if not isinstance(args_str, str):
-                args_str = json.dumps(args_str)
-            parsed = json.loads(args_str)
+                args_str = orjson.dumps(args_str, default=str).decode()
+            parsed = orjson.loads(args_str)
             tc_copy["_parsed_arguments"] = parsed if isinstance(parsed, dict) else {}
-        except json.JSONDecodeError:
+        except (orjson.JSONDecodeError, json.JSONDecodeError):
             if "function" in tc_copy:
                 tc_copy["_citrine_error"] = f"[TOOL ERROR] arguments were not valid JSON: {args_str[:200]}"
                 tc_copy["function"]["arguments"] = "{}"
@@ -144,7 +145,7 @@ def extract_xml_tools(
                             name = "final_answer"
                             if inner_content.startswith("{") and inner_content.endswith("}"):
                                 try:
-                                    payload = json.loads(inner_content)
+                                    payload = orjson.loads(inner_content)
                                     if isinstance(payload, dict):
                                         if "content" in payload or "next_steps" in payload:
                                             arguments = payload
@@ -152,7 +153,7 @@ def extract_xml_tools(
                                             arguments = payload["arguments"]
                                         else:
                                             arguments = payload
-                                except json.JSONDecodeError:
+                                except (orjson.JSONDecodeError, json.JSONDecodeError):
                                     arguments = {"content": inner_content}
                             else:
                                 arguments = {"content": inner_content}
@@ -160,7 +161,7 @@ def extract_xml_tools(
                             # 1. Try parsing as pure JSON
                             if inner_content.startswith("{") and inner_content.endswith("}"):
                                 try:
-                                    payload = json.loads(inner_content)
+                                    payload = orjson.loads(inner_content)
                                     name = payload.get("name")
                                     arguments = payload.get("arguments", {})
                                     
@@ -168,7 +169,7 @@ def extract_xml_tools(
                                     if not name and "action" in payload:
                                         name = payload.get("action")
                                         arguments = {k: v for k, v in payload.items() if k != "action"}
-                                except json.JSONDecodeError:
+                                except (orjson.JSONDecodeError, json.JSONDecodeError):
                                     pass
                     
                         # 2. Mythos/Hermes format: <function=name> ... </function>
@@ -202,8 +203,8 @@ def extract_xml_tools(
                                 
                                     if args_text.startswith("{") and args_text.endswith("}"):
                                         try:
-                                            arguments = json.loads(args_text)
-                                        except json.JSONDecodeError:
+                                            arguments = orjson.loads(args_text)
+                                        except (orjson.JSONDecodeError, json.JSONDecodeError):
                                             arguments = args_text
                                     elif len(args_node) > 0:
                                         arguments = {child.tag: (child.text or "").strip() for child in args_node}
@@ -218,7 +219,7 @@ def extract_xml_tools(
                             "type": "function",
                             "function": {
                                 "name": name,
-                                "arguments": json.dumps(arguments) if not isinstance(arguments, str) else arguments
+                                "arguments": orjson.dumps(arguments, default=str).decode() if not isinstance(arguments, str) else arguments
                             }
                         }
                         tool_calls.append(tc)

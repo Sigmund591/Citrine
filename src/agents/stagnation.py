@@ -3,22 +3,25 @@
 # Purpose: Stagnant tool-call loop detection.
 #
 
-import json
 import re
+from collections import deque
 from dataclasses import dataclass, field
 from typing import Any, Optional
+
+import orjson
 
 
 def _sig(name: str, args: Any) -> str:
     """Stable string key of (tool_name, args) for repeat-call detection."""
     if isinstance(args, str):
         try:
-            args = json.loads(args) if args else {}
-        except json.JSONDecodeError:
+            args = orjson.loads(args) if args else {}
+        except Exception:
             args = {"_raw": args}
     if not isinstance(args, dict):
         args = {"_value": str(args)}
-    return f"{name}|{json.dumps(args, sort_keys=True, default=str)}"
+    serialized = orjson.dumps(args, option=orjson.OPT_SORT_KEYS, default=str).decode()
+    return f"{name}|{serialized}"
 
 
 @dataclass
@@ -36,9 +39,13 @@ class StagnationDetector:
 
     threshold: int = 2
     window_size: int = 4
-    _recent_sigs: list[list[str]] = field(default_factory=list)
+    _recent_sigs: deque[list[str]] = field(default_factory=deque)
     _repeat_count: int = 0
     _current_sigs: list[str] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if not isinstance(self._recent_sigs, deque) or self._recent_sigs.maxlen != self.window_size:
+            self._recent_sigs = deque(self._recent_sigs, maxlen=self.window_size)
 
     def record_call(self, tool_name: str, args: Any, result: str) -> None:
         """Record a (name, args, result) signature for the current iteration."""
@@ -56,8 +63,6 @@ class StagnationDetector:
             self._repeat_count = 0
 
         self._recent_sigs.append(current_sigs)
-        if len(self._recent_sigs) > self.window_size:
-            self._recent_sigs.pop(0)
 
         if self._repeat_count >= self.threshold:
             warning = (

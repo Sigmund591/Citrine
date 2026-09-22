@@ -5,10 +5,11 @@
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
 import re
+from pathlib import Path
 from typing import Any, Literal, Self, TypedDict
+
+import orjson
 
 from src.core.schemas import TurnEvent
 
@@ -64,7 +65,7 @@ class SessionLog:
         if not path.exists():
             return cls()
 
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = orjson.loads(path.read_bytes())
 
         # If it's a list, it's a v1 chat_history.json
         if isinstance(data, list):
