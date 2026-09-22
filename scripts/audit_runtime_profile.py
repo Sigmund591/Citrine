@@ -29,19 +29,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-# Example: profile reading a past session. Adjust session_id if needed.
+# Example: profile end-to-end Citrine workload.
 CODE = """
 import asyncio
-from src.tools.tool_executor import get_executor, session_scope
-from src.tools.builtin.memory_ops import read_past_session
+from scripts.profile_runner import run_workload
 
-async def main():
-    # This will use whatever workspace the executor is bound to.
-    # If no session exists yet, the tool returns a friendly notice.
-    result = await read_past_session(offset=1)
-    print(result[:500])
-
-asyncio.run(main())
+asyncio.run(run_workload())
 """
 
 
