@@ -22,6 +22,7 @@ sessions/
 snapshot/
 .citrine/prompts/identity.bak
 .citrine/MASTER_INDEX.md
+.citrine/FILE_TREE.md
 .citrine/scratchpad.md
 docs/Transcript.md
 src/citrine.egg-info/

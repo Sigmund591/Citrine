@@ -285,7 +285,8 @@ Murmurs are read from a separate file: `.citrine/murmurs.yaml`. The config secti
 
 | Key | Type | Default | Consumer | Effect |
 | --- | --- | --- | --- | --- |
-| `ignore_dirs` | list | `[.git, node_modules, .citrine, __pycache__, venv, .venv]` | [WorkspaceManager](src/core/workspace.py#L66) | Directories excluded from `FILE_TREE.md` generation. |
+| `ignore_dirs` | list | `[.git, node_modules, .citrine, __pycache__, venv, .venv]` | [WorkspaceManager](src/core/workspace.py#L77) | Directories excluded from `FILE_TREE.md` generation. |
+| `tree_max_depth` | int | `4` | [WorkspaceManager](src/core/workspace.py#L78) | Maximum folder recursion depth for `FILE_TREE.md` generation. |
 
 ---
 

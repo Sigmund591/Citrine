@@ -13,8 +13,8 @@ logger = logging.getLogger("citrine.workspace")
 
 class WorkspaceManager:
     def __init__(self, workspace_root: Path, install_dir: Path):
-        self.root = workspace_root
-        self.install_dir = install_dir
+        self.root = workspace_root.resolve()
+        self.install_dir = install_dir.resolve()
 
     def ensure_critical_system_files(self) -> None:
         """Ported from main.py boilerplate."""
@@ -69,9 +69,6 @@ class WorkspaceManager:
 
     def generate_local_index(self) -> None:
         """Scan local project files and create FILE_TREE.md."""
-        if self.root == self.install_dir:
-            return
-
         citrine_dir = self.root / ".citrine"
         citrine_dir.mkdir(parents=True, exist_ok=True)
         index_path = citrine_dir / "FILE_TREE.md"
