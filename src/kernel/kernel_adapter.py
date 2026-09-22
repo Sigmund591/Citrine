@@ -367,6 +367,8 @@ class KernelAdapter:
                     continue
                 raise Exception(f"LiteLLM Transport Failure: {str(e)}")
 
+        raise Exception("LiteLLM Transport Failure: Max retries exceeded without response")
+
     async def generate_stream(self, request: KernelRequest):
         """
         Yields raw text chunks from the model as they are generated.
