@@ -21,9 +21,12 @@ The codebase is architecturally healthy. No circular imports exist, import bound
 | Regex compilation | High-traffic loop regexes pre-compiled at module scope | ⚡ Fixed |
 | String building in loops | `read_past_session` and prompt builder used `+=` on large outputs | ⚠️ Fixed |
 | Repeated line scans | `rebuild_memory_index` scanned each file twice | 🟡 Fixed |
+| Loop & list anti-patterns | Resolved ruff `PERF401/402` via `list.extend` and comprehensions (0 warnings) | ⚡ Fixed |
+| Automated regression tests | Added `tests/test_performance_regression.py` (throughput, leak, memory, and PERF rules) | ⚡ Added |
+| Workload profiling & flamegraph | Live runner `profile_runner.py` and CPU flamegraph `profile_flamegraph.svg` | ⚡ Added |
 | Nested loops | 36 found; most are bounded AST/context traversals | 🟡 Review |
 
-All listed fixes have been applied and the full test suite passes (332 passed).
+All listed fixes have been applied and the full test suite passes (344 passed).
 
 ---
 
@@ -137,66 +140,118 @@ return "".join(parts)
 
 Merged the two scans into one pass that stops as soon as both values are found.
 
-### 3.3 Remaining heuristic warnings
+### 3.3 Loop and list append anti-patterns (PERF401 / PERF402)
 
-The hotspot scanner still reports 11 `+=` occurrences and 36 nested loops. These were reviewed and are either:
+#### Problem
 
-- Tiny strings (e.g. TTS filter state tracking).
-- List appends misclassified as string concat.
-- Bounded traversals such as AST walking in `src/tools/code_intelligence.py`.
-- Context-range grouping in `src/tools/builtin/file_ops.py`.
+Several modules used iterative `list.append()` inside loops where `list.extend()` or list comprehensions are cleaner, more idiomatic, and avoid repeated attribute lookups and dynamic list resize overhead:
 
-They are not currently problematic, but they are good candidates for profiling if any tool ever feels slow on large inputs.
+- [src/tools/code_intelligence.py](src/tools/code_intelligence.py) and [src/utils/lang_parse.py](src/utils/lang_parse.py) — AST traversals accumulated node symbol outlines item-by-item.
+- [src/kernel/prompt_builder.py](src/kernel/prompt_builder.py) — Multi-section system prompt buffer construction appended individual line lists.
+- [src/tools/registry.py](src/tools/registry.py) — Built LiteLLM tool representations and MCP server definition structures with manual loop appending.
+- [src/core/workspace.py](src/core/workspace.py) — File tree indexing traversed ignored directory components in loop appends.
+
+#### Fix
+
+Refactored AST traversals and prompt assembly to use `list.extend()`, and migrated tool caching loops to direct list comprehensions. Running `ruff check . --select=PERF` now returns **0 warnings** across the entire project.
+
+### 3.4 Remaining heuristic warnings
+
+The heuristic hotspot scanner (`scripts/audit_hotspots.py`) still flags bounded traversals and string checks:
+- Bounded traversals such as AST walking in [src/tools/code_intelligence.py](src/tools/code_intelligence.py).
+- Context-range grouping in [src/tools/builtin/file_ops.py](src/tools/builtin/file_ops.py).
+- Tiny string checks and state trackers in TTS filters.
+
+All `ruff` PERF rules are completely clean, and no quadratic concatenation patterns remain.
 
 ---
 
-## 4. Diagnostic Scripts
+## 4. Diagnostic & Profiling Scripts
 
 All scripts live under [scripts/](../scripts/). They use only the standard library or the project environment.
 
 | Script | Purpose | Command |
 | --- | --- | --- |
+| `profile_runner.py` | Live workload runner simulating end-to-end Citrine core operations | `.venv/bin/python scripts/profile_runner.py` |
+| `audit_runtime_profile.py` | `cProfile` runner driving `profile_runner` | `.venv/bin/python scripts/audit_runtime_profile.py` |
 | `audit_circular_imports.py` | Imports every module in isolation | `.venv/bin/python scripts/audit_circular_imports.py` |
 | `audit_import_times.py` | Ranks modules by import time | `.venv/bin/python scripts/audit_import_times.py` |
 | `audit_hotspots.py` | Heuristic scan for risky loops/imports | `.venv/bin/python scripts/audit_hotspots.py` |
-| `audit_runtime_profile.py` | `cProfile` sample run | `.venv/bin/python scripts/audit_runtime_profile.py` |
 | `audit_memory_profile.py` | `tracemalloc` sample run | `.venv/bin/python scripts/audit_memory_profile.py` |
 | `audit_string_concat_bench.py` | Micro-benchmark: `+=` vs `join` | `.venv/bin/python scripts/audit_string_concat_bench.py` |
 
 ---
 
-## 5. Recommended External Tools
+## 5. Workload Profiling & CPU Flamegraph Analysis
 
-These tools are not required but make recurring audits easier.
+To capture real-world runtime profiles without mock artificialities, [scripts/profile_runner.py](../scripts/profile_runner.py) executes a comprehensive, 7-stage non-mocked workload:
+
+1. **Workspace Indexing:** Initializes [WorkspaceManager](../src/core/workspace.py), generates the spatial file map, and verifies system manifests.
+2. **Tool Discovery & Schema Compilation:** Discovers all built-in tools and compiles JSON Schemas via [ToolRegistry](../src/tools/registry.py).
+3. **Master Prompt Assembly:** Generates full system prompts across `agent`, `chat`, and `plan` modes with [PromptBuilder](../src/kernel/prompt_builder.py).
+4. **Memory Index Rebuilding:** Executes single-pass frontmatter scanning across memory staging directories.
+5. **AST Code Intelligence:** Parses high-complexity modules (`agent_loop.py`, `kernel_adapter.py`, `registry.py`) into structural code outlines.
+6. **Token Estimation Stress Test:** Runs 2,000 evaluations against `README.md` to stress the C-level `str.translate` tokenizer.
+7. **Session Event Serialization:** Generates 100 session turn events and runs [SessionLog](../src/agents/session_log.py) context budget projections.
+
+### CPU Flamegraph ([docs/profile_flamegraph.svg](profile_flamegraph.svg))
+
+A sampling CPU profile captured with `py-spy` over the live workload runner was compiled into [docs/profile_flamegraph.svg](profile_flamegraph.svg):
+
+- **Token estimation (`estimate_tokens`):** Accounts for **85.6%** of CPU sample slices during the 2,000-payload stress test, validating that `str.translate` executes in C without interpreter-level Python overhead.
+- **AST Parsing (`code_intelligence.py`):** Consumes **~2.0%** of samples, reflecting fast AST tree parsing even across large core files.
+- **Memory Indexing (`rebuild_memory_index`):** YAML frontmatter scanning consumes **~0.3%** of samples.
+- **Session Log Serialization (`to_request`):** Consumes **~0.3%** of samples, confirming that turn metadata formatting and token budgeting projections are negligible.
+
+---
+
+## 6. Automated Performance Regression Testing
+
+Citrine integrates automated performance regression guards in [tests/test_performance_regression.py](../tests/test_performance_regression.py):
+
+| Test | Objective | Threshold / Guard |
+| --- | --- | --- |
+| `test_token_estimation_throughput` | Ensures tokenizer speed uses C-level translation | 1,000 evaluations must complete in < 0.15s |
+| `test_no_memory_leak_on_repeated_workloads` | Uses `tracemalloc` across 3 core cycles | Net heap growth must remain < 2.0 MB |
+| `test_peak_memory_ceiling` | Measures peak heap consumption during core operations | Peak memory must remain < 90.0 MB |
+| `test_zero_ruff_perf_regressions` | Executes `ruff check . --select=PERF` via pytest | Enforces strictly 0 PERF anti-pattern warnings |
+
+---
+
+## 7. Recommended External Tools
+
+These tools are not required for development, but enable deeper diagnostic exploration.
 
 | Tool | Use case | Install |
 | --- | --- | --- |
-| **ruff** | Fast linting, including `PERF` anti-patterns | `pip install -e ".[dev]"` |
+| **ruff** | Fast linting, including `PERF` anti-patterns (enforced in pytest) | `pip install -e ".[dev]"` |
 | **import-linter** | Architectural boundary enforcement | already installed via `[dev]` |
-| **memory_profiler** | Line-by-line memory usage | `pip install memory_profiler` |
-| **line_profiler** | Line-by-line CPU usage | `pip install line_profiler` |
-| **py-spy** | Sampling profiler for a running process | `pip install py-spy` |
+| **py-spy** | Sampling profiler for generating SVG flamegraphs | `pip install py-spy` |
+| **memory_profiler** | Line-by-line memory profiling | `pip install memory_profiler` |
+| **line_profiler** | Line-by-line CPU profiling | `pip install line_profiler` |
 
-### Example ruff run
+### Generating a Flamegraph
+
+To capture a fresh CPU flamegraph of the live workload runner using `py-spy`:
 
 ```bash
-.venv/bin/python -m ruff check . --select=E,W,F,PERF
+py-spy record -o docs/profile_flamegraph.svg -- .venv/bin/python scripts/profile_runner.py
 ```
 
 ---
 
-## 6. Verification
+## 8. Verification
 
-After applying the fixes:
+All fixes and regression guards pass cleanly:
 
 ```bash
-.venv/bin/python -m pytest tests/ -q
+PYTHONPATH=. .venv/bin/pytest tests/ -q
 ```
 
 Result:
 
 ```text
-332 passed in 4.53s
+344 passed in 4.85s
 ```
 
 ```bash
@@ -209,11 +264,21 @@ Result:
 Contracts: 3 kept, 0 broken.
 ```
 
+```bash
+.venv/bin/ruff check . --select=PERF
+```
+
+Result:
+
+```text
+All checks passed!
+```
+
 ---
 
-## 7. Recommendations
+## 9. Recommendations
 
-1. **Keep the diagnostic scripts.** Re-run them after any large refactor or dependency upgrade.
-2. **Address the LiteLLM startup cost upstream.** It is the single largest contributor to cold-start time and is outside this repository.
-3. **Profile before optimizing further.** The remaining hotspot warnings are heuristic; use `audit_runtime_profile.py` or `py-spy` on a real slow operation before making more changes.
-4. **Install ruff via `[dev]` extras** and run it in CI to catch performance anti-patterns early.
+1. **Maintain automated regression gates in pytest.** `tests/test_performance_regression.py` catches throughput, memory leak, and loop anti-pattern regressions before commits land.
+2. **Profile with `profile_runner.py` before and after major features.** Use `py-spy` to generate fresh flamegraphs when adding heavy AST or context-processing pipelines.
+3. **Keep the diagnostic scripts.** Re-run them after large dependency upgrades.
+4. **Address the LiteLLM startup cost upstream.** LiteLLM remains the dominant contributor to cold-start import time (~1.33 s).

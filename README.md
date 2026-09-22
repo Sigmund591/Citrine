@@ -250,6 +250,8 @@ Citrine/
 │   ├── CONFIG.md                                  # Detailed reference for Citrine's configuration schema
 │   ├── KERNEL.md                                  # Documentation for the LLM kernel adapter and generation pipeline
 │   ├── MEMORY_SYSTEM.md                           # Explains the session timeline, FTS5 search, and exit-time consolidation
+│   ├── PERFORMANCE_AUDIT.md                       # Comprehensive performance audit, profiling, and regression test guards
+│   ├── profile_flamegraph.svg                     # CPU flamegraph visualization of live core workload
 │   ├── PROMPT_ARCHITECTURE.md                     # Guidelines on system prompt construction and constraints
 │   ├── REACT_LOOP.md                              # Explains the core ReAct agent execution model
 │   ├── STT_ENGINE.md                              # Whisper Speech-to-Text integration — real-time transcription, daemon process isolation
@@ -267,6 +269,14 @@ Citrine/
 │   ├── Modelfile_gemma4_12b_citrine
 │   ├── Modelfile_ornith_9b_citrine
 │   └── Modelfile_qwen35_9b_citrine
+├── scripts/                                       # Diagnostic, auditing, and profiling utilities
+│   ├── audit_circular_imports.py                  # Module-by-module isolated import checker
+│   ├── audit_hotspots.py                          # Heuristic scan for loops and string concats
+│   ├── audit_import_times.py                      # Startup and import latency breakdown
+│   ├── audit_memory_profile.py                    # Tracemalloc memory profiler
+│   ├── audit_runtime_profile.py                   # cProfile runner driving profile_runner
+│   ├── audit_string_concat_bench.py               # Benchmark: string concatenation vs join
+│   └── profile_runner.py                          # Live end-to-end workload runner for CPU/memory profiling
 ├── skills/                                        # Built-in skill playbooks and specialized instructions
 │   ├── creative/
 │   ├── research/
@@ -331,7 +341,9 @@ Citrine/
     ├── tools/
     │   └── conftest.py                            # ToolExecutor test fixture (temp workspace singleton)
     ├── ui/
-    └── web/                                       # WebUIBridge unit tests
+    ├── web/                                       # WebUIBridge unit tests
+    ├── test_architecture.py                       # Architectural layer enforcement
+    └── test_performance_regression.py            # Automated guards: throughput, memory leaks, and ruff PERF
 ```
 
 ## Architecture & Documentation
@@ -350,7 +362,7 @@ Each subsystem has its own deep-dive document in `docs/`:
 | [Web Architecture](docs/WEB_ARCHITECTURE.md) | FastAPI WebSocket bridge, React SPA, Radix collapsibles, dynamic multi-theme engine (Alchemical & Developer palettes), event protocol |
 | [TTS Conventions](docs/TTS_CONVENTIONS.md) | Kokoro TTS — three-thread architecture, 19-stage normalization pipeline, pronunciation overrides, streaming integration, interrupt mechanism |
 | [STT Engine](docs/STT_ENGINE.md) | Whisper Speech-to-Text integration — real-time transcription, daemon process isolation |
-| [Performance Audit](docs/PERFORMANCE_AUDIT.md) | Whole-codebase performance audit — circular import checks, startup profiling, string optimizations, and diagnostic benchmark scripts |
+| [Performance Audit](docs/PERFORMANCE_AUDIT.md) | Whole-codebase performance audit — circular import checks, startup profiling, string optimizations, CPU flamegraphs, and automated regression guards |
 
 ---
 *Citrine is an active prototype. Treat paths, commands, and requirements as rapidly evolving.*

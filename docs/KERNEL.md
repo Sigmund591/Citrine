@@ -497,7 +497,7 @@ Retry delays are calculated adaptively:
 
 ### Stream vs. Non-Stream Execution
 
-- **Non-Streaming (`generate`):** Wraps `litellm.acompletion` in an `attempt in range(max_retries + 1)` loop. Each transient failure logs a warning and awaits `asyncio.sleep(delay)` before retrying.
+- **Non-Streaming (`generate`):** Wraps `litellm.acompletion` in an `attempt in range(max_retries + 1)` loop. Each transient failure logs a warning and awaits `asyncio.sleep(delay)` before retrying. If all retry attempts are exhausted without receiving a valid response, it explicitly raises `Exception("LiteLLM Transport Failure: Max retries exceeded without response")`.
 - **Streaming (`generate_stream`):** Wraps the initial stream handshake in the retry loop. If rate limits occur before any chunks are yielded, the stream waits and retries cleanly. If a connection drops mid-stream after chunks have already been emitted, it immediately raises a `LiteLLM Transport Failure` to protect stream consistency and avoid fragmented re-generations.
 
 Configured via `kernel.max_retries` (default `3`) and `kernel.retry_delay` (default `2.0`) in `.citrine/config.yaml`.
