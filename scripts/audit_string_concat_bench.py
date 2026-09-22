@@ -26,9 +26,7 @@ def concat_loop(n: int) -> str:
 
 
 def concat_join(n: int) -> str:
-    parts = []
-    for i in range(n):
-        parts.append(f"line {i}\n")
+    parts = [f"line {i}\n" for i in range(n)]
     return "".join(parts)
 
 

@@ -140,8 +140,7 @@ class WorkspaceManager:
         known_workspaces.add(str(self.root))
 
         lines = ["# GLOBAL WORKSPACE REGISTRY\n"]
-        for ws in sorted(list(known_workspaces)):
-            lines.append(ws)
+        lines.extend(sorted(known_workspaces))
 
         try:
             master_index_path.write_text("\n".join(lines), encoding="utf-8")

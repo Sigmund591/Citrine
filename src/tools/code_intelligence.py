@@ -248,8 +248,7 @@ class ASTManager:
         imports = []
         for node in tree.body:
             if isinstance(node, ast.Import):
-                for alias in node.names:
-                    imports.append(alias.name)
+                imports.extend(alias.name for alias in node.names)
             elif isinstance(node, ast.ImportFrom):
                 imports.append(f"{node.module} ({len(node.names)} imports)")
 

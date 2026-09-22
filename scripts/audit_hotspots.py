@@ -86,8 +86,10 @@ def audit_file(path: Path) -> list[dict]:
 def main():
     all_findings = []
     for py_file in sorted((ROOT / "src").rglob("*.py")):
-        for finding in audit_file(py_file):
-            all_findings.append({"file": py_file.relative_to(ROOT), **finding})
+        all_findings.extend(
+            {"file": py_file.relative_to(ROOT), **finding}
+            for finding in audit_file(py_file)
+        )
 
     if not all_findings:
         print("No heuristic hotspots detected.")

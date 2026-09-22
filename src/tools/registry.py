@@ -283,16 +283,18 @@ class ToolRegistry:
 
         # 2. MCP tools
         for provider in self._mcp_providers:
-            for t in provider.list_tools():
-                if t.name in active_tools:
-                    all_tools.append({
-                        "type": "function",
-                        "function": {
-                            "name": t.name,
-                            "description": t.description or "",
-                            "parameters": _clean_schema(t.parameters, is_root=True),
-                        },
-                    })
+            all_tools.extend(
+                {
+                    "type": "function",
+                    "function": {
+                        "name": t.name,
+                        "description": t.description or "",
+                        "parameters": _clean_schema(t.parameters, is_root=True),
+                    },
+                }
+                for t in provider.list_tools()
+                if t.name in active_tools
+            )
 
         return all_tools
 

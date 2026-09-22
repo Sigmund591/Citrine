@@ -336,8 +336,7 @@ def extract_definitions(tree: Tree, lang_key: str) -> list[Symbol]:
                 )
                 if kind in CLASS_KINDS:
                     child_container = name
-        for child in reversed(node.children):
-            stack.append((child, child_container))
+        stack.extend((child, child_container) for child in reversed(node.children))
     out.sort(key=lambda s: s.line)
     return out
 
@@ -433,9 +432,11 @@ def extract_heritage(tree: Tree, lang_key: str) -> list[tuple[str, str, int]]:
             if name:
                 for child in node.children:
                     if child.type in _HERITAGE_NODES:
-                        for ident in _walk(child):
-                            if ident.type in ("identifier", "type_identifier"):
-                                out.append((name, _text(ident), node.start_point[0] + 1))
+                        out.extend(
+                            (name, _text(ident), node.start_point[0] + 1)
+                            for ident in _walk(child)
+                            if ident.type in ("identifier", "type_identifier")
+                        )
         # Rust: `impl Trait for Type` is an inheritance-style edge.
         if lang_key == "rust" and node.type == "impl_item":
             trait = node.child_by_field_name("trait")

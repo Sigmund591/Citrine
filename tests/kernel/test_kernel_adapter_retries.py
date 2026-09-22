@@ -81,9 +81,9 @@ async def test_generate_stream_retries_on_rate_limit_with_retry_after(
         patch("src.kernel.kernel_adapter.litellm.acompletion", new=mock_acompletion),
         patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep,
     ):
-        chunks = []
-        async for chunk in kernel_adapter.generate_stream(sample_request):
-            chunks.append(chunk)
+        chunks = [
+            chunk async for chunk in kernel_adapter.generate_stream(sample_request)
+        ]
 
         assert call_count == 2
         mock_sleep.assert_awaited_once_with(1.0)

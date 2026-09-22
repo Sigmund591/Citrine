@@ -28,7 +28,7 @@ async def test_generate_stream_abrupt_disconnect(kernel_adapter):
         chunks = []
         with pytest.raises(Exception, match="LiteLLM Transport Failure: Remote end closed connection without response"):
             async for chunk in stream_gen:
-                chunks.append(chunk)
+                chunks.append(chunk)  # noqa: PERF401
         
         assert len(chunks) in (1, 2)
         assert chunks[-1][0] == "agent"

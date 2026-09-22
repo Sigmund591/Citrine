@@ -94,10 +94,10 @@ class PromptBuilder:
             required_context = []
 
         system_parts = [identity]
-        for file_name in required_context:
-            system_parts.append(
-                self._read_optional(global_prompts / file_name, tag_name=file_name)
-            )
+        system_parts.extend(
+            self._read_optional(global_prompts / file_name, tag_name=file_name)
+            for file_name in required_context
+        )
 
         config = self._read_config(global_prompts / "os_prompts_config.yaml")
 
