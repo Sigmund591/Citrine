@@ -323,7 +323,7 @@ Plus `stream=True` and `stream_options={"include_usage": True}` for streaming re
 
 ## Tool Parsing & Validation ([tool_parser.py](src/kernel/tool_parser.py))
 
-Local reasoning models (DeepSeek R1, QwQ, Mythos/Hermes, etc.) frequently deviate from standard OpenAI function-calling formats by emitting XML wrappers or embedding tool invocations inside thought channels. [`src/kernel/tool_parser.py`](src/kernel/tool_parser.py) provides defensive validation, argument repair, and multi-tier XML extraction.
+Local reasoning models (DeepSeek R1, QwQ, Mythos/Hermes, etc.) frequently deviate from standard OpenAI function-calling formats by emitting XML wrappers or embedding tool invocations inside thought channels. [`src/kernel/tool_parser.py`](src/kernel/tool_parser.py) provides defensive validation, argument repair, and multi-tier XML extraction. All parsing patterns (code block shields, tool wrappers, Hermes functions and parameters) are pre-compiled at module level to eliminate regular expression compilation overhead during stream parsing.
 
 ### JSON Argument Sanitization (`sanitize_json_arguments`)
 
@@ -371,7 +371,7 @@ Called before every generate/generate_stream to compute:
 2. **`current_tokens`** (input token count): Delegates exclusively to `estimate_tokens(str(messages))` from `src.utils.llm_utils`.
 
 > [!IMPORTANT]
-> All token estimation routing must go through `llm_utils.estimate_tokens()` as the single source of truth. The kernel no longer attempts to use `litellm.token_counter()` for per-message estimates, as it often fails silently for local models and caused discrepancies between budget projection and telemetry.
+> All token estimation routing must go through `llm_utils.estimate_tokens()` as the single source of truth (optimized with a pre-compiled translation deletion table for zero-overhead C-speed execution). The kernel no longer attempts to use `litellm.token_counter()` for per-message estimates, as it often fails silently for local models and caused discrepancies between budget projection and telemetry.
 
 ### Where Telemetry Goes
 

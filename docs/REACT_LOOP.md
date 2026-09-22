@@ -210,7 +210,7 @@ After streaming completes, the agent loop calls `extract_xml_tools()` to catch t
 - **Tier 2 (Hermes/Mythos)**: `<function=name><parameter=key>value</parameter></function>`.
 - **Tier 3 (Generic XML)**: Nested XML child elements parsed via `xml.etree.ElementTree` (`<name>`, `<arguments>`, `<parameters>`).
 
-Recognized tool calls are normalized into standard LiteLLM tool call format, and their XML tags are excised from visible agent text.
+Recognized tool calls are normalized into standard LiteLLM tool call format, and their XML tags are excised from visible agent text. All extraction patterns (`_RE_TOOL_PATTERN`, `_RE_FENCE_BLOCK`, `_RE_HERMES_FUNCTION`, `_RE_HERMES_PARAM`) are pre-compiled at module load to avoid regex compilation overhead during streaming and response parsing.
 
 ### 4. Tool Dispatch (`_dispatch_tool_calls` & `_execute_single_tool_call`)
 
@@ -310,7 +310,7 @@ Context window management is strictly two-phase and zero-loss:
 | **Layer 1: Output Truncation** | `MemoryScribe.archive_if_large()` | Proactively during tool dispatch before result enters `session_log`. Saves full output to `tool_results/` and returns compact excerpt. |
 | **Layer 2: Context Budgeting** | `manage_context_budget()` in `history.py` | Before generation during `SessionLog.to_request()`. Phase 1 hollows old tool results with informative stubs; Phase 2 drops oldest messages and compiles `<evicted_history>` ledger. |
 
-All per-message token estimations strictly route through canonical `src/utils/llm_utils.estimate_tokens()`.
+All per-message token estimations strictly route through canonical `src/utils/llm_utils.estimate_tokens()`, which uses a pre-compiled translation deletion table (`str.translate`) for zero-overhead C-speed execution.
 
 ---
 
