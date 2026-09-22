@@ -7,7 +7,7 @@
 
 import asyncio
 from pathlib import Path
-from typing import Annotated, Literal, Optional
+from typing import Annotated, Literal
 from pydantic import Field
 from src.tools.tool_executor import toolbox
 from src.tools.workspace_context import get_executor

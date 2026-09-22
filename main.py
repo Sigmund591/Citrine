@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any
 from datetime import datetime
 from collections import deque
-import threading
 import logging
 import os
 

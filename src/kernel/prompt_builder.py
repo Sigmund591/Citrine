@@ -4,7 +4,7 @@
 #
 
 from pathlib import Path
-from typing import Optional, Union, Any
+from typing import Optional, Union
 import yaml
 
 class PromptBuilder:

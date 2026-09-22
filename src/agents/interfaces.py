@@ -3,7 +3,7 @@
 # Purpose: The UI boundary protocol for the ReAct agent.
 #
 
-from typing import Protocol, Optional, Any, List
+from typing import Protocol, Optional, List
 
 class AgentUIBridge(Protocol):
     """

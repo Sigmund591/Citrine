@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 #   - Code / JSON / structured output: ~3.0 chars/token (punctuation-dense)
 
 _DENSE_PUNCT = frozenset('{}[]();:"\',.<>!=+-*/%&|^~@#$\\')
+_DELETE_PUNCT_TABLE = str.maketrans("", "", "".join(_DENSE_PUNCT))
 
 
 def estimate_tokens(text: str) -> int:
@@ -33,7 +34,7 @@ def estimate_tokens(text: str) -> int:
         return 0
     length = len(text)
     sample = text[:2000] if length > 2000 else text
-    punct_count = sum(1 for c in sample if c in _DENSE_PUNCT)
+    punct_count = len(sample) - len(sample.translate(_DELETE_PUNCT_TABLE))
     density = punct_count / len(sample)
     chars_per_token = 3.0 if density > 0.12 else 4.0
     return int(length / chars_per_token)

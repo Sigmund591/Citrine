@@ -11,7 +11,6 @@ from pathlib import Path
 from datetime import datetime
 from typing import Optional, Any
 from src.memory.database import DatabaseManager
-from src.core.schemas import TurnEvent
 from src.utils import llm_utils
 
 

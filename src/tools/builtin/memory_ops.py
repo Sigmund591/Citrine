@@ -2,7 +2,7 @@
 # src/tools/builtin/memory_ops.py
 # Purpose: Tools for interacting with Citrine's persistent memory and past sessions.
 
-from typing import Annotated, Literal
+from typing import Annotated
 from pathlib import Path
 from src.tools.tool_executor import toolbox, get_executor
 from pydantic import Field

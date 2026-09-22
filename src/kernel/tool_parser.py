@@ -19,6 +19,24 @@ import xml.etree.ElementTree as ET
 from typing import Optional, Tuple, List
 
 
+_RE_TOOL_PATTERN = re.compile(
+    r"(```.*?```|`.*?`)|<([a-zA-Z0-9_]+)([^>]*)>\s*(.*?)\s*</\2>",
+    re.DOTALL | re.IGNORECASE,
+)
+_RE_FENCE_BLOCK = re.compile(
+    r"^```([a-zA-Z0-9_:-]+)\s*\n(.*?)```$",
+    re.DOTALL | re.IGNORECASE,
+)
+_RE_HERMES_FUNCTION = re.compile(
+    r"<function=([^>]+)>\s*(.*?)\s*</function>",
+    re.DOTALL | re.IGNORECASE,
+)
+_RE_HERMES_PARAM = re.compile(
+    r"<parameter=([^>]+)>\s*(.*?)\s*</parameter>",
+    re.DOTALL | re.IGNORECASE,
+)
+
+
 def sanitize_json_arguments(tool_calls: List[dict]) -> List[dict]:
     """Validate and parse each tool call's `function.arguments`.
 
@@ -85,13 +103,11 @@ def extract_xml_tools(
     else:
         tool_calls = None
 
-    tool_pattern = r"(```.*?```|`.*?`)|<([a-zA-Z0-9_]+)([^>]*)>\s*(.*?)\s*</\2>"
-    
     # Some models mistakenly place tool calls inside their <think> blocks
     texts_to_check = [("agent", agent_text), ("thinking", thinking_text)]
     
     for text_type, current_text in texts_to_check:
-        matches = list(re.finditer(tool_pattern, current_text, re.DOTALL | re.IGNORECASE))
+        matches = list(_RE_TOOL_PATTERN.finditer(current_text))
         
         if matches:
             if not isinstance(tool_calls, list):
@@ -105,11 +121,7 @@ def extract_xml_tools(
                 if match.group(1) is not None:
                     block = match.group(1)
                     # Check if this code block is a fenced tool call (e.g. ```final_answer or ```tool_call)
-                    fence_match = re.match(
-                        r"^```([a-zA-Z0-9_:-]+)\s*\n(.*?)```$",
-                        block,
-                        re.DOTALL | re.IGNORECASE,
-                    )
+                    fence_match = _RE_FENCE_BLOCK.match(block)
                     if not fence_match:
                         continue
                     fence_lang = fence_match.group(1).lower()
@@ -161,13 +173,12 @@ def extract_xml_tools(
                     
                         # 2. Mythos/Hermes format: <function=name> ... </function>
                         if not name:
-                            func_match = re.search(r"<function=([^>]+)>\s*(.*?)\s*</function>", inner_content, re.DOTALL | re.IGNORECASE)
+                            func_match = _RE_HERMES_FUNCTION.search(inner_content)
                             if func_match:
                                 name = func_match.group(1).strip()
                                 params_text = func_match.group(2)
                             
-                                param_pattern = r"<parameter=([^>]+)>\s*(.*?)\s*</parameter>"
-                                for p_match in re.finditer(param_pattern, params_text, re.DOTALL | re.IGNORECASE):
+                                for p_match in _RE_HERMES_PARAM.finditer(params_text):
                                     p_key = p_match.group(1).strip()
                                     p_val = p_match.group(2).strip()
                                     arguments[p_key] = p_val

@@ -38,6 +38,36 @@ from src.agents.interfaces import AgentUIBridge  # noqa: E402
 from dataclasses import dataclass
 
 
+_RE_BRACKETS_ANY = re.compile(r"\[.*?\]", re.DOTALL)
+_RE_BRACKETS_CAPTURE = re.compile(r"\[(.*?)\]", re.DOTALL)
+_RE_QUOTED_STRINGS = re.compile(r"['\"]([^'\"]+)['\"]")
+
+_RE_FENCED_FINAL_ANSWER = re.compile(
+    r"```(?:final_answer|tool_code|tool_call|tool|json)?\s*(\{.*?\})\s*(?:```|$)",
+    re.DOTALL | re.IGNORECASE,
+)
+_RE_NEXT_STEPS_XML = re.compile(
+    r"(?:<tool_call>)?\s*<function=next_steps>\s*(?:<parameter=next_steps>)?(.*?)(?:</parameter>)?\s*(?:</function>)?\s*(?:</tool_call>)?",
+    re.DOTALL | re.IGNORECASE,
+)
+_RE_TOOL_CALL_BLOCK = re.compile(r"<tool_call>.*?(?:</tool_call>|$)", re.DOTALL | re.IGNORECASE)
+_RE_LEAKED_TOOL_TAGS = re.compile(
+    r"</?(?:tool_call|function(?:=[^>]+)?|parameter(?:=[^>]+)?)>",
+    re.IGNORECASE,
+)
+_RE_PY_NEXT_STEPS = re.compile(r"next_steps\s*=\s*(\[.*?\])", re.DOTALL | re.IGNORECASE)
+_RE_BARE_JSON_END = re.compile(
+    r"(\{\s*\"(?:content|next_steps|name)\".*?\})\s*$", re.DOTALL | re.IGNORECASE
+)
+_RE_STRIP_HEADER_MARKDOWN = re.compile(r"[*#_:`]")
+_RE_LIST_ITEM_PREFIX = re.compile(r"^(?:[-*•]|\d+[.)])\s+(.+)$")
+_RE_STRIP_ITEM_MARKDOWN = re.compile(r"[*_`]")
+_RE_CLOSING_CHOICE_QUESTION = re.compile(
+    r"(?:(?:do you want to|would you like to|want to|shall we|should we)\s+)(.+?)\s*,\s*or\s+(.+?)\??$",
+    re.IGNORECASE,
+)
+
+
 def _parse_list_payload(payload: str) -> list[str]:
     """Safely parse next_steps strings from JSON, Python literal, or bracketed string formats."""
     payload = payload.strip()
@@ -58,7 +88,7 @@ def _parse_list_payload(payload: str) -> list[str]:
 
     # 2. Try ast.literal_eval for Python list syntax e.g. ["Step 1", "Step 2"]
     try:
-        match_bracket = re.search(r"\[.*?\]", payload, re.DOTALL)
+        match_bracket = _RE_BRACKETS_ANY.search(payload)
         if match_bracket:
             val = ast.literal_eval(match_bracket.group(0))
             if isinstance(val, list):
@@ -67,10 +97,10 @@ def _parse_list_payload(payload: str) -> list[str]:
         pass
 
     # 3. Fallback regex search for quoted strings inside brackets
-    match_bracket = re.search(r"\[(.*?)\]", payload, re.DOTALL)
+    match_bracket = _RE_BRACKETS_CAPTURE.search(payload)
     if match_bracket:
         inner = match_bracket.group(1)
-        items = re.findall(r"['\"]([^'\"]+)['\"]", inner)
+        items = _RE_QUOTED_STRINGS.findall(inner)
         if items:
             return [item.strip() for item in items if item.strip()][:3]
 
@@ -90,15 +120,11 @@ def extract_suggested_next_steps_and_clean(text: str) -> tuple[str, list[str]]:
     if not text:
         return "", []
 
-    extracted: list[str] = []
     cleaned = text
+    extracted: list[str] = []
 
     # 0. Fenced final_answer / tool_call / json block (closed or unclosed)
-    fence_pattern = re.compile(
-        r"```(?:final_answer|tool_code|tool_call|tool|json)?\s*(\{.*?\})\s*(?:```|$)",
-        re.DOTALL | re.IGNORECASE,
-    )
-    m_fence = fence_pattern.search(cleaned)
+    m_fence = _RE_FENCED_FINAL_ANSWER.search(cleaned)
     if m_fence:
         payload = m_fence.group(1).strip()
         try:
@@ -119,11 +145,7 @@ def extract_suggested_next_steps_and_clean(text: str) -> tuple[str, list[str]]:
             cleaned = cleaned[:m_fence.start()].strip()
 
     # 1. Pseudo-tool call or Hermes XML targeting next_steps
-    xml_pattern = re.compile(
-        r"(?:<tool_call>)?\s*<function=next_steps>\s*(?:<parameter=next_steps>)?(.*?)(?:</parameter>)?\s*(?:</function>)?\s*(?:</tool_call>)?",
-        re.DOTALL | re.IGNORECASE,
-    )
-    m_xml = xml_pattern.search(cleaned)
+    m_xml = _RE_NEXT_STEPS_XML.search(cleaned)
     if m_xml:
         payload = m_xml.group(1).strip()
         items = _parse_list_payload(payload)
@@ -132,7 +154,7 @@ def extract_suggested_next_steps_and_clean(text: str) -> tuple[str, list[str]]:
         cleaned = cleaned[:m_xml.start()] + cleaned[m_xml.end():]
 
     # 2. Generic unclosed or closed <tool_call> block containing next_steps or final_answer
-    tool_call_match = re.search(r"<tool_call>.*?(?:</tool_call>|$)", cleaned, re.DOTALL | re.IGNORECASE)
+    tool_call_match = _RE_TOOL_CALL_BLOCK.search(cleaned)
     if tool_call_match:
         payload = tool_call_match.group(0)
         items = _parse_list_payload(payload)
@@ -141,16 +163,10 @@ def extract_suggested_next_steps_and_clean(text: str) -> tuple[str, list[str]]:
         cleaned = cleaned[:tool_call_match.start()] + cleaned[tool_call_match.end():]
 
     # 3. Strip any stray closing/opening tags from leaked tool wrappers
-    cleaned = re.sub(
-        r"</?(?:tool_call|function(?:=[^>]+)?|parameter(?:=[^>]+)?)>",
-        "",
-        cleaned,
-        flags=re.IGNORECASE,
-    )
+    cleaned = _RE_LEAKED_TOOL_TAGS.sub("", cleaned)
 
     # 4. Python-style assignment: next_steps = [...]
-    py_pattern = re.compile(r"next_steps\s*=\s*(\[.*?\])", re.DOTALL | re.IGNORECASE)
-    m_py = py_pattern.search(cleaned)
+    m_py = _RE_PY_NEXT_STEPS.search(cleaned)
     if m_py:
         if not extracted:
             items = _parse_list_payload(m_py.group(1))
@@ -159,9 +175,7 @@ def extract_suggested_next_steps_and_clean(text: str) -> tuple[str, list[str]]:
         cleaned = cleaned[:m_py.start()] + cleaned[m_py.end():]
 
     # 5. Bare JSON dictionary at the end: {"next_steps": [...]} or {"content": ..., "next_steps": [...]}
-    bare_json_match = re.search(
-        r"(\{\s*\"(?:content|next_steps|name)\".*?\})\s*$", cleaned, re.DOTALL | re.IGNORECASE
-    )
+    bare_json_match = _RE_BARE_JSON_END.search(cleaned)
     if bare_json_match:
         payload = bare_json_match.group(1).strip()
         try:
@@ -185,7 +199,7 @@ def extract_suggested_next_steps_and_clean(text: str) -> tuple[str, list[str]]:
         lines = [line.strip() for line in cleaned.splitlines() if line.strip()]
         header_idx = -1
         for i, line in enumerate(lines):
-            clean_l = re.sub(r"[*#_:`]", "", line).strip().lower()
+            clean_l = _RE_STRIP_HEADER_MARKDOWN.sub("", line).strip().lower()
             if clean_l in (
                 "next steps", "suggested next steps", "potential next steps",
                 "follow-ups", "options", "what next", "suggestions", "next actions"
@@ -195,9 +209,9 @@ def extract_suggested_next_steps_and_clean(text: str) -> tuple[str, list[str]]:
 
         if header_idx != -1 and header_idx < len(lines) - 1:
             for line in lines[header_idx + 1:]:
-                m = re.match(r"^(?:[-*•]|\d+[.)])\s+(.+)$", line)
+                m = _RE_LIST_ITEM_PREFIX.match(line)
                 if m:
-                    item = re.sub(r"[*_`]", "", m.group(1)).strip()
+                    item = _RE_STRIP_ITEM_MARKDOWN.sub("", m.group(1)).strip()
                     if item:
                         extracted.append(item[:80])
                 elif extracted:
@@ -208,16 +222,12 @@ def extract_suggested_next_steps_and_clean(text: str) -> tuple[str, list[str]]:
         lines = [line.strip() for line in cleaned.splitlines() if line.strip()]
         if lines:
             last_line = lines[-1]
-            question_match = re.search(
-                r"(?:(?:do you want to|would you like to|want to|shall we|should we)\s+)(.+?)\s*,\s*or\s+(.+?)\??$",
-                last_line,
-                re.IGNORECASE,
-            )
+            question_match = _RE_CLOSING_CHOICE_QUESTION.search(last_line)
             if question_match:
                 opt1 = question_match.group(1).strip()
                 opt2 = question_match.group(2).rstrip("?").strip()
-                opt1 = re.sub(r"[*_`]", "", opt1)
-                opt2 = re.sub(r"[*_`]", "", opt2)
+                opt1 = _RE_STRIP_ITEM_MARKDOWN.sub("", opt1)
+                opt2 = _RE_STRIP_ITEM_MARKDOWN.sub("", opt2)
                 if opt1 and opt2 and len(opt1) < 60 and len(opt2) < 60:
                     extracted = [opt1[:1].upper() + opt1[1:], opt2[:1].upper() + opt2[1:]]
 

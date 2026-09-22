@@ -7,7 +7,6 @@
 import asyncio
 from typing import Optional, List
 
-from src.agents.interfaces import AgentUIBridge
 
 
 class WebUIBridge:

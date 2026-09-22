@@ -4,7 +4,7 @@
 
 from src.tools.tool_executor import toolbox, get_executor
 from pydantic import BaseModel, Field
-from typing import Annotated, Literal
+from typing import Annotated
 import asyncio
 from src.tools.subprocess_utils import run_async_subprocess
 from pathlib import Path
@@ -382,6 +382,14 @@ async def grep(
                     text = fpath.read_text(encoding="utf-8", errors="ignore")
                 except Exception:
                     continue
+
+                # Fast pre-filter: skip line splitting if the query does not occur in the file
+                if compiled_regex is not None:
+                    if not compiled_regex.search(text):
+                        continue
+                elif lower_query is not None:
+                    if lower_query not in text.lower():
+                        continue
 
                 lines = text.splitlines()
                 matching_indices = []

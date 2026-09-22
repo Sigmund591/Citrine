@@ -49,12 +49,6 @@ def setup_environment():
     warnings.filterwarnings("ignore", category=UserWarning)
     warnings.filterwarnings("ignore", module=".*litellm.*")
     warnings.filterwarnings("ignore", module=".*pydantic.*")
-
-    try:
-        import litellm
-    except ImportError:
-        pass
-
     # Configure logging
     log_dir = Path.cwd().resolve() / ".citrine" / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)

@@ -279,6 +279,31 @@ class TestSessionFilesystem:
         with pytest.raises(ValueError):
             load_session_history(tmp_path, "../hack")
 
+    def test_list_sessions_caching(self, tmp_path: Path):
+        from web.session import _SESSION_TITLE_CACHE, clear_session_title_cache
+        clear_session_title_cache()
+
+        citrine_dir = tmp_path / ".citrine" / "sessions"
+        session_id = "20260920_120000"
+        turns_dir = citrine_dir / session_id / "turns" / "turn_001"
+        turns_dir.mkdir(parents=True)
+        (turns_dir / "turn.md").write_text("**User Goal:** Cached Rocket\n", encoding="utf-8")
+
+        # First call populates cache
+        sessions = list_sessions(tmp_path)
+        assert sessions[0]["title"] == "Cached Rocket"
+        assert _SESSION_TITLE_CACHE.get(session_id) == "Cached Rocket"
+
+        # Overwrite file on disk — second call returns cached title without re-reading
+        (turns_dir / "turn.md").write_text("**User Goal:** Modified Disk Goal\n", encoding="utf-8")
+        sessions_cached = list_sessions(tmp_path)
+        assert sessions_cached[0]["title"] == "Cached Rocket"
+
+        # Deleting session evicts from cache
+        delete_session(tmp_path, session_id)
+        assert session_id not in _SESSION_TITLE_CACHE
+        clear_session_title_cache()
+
 
 class TestRestEndpoints:
     def test_get_commands(self, client: TestClient):
