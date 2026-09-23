@@ -2,16 +2,21 @@
 # src/tools/builtin/code_ops.py
 # Purpose: Built-in tools for code structure analysis and file operations.
 
-from src.tools.tool_executor import toolbox, get_executor
-from pydantic import Field
-from typing import Annotated
 import asyncio
+from typing import Annotated
+
+from pydantic import Field
+
 from src.tools.subprocess_utils import run_async_subprocess
+from src.tools.tool_executor import get_executor, toolbox
 
 
 @toolbox.tool(
     name="get_project_outline",
-    description="Return a structural map of all classes and functions across the project (Python, JavaScript, TypeScript, Rust, Go, C/C++).",
+    description=(
+        "Return a structural map of all classes and functions across the project "
+        "(Python, JavaScript, TypeScript, Rust, Go, C/C++)."
+    ),
 )
 async def get_project_outline() -> str:
     return await asyncio.to_thread(get_executor().ast_manager.get_project_outline)
@@ -29,7 +34,9 @@ async def find_function_references(
 
 @toolbox.tool(
     name="find_class_references",
-    description="Search the codebase for definitions, inheritance, and instantiations of a specific class.",
+    description=(
+        "Search the codebase for definitions, inheritance, and instantiations of a specific class."
+    ),
 )
 async def find_class_references(
     class_name: Annotated[
@@ -41,7 +48,10 @@ async def find_class_references(
 
 @toolbox.tool(
     name="get_file_outline",
-    description="Get the structural outline (classes, functions, methods, imports) of a source file (Python, JavaScript, TypeScript, Rust, Go, C/C++).",
+    description=(
+        "Get the structural outline (classes, functions, methods, imports) of a source file "
+        "(Python, JavaScript, TypeScript, Rust, Go, C/C++)."
+    ),
 )
 async def get_file_outline(
     path: Annotated[
@@ -57,7 +67,10 @@ async def get_file_outline(
 
 @toolbox.tool(
     name="read_symbol",
-    description="Read the full source code of a specific class or function (Python, JavaScript, TypeScript, Rust, Go, C/C++).",
+    description=(
+        "Read the full source code of a specific class or function "
+        "(Python, JavaScript, TypeScript, Rust, Go, C/C++)."
+    ),
 )
 async def read_symbol(
     path: Annotated[str, Field(description="Workspace-relative file path.")],
@@ -73,7 +86,11 @@ async def read_symbol(
 
 
 @toolbox.tool(
-    name="get_imports", description="Get all modules that the target file imports (Python, JavaScript, TypeScript, Rust, Go, C/C++)."
+    name="get_imports",
+    description=(
+        "Get all modules that the target file imports "
+        "(Python, JavaScript, TypeScript, Rust, Go, C/C++)."
+    ),
 )
 async def get_imports(
     path: Annotated[

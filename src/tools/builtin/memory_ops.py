@@ -2,13 +2,15 @@
 # src/tools/builtin/memory_ops.py
 # Purpose: Tools for interacting with Citrine's persistent memory and past sessions.
 
-from typing import Annotated
-from pathlib import Path
-from src.tools.tool_executor import toolbox, get_executor
-from pydantic import Field
-from src.core import config as citrine_config
-import json
 import asyncio
+import json
+from pathlib import Path
+from typing import Annotated
+
+from pydantic import Field
+
+from src.core import config as citrine_config
+from src.tools.tool_executor import get_executor, toolbox
 from src.utils import llm_utils
 
 
@@ -18,7 +20,9 @@ def _get_session_summary(session_dir: Path) -> tuple[int, str]:
     if not turns_dir.exists():
         return 0, "No turns recorded"
 
-    turn_subdirs = sorted([sub for sub in turns_dir.iterdir() if sub.is_dir()], key=lambda x: x.name)
+    turn_subdirs = sorted(
+        [sub for sub in turns_dir.iterdir() if sub.is_dir()], key=lambda x: x.name
+    )
     turn_count = len(turn_subdirs)
     if turn_count == 0:
         return 0, "No turns recorded"
@@ -78,7 +82,9 @@ def _get_session_summary(session_dir: Path) -> tuple[int, str]:
 
 @toolbox.tool(
     name="list_past_sessions",
-    description="List past session IDs, turn counts, and prompt titles. Blind to current active session.",
+    description=(
+        "List past session IDs, turn counts, and prompt titles. Blind to current active session."
+    ),
 )
 async def list_past_sessions(
     limit: Annotated[
@@ -95,7 +101,9 @@ async def list_past_sessions(
             if not sessions_dir.exists():
                 return "[SYSTEM NOTICE] No previous sessions found."
 
-            session_dirs = sorted([d for d in sessions_dir.iterdir() if d.is_dir()], key=lambda x: x.name)
+            session_dirs = sorted(
+                [d for d in sessions_dir.iterdir() if d.is_dir()], key=lambda x: x.name
+            )
             current_session_id = getattr(get_executor(), "session_id", None)
             if current_session_id:
                 session_dirs = [d for d in session_dirs if d.name != current_session_id]
@@ -123,7 +131,12 @@ async def list_past_sessions(
 async def read_past_session(
     offset: Annotated[
         int,
-        Field(description="How many sessions to go back (1 = most recent). Ignored if session_id is provided."),
+        Field(
+            description=(
+                "How many sessions to go back (1 = most recent). "
+                "Ignored if session_id is provided."
+            )
+        ),
     ] = 1,
     session_id: Annotated[
         str,
@@ -139,7 +152,9 @@ async def read_past_session(
             if not sessions_dir.exists():
                 return "[SYSTEM NOTICE] No previous sessions found."
 
-            session_dirs = sorted([d for d in sessions_dir.iterdir() if d.is_dir()], key=lambda x: x.name)
+            session_dirs = sorted(
+                [d for d in sessions_dir.iterdir() if d.is_dir()], key=lambda x: x.name
+            )
             current_session_id = getattr(get_executor(), "session_id", None)
             if current_session_id:
                 session_dirs = [d for d in session_dirs if d.name != current_session_id]
@@ -158,14 +173,18 @@ async def read_past_session(
                 if past_sessions_count < 1:
                     return "[SYSTEM NOTICE] No previous sessions found."
 
-                if offset < 1:
-                    offset = 1
+                offset = max(offset, 1)
 
                 if past_sessions_count < offset:
-                    return f"[SYSTEM NOTICE] Cannot go back {offset} sessions. Only {past_sessions_count} past session(s) available."
+                    return (
+                        f"[SYSTEM NOTICE] Cannot go back {offset} sessions. Only "
+                        f"{past_sessions_count} past session(s) available."
+                    )
 
                 target_session = session_dirs[-offset]
-                output_parts = [f"--- Previous Session: {target_session.name} (Offset: {offset}) ---\n\n"]
+                output_parts = [
+                    f"--- Previous Session: {target_session.name} (Offset: {offset}) ---\n\n"
+                ]
 
             # Look for plan
             plan_file = target_session / "plan.md"
@@ -177,7 +196,9 @@ async def read_past_session(
             # Read actual turn history from turns/ directory
             turns_dir = target_session / "turns"
             if turns_dir.exists():
-                turn_subdirs = sorted([d for d in turns_dir.iterdir() if d.is_dir()], key=lambda x: x.name)
+                turn_subdirs = sorted(
+                    [d for d in turns_dir.iterdir() if d.is_dir()], key=lambda x: x.name
+                )
                 if turn_subdirs:
                     output_parts.append("--- Session Conversational History ---\n")
                     for idx, turn_sub in enumerate(turn_subdirs, start=1):
@@ -211,8 +232,9 @@ async def read_past_session(
                 if artifacts:
                     output_parts.append("\n--- Session Output Artifacts ---\n")
                     for art in artifacts:
+                        rel_art = art.relative_to(target_session)
                         output_parts.append(
-                            f"- Artifact [{art.name}]: {len(art.read_bytes())} bytes ({art.relative_to(target_session)})\n"
+                            f"- Artifact [{art.name}]: {len(art.read_bytes())} bytes ({rel_art})\n"
                         )
 
             # Budget truncation
@@ -250,8 +272,9 @@ async def search_past_sessions(
 
         if not query:
             return "[ERROR] Must provide 'query' for search action."
-        from src.memory.database import DatabaseManager
         import sqlite3
+
+        from src.memory.database import DatabaseManager
 
         db = DatabaseManager(get_executor().workspace_root)
         search_limit = int(citrine_config.get("memory.session_search_limit", 5))
@@ -259,7 +282,8 @@ async def search_past_sessions(
             async with db.session() as conn:
                 cursor = await conn.execute(
                     """
-                    SELECT turn_id, timestamp, snippet(turns_fts, -1, '[', ']', '...', 64) as snippet
+                    SELECT turn_id, timestamp,
+                           snippet(turns_fts, -1, '[', ']', '...', 64) as snippet
                     FROM turns_fts
                     WHERE turns_fts MATCH ?
                     ORDER BY rank
@@ -270,7 +294,9 @@ async def search_past_sessions(
 
                 results = await cursor.fetchall()
         except sqlite3.OperationalError:
-            return "[SYSTEM NOTICE] Search index not yet built. Use the app for a few sessions first."
+            return (
+                "[SYSTEM NOTICE] Search index not yet built. Use the app for a few sessions first."
+            )
         if not results:
             return f"No results found in past sessions for '{query}'."
 
@@ -301,8 +327,9 @@ def _write_user_profile_entries(file_path: Path, entries: list[str], old_content
     if len(new_content) > max_chars:
         snippet = llm_utils.truncate_head(old_content, 500, suffix="\n...(truncated)")
         return (
-            f"[ERROR] Character limit exceeded. Max is {max_chars}, but new size would be {len(new_content)}. "
-            f"Current memory usage:\n\n{snippet}\n\nPlease consolidate existing memories using replace_user_profile_fact."
+            f"[ERROR] Character limit exceeded. Max is {max_chars}, but new size would be "
+            f"{len(new_content)}. Current memory usage:\n\n{snippet}\n\n"
+            "Please consolidate existing memories using replace_user_profile_fact."
         )
 
     from src.core.workspace import WorkspaceManager
@@ -357,7 +384,10 @@ async def replace_user_profile_fact(
         if not matches:
             return f"[ERROR] Could not find any entry containing: '{old_text}'"
         if len(matches) > 1:
-            return f"[ERROR] Ambiguous: {len(matches)} entries contain '{old_text}'. Be more specific."
+            return (
+                f"[ERROR] Ambiguous: {len(matches)} entries contain '{old_text}'. "
+                "Be more specific."
+            )
 
         entries[matches[0]] = new_fact.strip()
         return _write_user_profile_entries(file_path, entries, content)
@@ -384,7 +414,10 @@ async def remove_user_profile_fact(
         if not matches:
             return f"[ERROR] Could not find any entry containing: '{old_text}'"
         if len(matches) > 1:
-            return f"[ERROR] Ambiguous: {len(matches)} entries contain '{old_text}'. Be more specific."
+            return (
+                f"[ERROR] Ambiguous: {len(matches)} entries contain '{old_text}'. "
+                "Be more specific."
+            )
 
         entries.pop(matches[0])
         return _write_user_profile_entries(file_path, entries, content)
@@ -394,7 +427,11 @@ async def remove_user_profile_fact(
 
 @toolbox.tool(
     name="plan",
-    description="Structure your approach BEFORE acting on multi-step tasks (3+ edits, or research-then-act). Writes to plan.md which persists across turns. Use instead of narrating plans in prose (prose plans get truncated).",
+    description=(
+        "Structure your approach BEFORE acting on multi-step tasks (3+ edits, or "
+        "research-then-act). Writes to plan.md which persists across turns. Use instead of "
+        "narrating plans in prose (prose plans get truncated)."
+    ),
 )
 async def plan(
     content: Annotated[

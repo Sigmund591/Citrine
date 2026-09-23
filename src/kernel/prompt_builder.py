@@ -4,8 +4,9 @@
 #
 
 from pathlib import Path
-from typing import Optional, Union
+
 import yaml
+
 
 class PromptBuilder:
     # Terminal-contract safety net (see tests/kernel/test_terminal_contract.py
@@ -18,19 +19,29 @@ class PromptBuilder:
     _DEFAULT_SUCCESS_CRITERIA = (
         "<success_criteria>\n"
         "- The user's prompt is fully satisfied.\n"
-        "- You have used `final_answer` to output the final answer. Ensure your response is fully extracted from your internal thought process and delivered via this tool.\n"
+        "- You have used `final_answer` to output the final answer. Ensure your response is "
+        "fully extracted from your internal thought process and delivered via this tool.\n"
         "- Claims about the state of this workspace require tool evidence.\n"
         "- You review the injected `MEMORY.md` before starting tasks to locate relevant context.\n"
-        "- You respect the 15-tool soft limit by planning efficient tool batches (the `final_answer` tool is exempt from this budget).\n"
-        "- **Retry Policy:** Retry failing commands twice with modified arguments, then change strategy. Ask for clarification only if the entire strategy space is exhausted. Make best-effort educated guesses for ambiguous configurations rather than asking endless questions.\n"
+        "- You respect the 15-tool soft limit by planning efficient tool batches "
+        "(the `final_answer` tool is exempt from this budget).\n"
+        "- **Retry Policy:** Retry failing commands twice with modified arguments, then change "
+        "strategy. Ask for clarification only if the entire strategy space is exhausted. Make "
+        "best-effort educated guesses for ambiguous configurations rather than asking endless "
+        "questions.\n"
         "</success_criteria>\n\n"
         "<failure_conditions>\n"
         "You have FAILED the current instruction if you exhibit any of the following behaviors:\n"
-        "- **Over-exploration:** You continue exploring files after the user's prompt is already satisfied.\n"
-        "- **Context Bloat:** You fetch entire directories of files at once instead of reading specifically what you need.\n"
-        "- **Text rendering abuse:** You use `run_python_snippet` or `run_bash_command` to render text to the user instead of responding directly.\n"
-        "- **Plain text termination:** You deliver final responses or next steps as raw chat text instead of calling `final_answer`.\n"
-        "- **Guessing File Contents:** You guess the contents of a file or directory without running a tool against the repo.\n"
+        "- **Over-exploration:** You continue exploring files after the user's prompt is already "
+        "satisfied.\n"
+        "- **Context Bloat:** You fetch entire directories of files at once instead of reading "
+        "specifically what you need.\n"
+        "- **Text rendering abuse:** You use `run_python_snippet` or `run_bash_command` to render "
+        "text to the user instead of responding directly.\n"
+        "- **Plain text termination:** You deliver final responses or next steps as raw chat text "
+        "instead of calling `final_answer`.\n"
+        "- **Guessing File Contents:** You guess the contents of a file or directory without "
+        "running a tool against the repo.\n"
         "- **Ignoring Rules:** You ignore the explicit constraints set in `AGENTS.md`.\n"
         "</failure_conditions>\n\n"
     )
@@ -57,7 +68,7 @@ class PromptBuilder:
             return parts[2].lstrip()
         return content
 
-    def _read_optional(self, path: Path, tag_name: Optional[str] = None) -> str:
+    def _read_optional(self, path: Path, tag_name: str | None = None) -> str:
         """Read a file, optionally wrapping its content in a <system_file> tag.
         Returns empty string on any I/O or encoding failure."""
         try:
@@ -74,10 +85,10 @@ class PromptBuilder:
         self,
         workspace_root: Path,
         install_dir: Path,
-        required_context: Optional[list[str]] = None,
-        session_id: Optional[str] = None,
+        required_context: list[str] | None = None,
+        session_id: str | None = None,
         active_mode: str = "agent",
-        environment: Optional[Union[dict, str]] = None,
+        environment: dict | str | None = None,
     ) -> str:
         """Loads identity and auxiliary prompt files to build the Master Index."""
         global_prompts = install_dir / ".citrine" / "prompts"
@@ -107,7 +118,9 @@ class PromptBuilder:
             criteria_content += "\n\n"
         else:
             criteria_content = (
-                self._DEFAULT_SUCCESS_CRITERIA_CHAT if active_mode == "chat" else self._DEFAULT_SUCCESS_CRITERIA
+                self._DEFAULT_SUCCESS_CRITERIA_CHAT
+                if active_mode == "chat"
+                else self._DEFAULT_SUCCESS_CRITERIA
             )
         system_parts.append(criteria_content)
 

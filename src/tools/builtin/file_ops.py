@@ -2,13 +2,15 @@
 # src/tools/builtin/file_ops.py
 # Purpose: Built-in tools for file system operations.
 
-from src.tools.tool_executor import toolbox, get_executor
-from pydantic import BaseModel, Field
-from typing import Annotated
 import asyncio
-from src.tools.subprocess_utils import run_async_subprocess
 from pathlib import Path
+from typing import Annotated
+
+from pydantic import BaseModel, Field
+
 from src.core import config as citrine_config
+from src.tools.subprocess_utils import run_async_subprocess
+from src.tools.tool_executor import get_executor, toolbox
 from src.utils import llm_utils
 
 INJECTED_PROMPT_FILES = {
@@ -36,7 +38,8 @@ def _is_read_only(path: str | Path) -> bool:
 
 
 async def _maybe_commit_memory(resolved_path: Path, action: str):
-    """If the operation modified files in .citrine/memory/, rebuild MEMORY.md and optionally commit.
+    """If the operation modified files in .citrine/memory/, rebuild MEMORY.md and optionally
+    commit.
 
     Rebuilding MEMORY.md ensures live index updates without requiring an application restart.
     Git commit is opt-in via `memory.git_versioning: true` in config.yaml.
@@ -90,7 +93,10 @@ async def read_file(
 ) -> str:
     def _blocking_io():
         if _is_system_prompt(path):
-            return "[SYSTEM NOTICE] <error>File content is already injected into the system prompt. Redundant read aborted.</error>"
+            return (
+                "[SYSTEM NOTICE] <error>File content is already injected into the system prompt. "
+                "Redundant read aborted.</error>"
+            )
         try:
             resolved = get_executor().resolve_file(path)
         except FileNotFoundError as e:
@@ -104,7 +110,10 @@ async def read_file(
 
             sliced_lines = lines[s_idx:e_idx]
             if not sliced_lines:
-                return f"[ERROR] File contains {len(lines)} lines, but requested range {start_line}-{end_line} is invalid or empty."
+                return (
+                    f"[ERROR] File contains {len(lines)} lines, but requested range "
+                    f"{start_line}-{end_line} is invalid or empty."
+                )
 
             # Prepend line numbers so the model can orient itself
             numbered_lines = []
@@ -112,7 +121,10 @@ async def read_file(
                 # Using 4 spaces for line number padding
                 numbered_lines.append(f"{s_idx + i + 1:4d} | {line}")
 
-            header = f"--- {path} (Lines {s_idx + 1}-{s_idx + len(sliced_lines)} of {len(lines)}) ---\n"
+            header = (
+                f"--- {path} (Lines {s_idx + 1}-{s_idx + len(sliced_lines)} "
+                f"of {len(lines)}) ---\n"
+            )
 
             # Budget constraints — the 45/45 middle-slice is centralized in
             # llm_utils.truncate_lines_middle so read_file doesn't reimplement
@@ -141,9 +153,15 @@ async def write_file(
     content: Annotated[str, Field(description="Content to write to the file.")],
 ) -> str:
     if _is_system_prompt(path):
-        return "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed by the framework. Manual edits aborted.</error>"
+        return (
+            "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed "
+            "by the framework. Manual edits aborted.</error>"
+        )
     if _is_read_only(path):
-        return "[SYSTEM NOTICE] <error>AGENTS.md is read-only. The agent may read it for rule discovery but cannot modify project rules.</error>"
+        return (
+            "[SYSTEM NOTICE] <error>AGENTS.md is read-only. The agent may read it for rule "
+            "discovery but cannot modify project rules.</error>"
+        )
     try:
         resolved = get_executor()._resolve_path(path)
         is_new = not resolved.exists()
@@ -176,7 +194,10 @@ IGNORED_DIRECTORIES = {
 
 class EditOperation(BaseModel):
     old_str: str = Field(
-        description="The exact existing text to find (must match uniquely, including whitespace and indentation)."
+        description=(
+            "The exact existing text to find (must match uniquely, including "
+            "whitespace and indentation)."
+        )
     )
     new_str: str = Field(
         description="The replacement text (use empty string to delete)."
@@ -185,7 +206,10 @@ class EditOperation(BaseModel):
 
 @toolbox.tool(
     name="multi_edit",
-    description="Apply multiple exact search-and-replace edits to a single file atomically. All edits are validated before any writes occur.",
+    description=(
+        "Apply multiple exact search-and-replace edits to a single file atomically. "
+        "All edits are validated before any writes occur."
+    ),
 )
 async def multi_edit(
     path: Annotated[
@@ -200,9 +224,15 @@ async def multi_edit(
     if not edits:
         return "[ERROR] 'edits' list must not be empty."
     if _is_system_prompt(path):
-        return "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed by the framework. Manual edits aborted.</error>"
+        return (
+            "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed "
+            "by the framework. Manual edits aborted.</error>"
+        )
     if _is_read_only(path):
-        return "[SYSTEM NOTICE] <error>AGENTS.md is read-only. The agent may read it for rule discovery but cannot modify project rules.</error>"
+        return (
+            "[SYSTEM NOTICE] <error>AGENTS.md is read-only. The agent may read it for rule "
+            "discovery but cannot modify project rules.</error>"
+        )
 
     try:
         resolved = get_executor().resolve_file(path)
@@ -231,22 +261,26 @@ async def multi_edit(
             if new_str is None:
                 return None, f"[ERROR] Edit #{i} is missing 'new_str'. No edits were applied."
             if not old_str:
-                return None, f"[ERROR] Edit #{i}: 'old_str' cannot be empty. No edits were applied."
+                return (
+                    None,
+                    f"[ERROR] Edit #{i}: 'old_str' cannot be empty. No edits were applied.",
+                )
 
             if old_str not in current_content:
                 return (
                     None,
                     f"[ERROR] Edit #{i} failed: Could not find `old_str` in {path}. "
-                    f"Exact match failed — ensure spacing, indentation, and line breaks match perfectly. "
-                    f"No edits were applied.\nRequested old_str:\n{old_str}\n"
+                    "Exact match failed — ensure spacing, indentation, and line breaks match "
+                    f"perfectly. No edits were applied.\nRequested old_str:\n{old_str}\n",
                 )
 
             count = current_content.count(old_str)
             if count > 1:
                 return (
                     None,
-                    f"[ERROR] Edit #{i} failed: Ambiguous match. `old_str` appears {count} times in {path}. "
-                    f"Include more surrounding context to make the match unique. No edits were applied."
+                    f"[ERROR] Edit #{i} failed: Ambiguous match. `old_str` appears {count} times "
+                    f"in {path}. Include more surrounding context to make the match unique. "
+                    "No edits were applied.",
                 )
 
             current_content = current_content.replace(old_str, new_str, 1)
@@ -276,7 +310,8 @@ async def multi_edit(
 
 
 def preview_file_operation(tool_name: str, args: dict) -> tuple[str | None, str | None]:
-    """Compute an in-memory unified diff preview for write_file or multi_edit without touching disk.
+    """Compute an in-memory unified diff preview for write_file or multi_edit without touching
+    disk.
 
     Returns (diff_text, error_message).
     If simulation succeeds: returns (diff_text, None).
@@ -289,12 +324,14 @@ def preview_file_operation(tool_name: str, args: dict) -> tuple[str | None, str 
     if _is_system_prompt(path):
         return (
             None,
-            "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed by the framework. Manual edits aborted.</error>",
+            "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is "
+            "managed by the framework. Manual edits aborted.</error>",
         )
     if _is_read_only(path):
         return (
             None,
-            "[SYSTEM NOTICE] <error>AGENTS.md is read-only. The agent may read it for rule discovery but cannot modify project rules.</error>",
+            "[SYSTEM NOTICE] <error>AGENTS.md is read-only. The agent may read it for rule "
+            "discovery but cannot modify project rules.</error>",
         )
 
     try:
@@ -361,22 +398,26 @@ def preview_file_operation(tool_name: str, args: dict) -> tuple[str | None, str 
             if new_str is None:
                 return None, f"[ERROR] Edit #{i} is missing 'new_str'. No edits were applied."
             if not old_str:
-                return None, f"[ERROR] Edit #{i}: 'old_str' cannot be empty. No edits were applied."
+                return (
+                    None,
+                    f"[ERROR] Edit #{i}: 'old_str' cannot be empty. No edits were applied.",
+                )
 
             if old_str not in current_content:
                 return (
                     None,
                     f"[ERROR] Edit #{i} failed: Could not find `old_str` in {path}. "
-                    f"Exact match failed — ensure spacing, indentation, and line breaks match perfectly. "
-                    f"No edits were applied.\nRequested old_str:\n{old_str}\n",
+                    "Exact match failed — ensure spacing, indentation, and line breaks match "
+                    f"perfectly. No edits were applied.\nRequested old_str:\n{old_str}\n",
                 )
 
             count = current_content.count(old_str)
             if count > 1:
                 return (
                     None,
-                    f"[ERROR] Edit #{i} failed: Ambiguous match. `old_str` appears {count} times in {path}. "
-                    f"Include more surrounding context to make the match unique. No edits were applied.",
+                    f"[ERROR] Edit #{i} failed: Ambiguous match. `old_str` appears {count} times "
+                    f"in {path}. Include more surrounding context to make the match unique. "
+                    "No edits were applied.",
                 )
 
             current_content = current_content.replace(old_str, new_str, 1)
@@ -400,7 +441,10 @@ def preview_file_operation(tool_name: str, args: dict) -> tuple[str | None, str 
 
 @toolbox.tool(
     name="grep",
-    description="Search file contents for a pattern (string or regex). Returns matches with line numbers and surrounding context lines.",
+    description=(
+        "Search file contents for a pattern (string or regex). Returns matches with line "
+        "numbers and surrounding context lines."
+    ),
 )
 async def grep(
     pattern: Annotated[
@@ -409,7 +453,9 @@ async def grep(
     ],
     path: Annotated[
         str,
-        Field(description="Workspace-relative file or directory path to search in (default: '.')."),
+        Field(
+            description="Workspace-relative file or directory path to search in (default: '.')."
+        ),
     ] = ".",
     context_lines: Annotated[
         int,
@@ -435,32 +481,40 @@ async def grep(
             if not resolved.exists():
                 return f"[ERROR] Search target path does not exist: {path}"
 
-            # Direct search of .citrine/sessions or .citrine/logs is blocked to prevent context token flooding
+            # Direct search of .citrine/sessions or .citrine/logs is blocked to prevent context
+            # token flooding
             citrine_dir = workspace_root / ".citrine"
             sessions_dir = (citrine_dir / "sessions").resolve()
             logs_dir = (citrine_dir / "logs").resolve()
 
             is_blocked = False
             try:
-                if resolved == sessions_dir or resolved.is_relative_to(sessions_dir):
-                    is_blocked = True
-                elif resolved == logs_dir or resolved.is_relative_to(logs_dir):
+                if (
+                    resolved == sessions_dir
+                    or resolved.is_relative_to(sessions_dir)
+                    or resolved == logs_dir
+                    or resolved.is_relative_to(logs_dir)
+                ):
                     is_blocked = True
             except AttributeError:
-                if resolved == sessions_dir or sessions_dir in resolved.parents:
-                    is_blocked = True
-                elif resolved == logs_dir or logs_dir in resolved.parents:
+                if (
+                    resolved == sessions_dir
+                    or sessions_dir in resolved.parents
+                    or resolved == logs_dir
+                    or logs_dir in resolved.parents
+                ):
                     is_blocked = True
 
             if is_blocked:
                 return (
-                    "[ERROR] Direct filesystem search of .citrine/sessions or .citrine/logs is blocked to prevent context token flooding. "
-                    "Use the 'session-recall' skill (load_skill('session-recall') -> search_past_sessions, list_past_sessions, read_past_session) "
-                    "for historical session retrieval."
+                    "[ERROR] Direct filesystem search of .citrine/sessions or .citrine/logs is "
+                    "blocked to prevent context token flooding. Use the 'session-recall' skill "
+                    "(load_skill('session-recall') -> search_past_sessions, list_past_sessions, "
+                    "read_past_session) for historical session retrieval."
                 )
 
-            import re
             import os
+            import re
 
             compiled_regex = None
             lower_query = None
@@ -559,7 +613,10 @@ async def grep(
 
                 file_matches.append("\n".join(file_blocks))
 
-            header = f"=== Grep Results for '{pattern}' in '{path}' ({total_match_count} matches) ===\n\n"
+            header = (
+                f"=== Grep Results for '{pattern}' in '{path}' "
+                f"({total_match_count} matches) ===\n\n"
+            )
             if not file_matches:
                 return f"{header}No matches found."
 
@@ -580,8 +637,9 @@ async def grep(
                     curr_len += len(block) + 2
 
                 stub = (
-                    f"\n\n... [TRUNCATED: Showing {len(kept_blocks)} of {len(file_matches)} matching files "
-                    f"({total_match_count} total matches). Narrow your search path or query.] ..."
+                    f"\n\n... [TRUNCATED: Showing {len(kept_blocks)} of {len(file_matches)} "
+                    f"matching files ({total_match_count} total matches). Narrow your search path "
+                    "or query.] ..."
                 )
                 return header + "\n\n".join(kept_blocks) + stub
 
