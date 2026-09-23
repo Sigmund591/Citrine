@@ -200,11 +200,7 @@ class WorkspaceCheckpointManager:
                     logger.warning("Skipping path traversal attempt in rollback: %s", rel_path)
                     continue
 
-                if (
-                    rel_path == ".citrine"
-                    or rel_path.startswith(".citrine/")
-                    or rel_path.startswith(".citrine\\")
-                ):
+                if rel_path.startswith((".citrine/", ".citrine\\", ".citrine")):
                     continue
 
                 if status == "A":
