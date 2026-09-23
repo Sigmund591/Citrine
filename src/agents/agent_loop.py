@@ -462,6 +462,15 @@ class ReActAgent:
     _CHAT_MODE_TOOLS: frozenset[str] = frozenset({"final_answer", "web_search"})
     _BUDGET_EXEMPT_TOOLS: frozenset[str] = frozenset({"update_working_memory", "plan"})
     _GATED_TOOLS: frozenset[str] = frozenset({"run_bash_command", "run_python_snippet"})
+    _FILE_EDIT_TOOLS: frozenset[str] = frozenset({"multi_edit", "write_file"})
+
+    def _is_gated_tool(self, tool_name: str) -> bool:
+        """Check if a tool requires user approval before execution."""
+        if tool_name in self._GATED_TOOLS:
+            return True
+        if tool_name in self._FILE_EDIT_TOOLS:
+            return bool(config.get("agent.gate_file_edits", True))
+        return False
 
     def _get_working_memory_path(self) -> Optional[Path]:
         """Resolve the path to the active session's working_memory.md if available."""
@@ -837,9 +846,30 @@ class ReActAgent:
         self.ui.create_streaming_terminal(tc.get("id", ""), tool_name, target)
 
         # ── Approval gate (Human-in-the-Loop) ────────────────────────
-        if tool_name in self._GATED_TOOLS:
+        if self._is_gated_tool(tool_name):
             call_id = tc.get("id", "")
-            self.ui.request_tool_approval(call_id, tool_name, target, args)
+            kwargs = {}
+            if tool_name in self._FILE_EDIT_TOOLS:
+                from src.tools.builtin.file_ops import preview_file_operation
+
+                diff_preview, sim_err = preview_file_operation(tool_name, args)
+                if sim_err:
+                    self.ui.stream_to_terminal(call_id, sim_err)
+                    self.ui.print_tool_call(tool_name, target, "error", tool_call_id=call_id)
+                    self.ui.update_tool_budget(budget.tools_used, budget.soft_limit)
+                    if telemetry:
+                        telemetry.emit(
+                            "CHAT_TOOL_CALL",
+                            tool_name=tool_name,
+                            target=target,
+                            status="error",
+                            output_char_count=len(sim_err),
+                        )
+                    return sim_err, [], True, target, 0
+                if diff_preview is not None:
+                    kwargs["diff"] = diff_preview
+
+            self.ui.request_tool_approval(call_id, tool_name, target, args, **kwargs)
             self.ui.update_status(state=f"Awaiting approval: {tool_name}")
 
             decision = await self.ui.wait_for_approval(call_id)
@@ -1001,6 +1031,15 @@ class ReActAgent:
                         target += f" (Lines {s_line or '?'}→{e_line or '?'})"
                     elif tool_name == "read_file" or args.get("action") == "read":
                         target += " (Entire File)"
+                    elif tool_name == "write_file":
+                        try:
+                            from src.tools.tool_executor import get_executor
+
+                            p = get_executor()._resolve_path(args["path"])
+                            if not p.exists():
+                                target += " new !"
+                        except Exception:
+                            pass
                 elif tool_name == "list_past_sessions":
                     target = f"limit {args.get('limit', 10)}"
                 elif tool_name == "read_past_session":

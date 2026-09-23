@@ -225,3 +225,156 @@ async def test_python_snippet_gated_and_approved():
         "run_python_snippet", {"code": "print(42)"}
     )
 
+
+@pytest.mark.asyncio
+async def test_file_edit_gated_and_approved(tmp_path):
+    from src.tools.workspace_context import WorkspaceContext
+
+    test_file = tmp_path / "hello.py"
+    test_file.write_text("def hello():\n    return 'world'\n", encoding="utf-8")
+    _ctx = WorkspaceContext(tmp_path, tmp_path)
+
+    agent, ui, tool_registry = _make_agent()
+    ui.wait_for_approval.return_value = "approve"
+    tool_registry.dispatch.return_value = "[SYSTEM SUCCESS] Applied 1 edit(s) to hello.py"
+    tool_registry.drain_unlock_events.return_value = []
+
+    session_log = SessionLog()
+    budget = TurnBudget(soft_limit=10, hard_limit=15)
+    stagnation = StagnationDetector()
+
+    args = {
+        "path": "hello.py",
+        "edits": [{"old_str": "return 'world'", "new_str": "return 'citrine'"}],
+    }
+    tool_calls = [
+        {
+            "id": "call_edit_1",
+            "type": "function",
+            "function": {
+                "name": "multi_edit",
+                "arguments": json.dumps(args),
+            },
+        }
+    ]
+
+    await agent._dispatch_tool_calls(
+        session_log=session_log,
+        tool_calls=tool_calls,
+        clean_text="",
+        budget=budget,
+        stagnation=stagnation,
+        iteration=0,
+        timestamp=TS,
+        current_turn=1,
+        turn_id="turn-1",
+    )
+
+    # 1. Approval requested with diff preview attached
+    assert ui.request_tool_approval.call_count == 1
+    call_args, call_kwargs = ui.request_tool_approval.call_args
+    assert call_args[0] == "call_edit_1"
+    assert call_args[1] == "multi_edit"
+    assert call_args[2] == "hello.py"
+    assert "diff" in call_kwargs
+    assert "-    return 'world'" in call_kwargs["diff"]
+    assert "+    return 'citrine'" in call_kwargs["diff"]
+
+    # 2. Dispatched upon approval
+    tool_registry.dispatch.assert_called_once_with("multi_edit", args)
+
+
+@pytest.mark.asyncio
+async def test_file_edit_gated_and_rejected(tmp_path):
+    from src.tools.workspace_context import WorkspaceContext
+
+    test_file = tmp_path / "hello.py"
+    test_file.write_text("def hello():\n    return 'world'\n", encoding="utf-8")
+    _ctx = WorkspaceContext(tmp_path, tmp_path)
+
+    agent, ui, tool_registry = _make_agent()
+    ui.wait_for_approval.return_value = "reject"
+
+    session_log = SessionLog()
+    budget = TurnBudget(soft_limit=10, hard_limit=15)
+    stagnation = StagnationDetector()
+
+    args = {
+        "path": "hello.py",
+        "edits": [{"old_str": "return 'world'", "new_str": "return 'citrine'"}],
+    }
+    tool_calls = [
+        {
+            "id": "call_edit_2",
+            "type": "function",
+            "function": {
+                "name": "multi_edit",
+                "arguments": json.dumps(args),
+            },
+        }
+    ]
+
+    await agent._dispatch_tool_calls(
+        session_log=session_log,
+        tool_calls=tool_calls,
+        clean_text="",
+        budget=budget,
+        stagnation=stagnation,
+        iteration=0,
+        timestamp=TS,
+        current_turn=1,
+        turn_id="turn-1",
+    )
+
+    # Tool registry should not be dispatched
+    tool_registry.dispatch.assert_not_called()
+    assert "[TOOL SKIPPED] User rejected execution." in session_log.events[1].content
+
+
+@pytest.mark.asyncio
+async def test_file_edit_simulation_error_aborts_without_approval(tmp_path):
+    from src.tools.workspace_context import WorkspaceContext
+
+    test_file = tmp_path / "hello.py"
+    test_file.write_text("def hello():\n    return 'world'\n", encoding="utf-8")
+    _ctx = WorkspaceContext(tmp_path, tmp_path)
+
+    agent, ui, tool_registry = _make_agent()
+
+    session_log = SessionLog()
+    budget = TurnBudget(soft_limit=10, hard_limit=15)
+    stagnation = StagnationDetector()
+
+    args = {
+        "path": "hello.py",
+        "edits": [{"old_str": "nonexistent code", "new_str": "replacement"}],
+    }
+    tool_calls = [
+        {
+            "id": "call_edit_err",
+            "type": "function",
+            "function": {
+                "name": "multi_edit",
+                "arguments": json.dumps(args),
+            },
+        }
+    ]
+
+    await agent._dispatch_tool_calls(
+        session_log=session_log,
+        tool_calls=tool_calls,
+        clean_text="",
+        budget=budget,
+        stagnation=stagnation,
+        iteration=0,
+        timestamp=TS,
+        current_turn=1,
+        turn_id="turn-1",
+    )
+
+    # Approval should NOT be requested if simulation fails
+    ui.request_tool_approval.assert_not_called()
+    tool_registry.dispatch.assert_not_called()
+    assert "[ERROR]" in session_log.events[1].content
+
+

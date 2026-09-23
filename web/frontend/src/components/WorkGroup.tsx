@@ -96,6 +96,7 @@ export default function WorkGroup({ blocks, finalized, onApprovalDecision }: Wor
                     name={block.name}
                     target={block.target}
                     arguments={block.arguments}
+                    diff={block.diff}
                     decision={block.decision}
                     onDecision={onApprovalDecision}
                   />

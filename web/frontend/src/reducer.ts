@@ -239,6 +239,7 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
         target: event.target,
         arguments: event.arguments,
         decision: 'pending',
+        diff: event.diff,
       })
 
     case 'turn_response':

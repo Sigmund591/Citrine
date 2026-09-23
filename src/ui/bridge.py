@@ -146,7 +146,12 @@ class UIBridgeMixin(BaseClass):
 
     # ── Approval gate (Human-in-the-Loop) ────────────────────────────────
     def request_tool_approval(
-        self, tool_call_id: str, tool_name: str, target: str, arguments: dict
+        self,
+        tool_call_id: str,
+        tool_name: str,
+        target: str,
+        arguments: dict,
+        diff: str | None = None,
     ) -> None:
         self.info(f"Auto-approved: {tool_name}")
 

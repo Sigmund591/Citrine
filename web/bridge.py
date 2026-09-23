@@ -179,19 +179,27 @@ class WebUIBridge:
     # ── Approval gate (Human-in-the-Loop) ────────────────────────────────
 
     def request_tool_approval(
-        self, tool_call_id: str, tool_name: str, target: str, arguments: dict
+        self,
+        tool_call_id: str,
+        tool_name: str,
+        target: str,
+        arguments: dict,
+        diff: str | None = None,
     ) -> None:
         """Emit an approval request for a gated tool and create a pending Event."""
         event = asyncio.Event()
         self._pending_approvals[tool_call_id] = event
         self._approval_decisions.pop(tool_call_id, None)
-        self._put({
+        payload: dict = {
             "type": "approval_request",
             "tool_call_id": tool_call_id,
             "name": tool_name,
             "target": target,
             "arguments": arguments,
-        })
+        }
+        if diff is not None:
+            payload["diff"] = diff
+        self._put(payload)
 
     async def wait_for_approval(self, tool_call_id: str) -> str:
         """Block until the user approves or rejects."""

@@ -90,6 +90,7 @@ export type ServerEvent =
       name: string
       target: string
       arguments: Record<string, unknown>
+      diff?: string
     }
 
 // ── Client → Server Messages ────────────────────────────────────────────
@@ -154,6 +155,7 @@ export interface ApprovalBlock {
   target: string
   arguments: Record<string, unknown>
   decision: 'pending' | 'approved' | 'rejected'
+  diff?: string
 }
 
 export type Block =

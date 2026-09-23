@@ -4,7 +4,9 @@
 #          into the correct JSON event shape.
 
 import asyncio
+
 import pytest
+
 from web.bridge import WebUIBridge
 
 
@@ -34,12 +36,14 @@ class TestStatusUpdates:
     def test_update_status_state(self, bridge: WebUIBridge):
         bridge.update_status(state="Thinking")
         event = bridge.drain_nowait()
+        assert event is not None
         assert event["type"] == "status"
         assert event["state"] == "Thinking"
 
     def test_update_status_tps(self, bridge: WebUIBridge):
         bridge.update_status(tps=42.678)
         event = bridge.drain_nowait()
+        assert event is not None
         assert event["type"] == "status"
         assert event["tps"] == 42.7
 
@@ -63,6 +67,7 @@ class TestTurnLifecycle:
     def test_present_turn_response(self, bridge: WebUIBridge):
         bridge.present_turn_response("Here's the answer.", title="model-x", next_steps=["Do X", "Do Y"])
         event = bridge.drain_nowait()
+        assert event is not None
         assert event["type"] == "turn_response"
         assert event["content"] == "Here's the answer."
         assert event["title"] == "model-x"
@@ -71,6 +76,7 @@ class TestTurnLifecycle:
     def test_present_turn_response_defaults(self, bridge: WebUIBridge):
         bridge.present_turn_response("Answer")
         event = bridge.drain_nowait()
+        assert event is not None
         assert event["title"] == "Agent"
         assert event["next_steps"] == []
 
@@ -133,6 +139,7 @@ class TestMiscellaneous:
     def test_print_directory_tree(self, bridge: WebUIBridge):
         bridge.print_directory_tree("/home/user/project", "src/\n  main.py\n  utils.py")
         event = bridge.drain_nowait()
+        assert event is not None
         assert event["type"] == "directory_tree"
         assert event["path"] == "/home/user/project"
         assert "main.py" in event["content"]
@@ -140,6 +147,7 @@ class TestMiscellaneous:
     def test_print_simple_telemetry(self, bridge: WebUIBridge):
         bridge.print_simple_telemetry({"tps": 12.5, "duration": 3.2})
         event = bridge.drain_nowait()
+        assert event is not None
         assert event["type"] == "telemetry"
         assert event["telemetry"]["tps"] == 12.5
 
@@ -154,9 +162,11 @@ class TestStatusContextManager:
 
         with bridge.status("Indexing"):
             ev1 = bridge.drain_nowait()
+            assert ev1 is not None
             assert ev1["state"] == "Indexing"
 
         ev2 = bridge.drain_nowait()
+        assert ev2 is not None
         assert ev2["state"] == "Idle"
 
 
@@ -185,6 +195,21 @@ class TestApprovalGate:
             "name": "run_bash_command",
             "target": "ls -la",
             "arguments": {"command": "ls -la"},
+        }
+
+    def test_request_tool_approval_event_with_diff(self, bridge: WebUIBridge):
+        fake_diff = "--- a/test.py\n+++ b/test.py\n@@ -1 +1 @@\n-old\n+new"
+        bridge.request_tool_approval(
+            "call_diff_1", "multi_edit", "test.py", {"path": "test.py"}, diff=fake_diff
+        )
+        event = bridge.drain_nowait()
+        assert event == {
+            "type": "approval_request",
+            "tool_call_id": "call_diff_1",
+            "name": "multi_edit",
+            "target": "test.py",
+            "arguments": {"path": "test.py"},
+            "diff": fake_diff,
         }
 
     @pytest.mark.asyncio

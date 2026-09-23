@@ -146,6 +146,7 @@ async def write_file(
         return "[SYSTEM NOTICE] <error>AGENTS.md is read-only. The agent may read it for rule discovery but cannot modify project rules.</error>"
     try:
         resolved = get_executor()._resolve_path(path)
+        is_new = not resolved.exists()
 
         def _blocking_io():
             resolved.parent.mkdir(parents=True, exist_ok=True)
@@ -153,6 +154,8 @@ async def write_file(
 
         await asyncio.to_thread(_blocking_io)
         await _maybe_commit_memory(resolved, "write")
+        if is_new:
+            return f"[SYSTEM SUCCESS: NEW FILE {path}]\n\n{content}"
         return f"[SYSTEM SUCCESS] Successfully wrote to {path}"
     except Exception as e:
         return f"[ERROR] Could not write file: {e}"
@@ -270,6 +273,129 @@ async def multi_edit(
         return err
     await _maybe_commit_memory(resolved, "multi_edit")
     return f"[SYSTEM SUCCESS] Applied {len(edits)} edit(s) to {path}\n\n```diff\n{diff_text}\n```"
+
+
+def preview_file_operation(tool_name: str, args: dict) -> tuple[str | None, str | None]:
+    """Compute an in-memory unified diff preview for write_file or multi_edit without touching disk.
+
+    Returns (diff_text, error_message).
+    If simulation succeeds: returns (diff_text, None).
+    If simulation fails: returns (None, error_message).
+    """
+    path = args.get("path")
+    if not path:
+        return None, "[ERROR] Missing 'path' parameter."
+
+    if _is_system_prompt(path):
+        return (
+            None,
+            "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed by the framework. Manual edits aborted.</error>",
+        )
+    if _is_read_only(path):
+        return (
+            None,
+            "[SYSTEM NOTICE] <error>AGENTS.md is read-only. The agent may read it for rule discovery but cannot modify project rules.</error>",
+        )
+
+    try:
+        executor = get_executor()
+    except Exception as e:
+        return None, f"[ERROR] Workspace executor not available: {e}"
+
+    import difflib
+
+    if tool_name == "write_file":
+        new_content = args.get("content", "")
+        try:
+            resolved = executor._resolve_path(path)
+        except Exception as e:
+            return None, str(e)
+
+        original_content = ""
+        if resolved.exists():
+            try:
+                original_content = resolved.read_text(encoding="utf-8", errors="replace")
+            except OSError as e:
+                return None, f"[ERROR] Could not read {path}: {e}"
+
+        old_lines = original_content.splitlines(keepends=True)
+        new_lines = new_content.splitlines(keepends=True)
+        diff_lines = list(
+            difflib.unified_diff(
+                old_lines,
+                new_lines,
+                fromfile=f"a/{path}",
+                tofile=f"b/{path}",
+                n=3,
+            )
+        )
+        diff_text = "".join(diff_lines).rstrip()
+        return (diff_text if diff_text else "(No changes)"), None
+
+    elif tool_name == "multi_edit":
+        edits = args.get("edits", [])
+        if not edits:
+            return None, "[ERROR] 'edits' list must not be empty."
+
+        try:
+            resolved = executor.resolve_file(path)
+        except Exception as e:
+            return None, str(e)
+
+        try:
+            original_content = resolved.read_text(encoding="utf-8")
+        except OSError as e:
+            return None, f"[ERROR] Could not read {path}: {e}"
+
+        current_content = original_content
+        for i, edit_op in enumerate(edits, start=1):
+            if isinstance(edit_op, dict):
+                old_str = edit_op.get("old_str")
+                new_str = edit_op.get("new_str")
+            else:
+                old_str = getattr(edit_op, "old_str", None)
+                new_str = getattr(edit_op, "new_str", None)
+
+            if old_str is None:
+                return None, f"[ERROR] Edit #{i} is missing 'old_str'. No edits were applied."
+            if new_str is None:
+                return None, f"[ERROR] Edit #{i} is missing 'new_str'. No edits were applied."
+            if not old_str:
+                return None, f"[ERROR] Edit #{i}: 'old_str' cannot be empty. No edits were applied."
+
+            if old_str not in current_content:
+                return (
+                    None,
+                    f"[ERROR] Edit #{i} failed: Could not find `old_str` in {path}. "
+                    f"Exact match failed — ensure spacing, indentation, and line breaks match perfectly. "
+                    f"No edits were applied.\nRequested old_str:\n{old_str}\n",
+                )
+
+            count = current_content.count(old_str)
+            if count > 1:
+                return (
+                    None,
+                    f"[ERROR] Edit #{i} failed: Ambiguous match. `old_str` appears {count} times in {path}. "
+                    f"Include more surrounding context to make the match unique. No edits were applied.",
+                )
+
+            current_content = current_content.replace(old_str, new_str, 1)
+
+        old_lines = original_content.splitlines(keepends=True)
+        new_lines = current_content.splitlines(keepends=True)
+        diff_lines = list(
+            difflib.unified_diff(
+                old_lines,
+                new_lines,
+                fromfile=f"a/{path}",
+                tofile=f"b/{path}",
+                n=3,
+            )
+        )
+        diff_text = "".join(diff_lines).rstrip()
+        return (diff_text if diff_text else "(No changes)"), None
+
+    return None, f"[ERROR] Unsupported preview tool: {tool_name}"
 
 
 @toolbox.tool(
