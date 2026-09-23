@@ -11,12 +11,12 @@ class AgentUIBridge(Protocol):
     must implement to be compatible with the ReActAgent execution loop.
 
     Design contract: the agent layer emits *semantic events* (what happened)
-    and the bridge decides *how* to render them. 
+    and the bridge decides *how* to render them.
     In the TUI, these method calls are non-blocking and dispatch strongly-typed
     messages to the UI event loop. The agent never orchestrates
     widget lifecycle (work groups, panels, scroll) directly.
     """
-    
+
     # ── Notifications (simple text → widget) ─────────────────────────────
     def info(self, msg: str) -> None:
         ...

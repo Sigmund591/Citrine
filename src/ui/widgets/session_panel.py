@@ -104,7 +104,7 @@ class SessionPanel(Vertical):
 
     def load_sessions(self) -> None:
         session_list = self.query_one("#session-list", VerticalScroll)
-        
+
         sessions_dir = self.workspace_root / ".citrine" / "sessions"
         if not sessions_dir.exists():
             # Only remount if the content has changed
@@ -126,7 +126,7 @@ class SessionPanel(Vertical):
         )
 
         current_ids = [s.name for s in sessions]
-        
+
         # Determine the active session ID from the app
         active_id = None
         try:

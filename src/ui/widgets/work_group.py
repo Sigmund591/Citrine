@@ -77,13 +77,13 @@ class WorkGroup(Vertical):
     def strip_agent_messages(self, final_content: str = "") -> None:
         """Remove the AgentMessage that matches the final response content.
 
-        Leaves intermediate chatty messages and tool-call JSON preserved 
+        Leaves intermediate chatty messages and tool-call JSON preserved
         chronologically inside the WorkGroup, while stripping the duplicate
         final response before it is mounted on the timeline.
         """
         if not final_content:
             return
-            
+
         from src.ui.widgets.messages import AgentMessage
         try:
             for child in list(self._content.children):

@@ -260,9 +260,9 @@ async def search_past_sessions(
                 cursor = await conn.execute(
                     """
                     SELECT turn_id, timestamp, snippet(turns_fts, -1, '[', ']', '...', 64) as snippet
-                    FROM turns_fts 
-                    WHERE turns_fts MATCH ? 
-                    ORDER BY rank 
+                    FROM turns_fts
+                    WHERE turns_fts MATCH ?
+                    ORDER BY rank
                     LIMIT ?;
                 """,
                     (query, search_limit),

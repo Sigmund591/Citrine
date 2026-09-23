@@ -5,7 +5,7 @@ from textual.message import Message
 
 class StatusUpdate(Message):
     """Agent phase change."""
-    def __init__(self, state: str | None = None, tps: float | None = None, 
+    def __init__(self, state: str | None = None, tps: float | None = None,
                  ctx_pct: float | None = None):
         super().__init__()
         self.state = state

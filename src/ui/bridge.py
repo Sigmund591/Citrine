@@ -95,7 +95,7 @@ class UIBridgeMixin(BaseClass):
     def create_streaming_terminal(self, tool_call_id: str, tool_name: str, target: str) -> None:
         """Mounts a new expandable terminal widget into the active work group or timeline."""
         self.post_message(MountTerminal(tool_call_id, tool_name, target))
-    
+
     def stream_to_terminal(self, tool_call_id: str, text: str) -> None:
         """Streams a chunk of stdout directly to the designated tool panel instance."""
         self.post_message(TerminalOutput(tool_call_id, text))

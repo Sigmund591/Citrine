@@ -17,15 +17,16 @@ from src.core.boot import setup_environment
 
 setup_environment()
 
-from src.kernel.kernel_adapter import KernelAdapter
-from src.kernel.prompt_builder import PromptBuilder
-from src.memory.memory_scribe import MemoryScribe
-from src.agents.agent_loop import ReActAgent
-from src.agents.session_log import SessionLog
-from src.core import config as citrine_config
-from src.core.checkpoint import checkpoint_mgr
+from src.kernel.kernel_adapter import KernelAdapter  # noqa: E402
+from src.kernel.prompt_builder import PromptBuilder  # noqa: E402
+from src.memory.memory_scribe import MemoryScribe  # noqa: E402
+from src.agents.agent_loop import ReActAgent  # noqa: E402
+from src.agents.session_log import SessionLog  # noqa: E402
+from src.core import config as citrine_config  # noqa: E402
+from src.core.checkpoint import checkpoint_mgr  # noqa: E402
 
-from web.bridge import WebUIBridge
+from web.bridge import WebUIBridge  # noqa: E402
+
 
 logger = logging.getLogger("citrine.web.session")
 

@@ -97,7 +97,7 @@ class AgentMessage(Vertical):
                         except RuntimeError:
                             break
                         await asyncio.sleep(0)
-                    
+
                     if not getattr(self._stream, "_stopped", False):
                         try:
                             await self._stream.stop()
@@ -286,7 +286,7 @@ class SystemMessage(Horizontal):
 
 class ToolTerminalWidget(Collapsible):
     """An inline, expandable terminal pane nested inside a specific tool call turn.
-    
+
     v3: Supports status badges — call mark_success() or mark_error() after
     tool execution to visually indicate the result in the collapsed title.
     """

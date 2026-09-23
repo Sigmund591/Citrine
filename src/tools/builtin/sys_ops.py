@@ -17,7 +17,7 @@ from src.core import config as citrine_config
 
 def _is_print_only_script(code: str) -> bool:
     """Detect scripts that are just print() calls with static string literals.
-    
+
     Returns True if ≥80% of the script's meaningful statements are print()
     calls whose arguments are exclusively string constants (i.e. no variables,
     no f-strings with expressions, no computation).  Bare string expressions
@@ -200,7 +200,7 @@ async def run_bash_command(
 ) -> str:
     if "identity.md" in command:
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
-    
+
     import re
     forbidden_patterns = [
         r"\brm\s+-[a-zA-Z]*f[a-zA-Z]*\b",
@@ -221,7 +221,7 @@ async def run_bash_command(
                 command = f"source .venv/bin/activate && {command}"
             elif (workspace / "venv" / "bin" / "activate").exists():
                 command = f"source venv/bin/activate && {command}"
-                
+
             returncode, stdout, stderr = await run_async_subprocess(
                 command,
                 cwd=str(workspace),
@@ -272,7 +272,7 @@ def final_answer(
     ],
     next_steps: Annotated[
         list[str], Field(
-            default_factory=list, 
+            default_factory=list,
             description="Actionable next steps rendered as UI buttons. Leave empty if none. Omit mention of them in content."
         )
     ]

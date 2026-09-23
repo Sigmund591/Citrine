@@ -13,7 +13,7 @@ _c_error_handler = None
 
 def setup_environment():
     """
-    Initializes environment variables, mutes ALSA error logs, suppresses noisy library 
+    Initializes environment variables, mutes ALSA error logs, suppresses noisy library
     warnings, configures root logging, and sanitizes third-party log output.
     """
     # Set model cost maps for LiteLLM

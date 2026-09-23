@@ -106,14 +106,14 @@ def extract_xml_tools(
 
     # Some models mistakenly place tool calls inside their <think> blocks
     texts_to_check = [("agent", agent_text), ("thinking", thinking_text)]
-    
+
     for text_type, current_text in texts_to_check:
         matches = list(_RE_TOOL_PATTERN.finditer(current_text))
-        
+
         if matches:
             if not isinstance(tool_calls, list):
                 tool_calls = []
-            
+
             for match in matches:
                 tag_name = None
                 inner_content = None
@@ -164,43 +164,43 @@ def extract_xml_tools(
                                     payload = orjson.loads(inner_content)
                                     name = payload.get("name")
                                     arguments = payload.get("arguments", {})
-                                    
+
                                     # Fallback for flattened JSON formats (e.g. {"action": "list_dir", "path": "."})
                                     if not name and "action" in payload:
                                         name = payload.get("action")
                                         arguments = {k: v for k, v in payload.items() if k != "action"}
                                 except (orjson.JSONDecodeError, json.JSONDecodeError):
                                     pass
-                    
+
                         # 2. Mythos/Hermes format: <function=name> ... </function>
                         if not name:
                             func_match = _RE_HERMES_FUNCTION.search(inner_content)
                             if func_match:
                                 name = func_match.group(1).strip()
                                 params_text = func_match.group(2)
-                            
+
                                 for p_match in _RE_HERMES_PARAM.finditer(params_text):
                                     p_key = p_match.group(1).strip()
                                     p_val = p_match.group(2).strip()
                                     arguments[p_key] = p_val
-                                
+
                         # 3. Standard XML fallback using ET
                         if not name:
                             try:
                                 # Wrap in a root element to ensure it's well-formed
                                 xml_elem = ET.fromstring(f"<root>{inner_content}</root>")
-                            
+
                                 name_node = xml_elem.find("name")
                                 if name_node is not None and name_node.text:
                                     name = name_node.text.strip()
-                                
+
                                 args_node = xml_elem.find("arguments")
                                 if args_node is None:
                                     args_node = xml_elem.find("parameters")
-                                
+
                                 if args_node is not None:
                                     args_text = (args_node.text or "").strip()
-                                
+
                                     if args_text.startswith("{") and args_text.endswith("}"):
                                         try:
                                             arguments = orjson.loads(args_text)
@@ -234,7 +234,7 @@ def extract_xml_tools(
                             thinking_text = thinking_text.replace(match.group(0), "")
                 except Exception:
                     pass
-        
+
         agent_text = agent_text.strip()
         thinking_text = thinking_text.strip()
 

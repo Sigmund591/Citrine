@@ -3,12 +3,15 @@
 # Purpose: Built-in tools for web operations.
 # Primary: web_search, fetch_url.
 
+import asyncio
+import threading
 from typing import Annotated
+
 from pydantic import Field
+
 from src.tools.tool_executor import toolbox
 from src.utils import llm_utils
 from src.core import config as citrine_config
-import asyncio
 
 
 
@@ -40,7 +43,6 @@ async def _web_search(
     return await asyncio.to_thread(_blocking_io)
 
 
-import threading
 _trafilatura_lock = threading.Lock()
 
 def _fetch_url(

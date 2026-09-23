@@ -160,7 +160,7 @@ class StreamHandler:
                         if api_current_kind == "thinking" and api_kind != "thinking":
                             raw_buffer_list.append("\n</think>\n")
                         raw_buffer_list.append(text)
-                        
+
                     api_current_kind = api_kind
 
                     # UI Presentation logic
@@ -196,7 +196,7 @@ class StreamHandler:
                     self.ui.stream_finalize()
             except Exception:
                 pass
-                
+
             err_str = str(e)
             if "XML syntax error" in err_str or "unexpected response from Ollama" in err_str:
                 import uuid

@@ -392,10 +392,10 @@ _USERNAME_PATTERN = re.compile(r"@([A-Za-z][A-Za-z0-9_]*)")
 
 def _split_camel_case(s: str) -> str:
     """Split CamelCase, PascalCase, and trailing acronyms into separate words.
-    
+
     Examples:
         KokoroTTS -> Kokoro TTS
-        OpenSource -> Open Source  
+        OpenSource -> Open Source
         HTMLParser -> HTML Parser
     """
     # Insert space before a run of uppercase followed by lowercase (HTMLParser -> HTML Parser)

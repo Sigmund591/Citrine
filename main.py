@@ -15,39 +15,39 @@ from src.core.boot import setup_environment
 
 setup_environment()
 
-from textual.app import App, ComposeResult
-from textual.binding import Binding
-from textual.containers import Horizontal, VerticalScroll, Vertical
-from textual.widgets import Footer, TextArea, Button, Label
-from textual import work
+from textual.app import App, ComposeResult  # noqa: E402
+from textual.binding import Binding  # noqa: E402
+from textual.containers import Horizontal, VerticalScroll, Vertical  # noqa: E402
+from textual.widgets import Footer, TextArea, Button, Label  # noqa: E402
+from textual import work  # noqa: E402
 
-import time
-from rich import box
-from rich.table import Table
-from src.ui import theme
+import time  # noqa: E402
+from rich import box  # noqa: E402
+from rich.table import Table  # noqa: E402
+from src.ui import theme  # noqa: E402
 
-from src.audio.tts_engine import tts
-from src.kernel.kernel_adapter import KernelAdapter
-from src.memory.memory_scribe import MemoryScribe
-from src.kernel.prompt_builder import PromptBuilder
-from src.agents.session_log import SessionLog
-from src.agents.agent_loop import ReActAgent
-from src.ui.widgets.agent_panel import AgentStatePanel
-from src.ui.widgets.history_input import HistoryInput
-from src.ui.widgets.status_bar import StatusBar
-from src.ui.widgets.banner import create_banner_widget
-from src.ui.bridge import UIBridgeMixin
-from src.ui.mixins.message_handlers_mixin import MessageHandlersMixin
-from src.ui.controllers import (
+from src.audio.tts_engine import tts  # noqa: E402
+from src.kernel.kernel_adapter import KernelAdapter  # noqa: E402
+from src.memory.memory_scribe import MemoryScribe  # noqa: E402
+from src.kernel.prompt_builder import PromptBuilder  # noqa: E402
+from src.agents.session_log import SessionLog  # noqa: E402
+from src.agents.agent_loop import ReActAgent  # noqa: E402
+from src.ui.widgets.agent_panel import AgentStatePanel  # noqa: E402
+from src.ui.widgets.history_input import HistoryInput  # noqa: E402
+from src.ui.widgets.status_bar import StatusBar  # noqa: E402
+from src.ui.widgets.banner import create_banner_widget  # noqa: E402
+from src.ui.bridge import UIBridgeMixin  # noqa: E402
+from src.ui.mixins.message_handlers_mixin import MessageHandlersMixin  # noqa: E402
+from src.ui.controllers import (  # noqa: E402
     SessionController,
     MemoryStatusController,
     MurmurController,
     STTController,
 )
-from src.ui.widgets.slash_hints import SlashHints
-from src.ui.widgets.session_panel import SessionPanel
-from src.ui.command_provider import SlashCommandProvider
-from src.core import config as citrine_config
+from src.ui.widgets.slash_hints import SlashHints  # noqa: E402
+from src.ui.widgets.session_panel import SessionPanel  # noqa: E402
+from src.ui.command_provider import SlashCommandProvider  # noqa: E402
+from src.core import config as citrine_config  # noqa: E402
 
 logger = logging.getLogger("citrine.tui")
 
@@ -395,27 +395,27 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
     @work(exclusive=True)
     async def action_home(self) -> None:
         self.update_status("Returning to Home...", None, None)
-        
+
         # 1. Clear chat
         self.action_clear_chat(notify=False)
-        
+
         # 2. Reset session
         self.session_id = datetime.now().strftime("%Y%m%d_%H%M%S")
         self.scribe = MemoryScribe(WORKSPACE_ROOT, self.session_id)
         await self.scribe.initialize()
         self.turns_folder = str(self.scribe.turns_dir)
-        
+
         self.tool_executor.bind_session(self.session_id, self.scribe)
         if self.agent:
             self.agent.scribe = self.scribe
-            
+
         # 3. Mount welcome banner
         self._mount_welcome_banner()
-        
+
         # 4. Refresh sidebar
         if hasattr(self, "_session_panel") and self._session_panel:
             self._session_panel.load_sessions()
-            
+
         self.update_status("Idle", None, None)
         self.info("Returned to Home.")
 

@@ -18,26 +18,26 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-import uvicorn
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, Response, StreamingResponse
-from pydantic import BaseModel
+import uvicorn  # noqa: E402
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException  # noqa: E402
+from fastapi.staticfiles import StaticFiles  # noqa: E402
+from fastapi.responses import FileResponse, Response, StreamingResponse  # noqa: E402
+from pydantic import BaseModel  # noqa: E402
 
 try:
-    from uvicorn.protocols.utils import ClientDisconnected
+    from uvicorn.protocols.utils import ClientDisconnected  # noqa: E402
 except ImportError:
     ClientDisconnected = WebSocketDisconnect
 
 try:
-    from websockets.exceptions import ConnectionClosed, InvalidState
+    from websockets.exceptions import ConnectionClosed, InvalidState  # noqa: E402
 except ImportError:
     ConnectionClosed = WebSocketDisconnect
     InvalidState = WebSocketDisconnect
 
-from src.core.commands import COMMAND_REGISTRY
-from src.core import config as citrine_config
-from web.session import (
+from src.core.commands import COMMAND_REGISTRY  # noqa: E402
+from src.core import config as citrine_config  # noqa: E402
+from web.session import (  # noqa: E402
     WebSession,
     WORKSPACE_ROOT,
     CITRINE_INSTALL_DIR,
@@ -50,6 +50,7 @@ from web.session import (
 )
 
 logger = logging.getLogger("citrine.web.server")
+
 
 
 def _prewarm_tts() -> None:

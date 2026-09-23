@@ -11,31 +11,30 @@ import time
 import re
 import ast
 import uuid
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Optional
 
 from pathlib import Path
 
-logger = logging.getLogger("citrine.agent_loop")
+from src.kernel.kernel_adapter import KernelAdapter
+from src.core.schemas import KernelRequest
+from src.core.telemetry import TelemetryEmitter
+from src.tools.tool_executor import registry
+from src.tools.workspace_context import session_scope
+from src.utils import llm_utils
+from src.core import config
+from src.memory.memory_scribe import MemoryScribe
 
-from src.kernel.kernel_adapter import KernelAdapter  # noqa: E402
-from src.core.schemas import KernelRequest  # noqa: E402
-from src.core.telemetry import TelemetryEmitter  # noqa: E402
-from src.tools.tool_executor import registry  # noqa: E402
-from src.tools.workspace_context import session_scope  # noqa: E402
-from src.utils import llm_utils  # noqa: E402
-from src.core import config  # noqa: E402
-from src.memory.memory_scribe import MemoryScribe  # noqa: E402
-
-from src.agents.streaming import StreamHandler  # noqa: E402
+from src.agents.streaming import StreamHandler
 from src.agents.session_log import SessionLog
-from src.agents.turn_bootstrap import bootstrap_turn  # noqa: E402
-from src.agents.stagnation import StagnationDetector  # noqa: E402
-from src.kernel.tool_parser import sanitize_json_arguments, extract_xml_tools  # noqa: E402
+from src.agents.turn_bootstrap import bootstrap_turn
+from src.agents.stagnation import StagnationDetector
+from src.kernel.tool_parser import sanitize_json_arguments, extract_xml_tools
 
+from src.agents.interfaces import AgentUIBridge
 
-from src.agents.interfaces import AgentUIBridge  # noqa: E402
-from dataclasses import dataclass
+logger = logging.getLogger("citrine.agent_loop")
 
 
 _RE_BRACKETS_ANY = re.compile(r"\[.*?\]", re.DOTALL)
@@ -797,7 +796,7 @@ class ReActAgent:
                 any_errors = True
                 self._append_tool_error(session_log, tc, tool_name, tool_result, timestamp, current_turn)
                 continue
-                
+
             if tc.get("type") == "error":
                 tool_result = f"[TOOL ERROR] {tc.get('error')}"
                 if tool_name not in self._BUDGET_EXEMPT_TOOLS:
@@ -1068,7 +1067,7 @@ class ReActAgent:
                     target = f"{first_line[:60]}..." if len(first_line) > 60 else first_line
                 else:
                     target = str(args.get("command") or args.get("code") or args.get("directory") or args.get("pattern") or args.get("func_name") or args.get("query") or args.get("name") or args.get("fact") or args.get("old_text") or "")
-                
+
                 if "action" in args:
                     target = f"{args['action']} {target}".strip()
                 return target
