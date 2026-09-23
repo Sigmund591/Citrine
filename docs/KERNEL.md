@@ -129,6 +129,7 @@ class TurnEvent:
     tool_call_id: str | None = None
     unlocked_tools: list[str] | None = None
     elapsed_ms: int | None = None
+    thinking: str | None = None
 ```
 
 Every response, tool result, or system notice emitted during the turn is recorded as a `TurnEvent` in `SessionLog`, preserving complete fidelity across session restores.

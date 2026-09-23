@@ -230,6 +230,7 @@ Tuning knobs for the agent execution loop, streaming UI, and context management.
 | `gap_annotation_threshold_seconds` | int | `900` | [turn_bootstrap.py](src/agents/turn_bootstrap.py) | Inactive wall-clock gap before annotating idle time to prevent tokenless time blindness. |
 | `timezone` | str | `"local"` | [turn_bootstrap.py](src/agents/turn_bootstrap.py) | Timezone format for timestamps shown to the agent (`local`, `utc`, or IANA name). |
 | `block_python_network` | bool | `true` | [sys_ops.py](src/tools/builtin/sys_ops.py) | Enable network sandboxing via `unshare -rn` for `run_python_snippet`. |
+| `gate_file_edits` | bool | `true` | [ReActAgent](src/agents/agent_loop.py) | Require interactive user approval with syntax-highlighted diff preview before executing `write_file` and `multi_edit`. |
 
 ---
 

@@ -10,7 +10,6 @@ import ThinkingBlock from './ThinkingBlock'
 import ToolTerminal from './ToolTerminal'
 import SystemNotice from './SystemNotice'
 import StreamingAgentBlock from './StreamingAgentBlock'
-import ApprovalGate from './ApprovalGate'
 
 interface WorkGroupProps {
   blocks: Block[]
@@ -22,7 +21,7 @@ export default function WorkGroup({ blocks, finalized, onApprovalDecision }: Wor
   const [open, setOpen] = useState(true)
 
   const hasPendingApproval = useMemo(
-    () => blocks.some((b) => b.kind === 'approval' && b.decision === 'pending'),
+    () => blocks.some((b) => b.kind === 'tool' && b.approval?.decision === 'pending'),
     [blocks],
   )
 
@@ -41,7 +40,12 @@ export default function WorkGroup({ blocks, finalized, onApprovalDecision }: Wor
   )
 
   const hasErrors = useMemo(
-    () => blocks.some((b) => b.kind === 'tool' && b.status === 'error'),
+    () =>
+      blocks.some(
+        (b) =>
+          b.kind === 'tool' &&
+          (b.status === 'error' || b.approval?.decision === 'rejected'),
+      ),
     [blocks],
   )
 
@@ -79,7 +83,11 @@ export default function WorkGroup({ blocks, finalized, onApprovalDecision }: Wor
         <div className="ml-4 border-l border-rule-subtle pl-1">
           {blocks.map((block, i) => {
             switch (block.kind) {
-              case 'thinking':
+              case 'thinking': {
+                const isDuplicate = blocks.slice(0, i).some(
+                  (prev) => prev.kind === 'thinking' && prev.content.trim() === block.content.trim(),
+                )
+                if (isDuplicate) return null
                 return (
                   <ThinkingBlock
                     key={`think-${i}`}
@@ -88,27 +96,18 @@ export default function WorkGroup({ blocks, finalized, onApprovalDecision }: Wor
                     finalized={block.finalized}
                   />
                 )
-              case 'approval':
-                return (
-                  <ApprovalGate
-                    key={`approval-${block.toolCallId}`}
-                    toolCallId={block.toolCallId}
-                    name={block.name}
-                    target={block.target}
-                    arguments={block.arguments}
-                    diff={block.diff}
-                    decision={block.decision}
-                    onDecision={onApprovalDecision}
-                  />
-                )
+              }
               case 'tool':
                 return (
                   <ToolTerminal
                     key={`tool-${block.toolCallId}`}
+                    toolCallId={block.toolCallId}
                     name={block.name}
                     target={block.target}
                     stdout={block.stdout}
                     status={block.status}
+                    approval={block.approval}
+                    onApprovalDecision={onApprovalDecision}
                   />
                 )
               case 'notice':

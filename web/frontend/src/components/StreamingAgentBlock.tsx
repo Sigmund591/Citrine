@@ -31,11 +31,13 @@ function extractTextFromChildren(children: any): string {
 export default function StreamingAgentBlock({ content, title, finalized }: StreamingAgentBlockProps) {
   if (!content.trim()) return null
 
+  const displayTitle = !title || title === 'Thought / Plan' || title === 'Thought' || title.toLowerCase() === 'agent' ? 'Citrine' : title
+
   return (
     <div className="mx-3 mb-2 animate-fade-in">
       <div className="flex items-center gap-2 mb-1">
         <div className={`w-1 h-1 rounded-full ${finalized ? 'bg-accent-dim' : 'bg-accent animate-pulse-subtle'}`} />
-        <span className="text-[10px] text-dim font-mono uppercase tracking-wider">{title}</span>
+        <span className="text-[10px] text-dim font-mono uppercase tracking-wider">{displayTitle}</span>
       </div>
       <div className="markdown-content text-sm leading-relaxed pl-3 border-l border-accent-dim/30">
         <ReactMarkdown

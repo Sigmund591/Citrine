@@ -186,6 +186,27 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
       }
       const updatedRecent = [newToolLog, ...state.recentTools.slice(0, 14)]
+
+      const turn = getCurrentTurn(state)
+      const existingTool = turn?.workGroup.blocks.some(
+        (b) => b.kind === 'tool' && b.toolCallId === event.tool_call_id,
+      )
+
+      if (existingTool) {
+        const nextState = updateCurrentTurn(state, (t) => {
+          const blocks = t.workGroup.blocks.map((b) =>
+            b.kind === 'tool' && b.toolCallId === event.tool_call_id
+              ? { ...b, name: event.name, target: event.target || b.target }
+              : b,
+          )
+          return { ...t, workGroup: { ...t.workGroup, blocks } }
+        })
+        return {
+          ...nextState,
+          recentTools: updatedRecent,
+        }
+      }
+
       const nextState = appendBlock(state, {
         kind: 'tool',
         toolCallId: event.tool_call_id,
@@ -231,16 +252,45 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
       }
     }
 
-    case 'approval_request':
+    case 'approval_request': {
+      const turn = getCurrentTurn(state)
+      const hasMatchingTool = turn?.workGroup.blocks.some(
+        (b) => b.kind === 'tool' && b.toolCallId === event.tool_call_id,
+      )
+
+      if (hasMatchingTool) {
+        return updateCurrentTurn(state, (t) => {
+          const blocks = t.workGroup.blocks.map((b) =>
+            b.kind === 'tool' && b.toolCallId === event.tool_call_id
+              ? {
+                  ...b,
+                  target: b.target || event.target,
+                  approval: {
+                    arguments: event.arguments,
+                    decision: 'pending' as const,
+                    diff: event.diff,
+                  },
+                }
+              : b,
+          )
+          return { ...t, workGroup: { ...t.workGroup, blocks } }
+        })
+      }
+
       return appendBlock(state, {
-        kind: 'approval',
+        kind: 'tool',
         toolCallId: event.tool_call_id,
         name: event.name,
         target: event.target,
-        arguments: event.arguments,
-        decision: 'pending',
-        diff: event.diff,
+        stdout: '',
+        status: 'running',
+        approval: {
+          arguments: event.arguments,
+          decision: 'pending',
+          diff: event.diff,
+        },
       })
+    }
 
     case 'turn_response':
       return updateCurrentTurn(state, (turn) => {
@@ -453,11 +503,17 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
 
     case 'RESOLVE_APPROVAL':
       return updateCurrentTurn(state, (turn) => {
-        const blocks = turn.workGroup.blocks.map((b) =>
-          b.kind === 'approval' && b.toolCallId === action.toolCallId
-            ? { ...b, decision: action.decision }
-            : b,
-        )
+        const blocks = turn.workGroup.blocks.map((b) => {
+          if (b.kind === 'tool' && b.toolCallId === action.toolCallId) {
+            return {
+              ...b,
+              approval: b.approval
+                ? { ...b.approval, decision: action.decision }
+                : { arguments: {}, decision: action.decision },
+            }
+          }
+          return b
+        })
         return { ...turn, workGroup: { ...turn.workGroup, blocks } }
       })
 

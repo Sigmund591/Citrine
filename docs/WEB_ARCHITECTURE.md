@@ -84,7 +84,7 @@ Implements the [`AgentUIBridge`](src/agents/interfaces.py) protocol by transform
   - `stream_chunk(chunk)` $\to$ `{"type": "chunk", ...}`
   - `stream_finalize()` $\to$ `{"type": "block_end"}`
   - `end_work_group()` $\to$ `{"type": "work_group_end"}`
-  - `request_tool_approval(tool_call_id, tool_name, target, arguments)` $\to$ `{"type": "approval_request", ...}`
+  - `request_tool_approval(tool_call_id, tool_name, target, arguments, diff=None)` $\to$ `{"type": "approval_request", "tool_call_id": ..., "name": ..., "target": ..., "arguments": ..., "diff": ...}`
   - `wait_for_approval(tool_call_id)` $\to$ async `Event.wait()` gate; returns `"approve"` or `"reject"`
   - `resolve_approval(tool_call_id, decision)` $\to$ sets `Event`, unblocking `wait_for_approval`
 
@@ -100,7 +100,7 @@ Encapsulates runtime state for an individual browser connection:
   - `toggle_all_skills(enabled, all_skills)`: Bulk toggles skills.
 - **Model & Backend Switching**: `set_model(model_name, backend=None)` dynamically resolves the backend from `kernel.backends` if omitted, invokes `kernel.set_backend()`, and updates session kernel configuration, agent model parameters, and stream handler without resetting turn history.
 - **Slash Commands**: Server-side command router supporting `/clear` (`/c`, `/cls`), `/agent` (`/a`), `/chat`, `/plan` (`/p`), `/sidebar` (`/sb`), `/consolidate` (`/cons`), and `/help` (`/h`, `/?`).
-- **Turn Reconstruction**: `reconstruct_turns_from_events(events)` converts persisted session log events into frontend `Turn` objects (`turnNumber`, `userMessage`, `workGroup`, `response`). Correctly identifies `final_answer` payloads, preventing duplicate intermediate thought blocks while preserving tool execution histories.
+- **Turn Reconstruction & Deduplication**: `reconstruct_turns_from_events(events)` converts persisted session log events into frontend `Turn` objects (`turnNumber`, `userMessage`, `workGroup`, `response`). Correctly identifies `final_answer` payloads, restores collapsible `ThinkingBlock` reasoning traces with strict per-turn content deduplication (preventing duplicate thinking blocks on reload), and reconstructs gated tool approval decisions, unified diffs, line metrics (`+N -M`), and file badges (`[new !]`, `[New File Created]`, `[Changes Accepted]`) directly from canonical execution records, guaranteeing exact visual fidelity on page reload or session switching without shadow state.
 - **Session File Management**:
   - `list_sessions(workspace_root)`: Lists stored sessions with relative timestamps, turn counts, and user goal previews extracted primarily from the initial user message in cumulative `chat_history.json` (falling back to `turn.md` `**User Goal:**` for test fixtures and legacy logs), formatted to a clean single line up to 60 characters with ellipsis. Utilizes an in-memory title cache (`_SESSION_TITLE_CACHE`) to avoid redundant disk I/O and JSON parsing on repeated calls, with automatic cache eviction on `delete_session`.
   - `load_session_history(workspace_root, session_id)`: Reconstructs turns from `chat_history.json`. Guarded against directory traversal via regex and `is_relative_to(sessions_dir)`.
@@ -130,7 +130,7 @@ Coordinates HTTP REST endpoints, WebSocket connections, Kokoro TTS pipelines, an
 | `GET` | `/api/system/info` | Returns system identity, workspace name, murmurs, tools, skills, and memory metrics. |
 | `GET` | `/api/system/state` | Returns live memory state (`index_lines`, `user_lines`, `docs_count`). |
 | `GET` | `/api/models` | Lists models across configured backends and local Ollama, the active model, and `active_backend`. |
-| `POST` | `/api/models/select` | Updates active model and backend (`{"model": str, "backend": str | None}`) across active sessions and runtime configuration. |
+| `POST` | `/api/models/select` | Updates active model and backend (`{"model": str, "backend": str \| None}`) across active sessions and runtime configuration. |
 | `GET` | `/api/system/capabilities` | Returns unlocked tools, available skills, and disabled tool/skill lists. |
 | `POST` | `/api/system/capabilities/toggle` | Toggles an individual tool or skill on/off. |
 | `POST` | `/api/system/capabilities/toggle-all` | Bulk enables or disables all tools or skills. |
@@ -180,7 +180,7 @@ All communication over `/ws` is formatted as UTF-8 JSON frames.
 | `clear_timeline` | — | Directs frontend to wipe cognitive timeline. |
 | `toggle_sidebar` | — | Directs frontend to toggle session sidebar visibility. |
 | `error` | `text` | System or protocol error message. |
-| `approval_request` | `tool_call_id`, `name`, `target`, `arguments` | Suspends turn execution and requests user confirmation for a gated tool. |
+| `approval_request` | `tool_call_id`, `name`, `target`, `arguments`, `diff` (optional) | Suspends turn execution and requests user confirmation with diff preview for gated tools. |
 
 ### Client $\to$ Server Messages
 
@@ -227,11 +227,11 @@ web/frontend/src/
     ├── WorkGroup.tsx         # Collapsible container for turn reasoning and tool executions
     ├── ThinkingBlock.tsx     # Collapsible reasoning block (auto-collapses on finalize)
     ├── StreamingAgentBlock.tsx # Live streaming thought/plan block
-    ├── ToolTerminal.tsx      # Terminal emulator block with stdout and status badge
+    ├── ToolTerminal.tsx      # Unified tool card: dynamic status cues (⚡/⚙/✓/✗), diff metrics (+N -M), drawer tabs (Diff & Output)
     ├── AgentMessage.tsx      # Framed agent response card, external action toolbar (TTS/Copy), and next-step pills
     ├── UserMessage.tsx       # Right-aligned user chat bubble
     ├── SystemNotice.tsx      # Styled alerts for info, warning, and error notices
-    ├── ApprovalGate.tsx      # HITL approval card: pending/approved/rejected states with inspectable args
+    ├── ApprovalGate.tsx      # Modular HITL diff/command components: DiffViewer, CodeDiffApprovalCard, CommandApprovalCard
     └── ModelSelector.tsx     # Dual Provider Selector dropdown + provider-scoped Model Selector dropdown
 ```
 
@@ -241,7 +241,7 @@ State management is centralized in `sessionReducer`:
 
 - **Immutability & Turn Scoping**: Events are mapped into the active turn or append new turns when `turn_start` fires.
 - **Backend & Model Tracking**: Tracks the active `backend` in `SessionState` across `session_init`, `model_changed`, `CONNECTED`, and `SET_MODEL`.
-- **WorkGroup Lifecycle**: Intermediate blocks (`thinking`, `agent`, `tool`, `notice`, `directory_tree`, `approval`) accumulate within `turn.workGroup.blocks`. When an `approval_request` arrives, the pending `ApprovalBlock` forces the work group open with a pulsing "⚡ Approval Needed" header. The `RESOLVE_APPROVAL` action transitions the block state to `approved` or `rejected`. When `turn_response` arrives, the work group is finalized and auto-collapsed, presenting the polished agent response cleanly.
+- **WorkGroup Lifecycle**: Intermediate blocks (`thinking`, `agent`, `tool`, `notice`, `directory_tree`) accumulate within `turn.workGroup.blocks`. Human-in-the-Loop approvals are unified directly into `ToolBlock` (`approval?: ToolApprovalInfo`), eliminating separate stacked approval blocks and duplicate banners. When an `approval_request` arrives, the tool card renders in pending mode with interactive Approve/Reject buttons (and syntax-highlighted diffs for file edits), forcing the work group open with a pulsing "⚡ Approval Needed" header. The `RESOLVE_APPROVAL` action transitions the decision in-place. On completion, the tool collapses to a single-row status stub with color-coded cues (`✓` Success/Approved in green, `✗` Rejected/Error in red, `⚙` Running in primary), diff metrics (`+N -M`), file badges (`[new !]`, `[Changes Accepted]`, `[New File Created]`), and expandable drawer tabs (Diff & Output). Defensive deduplication in both `reconstruct_turns_from_events` and `WorkGroup.tsx` guarantees identical reasoning traces are never duplicated across page reloads. When `turn_response` arrives, the work group is finalized and auto-collapsed.
 - **Capability Synchronization**: Actions like `SET_CAPABILITIES`, `TOGGLE_TOOL`, and `TOGGLE_SKILL` keep client toggle states aligned with backend registries.
 
 ### Dual Provider & Model Selectors (`ModelSelector.tsx` & `StatusBar.tsx`)

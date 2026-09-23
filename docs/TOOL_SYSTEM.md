@@ -137,6 +137,18 @@ Tool execution is routed through `ToolRegistry.dispatch(name, args)`:
    - Dispatches execution to `provider.execute(name, args)`.
 4. **Uniform Error Containment:** All exceptions are caught and surfaced as formatted `[ERROR]` strings. Dispatch **never throws**, guaranteeing that execution errors remain actionable context for the ReAct loop rather than crashing the agent process.
 
+### Human-in-the-Loop Approval & Diff Gating
+
+Potentially destructive actions are intercepted by the ReAct loop before dispatch:
+
+- **Gated Toolsets**:
+  - `_GATED_TOOLS`: `run_bash_command`, `run_python_snippet`.
+  - `_FILE_EDIT_TOOLS`: `write_file`, `multi_edit` (enabled when `config.agent.gate_file_edits: true`).
+- **In-Memory Diff Simulation**: For file operations, `preview_file_operation(tool_name, args)` generates a unified diff or simulation error in memory without altering disk state.
+- **Protocol Flow**: `request_tool_approval(call_id, tool_name, target, args, diff=diff_preview)` suspends execution. The TUI adapter auto-approves; the Web UI blocks on an `asyncio.Event` until the user sends `approval_response`.
+- **Unified Tool Card UI**: In the Web UI, approval review is merged directly into `ToolTerminal` (`ToolBlock.approval`) rather than rendered as detached blocks. It features dynamic status cues (`⚡` Pending Review, `⚙` Running, `✓` Approved/Success in green, `✗` Rejected/Error in red), line metrics (`+N -M`), file badges (`[new !]`, `[Changes Accepted]`, `[New File Created]`), and expandable drawer tabs (`Diff` & `Execution Output`). Rejection renders a `🛡️ Changes Rejected (File Untouched)` shield notice.
+- **Invariants on Rejection**: Rejections append a typed `[TOOL SKIPPED] User rejected execution.` stub to maintain strict OpenAI tool_call / tool response pairing.
+
 ---
 
 ## The Workspace Context ([`workspace_context.py`](src/tools/workspace_context.py))
@@ -217,6 +229,7 @@ Defined canonically in [`DEFAULT_UNLOCKED_TOOLS`](src/tools/tool_allowlist.py), 
 - **Smart Context Truncation:** Centralized in `llm_utils.truncate_lines_middle`, `read_file` uses a budget-aware "Top & Tail" approach. It ensures large files don't exceed `agent.max_tool_result_chars` by extracting the top ~45%, the bottom ~45%, and injecting an actionable `<system_notice>` stub with exact line ranges and command syntax so the agent can query the missing middle. It also prepends line numbers so the model can orient itself for edits.
 - **System prompt files read-blocked:** `identity.md`, `FILE_TREE.md`, etc., return an error explaining the content is already in the system prompt.
 - **Read-Only Rule Protection (`_is_read_only`):** Critical governance files such as `AGENTS.md` are marked read-only. The agent may freely inspect them via `read_file` for rule discovery, but any mutation attempts via `write_file` or `multi_edit` are strictly rejected.
+- **Interactive File Edit Previews (`preview_file_operation`):** When `agent.gate_file_edits` is enabled, mutations from `write_file` and `multi_edit` undergo in-memory simulation via `preview_file_operation()` before writing to disk. This produces a unified diff preview for user review in the HITL approval card and surfaces simulation errors immediately without touching files.
 - **Git-versioned memory commits:** Any write/patch/delete to files under `.citrine/memory/` triggers an automatic `_maybe_commit_memory()` call, rebuilding `MEMORY.md` and committing changes when `memory.git_versioning` is enabled.
 
 #### Skill Discovery ([`search_ops.py`](src/tools/builtin/search_ops.py))
@@ -450,7 +463,7 @@ All Python AST operations use `iter_ast_trees()` from [`src/utils/file_utils.py`
 | **Termination immunity** | `final_answer` is permanently immune to all disable toggles/policies | Agent becoming trapped in an inescapable non-terminal state |
 | **Download limits** | 5MB fetch limit, binary type rejection in `web_ops.py` | Memory exhaustion and processing unsafe content |
 | **Subprocess timeouts** | 10s (Python), 30s (bash), 10-20s (git/type check) | Hanging processes and frozen worker threads |
-| **HITL approval gate** | `_GATED_TOOLS` in `ReActAgent` + `AgentUIBridge.wait_for_approval()` | Unsupervised execution of shell commands and code snippets |
+| **HITL approval gate** | `_GATED_TOOLS` + `_FILE_EDIT_TOOLS` in `ReActAgent` + `AgentUIBridge.wait_for_approval()` | Unsupervised execution of shell commands, code snippets, and unreviewed file modifications |
 
 ---
 

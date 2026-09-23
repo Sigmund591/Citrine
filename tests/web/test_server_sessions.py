@@ -204,6 +204,234 @@ class TestTurnReconstruction:
         assert turn["response"] is not None
         assert turn["response"]["content"] == "Found 2 files."
 
+    def test_reconstruct_gated_tool_approval_metadata(self):
+        """Verify that historical session reconstruction restores approval metadata and diffs."""
+        events = [
+            {
+                "kind": "user",
+                "content": "Create test.py and edit it",
+                "timestamp": "2026-09-05 01:00:00",
+                "turn": 1,
+            },
+            {
+                "kind": "assistant",
+                "content": "",
+                "timestamp": "2026-09-05 01:00:01",
+                "turn": 1,
+                "tool_calls": [
+                    {
+                        "id": "call_wf_1",
+                        "type": "function",
+                        "function": {
+                            "name": "write_file",
+                            "arguments": json.dumps({"path": "test.py", "content": "print('hi')\n"}),
+                        },
+                    },
+                    {
+                        "id": "call_me_1",
+                        "type": "function",
+                        "function": {
+                            "name": "multi_edit",
+                            "arguments": json.dumps({"path": "test.py"}),
+                        },
+                    },
+                    {
+                        "id": "call_rej_1",
+                        "type": "function",
+                        "function": {
+                            "name": "run_bash_command",
+                            "arguments": json.dumps({"command": "rm -rf /"}),
+                        },
+                    },
+                ],
+            },
+            {
+                "kind": "tool",
+                "content": "[SYSTEM SUCCESS: NEW FILE: test.py (1 lines)]\n\nprint('hi')\n",
+                "timestamp": "2026-09-05 01:00:02",
+                "turn": 1,
+                "name": "write_file",
+                "tool_call_id": "call_wf_1",
+            },
+            {
+                "kind": "tool",
+                "content": "[SYSTEM SUCCESS] Applied 1 edit(s) to test.py\n\n```diff\n--- test.py\n+++ test.py\n@@ -1 +1 @@\n-print('hi')\n+print('hello')\n```",
+                "timestamp": "2026-09-05 01:00:03",
+                "turn": 1,
+                "name": "multi_edit",
+                "tool_call_id": "call_me_1",
+            },
+            {
+                "kind": "tool",
+                "content": "[TOOL SKIPPED] User rejected execution.",
+                "timestamp": "2026-09-05 01:00:04",
+                "turn": 1,
+                "name": "run_bash_command",
+                "tool_call_id": "call_rej_1",
+            },
+            {
+                "kind": "assistant",
+                "content": "Done.",
+                "timestamp": "2026-09-05 01:00:05",
+                "turn": 1,
+            },
+        ]
+
+        turns = reconstruct_turns_from_events(events)
+        assert len(turns) == 1
+        blocks = turns[0]["workGroup"]["blocks"]
+        assert len(blocks) == 3
+
+        # 1. New file write
+        assert blocks[0]["name"] == "write_file"
+        assert blocks[0]["target"] == "test.py new !"
+        assert blocks[0]["status"] == "success"
+        assert blocks[0]["approval"]["decision"] == "approved"
+        assert "+print('hi')" in blocks[0]["approval"]["diff"]
+
+        # 2. Multi edit with diff
+        assert blocks[1]["name"] == "multi_edit"
+        assert blocks[1]["status"] == "success"
+        assert blocks[1]["approval"]["decision"] == "approved"
+        assert "-print('hi')" in blocks[1]["approval"]["diff"]
+        assert "+print('hello')" in blocks[1]["approval"]["diff"]
+
+        # 3. Rejected command
+        assert blocks[2]["name"] == "run_bash_command"
+        assert blocks[2]["status"] == "error"
+        assert blocks[2]["approval"]["decision"] == "rejected"
+
+    def test_reconstruct_thinking_blocks(self):
+        """Verify that thinking blocks are restored on reload from event.thinking or <think> tags."""
+        events = [
+            {
+                "kind": "user",
+                "content": "Why is the sky blue?",
+                "timestamp": "2026-09-05 02:00:00",
+                "turn": 1,
+            },
+            {
+                "kind": "assistant",
+                "content": "Let me search Rayleigh scattering.",
+                "thinking": "The user is asking about atmospheric optics. Rayleigh scattering explains the blue color.",
+                "timestamp": "2026-09-05 02:00:01",
+                "turn": 1,
+                "tool_calls": [
+                    {
+                        "id": "call_search_1",
+                        "type": "function",
+                        "function": {
+                            "name": "web_search",
+                            "arguments": json.dumps({"query": "Rayleigh scattering"}),
+                        },
+                    }
+                ],
+            },
+            {
+                "kind": "tool",
+                "content": "Rayleigh scattering is the scattering of light by particles.",
+                "timestamp": "2026-09-05 02:00:02",
+                "turn": 1,
+                "name": "web_search",
+                "tool_call_id": "call_search_1",
+            },
+            {
+                "kind": "assistant",
+                "content": "<think>Now synthesize the final explanation for the user.</think>The sky appears blue due to Rayleigh scattering.",
+                "timestamp": "2026-09-05 02:00:03",
+                "turn": 1,
+                "tool_calls": [
+                    {
+                        "id": "call_fa_1",
+                        "type": "function",
+                        "function": {
+                            "name": "final_answer",
+                            "arguments": json.dumps({"content": "The sky appears blue due to Rayleigh scattering."}),
+                        },
+                    }
+                ],
+            },
+        ]
+
+        turns = reconstruct_turns_from_events(events)
+        assert len(turns) == 1
+        blocks = turns[0]["workGroup"]["blocks"]
+
+        # Block 0: Thinking block from event["thinking"]
+        assert blocks[0]["kind"] == "thinking"
+        assert blocks[0]["title"] == "Thinking"
+        assert "Rayleigh scattering explains" in blocks[0]["content"]
+        assert blocks[0]["finalized"] is True
+
+        # Block 1: Tool call
+        assert blocks[1]["kind"] == "tool"
+        assert blocks[1]["name"] == "web_search"
+
+        # Block 2: Intermediate commentary
+        assert blocks[2]["kind"] == "agent"
+        assert blocks[2]["content"] == "Let me search Rayleigh scattering."
+
+        # Block 3: Thinking block extracted from <think> tag
+        assert blocks[3]["kind"] == "thinking"
+        assert blocks[3]["title"] == "Thinking"
+        assert blocks[3]["content"] == "Now synthesize the final explanation for the user."
+
+        # Final response
+        assert turns[0]["response"]["content"] == "The sky appears blue due to Rayleigh scattering."
+
+    def test_reconstruct_thinking_blocks_deduplication(self):
+        """Verify that identical thinking blocks preceding final_answer are not duplicated on reload."""
+        events = [
+            {
+                "kind": "user",
+                "content": "Tell me a joke",
+                "timestamp": "2026-09-05 03:00:00",
+                "turn": 1,
+            },
+            {
+                "kind": "assistant",
+                "content": "Thinking about a programming joke.",
+                "thinking": "I should tell a joke about recursion or off-by-one errors.",
+                "timestamp": "2026-09-05 03:00:01",
+                "turn": 1,
+                "tool_calls": [
+                    {
+                        "id": "call_fa_joke",
+                        "type": "function",
+                        "function": {
+                            "name": "final_answer",
+                            "arguments": json.dumps({"content": "Why do programmers prefer dark mode? Because light attracts bugs."}),
+                        },
+                    }
+                ],
+            },
+            {
+                "kind": "tool",
+                "content": "Final answer delivered to the user.",
+                "timestamp": "2026-09-05 03:00:02",
+                "turn": 1,
+                "name": "final_answer",
+                "tool_call_id": "call_fa_joke",
+            },
+            {
+                "kind": "assistant",
+                "content": "Why do programmers prefer dark mode? Because light attracts bugs.",
+                "thinking": "I should tell a joke about recursion or off-by-one errors.",
+                "timestamp": "2026-09-05 03:00:03",
+                "turn": 1,
+            },
+        ]
+
+        turns = reconstruct_turns_from_events(events)
+        assert len(turns) == 1
+        blocks = turns[0]["workGroup"]["blocks"]
+
+        thinking_blocks = [b for b in blocks if b["kind"] == "thinking"]
+        assert len(thinking_blocks) == 1
+        assert thinking_blocks[0]["content"] == "I should tell a joke about recursion or off-by-one errors."
+        assert turns[0]["response"]["content"] == "Why do programmers prefer dark mode? Because light attracts bugs."
+
+
 
 class TestSessionFilesystem:
     def test_list_and_delete_session(self, tmp_path: Path):

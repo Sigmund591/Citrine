@@ -38,7 +38,7 @@ Instead of relying on single-pass stochastic text generation, the agent relies o
 
 ---
 
-- 🌐 **Modern Web Interface (FastAPI + React)**: A browser-based interface running alongside or as an alternative to the TUI. Built with React 19, TypeScript, Tailwind CSS, dynamic multi-theme engine (featuring the **Alchemical Magnum Opus** collection and developer classics), Radix UI collapsibles, live stdout streaming, and multi-session concurrency (one session per browser tab).
+- 🌐 **Modern Web Interface (FastAPI + React)**: A browser-based interface running alongside or as an alternative to the TUI. Built with React 19, TypeScript, Tailwind CSS, dynamic multi-theme engine (featuring the **Alchemical Magnum Opus** collection and developer classics), interactive human-in-the-loop tool approvals with unified syntax-highlighted diff previews, Radix UI collapsibles, live stdout streaming, and multi-session concurrency (one session per browser tab).
 
 ---
 
@@ -50,7 +50,7 @@ Instead of relying on single-pass stochastic text generation, the agent relies o
 
 ---
 
-- 🛡️ **Native Tooling Engine**: Utilizes LiteLLM's native JSON Schema validation and `role: tool` message structures. The `ToolExecutor` workspace context is a module-level singleton (one per process), reachable from any thread. Tool dispatch lifecycle events flow directly to the UI bridge, avoiding excessive protocol layers while still supporting headless runs.
+- 🛡️ **Native Tooling Engine**: Utilizes LiteLLM's native JSON Schema validation and `role: tool` message structures. The `ToolExecutor` workspace context is a module-level singleton (one per process), reachable from any thread. Includes configurable Human-in-the-Loop gating with interactive diff previews for file modifications and terminal command execution before actions hit the system.
 
 ---
 
@@ -192,6 +192,7 @@ Tuning knobs for the agent execution loop, streaming UI, and context management.
 | `stream_telemetry_interval` | `int` | `10` | Frequency of tok/s recalculation during stream |
 | `payload_token_threshold` | `int` | `2000` | Max tokens in user msg before Auto-Framing |
 | `block_python_network` | `bool` | `true` | Blocks network access for run_python_snippet |
+| `gate_file_edits` | `bool` | `true` | Prompt for user approval with unified diff preview before executing file writes (`write_file`, `multi_edit`) |
 
 ### `memory:` (Memory)
 

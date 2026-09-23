@@ -127,6 +127,12 @@ export interface AgentBlock {
   finalized: boolean
 }
 
+export interface ToolApprovalInfo {
+  arguments: Record<string, unknown>
+  decision: 'pending' | 'approved' | 'rejected'
+  diff?: string
+}
+
 export interface ToolBlock {
   kind: 'tool'
   toolCallId: string
@@ -134,6 +140,7 @@ export interface ToolBlock {
   target: string
   stdout: string
   status: 'running' | 'success' | 'error'
+  approval?: ToolApprovalInfo
 }
 
 export interface NoticeBlock {
@@ -148,23 +155,12 @@ export interface DirectoryTreeBlock {
   content: string
 }
 
-export interface ApprovalBlock {
-  kind: 'approval'
-  toolCallId: string
-  name: string
-  target: string
-  arguments: Record<string, unknown>
-  decision: 'pending' | 'approved' | 'rejected'
-  diff?: string
-}
-
 export type Block =
   | ThinkingBlock
   | AgentBlock
   | ToolBlock
   | NoticeBlock
   | DirectoryTreeBlock
-  | ApprovalBlock
 
 export interface WorkGroup {
   blocks: Block[]

@@ -51,6 +51,7 @@ class TurnEvent:
     tool_call_id: str | None = None
     unlocked_tools: list[str] | None = None
     elapsed_ms: int | None = None
+    thinking: str | None = None
 
     def to_dict(self) -> dict:
         """Serialize exactly as the dataclass, excluding None values for compactness."""

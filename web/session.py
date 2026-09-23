@@ -60,6 +60,7 @@ def _relative_time(session_name: str) -> str:
 def reconstruct_turns_from_events(events: list[Any]) -> list[dict]:
     """Convert raw session events (TurnEvent or dict) into the Turn structure expected by the Web UI."""
     turns: dict[int, dict] = {}
+    tool_args: dict[str, dict] = {}
 
     for raw_event in events:
         if hasattr(raw_event, "to_dict"):
@@ -92,6 +93,27 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict]:
                 turn["userMessage"] = content
 
         elif kind == "assistant":
+            thinking = event.get("thinking")
+            if not thinking and "<think>" in content and "</think>" in content:
+                think_match = re.search(r"<think>([\s\S]*?)</think>", content)
+                if think_match:
+                    thinking = think_match.group(1).strip()
+                    content = re.sub(r"<think>[\s\S]*?</think>", "", content).strip()
+
+            if thinking and str(thinking).strip():
+                thinking_text = str(thinking).strip()
+                already_has_thinking = any(
+                    b.get("kind") == "thinking" and b.get("content") == thinking_text
+                    for b in turn["workGroup"]["blocks"]
+                )
+                if not already_has_thinking:
+                    turn["workGroup"]["blocks"].append({
+                        "kind": "thinking",
+                        "title": "Thinking",
+                        "content": thinking_text,
+                        "finalized": True,
+                    })
+
             tool_calls = event.get("tool_calls", []) or []
             has_final_answer = False
             for tc in tool_calls:
@@ -106,7 +128,7 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict]:
                     has_final_answer = True
                     turn["response"] = {
                         "content": args.get("content", ""),
-                        "title": "Agent",
+                        "title": "Citrine",
                         "nextSteps": args.get("next_steps", []),
                     }
                 else:
@@ -117,9 +139,12 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict]:
                         or args.get("action")
                         or ""
                     )
+                    tc_id = tc.get("id", "")
+                    if tc_id:
+                        tool_args[tc_id] = args if isinstance(args, dict) else {}
                     turn["workGroup"]["blocks"].append({
                         "kind": "tool",
-                        "toolCallId": tc.get("id", ""),
+                        "toolCallId": tc_id,
                         "name": name,
                         "target": str(target),
                         "stdout": "",
@@ -131,7 +156,7 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict]:
                     if turn["response"] is None:
                         turn["response"] = {
                             "content": content,
-                            "title": "Agent",
+                            "title": "Citrine",
                             "nextSteps": [],
                         }
                     elif not turn["response"].get("content"):
@@ -139,7 +164,7 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict]:
                 else:
                     turn["workGroup"]["blocks"].append({
                         "kind": "agent",
-                        "title": "Thought / Plan",
+                        "title": "Citrine",
                         "style": "default",
                         "content": content,
                         "finalized": True,
@@ -147,32 +172,70 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict]:
             elif content.strip() and has_final_answer and turn["response"] is None:
                 turn["response"] = {
                     "content": content,
-                    "title": "Agent",
+                    "title": "Citrine",
                     "nextSteps": [],
                 }
 
         elif kind == "tool":
-            tc_id = event.get("tool_call_id")
+            tc_id = str(event.get("tool_call_id") or "")
             t_name = event.get("name")
             if t_name != "final_answer":
                 matched = False
                 for b in turn["workGroup"]["blocks"]:
                     if b.get("kind") == "tool" and b.get("toolCallId") == tc_id:
                         b["stdout"] = content
-                        is_err = "[TOOL ERROR]" in content or "<error>" in content
+                        is_err = "[TOOL ERROR]" in content or "<error>" in content or "[TOOL SKIPPED]" in content
                         b["status"] = "error" if is_err else "success"
+
+                        tool_name = b.get("name") or t_name
+                        if tool_name in ("write_file", "multi_edit", "run_bash_command", "run_python_snippet"):
+                            is_rejected = "[TOOL SKIPPED]" in content
+                            diff = None
+                            diff_match = re.search(r"```diff\n([\s\S]*?)\n```", content)
+                            if diff_match:
+                                diff = diff_match.group(1)
+                            elif tool_name == "write_file" and "[SYSTEM SUCCESS: NEW FILE" in content:
+                                if not b["target"].endswith("new !"):
+                                    b["target"] = f"{b['target']} new !".strip()
+                                file_body = re.sub(
+                                    r"^\[SYSTEM SUCCESS: NEW FILE[^\]]*\]\s*",
+                                    "",
+                                    content,
+                                    flags=re.IGNORECASE,
+                                )
+                                diff = "".join(f"+{line}\n" for line in file_body.splitlines())
+
+                            b["approval"] = {
+                                "arguments": tool_args.pop(tc_id, {}),
+                                "decision": "rejected" if is_rejected else "approved",
+                                "diff": diff,
+                            }
+                        else:
+                            tool_args.pop(tc_id, None)
                         matched = True
                         break
                 if not matched and t_name:
-                    is_err = "[TOOL ERROR]" in content or "<error>" in content
-                    turn["workGroup"]["blocks"].append({
+                    is_err = "[TOOL ERROR]" in content or "<error>" in content or "[TOOL SKIPPED]" in content
+                    tool_block: dict[str, Any] = {
                         "kind": "tool",
-                        "toolCallId": tc_id or "",
+                        "toolCallId": tc_id,
                         "name": t_name,
                         "target": "",
                         "stdout": content,
                         "status": "error" if is_err else "success",
-                    })
+                    }
+                    if t_name in ("write_file", "multi_edit", "run_bash_command", "run_python_snippet"):
+                        is_rejected = "[TOOL SKIPPED]" in content
+                        diff = None
+                        diff_match = re.search(r"```diff\n([\s\S]*?)\n```", content)
+                        if diff_match:
+                            diff = diff_match.group(1)
+                        tool_block["approval"] = {
+                            "arguments": tool_args.pop(tc_id, {}),
+                            "decision": "rejected" if is_rejected else "approved",
+                            "diff": diff,
+                        }
+                    turn["workGroup"]["blocks"].append(tool_block)
 
         elif kind == "notice":
             turn["workGroup"]["blocks"].append({

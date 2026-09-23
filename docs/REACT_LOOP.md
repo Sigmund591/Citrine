@@ -221,7 +221,7 @@ When tool calls are returned and the hard budget is not blown:
 2. **`final_answer` handling**:
    - The primary and expected path for turn completion.
    - Parses `final_text` and optional `next_steps` list from arguments.
-   - Protocol invariant: appends tool event ("Final answer delivered to the user.") and assistant message (`final_text`) to `session_log`.
+   - Protocol invariant: appends tool event ("Final answer delivered to the user.") and assistant message (`final_text`) to `session_log`. The reasoning trace (`thinking`) is captured strictly on the assistant turn initiating the `final_answer` tool call (or synthetic dispatch), preventing duplicate thought entries in `chat_history.json`.
    - Renders the response cleanly in the UI via `self.ui.present_turn_response(final_text, title=self.citrine_model, next_steps=next_steps)`.
    - Speaks `final_text` via TTS if enabled.
    - Loop breaks cleanly.
@@ -234,13 +234,18 @@ When tool calls are returned and the hard budget is not blown:
 4. **Single Tool Execution**:
    - Resolves target string via `_resolve_target(args, tool_name)` using the pre-parsed arguments (formats readable targets for `grep`, `read_file` line slices, `list_past_sessions`, profile facts, `run_python_snippet` first line, etc.).
    - UI mounts a streaming terminal widget prior to execution: `self.ui.create_streaming_terminal(call_id, tool_name, target)`.
-   - **Approval Gate (Human-in-the-Loop)**: If `tool_name` is in `_GATED_TOOLS: frozenset({"run_bash_command", "run_python_snippet"})`, execution suspends pending explicit user confirmation via the `AgentUIBridge` protocol:
-     1. Uses the pre-parsed arguments dict (`args`).
-     2. Calls `self.ui.request_tool_approval(call_id, tool_name, target, args)` to surface the approval card and sets status to `"Awaiting approval: <tool_name>"`.
-     3. `await self.ui.wait_for_approval(call_id)` asynchronously blocks the loop until the user responds.
-     4. On **reject**: streams `[TOOL SKIPPED] User rejected execution.` to terminal, marks tool call status as `"error"`, emits telemetry with `status="rejected"`, and records the skipped stub in `session_log` (preserving the OpenAI tool-call/tool-response pairing invariant without executing the tool).
-     5. On **approve**: resets status to `"Executing <tool_name>"` and resumes execution into `tool_registry.dispatch()`.
-     - *Bridge Behavior*: The TUI adapter (`UIBridgeMixin`) auto-approves all gates, whereas the Web adapter (`WebUIBridge`) blocks on an `asyncio.Event` until a client WebSocket message resolves it.
+   - **Approval Gate (Human-in-the-Loop)**: Checked via `_is_gated_tool(tool_name)`:
+     - Shell & script execution: `_GATED_TOOLS: frozenset({"run_bash_command", "run_python_snippet"})`.
+     - File edit operations: `_FILE_EDIT_TOOLS: frozenset({"multi_edit", "write_file"})`, active when `agent.gate_file_edits` is `true` (default).
+     - If gated, execution suspends pending explicit user confirmation via the `AgentUIBridge` protocol:
+       1. Uses pre-parsed arguments dict (`args`).
+       2. For file edit tools, calls `file_ops.preview_file_operation(tool_name, args)` to generate a simulated unified diff (`diff_preview`) or simulation error before touching disk.
+       3. Calls `self.ui.request_tool_approval(call_id, tool_name, target, args, diff=diff_preview)` to surface the interactive approval card and sets status to `"Awaiting approval: <tool_name>"`.
+       4. `await self.ui.wait_for_approval(call_id)` asynchronously blocks the loop until the user responds.
+       5. On **reject**: streams `[TOOL SKIPPED] User rejected execution.` to terminal, marks tool call status as `"error"`, emits telemetry with `status="rejected"`, and records the skipped stub in `session_log` (preserving the OpenAI tool-call/tool-response pairing invariant without executing the tool).
+       6. On **approve**: resets status to `"Executing <tool_name>"` and resumes execution into `tool_registry.dispatch()`.
+     - *Bridge Behavior*: The TUI adapter (`UIBridgeMixin`) auto-approves all gates, whereas the Web adapter (`WebUIBridge`) blocks on an `asyncio.Event` until a client WebSocket message (`approval_response`) resolves it.
+     - *Web UI Integration*: The frontend unifies the approval review and tool execution terminal into a single, cohesive card per tool call with dynamic status indicators (`⚡ Pending`, `⚙ Running`, `✓ Approved/Success`, `✗ Rejected/Error`), diff metrics (`+N -M`), and expandable drawer tabs (Diff & Output).
    - `tool_registry.dispatch(tool_name, args)` executes the tool (sync or async) with the pre-parsed arguments dict (or deserialized string if called externally).
    - Records signature in `stagnation.record_call()`.
    - Increments `budget.use_tool()` (reasoning tools in `_BUDGET_EXEMPT_TOOLS` like `update_working_memory` and `plan` are exempt).

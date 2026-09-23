@@ -148,7 +148,8 @@ Keep modules cohesive: one clear purpose per file, stated in its one-line `# Pur
 
 ### Human-in-the-Loop Approval Gate
 
-- **Gated tools require explicit approval:** Tools in `ReActAgent._GATED_TOOLS` (`run_bash_command`, `run_python_snippet`) suspend execution and surface an approval card via the `AgentUIBridge` protocol before dispatch. The TUI adapter auto-approves; the Web adapter blocks on an `asyncio.Event` until the frontend sends an `approval_response`.
+- **Gated tools require explicit approval:** Tools in `ReActAgent._GATED_TOOLS` (`run_bash_command`, `run_python_snippet`) as well as `ReActAgent._FILE_EDIT_TOOLS` (`write_file`, `multi_edit`, when `config.agent.gate_file_edits` is enabled) suspend execution and surface an approval card via the `AgentUIBridge` protocol before dispatch. File edits generate a unified diff preview via `preview_file_operation()`. The TUI adapter auto-approves; the Web adapter blocks on an `asyncio.Event` until the frontend sends an `approval_response`.
+- **Unified Tool Card UI:** In the Web UI, approval cards are integrated directly into their respective `WorkGroup` / `ToolTerminal` blocks (`ToolBlock.approval`) rather than floating as detached standalone components.
 - **Preserve tool invariants on rejection:** When the user rejects a gated tool, a `[TOOL SKIPPED]` stub must be recorded as the tool result to maintain the OpenAI-compatible tool_call/tool response pairing. Never silently drop a rejected tool call.
 - **Abort safety:** `wait_for_approval` must clean up `_pending_approvals` and `_approval_decisions` dicts in a `try/finally` block so that turn cancellation does not leak dangling entries.
 

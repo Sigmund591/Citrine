@@ -598,7 +598,8 @@ class ReActAgent:
                     is_final_answer, budget_blown, any_errors = await self._dispatch_tool_calls(
                         session_log, tool_calls, clean_text,
                         budget, stagnation, iteration,
-                        timestamp, current_turn, turn_id, telemetry
+                        timestamp, current_turn, turn_id, telemetry,
+                        thinking=thinking,
                     )
 
                     if is_final_answer or budget_blown:
@@ -661,6 +662,7 @@ class ReActAgent:
                                 }),
                             },
                         }],
+                        thinking=thinking or None,
                     )
                     # 2. Handle through standard final_answer delivery path (closes tool call,
                     # presents to UI with interactive next_steps buttons, invokes TTS)
@@ -674,7 +676,7 @@ class ReActAgent:
                     if telemetry:
                         telemetry.emit("FINAL_ANSWER_SYNTHESIZED", turn=current_turn)
                 else:
-                    session_log.append("assistant", clean_text, timestamp, current_turn)
+                    session_log.append("assistant", clean_text, timestamp, current_turn, thinking=thinking or None)
                 break
 
         except Exception as e:
@@ -730,6 +732,7 @@ class ReActAgent:
         current_turn: int,
         turn_id: str,
         telemetry: Optional[TelemetryEmitter] = None,
+        thinking: str = "",
     ) -> tuple[bool, bool, bool]:
         """Dispatch a list of tool calls, updating budget, stagnation, and session log.
 
@@ -753,6 +756,7 @@ class ReActAgent:
             timestamp,
             current_turn,
             tool_calls=persisted_tool_calls,
+            thinking=thinking or None,
         )
 
         any_errors = False

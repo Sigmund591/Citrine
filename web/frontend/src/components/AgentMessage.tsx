@@ -410,7 +410,9 @@ export default function AgentMessage({ content, title, nextSteps, onNextStep }: 
         {/* Header */}
         <div className="flex items-center gap-2 mb-2">
           <div className="w-1.5 h-1.5 rounded-full bg-accent" />
-          <span className="text-[10px] text-accent font-mono uppercase tracking-wider">{title}</span>
+          <span className="text-[10px] text-accent font-mono uppercase tracking-wider">
+            {!title || title.toLowerCase() === 'agent' ? 'Citrine' : title}
+          </span>
         </div>
 
         {/* Markdown content */}

@@ -154,3 +154,30 @@ def test_to_request_counts_system_prompt_against_budget():
     # System message survives trimming (pinned) and stays first.
     assert messages[0]["role"] == "system"
     assert messages[0]["content"].startswith(big_system)
+
+
+def test_thinking_persistence_and_clean_request_projection(tmp_path: Path):
+    """Verify that thinking field is persisted to disk and cleanly excluded from LiteLLM wire format."""
+    log = SessionLog()
+    log.append("user", "Calculate 2+2", _ts(), 1)
+    log.append(
+        "assistant",
+        "The answer is 4.",
+        _ts(),
+        1,
+        thinking="The user asks for 2+2. 2 + 2 = 4.",
+    )
+
+    # 1. Verify to_disk / from_disk roundtrip preserves thinking
+    log_file = tmp_path / "chat_history.json"
+    log_file.write_bytes(json.dumps(log.to_disk()).encode("utf-8"))
+    loaded = SessionLog.from_disk(log_file)
+    assert len(loaded.events) == 2
+    assert loaded.events[1].thinking == "The user asks for 2+2. 2 + 2 = 4."
+
+    # 2. Verify to_request leaves message clean of thinking field for LiteLLM wire compatibility
+    messages = loaded.to_request("sys", 100000, 1500)
+    assistant_msg = [m for m in messages if m["role"] == "assistant"][0]
+    assert assistant_msg["content"] == "The answer is 4."
+    assert "thinking" not in assistant_msg
+
