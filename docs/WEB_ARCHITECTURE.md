@@ -126,6 +126,7 @@ Coordinates HTTP REST endpoints, WebSocket connections, Kokoro TTS pipelines, an
 | `GET` | `/api/sessions/{session_id}/history` | Retrieves reconstructed turn history for an archived session (traversal protected). |
 | `POST` | `/api/sessions` | Generates a fresh session ID timestamp (`YYYYMMDD_HHMMSS`). |
 | `DELETE` | `/api/sessions/{session_id}` | Deletes session directory and checkpoints from disk. |
+| `POST` | `/api/sessions/{session_id}/rollback` | Rolls back workspace files and truncates turn history to specified target turn (`{"turn_number": int}`). |
 | `GET` | `/api/commands` | Returns slash command registry with descriptions and aliases. |
 | `GET` | `/api/system/info` | Returns system identity, workspace name, murmurs, tools, skills, and memory metrics. |
 | `GET` | `/api/system/state` | Returns live memory state (`index_lines`, `user_lines`, `docs_count`). |
@@ -144,7 +145,7 @@ Accepts connections with optional `?session_id=` query parameter:
 1. **Handshake**: Initializes a [`WebSession`](web/session.py) and emits a `session_init` payload containing the session ID, active model, active backend, command list, memory metrics, tools, skills, and disabled capability lists.
 2. **Concurrent Workers**:
    - `_drainer`: Background task that continuously awaits `session.bridge.drain()` and forwards JSON frames to the browser. Flushes remaining events via `drain_nowait()` on cancellation.
-   - `_reader`: Message loop listening for incoming client frames (`user_message`, `command`, `abort`, `select_model`, `toggle_tool`, `toggle_all_tools`, `toggle_skill`, `toggle_all_skills`, `approval_response`).
+   - `_reader`: Message loop listening for incoming client frames (`user_message`, `command`, `abort`, `rollback_turn`, `select_model`, `toggle_tool`, `toggle_all_tools`, `toggle_skill`, `toggle_all_skills`, `approval_response`).
 3. **Turn Execution**: Spawns `session.submit_message(content)` as a fire-and-forget `asyncio.Task`, keeping the WebSocket reader active for concurrent mid-turn messages (e.g. `approval_response`, `abort`). Duplicate submissions while a turn is active are rejected. The `finally` block in `submit_message` guarantees emission of `turn_complete` and resets status to `Idle`.
 4. **Teardown**: On client disconnect or error, removes session from active registry, cancels drainer, and runs `session.shutdown()`.
 
@@ -178,6 +179,7 @@ All communication over `/ws` is formatted as UTF-8 JSON frames.
 | `telemetry` | `telemetry` | Execution metrics, turn tokens, and duration breakdown. |
 | `directory_tree` | `path`, `content` | Renders a formatted directory tree block. |
 | `clear_timeline` | — | Directs frontend to wipe cognitive timeline. |
+| `turn_rollback` | `target_turn`, `turns`, `reverted_files` | Directs frontend to truncate timeline to target turn and reflects reverted workspace files. |
 | `toggle_sidebar` | — | Directs frontend to toggle session sidebar visibility. |
 | `error` | `text` | System or protocol error message. |
 | `approval_request` | `tool_call_id`, `name`, `target`, `arguments`, `diff` (optional) | Suspends turn execution and requests user confirmation with diff preview for gated tools. |
@@ -187,6 +189,7 @@ All communication over `/ws` is formatted as UTF-8 JSON frames.
 | Message `type` | Payload Fields | Description |
 | --- | --- | --- |
 | `user_message` | `content` | Submits a prompt for agent execution. |
+| `rollback_turn` | `turn_number` | Requests workspace rollback and timeline truncation to the specified turn. |
 | `command` | `command` | Dispatches a slash command (e.g. `/clear`, `/agent`, `/plan`). |
 | `abort` | — | Requests immediate cancellation of the active turn. |
 | `select_model` | `model`, `backend` (optional) | Requests active model and backend switch. |
@@ -229,7 +232,7 @@ web/frontend/src/
     ├── StreamingAgentBlock.tsx # Live streaming thought/plan block
     ├── ToolTerminal.tsx      # Unified tool card: dynamic status cues (⚡/⚙/✓/✗), diff metrics (+N -M), drawer tabs (Diff & Output)
     ├── AgentMessage.tsx      # Framed agent response card, external action toolbar (TTS/Copy), and next-step pills
-    ├── UserMessage.tsx       # Right-aligned user chat bubble
+    ├── UserMessage.tsx       # Right-aligned user chat bubble with turn-back arrow (↺), copy prompt button, and inline "Rewind & Edit" rollback confirmation card
     ├── SystemNotice.tsx      # Styled alerts for info, warning, and error notices
     ├── ApprovalGate.tsx      # Modular HITL diff/command components: DiffViewer, CodeDiffApprovalCard, CommandApprovalCard
     └── ModelSelector.tsx     # Dual Provider Selector dropdown + provider-scoped Model Selector dropdown
@@ -243,6 +246,7 @@ State management is centralized in `sessionReducer`:
 - **Backend & Model Tracking**: Tracks the active `backend` in `SessionState` across `session_init`, `model_changed`, `CONNECTED`, and `SET_MODEL`.
 - **WorkGroup Lifecycle**: Intermediate blocks (`thinking`, `agent`, `tool`, `notice`, `directory_tree`) accumulate within `turn.workGroup.blocks`. Human-in-the-Loop approvals are unified directly into `ToolBlock` (`approval?: ToolApprovalInfo`), eliminating separate stacked approval blocks and duplicate banners. When an `approval_request` arrives, the tool card renders in pending mode with interactive Approve/Reject buttons (and syntax-highlighted diffs for file edits), forcing the work group open with a pulsing "⚡ Approval Needed" header. The `RESOLVE_APPROVAL` action transitions the decision in-place. On completion, the tool collapses to a single-row status stub with color-coded cues (`✓` Success/Approved in green, `✗` Rejected/Error in red, `⚙` Running in primary), diff metrics (`+N -M`), file badges (`[new !]`, `[Changes Accepted]`, `[New File Created]`), and expandable drawer tabs (Diff & Output). Defensive deduplication in both `reconstruct_turns_from_events` and `WorkGroup.tsx` guarantees identical reasoning traces are never duplicated across page reloads. When `turn_response` arrives, the work group is finalized and auto-collapsed.
 - **Capability Synchronization**: Actions like `SET_CAPABILITIES`, `TOGGLE_TOOL`, and `TOGGLE_SKILL` keep client toggle states aligned with backend registries.
+- **Turn Rollback**: The `ROLLBACK_TURN` action (from either the `↺` rewind button or the `rollback_turn` WebSocket event from the server) prunes all turns $\ge$ `targetTurn` from state and resets `agentBusy: false`. The `handleRewind` callback in `App.tsx` simultaneously sends `rollback_turn` over the WebSocket and populates `PromptBar` with the previous prompt content for immediate editing.
 
 ### Dual Provider & Model Selectors (`ModelSelector.tsx` & `StatusBar.tsx`)
 

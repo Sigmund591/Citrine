@@ -13,9 +13,10 @@ interface ChatTimelineProps {
   turns: Turn[]
   onNextStep: (step: string) => void
   onApprovalDecision?: (toolCallId: string, decision: 'approve' | 'reject') => void
+  onRewind?: (turnNumber: number, content: string) => void
 }
 
-export default function ChatTimeline({ turns, onNextStep, onApprovalDecision }: ChatTimelineProps) {
+export default function ChatTimeline({ turns, onNextStep, onApprovalDecision, onRewind }: ChatTimelineProps) {
   const { containerRef, sentinelRef, handleScroll } = useAutoScroll(turns)
 
   return (
@@ -33,6 +34,7 @@ export default function ChatTimeline({ turns, onNextStep, onApprovalDecision }: 
           <UserMessage
             content={turn.userMessage}
             turnNumber={turn.turnNumber}
+            onRewind={onRewind}
           />
 
           {turn.workGroup.blocks.length > 0 && (

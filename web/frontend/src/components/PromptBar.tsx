@@ -8,6 +8,8 @@ interface PromptBarProps {
   disabled: boolean
   agentBusy: boolean
   commands?: SlashCommandDef[]
+  initialValue?: string
+  inputKey?: number
 }
 
 export default function PromptBar({
@@ -16,11 +18,25 @@ export default function PromptBar({
   disabled,
   agentBusy,
   commands = [],
+  initialValue,
+  inputKey,
 }: PromptBarProps) {
-  const [value, setValue] = useState('')
+  const [value, setValue] = useState(initialValue || '')
   const [hintsVisible, setHintsVisible] = useState(false)
   const [selectedIndex, setSelectedIndex] = useState(0)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+
+  // Populate and focus prompt when initialValue / inputKey changes (e.g. on rewind)
+  useEffect(() => {
+    if (initialValue !== undefined) {
+      setValue(initialValue)
+      if (textareaRef.current) {
+        textareaRef.current.focus()
+        textareaRef.current.style.height = 'auto'
+        textareaRef.current.style.height = Math.min(textareaRef.current.scrollHeight, 200) + 'px'
+      }
+    }
+  }, [initialValue, inputKey])
 
   // Show/hide hints when typing starts with '/'
   useEffect(() => {

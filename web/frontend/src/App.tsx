@@ -214,6 +214,20 @@ export default function App() {
     [send],
   )
 
+  const [promptInitialValue, setPromptInitialValue] = useState<string | undefined>(undefined)
+  const [promptInputKey, setPromptInputKey] = useState(0)
+
+  const handleRewind = useCallback(
+    (turnNumber: number, content: string) => {
+      stopAllTTS()
+      dispatch({ type: 'ROLLBACK_TURN', targetTurn: turnNumber })
+      send({ type: 'rollback_turn', turn_number: turnNumber })
+      setPromptInitialValue(content)
+      setPromptInputKey((k) => k + 1)
+    },
+    [send],
+  )
+
   const handleNextStep = useCallback(
     (step: string) => {
       if (!currentSessionId && state.sessionId) {
@@ -367,6 +381,7 @@ export default function App() {
           turns={state.turns}
           onNextStep={handleNextStep}
           onApprovalDecision={handleApprovalDecision}
+          onRewind={handleRewind}
         />
 
         {/* Status bar */}
@@ -387,6 +402,8 @@ export default function App() {
           disabled={!state.connected || state.agentBusy}
           agentBusy={state.agentBusy}
           commands={state.commands}
+          initialValue={promptInitialValue}
+          inputKey={promptInputKey}
         />
       </div>
 

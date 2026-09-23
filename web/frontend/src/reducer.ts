@@ -110,6 +110,15 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
         sessionId: null,
       }
 
+    case 'turn_rollback': {
+      const newTurns = event.turns ?? state.turns.filter((t) => t.turnNumber < event.target_turn)
+      return {
+        ...state,
+        turns: newTurns,
+        agentBusy: false,
+      }
+    }
+
     case 'toggle_sidebar':
       return state
 
@@ -422,6 +431,13 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
         ...state,
         turns: [],
         sessionId: null,
+        agentBusy: false,
+      }
+
+    case 'ROLLBACK_TURN':
+      return {
+        ...state,
+        turns: state.turns.filter((t) => t.turnNumber < action.targetTurn),
         agentBusy: false,
       }
 

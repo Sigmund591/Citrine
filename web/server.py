@@ -151,6 +151,54 @@ async def api_delete_session(session_id: str):
         raise HTTPException(status_code=400, detail=str(e))
 
 
+class RollbackSessionRequest(BaseModel):
+    turn_number: int
+
+
+@app.post("/api/sessions/{session_id}/rollback")
+async def api_rollback_session(session_id: str, req: RollbackSessionRequest):
+    """Rollback a session to a specific turn number, reverting workspace changes."""
+    if session_id in ACTIVE_SESSIONS:
+        sess = ACTIVE_SESSIONS[session_id]
+        res = sess.rollback_turn(req.turn_number)
+        return res
+
+    # Offline session rollback
+    try:
+        from src.core.checkpoint import checkpoint_mgr
+        from src.agents.session_log import SessionLog
+        import shutil
+
+        reverted_files = checkpoint_mgr.rollback_to_checkpoint(
+            WORKSPACE_ROOT, session_id, req.turn_number
+        )
+
+        turns_dir = WORKSPACE_ROOT / ".citrine" / "sessions" / session_id / "turns"
+        if turns_dir.exists():
+            for t_dir in sorted(turns_dir.glob("turn_*")):
+                ch_file = t_dir / "chat_history.json"
+                if ch_file.exists():
+                    try:
+                        s_log = SessionLog.from_disk(ch_file)
+                        max_t = max((e.turn for e in s_log.events), default=0)
+                        if max_t >= req.turn_number:
+                            shutil.rmtree(t_dir, ignore_errors=True)
+                    except Exception as e:
+                        logger.warning("Error inspecting turn dir %s during rollback: %s", t_dir, e)
+
+        new_turns = load_session_history(WORKSPACE_ROOT, session_id)
+        return {
+            "success": True,
+            "sessionId": session_id,
+            "target_turn": req.turn_number,
+            "turns": new_turns,
+            "reverted_files": reverted_files,
+        }
+    except Exception as e:
+        logger.error("Failed to rollback session %s: %s", session_id, e)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @app.get("/api/commands")
 async def api_list_commands():
     """List registered slash commands with description and aliases."""
@@ -567,6 +615,10 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
 
             elif msg_type == "abort":
                 session.abort()
+
+            elif msg_type == "rollback_turn":
+                turn_number = int(data.get("turn_number", 1))
+                session.rollback_turn(turn_number)
 
             elif msg_type == "command":
                 command = data.get("command", "")

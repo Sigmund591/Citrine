@@ -525,6 +525,55 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
             logger.error("Failed to consolidate memory index: %s", e)
             self.error(f"Consolidation failed: {e}")
 
+    def _cmd_undo(self, arg: str) -> None:
+        """Rollback the most recent turn and restore workspace."""
+        if not self.session_id:
+            self.warn("No active session to undo.")
+            return
+
+        from src.core.checkpoint import checkpoint_mgr
+
+        target = self.turn_count
+        if self.session_log.events:
+            target = max((e.turn for e in self.session_log.events), default=1)
+        if arg.strip().isdigit():
+            target = int(arg.strip())
+
+        reverted = checkpoint_mgr.rollback_to_checkpoint(WORKSPACE_ROOT, self.session_id, target)
+        self.session_log.events = [
+            e for e in self.session_log.events if getattr(e, "turn", 1) < target
+        ]
+        self.turn_count = max(1, target - 1)
+        if self._panel:
+            self._panel.turn_count = self.turn_count
+
+        if self.scribe and self.scribe.turns_dir.exists():
+            import shutil
+            import orjson
+            for t_dir in sorted(self.scribe.turns_dir.glob("turn_*")):
+                ch_file = t_dir / "chat_history.json"
+                if ch_file.exists():
+                    try:
+                        s_log = SessionLog.from_disk(ch_file)
+                        max_t = max((e.turn for e in s_log.events), default=0)
+                        if max_t >= target:
+                            shutil.rmtree(t_dir, ignore_errors=True)
+                    except Exception as e:
+                        logger.warning("Error inspecting turn dir %s during undo: %s", t_dir, e)
+
+            remaining_turns = sorted(self.scribe.turns_dir.glob("turn_*"))
+            if remaining_turns:
+                latest_dir = remaining_turns[-1]
+                ch_file = latest_dir / "chat_history.json"
+                try:
+                    ch_file.write_bytes(
+                        orjson.dumps(self.session_log.to_disk(), option=orjson.OPT_INDENT_2)
+                    )
+                except Exception as e:
+                    logger.warning("Failed to update chat_history.json in %s: %s", latest_dir, e)
+
+        self.info(f"Rolled back turn {target} ({len(reverted)} files reverted).")
+
     def _cmd_exit(self, _arg: str) -> None:
         self._consolidate_and_exit()
 
@@ -682,6 +731,10 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
         self._agent_busy = True
         self.update_status("Working", None, None)
         try:
+            if self.session_id:
+                from src.core.checkpoint import checkpoint_mgr
+                checkpoint_mgr.create_checkpoint(WORKSPACE_ROOT, self.session_id, self.turn_count)
+
             await self.agent.execute_turn(
                 session_log=self.session_log,
                 prompt_builder=self.prompt_builder,

@@ -92,6 +92,12 @@ export type ServerEvent =
       arguments: Record<string, unknown>
       diff?: string
     }
+  | {
+      type: 'turn_rollback'
+      target_turn: number
+      turns?: Turn[]
+      reverted_files?: string[]
+    }
 
 // ── Client → Server Messages ────────────────────────────────────────────
 
@@ -99,6 +105,7 @@ export type ClientMessage =
   | { type: 'user_message'; content: string }
   | { type: 'command'; command: string }
   | { type: 'abort' }
+  | { type: 'rollback_turn'; turn_number: number }
   | { type: 'select_model'; model: string; backend?: string }
   | { type: 'toggle_tool'; name: string; enabled: boolean }
   | { type: 'toggle_all_tools'; enabled: boolean }
@@ -250,3 +257,4 @@ export type SessionAction =
       toolCallId: string
       decision: 'approved' | 'rejected'
     }
+  | { type: 'ROLLBACK_TURN'; targetTurn: number }

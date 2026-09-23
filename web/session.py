@@ -23,6 +23,7 @@ from src.memory.memory_scribe import MemoryScribe
 from src.agents.agent_loop import ReActAgent
 from src.agents.session_log import SessionLog
 from src.core import config as citrine_config
+from src.core.checkpoint import checkpoint_mgr
 
 from web.bridge import WebUIBridge
 
@@ -664,6 +665,9 @@ class WebSession:
         self.bridge.update_status(state="Working")
         self.tool_registry.disabled_tools = set(self.disabled_tools)
 
+        # Capture working-tree snapshot before agent turn execution
+        checkpoint_mgr.create_checkpoint(WORKSPACE_ROOT, self.session_id, self.turn_count)
+
         try:
             await self.agent.execute_turn(
                 session_log=self.session_log,
@@ -682,6 +686,78 @@ class WebSession:
         finally:
             self.bridge.update_status(state="Idle")
             self.bridge._put({"type": "turn_complete"})
+
+    def rollback_turn(self, target_turn: int) -> dict[str, Any]:
+        """Rollback workspace modifications made during and after target_turn.
+
+        Restores modified/deleted files to their pre-turn state and removes
+        newly added files. Truncates session log events and turn directories.
+        """
+        self.abort()
+
+        # 1. Rollback workspace files via git checkpoint manager
+        reverted_files = checkpoint_mgr.rollback_to_checkpoint(
+            WORKSPACE_ROOT, self.session_id, target_turn
+        )
+
+        # 2. Truncate in-memory session log events
+        self.session_log.events = [
+            e for e in self.session_log.events if getattr(e, "turn", 1) < target_turn
+        ]
+
+        # 3. Truncate turn directories and persisted chat_history.json
+        if self.scribe and self.scribe.turns_dir.exists():
+            turns_dirs = sorted(self.scribe.turns_dir.glob("turn_*"))
+            for t_dir in turns_dirs:
+                ch_file = t_dir / "chat_history.json"
+                if ch_file.exists():
+                    try:
+                        s_log = SessionLog.from_disk(ch_file)
+                        max_t = max((e.turn for e in s_log.events), default=0)
+                        if max_t >= target_turn:
+                            shutil.rmtree(t_dir, ignore_errors=True)
+                    except Exception as e:
+                        logger.warning("Error inspecting turn dir %s during rollback: %s", t_dir, e)
+
+            # Re-save truncated session_log into the most recent remaining turn directory if one exists
+            remaining_turns = sorted(self.scribe.turns_dir.glob("turn_*"))
+            if remaining_turns:
+                latest_dir = remaining_turns[-1]
+                ch_file = latest_dir / "chat_history.json"
+                try:
+                    import orjson
+                    ch_file.write_bytes(
+                        orjson.dumps(self.session_log.to_disk(), option=orjson.OPT_INDENT_2)
+                    )
+                except Exception as e:
+                    logger.warning("Failed to update chat_history.json in %s: %s", latest_dir, e)
+
+        # 4. Reset turn_count
+        self.turn_count = max(1, target_turn - 1)
+
+        # 5. Reconstruct new turns list and broadcast turn_rollback
+        new_turns = reconstruct_turns_from_events(self.session_log.events)
+        self.bridge._put({
+            "type": "turn_rollback",
+            "target_turn": target_turn,
+            "turns": new_turns,
+            "reverted_files": reverted_files,
+        })
+
+        logger.info(
+            "WebSession %s rolled back to turn %d (%d files reverted, %d turns remain)",
+            self.session_id,
+            target_turn,
+            len(reverted_files),
+            len(new_turns),
+        )
+
+        return {
+            "success": True,
+            "target_turn": target_turn,
+            "turns": new_turns,
+            "reverted_files": reverted_files,
+        }
 
     def abort(self) -> None:
         """Cancel the active agent task if one is running."""
@@ -707,6 +783,19 @@ class WebSession:
                     pass
             self.bridge.clear_timeline()
             self.bridge.info("Cognitive timeline cleared.")
+            return True
+
+        if cmd in ("/undo", "/u"):
+            parts = command.strip().split()
+            if len(parts) > 1 and parts[1].isdigit():
+                target = int(parts[1])
+            else:
+                target = self.turn_count
+                if self.session_log.events:
+                    target = max((e.turn for e in self.session_log.events), default=1)
+            res = self.rollback_turn(target)
+            rev_count = len(res.get("reverted_files", []))
+            self.bridge.info(f"Rolled back turn {target} ({rev_count} files reverted).")
             return True
 
         if cmd in ("/agent", "/a"):
@@ -746,6 +835,7 @@ class WebSession:
                 "  /agent (or /a) - Switch to full agentic mode with tools\n"
                 "  /chat - Switch to conversational mode without tools\n"
                 "  /plan (or /p) - Switch to planning mode\n"
+                "  /undo (or /u) [turn] - Rollback turn and restore workspace\n"
                 "  /clear (or /c) - Clear timeline & turn counter\n"
                 "  /sidebar (or /sb) - Toggle sessions sidebar\n"
                 "  /consolidate (or /cons) - Rebuild MEMORY.md index from memory folders\n"
