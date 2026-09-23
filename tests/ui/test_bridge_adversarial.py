@@ -2,11 +2,13 @@
 # tests/ui/test_bridge_adversarial.py
 import pytest
 import threading
+from typing import Any
 from unittest.mock import MagicMock
 from src.ui.bridge import UIBridgeMixin
 
 class MockApp(UIBridgeMixin):
     post_message: MagicMock
+    _timeline: Any
 
     def __init__(self):
         self._timeline = MagicMock()

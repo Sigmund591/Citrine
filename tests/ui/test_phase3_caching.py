@@ -60,7 +60,8 @@ def test_session_title_caching():
     """Verify that SessionPanel caches session titles after the first turn exists."""
     workspace_root = MagicMock()
     
-    with patch("textual.widget.Widget.app", new_callable=PropertyMock) as mock_app_prop:
+    target: Any = "textual.widget.Widget.app"
+    with patch(target, new_callable=PropertyMock) as mock_app_prop:
         mock_app = Mock()
         mock_app.session_id = "20260704_120000"
         mock_app_prop.return_value = mock_app

@@ -132,6 +132,7 @@ async def test_session_capability_and_model_methods():
     await session.initialize()
 
     # Model setting
+    assert session.agent is not None
     session.set_model("custom_model:latest")
     assert session.agent.citrine_model == "custom_model:latest"
     assert session.kernel.config["citrine_model"] == "custom_model:latest"

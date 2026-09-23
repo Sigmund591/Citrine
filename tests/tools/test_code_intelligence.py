@@ -233,8 +233,10 @@ def test_get_imported_by_no_false_positives(workspace):
 
 def test_sandboxing_escapes_prevented(workspace):
     mgr = ASTManager(workspace)
-    assert "escapes workspace" in mgr._parse_file("../outside.py")[2]
-    assert "escapes workspace" in mgr._parse_lang_file("../outside.js")[3]
+    err_py = mgr._parse_file("../outside.py")[2]
+    assert err_py is not None and "escapes workspace" in err_py
+    err_lang = mgr._parse_lang_file("../outside.js")[3]
+    assert err_lang is not None and "escapes workspace" in err_lang
 
 
 def test_graceful_error_for_unknown_symbol(workspace):

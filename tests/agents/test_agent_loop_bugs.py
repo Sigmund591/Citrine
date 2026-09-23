@@ -54,8 +54,10 @@ def test_smart_polling_interleaved_tools_blind_spot():
     # Run 5 iterations of the identical interleaved tools
     for iteration in range(5):
         for tc in tool_calls_turn:
-            tool_name = tc["function"]["name"]
-            arguments_raw = tc["function"]["arguments"]
+            func = tc["function"]
+            assert isinstance(func, dict)
+            tool_name = func["name"]
+            arguments_raw = func["arguments"]
             sig = _sig(tool_name, arguments_raw)
             tool_result = "fake result"
             

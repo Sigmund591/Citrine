@@ -8,6 +8,7 @@
 import json
 import sys
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock
 
 sys.path.append(str(Path(__file__).parent.parent.parent))
@@ -18,7 +19,7 @@ from src.agents.session_log import SessionLog
 TS = "2026-07-12 12:00:00"
 
 
-def _make_agent() -> ReActAgent:
+def _make_agent() -> Any:
     kernel = MagicMock()
     kernel.config = {"citrine_model": "test-model"}
     return ReActAgent(

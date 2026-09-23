@@ -5,6 +5,7 @@
 
 import json
 import pytest
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from pathlib import Path
 
@@ -15,7 +16,7 @@ from src.agents.stagnation import StagnationDetector
 TS = "2026-09-05 00:00:00"
 
 
-def _make_agent() -> ReActAgent:
+def _make_agent() -> Any:
     kernel = MagicMock()
     kernel.config = {"citrine_model": "test-model"}
     ui = MagicMock()
@@ -262,6 +263,7 @@ async def test_persisted_tool_calls_keep_string_arguments_no_internal_leak():
 
     # What actually gets persisted (and replayed to the LLM) stays clean
     assistant_event = session_log.events[0]
+    assert assistant_event.tool_calls is not None
     persisted_tc = assistant_event.tool_calls[0]
     assert isinstance(persisted_tc["function"]["arguments"], str)
     assert json.loads(persisted_tc["function"]["arguments"]) == {"path": "README.md"}

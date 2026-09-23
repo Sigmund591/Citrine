@@ -127,6 +127,7 @@ async def test_multi_turn_provider_switching_simulation(mock_config):
 
         session = WebSession(session_id=sess_id)
         await session.initialize()
+        assert session.agent is not None
 
         # ── TURN 1: Default Ollama Model ──────────────────────────────────
         assert session.kernel.backend == "ollama"
@@ -226,6 +227,7 @@ def test_rest_api_and_websocket_model_switching(mock_config):
             assert init_msg["type"] == "session_init"
             sess_id = init_msg["session_id"]
             session = ACTIVE_SESSIONS[sess_id]
+            assert session.agent is not None
 
             # Send select_model for openrouter
             ws.send_json({
