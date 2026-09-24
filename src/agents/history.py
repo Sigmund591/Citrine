@@ -121,7 +121,11 @@ def manage_context_budget(
                         max_output_tokens — a flat 1500 leaves a near-full
                         prompt with almost no room to generate.
     """
-    budget = max(4000, context_window - max(1500, reserve_tokens))
+    # For production runs with reserve_tokens > 1500, add safety margin for tool definitions
+    # schema (injected into prompt by the backend) and heuristic token estimation variance,
+    # ensuring prompt tokens never saturate the physical context slot.
+    safety_margin = int(reserve_tokens * 0.5) if reserve_tokens > 1500 else 0
+    budget = max(4000, context_window - max(1500, reserve_tokens) - safety_margin)
     total = sum(estimate_tokens(m) for m in messages)
     if total <= budget:
         return []

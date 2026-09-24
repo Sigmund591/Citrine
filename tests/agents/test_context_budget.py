@@ -510,5 +510,27 @@ def test_context_budget_strictly_monotone_including_eviction_notice():
     assert final_tokens <= budget, f"Budget violated: {final_tokens} > {budget}"
 
 
+def test_manage_context_budget_safety_margin_on_large_reserve():
+    """Verify that when reserve_tokens > 1500, a safety margin is subtracted to leave headroom."""
+    messages = [
+        {"role": "system", "content": "You are Citrine."},
+        {"role": "user", "content": "Initial user prompt"},
+        {"role": "assistant", "content": "Assistant response " + "A" * 16000},
+        {"role": "tool", "content": "Tool result " + "B" * 16000, "name": "read_file", "tool_call_id": "call_1"},
+        {"role": "assistant", "content": "Assistant follow up"},
+        {"role": "user", "content": "Next request"},
+    ]
+    # Context window: 30000, reserve_tokens: 8000
+    # Expected budget = 30000 - 8000 - (8000 * 0.5) = 18000 tokens
+    context_window = 30000
+    reserve_tokens = 8000
+    expected_budget = 30000 - 8000 - 4000  # 18000
+
+    manage_context_budget(messages, context_window=context_window, reserve_tokens=reserve_tokens)
+
+    final_tokens = sum(estimate_tokens(m) for m in messages)
+    assert final_tokens <= expected_budget
+
+
 
 
