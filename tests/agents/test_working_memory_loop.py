@@ -4,16 +4,17 @@
 #          tool budget exemption, and lifecycle wiping.
 
 import json
-import pytest
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
+
+import src.tools.workspace_context as wc
 from src.agents.agent_loop import ReActAgent, TurnBudget
 from src.agents.session_log import SessionLog
 from src.agents.stagnation import StagnationDetector
+from src.tools.tool_executor import discover_builtin_tools, registry
 from src.tools.workspace_context import WorkspaceContext
-import src.tools.workspace_context as wc
-from src.tools.tool_executor import registry, discover_builtin_tools
 
 TS = "2026-09-12 12:00:00"
 
@@ -109,11 +110,68 @@ async def test_working_memory_injected_on_next_iteration(tmp_path: Path):
     req1_system = captured_requests[0].messages[0]["content"]
     assert "<working_memory>" not in req1_system
 
-    # Second iteration MUST contain <working_memory> with the content from iteration 1
+    # Second iteration MUST preserve system_content invariant in messages[0] for KV cache retention
     req2_system = captured_requests[1].messages[0]["content"]
-    assert "<working_memory>" in req2_system
-    assert "Hypothesis: database index missing" in req2_system
-    assert "</working_memory>" in req2_system
+    assert req2_system == req1_system
+    assert "<working_memory>" not in req2_system
+
+    # Second iteration MUST contain the updated working memory in the tool result
+    tool_results = [
+        m["content"] for m in captured_requests[1].messages if m.get("role") == "tool"
+    ]
+    assert any("Hypothesis: database index missing" in r for r in tool_results)
+
+
+@pytest.mark.asyncio
+async def test_working_memory_injected_at_turn_bootstrap_user_message(tmp_path: Path):
+    """Working memory from prior turn must be stamped onto active user message at turn bootstrap, preserving messages[0]."""
+    from src.agents.turn_bootstrap import bootstrap_turn
+
+    workspace_root = tmp_path / "workspace"
+    workspace_root.mkdir(parents=True, exist_ok=True)
+    session_id = "test-session-bootstrap-wm"
+    session_dir = workspace_root / ".citrine" / "sessions" / session_id
+    session_dir.mkdir(parents=True, exist_ok=True)
+
+    # Populate working_memory.md
+    wm_file = session_dir / "working_memory.md"
+    wm_file.write_text("Prior findings: authentication timeout", encoding="utf-8")
+
+    session_log = SessionLog()
+    session_log.append("user", "Proceed with diagnosis", "2026-09-24 12:00:00", 2)
+
+    scribe = MagicMock()
+    scribe.session_id = session_id
+    scribe.session_dir = session_dir
+    scribe.create_turn_context = MagicMock(return_value=session_dir / "turns" / "turn_2")
+
+    prompt_builder = MagicMock()
+    prompt_builder.build_master_index_prompt.return_value = "System prompt invariant"
+
+    setup = await bootstrap_turn(
+        scribe,
+        registry,
+        session_log,
+        prompt_builder,
+        "Proceed with diagnosis",
+        workspace_root=workspace_root,
+        install_dir=workspace_root,
+        session_id=session_id,
+        active_mode="agent",
+    )
+
+
+
+    # messages[0] MUST NOT contain working_memory
+    assert "<working_memory>" not in setup.system_content
+
+    # Projected messages MUST have working_memory on the user message, NOT messages[0]
+    msgs = session_log.to_request(setup.system_content, 65535, 8192)
+    assert "<working_memory>" not in msgs[0]["content"]
+    user_msg = next(m for m in msgs if m["role"] == "user")
+    assert "<working_memory>" in user_msg["content"]
+    assert "Prior findings: authentication timeout" in user_msg["content"]
+
 
 
 @pytest.mark.asyncio
@@ -184,7 +242,6 @@ async def test_lifecycle_clear_wipes_working_memory(tmp_path: Path):
 
     # Test web session clear
     from web.session import WebSession
-    from web.bridge import WebUIBridge
 
     ws = WebSession("test-ws-session")
     ws.scribe = scribe

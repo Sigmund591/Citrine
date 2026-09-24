@@ -535,19 +535,8 @@ class ReActAgent:
 
         try:
             for iteration in range(budget.max_iterations):
-                # Per-iteration working memory injection
-                iter_system_content = system_content
-                wm_path = self._get_working_memory_path()
-                if wm_path and wm_path.exists():
-                    try:
-                        wm_text = wm_path.read_text(encoding="utf-8").strip()
-                        if wm_text:
-                            iter_system_content = f"{system_content}\n\n<working_memory>\n{wm_text}\n</working_memory>\n"
-                    except Exception as e:
-                        logger.debug("Failed reading working memory: %s", e)
-
                 request_messages = session_log.to_request(
-                    iter_system_content,
+                    system_content,
                     self.context_window,
                     self.max_output_tokens,
                     payload_token_threshold=self.payload_token_threshold,

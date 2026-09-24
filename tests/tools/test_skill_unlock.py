@@ -3,8 +3,8 @@
 # Purpose: Verify structured skill unlocking — registry unlock events and the
 #          unlocked_tools history field — replacing the old text-marker parsing.
 
-from src.tools.tool_executor import ToolRegistry
 from src.agents.session_log import SessionLog
+from src.tools.tool_executor import ToolRegistry
 
 # ── ToolRegistry unlock events ────────────────────────────────────────────────
 
@@ -81,11 +81,14 @@ def test_forged_text_marker_is_inert():
     assert log.events[0].unlocked_tools is None
 
 
-import pytest
 from pathlib import Path
-from src.tools.workspace_context import WorkspaceContext
+
+import pytest
+
 from src.tools.builtin.search_ops import load_skill
-from src.tools.tool_executor import registry, discover_builtin_tools
+from src.tools.tool_executor import discover_builtin_tools, registry
+from src.tools.workspace_context import WorkspaceContext
+
 
 @pytest.mark.asyncio
 async def test_session_recall_and_user_profile_unlock():
@@ -95,26 +98,40 @@ async def test_session_recall_and_user_profile_unlock():
     registry.clear_discovered_tools()
     WorkspaceContext(workspace_root=root, install_dir=root)
 
-    # Initially neither session recall nor user profile tools are in baseline
-    base_tools = {t["function"]["name"] for t in registry.get_litellm_tools()}
-    assert "list_past_sessions" not in base_tools
-    assert "add_user_profile_fact" not in base_tools
+    # Tool schemas are always present in get_litellm_tools() to preserve the KV cache prefix
+    all_tools = {t["function"]["name"] for t in registry.get_litellm_tools()}
+    assert "list_past_sessions" in all_tools
+    assert "add_user_profile_fact" in all_tools
+
+    # Initially neither session recall nor user profile tools are in unlocked_tools
+    assert "list_past_sessions" not in registry.unlocked_tools
+    assert "add_user_profile_fact" not in registry.unlocked_tools
+
+    # Dispatching locked tools is rejected
+    res = await registry.dispatch("list_past_sessions", {})
+    assert "is not yet available" in res
+    assert "load_skill" in res
 
     # Load session-recall
     await load_skill("session-recall")
-    sr_tools = {t["function"]["name"] for t in registry.get_litellm_tools()}
-    assert {"list_past_sessions", "read_past_session", "search_past_sessions"}.issubset(sr_tools)
+    assert {"list_past_sessions", "read_past_session", "search_past_sessions"}.issubset(
+        registry.unlocked_tools
+    )
 
     # Load user-profile
     await load_skill("user-profile")
-    up_tools = {t["function"]["name"] for t in registry.get_litellm_tools()}
-    assert {"add_user_profile_fact", "replace_user_profile_fact", "remove_user_profile_fact"}.issubset(up_tools)
+    assert {
+        "add_user_profile_fact",
+        "replace_user_profile_fact",
+        "remove_user_profile_fact",
+    }.issubset(registry.unlocked_tools)
 
     # Clean reset
     registry.clear_discovered_tools()
-    reset_tools = {t["function"]["name"] for t in registry.get_litellm_tools()}
-    assert "list_past_sessions" not in reset_tools
-    assert "add_user_profile_fact" not in reset_tools
+    assert "list_past_sessions" not in registry.unlocked_tools
+    assert "add_user_profile_fact" not in registry.unlocked_tools
+    res = await registry.dispatch("list_past_sessions", {})
+    assert "is not yet available" in res
 
 
 @pytest.mark.asyncio
@@ -125,15 +142,60 @@ async def test_terminal_ops_unlocks_list_workspaces():
     registry.clear_discovered_tools()
     WorkspaceContext(workspace_root=root, install_dir=root)
 
-    base_tools = {t["function"]["name"] for t in registry.get_litellm_tools()}
-    assert "list_workspaces" not in base_tools
-    assert len(base_tools) == 10
+    # Schema is stable for KV cache preservation
+    all_tools = {t["function"]["name"] for t in registry.get_litellm_tools()}
+    assert "list_workspaces" in all_tools
+
+    # Locked before skill load
+    assert "list_workspaces" not in registry.unlocked_tools
+    res = await registry.dispatch("list_workspaces", {})
+    assert "is not yet available" in res
 
     await load_skill("terminal-ops")
-    unlocked = {t["function"]["name"] for t in registry.get_litellm_tools()}
-    assert {"run_python_snippet", "run_bash_command", "get_env", "list_workspaces"}.issubset(unlocked)
+    assert {
+        "run_python_snippet",
+        "run_bash_command",
+        "get_env",
+        "list_workspaces",
+    }.issubset(registry.unlocked_tools)
+
+    # Now dispatch succeeds (or doesn't fail with 'not yet available')
+    res_after = await registry.dispatch("list_workspaces", {})
+    assert "is not yet available" not in res_after
 
     registry.clear_discovered_tools()
-    reset_tools = {t["function"]["name"] for t in registry.get_litellm_tools()}
-    assert "list_workspaces" not in reset_tools
+    assert "list_workspaces" not in registry.unlocked_tools
+    res_reset = await registry.dispatch("list_workspaces", {})
+    assert "is not yet available" in res_reset
+
+
+@pytest.mark.asyncio
+async def test_dispatch_guard_locked_tool():
+    discover_builtin_tools()
+    root = Path(__file__).parent.parent.parent
+    await registry.initialize(root)
+    registry.clear_discovered_tools()
+
+    # type_check_file belongs to code-intelligence skill, not in default unlocked set
+    assert "type_check_file" in registry._native_tools
+    assert "type_check_file" not in registry.unlocked_tools
+
+    # Calling before unlock yields the actionable error message
+    res = await registry.dispatch("type_check_file", {"rel_path": "main.py"})
+    assert "[TOOL ERROR] 'type_check_file' is not yet available." in res
+    assert "Load the skill that provides this tool first using load_skill." in res
+
+    # Unlock tool
+    registry.unlock_tool("type_check_file")
+    assert "type_check_file" in registry.unlocked_tools
+
+    # Calling after unlock passes dispatch guard (does not return the locked tool error)
+    res_after = await registry.dispatch("type_check_file", {"rel_path": "nonexistent_file_test.py"})
+    assert "is not yet available" not in res_after
+
+    # Cleanup
+    registry.clear_discovered_tools()
+    assert "type_check_file" not in registry.unlocked_tools
+
+
 

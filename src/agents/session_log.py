@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Literal, Self, TypedDict
 
 import orjson
+import yaml
 
 from src.core.schemas import TurnEvent
 
@@ -24,6 +25,7 @@ class _PipelineMsg(TypedDict, total=False):
     _tokens: int
     _elapsed_ms: int | None
     _turn: int | None
+    _turn_context: dict[str, Any] | None
 
 
 class SessionLog:
@@ -215,6 +217,8 @@ class SessionLog:
                     "content": e.content,
                     "_kind": "user",
                 }
+                if getattr(e, "turn_context", None):
+                    msg["_turn_context"] = e.turn_context
             elif e.kind == "assistant":
                 msg = {
                     "role": "assistant",
@@ -244,7 +248,8 @@ class SessionLog:
 
     def _stamp_metadata(self, payload: list[dict[str, Any]]) -> None:
         """Wrap tool content in `<tool_result>` tags and prepend `<execution_metrics>` if elapsed_ms is present.
-        User, notice, and assistant messages carry no stamp and are left untouched."""
+        Prepend `<system_notice>` turn telemetry to user messages if `_turn_context` is present.
+        Assistant and notice messages carry no stamp and are left untouched."""
         for msg in payload:
             kind = msg.get("_kind")
             if kind == "tool":
@@ -257,6 +262,16 @@ class SessionLog:
                     metrics_attrs.append(f'turn="{turn}"')
                 elapsed_tag = f'<execution_metrics {" ".join(metrics_attrs)} />\n' if metrics_attrs else ""
                 msg["content"] = f"{elapsed_tag}<tool_result>\n{msg['content']}\n</tool_result>"
+            elif kind == "user":
+                turn_context = msg.pop("_turn_context", None)
+                if turn_context and isinstance(turn_context, dict):
+                    wm_content = turn_context.pop("working_memory", None)
+                    telemetry_yaml = yaml.dump(turn_context, default_flow_style=False, sort_keys=False).strip()
+                    notice = f"<system_notice>\n{telemetry_yaml}\n</system_notice>\n"
+                    if wm_content:
+                        notice += f"<working_memory>\n{wm_content}\n</working_memory>\n"
+                    msg["content"] = f"{notice}{msg['content']}"
+
 
     def _auto_frame_large_payloads(self, payload: list[dict[str, Any]], payload_token_threshold: int) -> None:
         """Wrap oversized `user`-kind messages in a `<context_document>` block.
@@ -288,3 +303,4 @@ class SessionLog:
         for msg in payload:
             msg.pop("_tokens", None)
             msg.pop("_kind", None)
+            msg.pop("_turn_context", None)

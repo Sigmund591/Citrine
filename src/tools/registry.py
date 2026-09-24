@@ -268,11 +268,15 @@ class ToolRegistry:
                     cleaned[k] = v
             return cleaned
 
-        active_tools = (self.unlocked_tools - self.disabled_tools) | {"final_answer"}
+        # Emit ALL native tools (ignoring unlock state) so the tool schema
+        # block in the Ollama chat template is bit-for-bit identical across
+        # iterations and turns, preserving the KV cache prefix.  Disabled
+        # tools (explicit user opt-out) are still filtered.  Locked tools
+        # are guarded at dispatch() time with an informative error.
         all_tools = []
-        # 1. Native tools
+        # 1. Native tools — include ALL except user-disabled
         for name, t in self._native_tools.items():
-            if name in active_tools:
+            if name not in self.disabled_tools or name == "final_answer":
                 all_tools.append({
                     "type": "function",
                     "function": {
@@ -282,7 +286,8 @@ class ToolRegistry:
                     },
                 })
 
-        # 2. MCP tools
+        # 2. MCP tools — these are external and always considered active
+        active_tools = (self.unlocked_tools - self.disabled_tools) | {"final_answer"}
         for provider in self._mcp_providers:
             all_tools.extend(
                 {
@@ -306,6 +311,10 @@ class ToolRegistry:
         Expects `args` as an already-parsed dict (deserialized once in
         `tool_parser.sanitize_json_arguments`). For backwards compatibility with
         external callers, JSON strings are parsed if provided.
+
+        Tools that are registered but not yet unlocked (locked behind a skill
+        load) are rejected with an informative error directing the model to
+        load the relevant skill first.
         """
         if isinstance(args, str):
             import json
@@ -315,6 +324,16 @@ class ToolRegistry:
                 return f"[TOOL ERROR] Invalid JSON arguments: {e}"
         if not isinstance(args, dict):
             args = {}
+
+        # Guard: reject calls to tools that are registered but not yet unlocked.
+        # The tool schema includes all native tools for KV cache stability,
+        # but execution is gated here until the relevant skill is loaded.
+        active_tools = (self.unlocked_tools - self.disabled_tools) | {"final_answer"}
+        if name in self._native_tools and name not in active_tools:
+            return (
+                f"[TOOL ERROR] '{name}' is not yet available. "
+                f"Load the skill that provides this tool first using load_skill."
+            )
 
         # 1. O(1) lookup for native tools
         if name in self._native_tools:
