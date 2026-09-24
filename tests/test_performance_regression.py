@@ -2,11 +2,9 @@
 # tests/test_performance_regression.py
 # Purpose: Guard against performance regressions, memory leaks, and PERF anti-patterns.
 
-import asyncio
 import gc
 import shutil
 import subprocess
-import sys
 import time
 import tracemalloc
 from pathlib import Path
@@ -15,10 +13,9 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 
-from src.core.workspace import WorkspaceManager
+from src.agents.session_log import SessionLog
 from src.kernel.prompt_builder import PromptBuilder
 from src.memory.memory_scribe import MemoryScribe
-from src.agents.session_log import SessionLog
 from src.utils.llm_utils import estimate_tokens
 
 
@@ -142,3 +139,48 @@ def test_zero_ruff_perf_regressions():
         f"Ruff detected performance anti-patterns:\n{result.stdout}\n"
         "Ensure all list accumulations use list.extend or list comprehensions."
     )
+
+
+def test_audit_hotspots_scope_and_expressions(tmp_path: Path):
+    from scripts.audit_hotspots import audit_file
+
+    sample_code = """
+def func_alpha():
+    data = ""
+    return data
+
+def func_omega():
+    data = 0
+    for i in range(10):
+        data += 1
+    return data
+
+def outer_loop():
+    for x in range(5):
+        def helper():
+            import math
+            return math.sqrt(x)
+        helper()
+
+def file_iteration(files, base_dir):
+    for f in files:
+        content = (base_dir / f).read_text()
+        print(content)
+"""
+    test_file = tmp_path / "sample.py"
+    test_file.write_text(sample_code, encoding="utf-8")
+
+    findings = audit_file(test_file)
+
+    # 1. No false-positive string concatenation on integer arithmetic
+    concat_findings = [f for f in findings if f["type"] == "string_concat_loop"]
+    assert not concat_findings
+
+    # 2. No false-positive import inside loop for helper declared inside loop
+    import_findings = [f for f in findings if f["type"] == "import_inside_loop"]
+    assert not import_findings
+
+    # 3. No false-positive file_io_loop on loop-derived path expression
+    io_findings = [f for f in findings if f["type"] == "file_io_loop"]
+    assert not io_findings
+

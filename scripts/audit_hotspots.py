@@ -32,11 +32,33 @@ PATTERNS = {
 
 
 def is_inside_loop(node_stack: list[ast.AST]) -> bool:
-    """Checks if any enclosing ancestor node is a loop or comprehension."""
-    return any(
-        isinstance(n, (ast.For, ast.AsyncFor, ast.While, ast.ListComp, ast.DictComp, ast.SetComp))
-        for n in node_stack
-    )
+    """Checks if the node is executing repeatedly inside a loop/comprehension body,
+    stopping when crossing a function or class boundary and excluding loop iterators.
+    """
+    for i in range(len(node_stack) - 1, 0, -1):
+        parent = node_stack[i - 1]
+        child = node_stack[i]
+        if isinstance(parent, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            return False
+        if isinstance(parent, (ast.For, ast.AsyncFor)):
+            # If child is the loop's iterable (iter) or target, it is not inside the loop body
+            if child is parent.iter or child is parent.target:
+                return False
+            return True
+        if isinstance(parent, ast.While):
+            if child is parent.test:
+                return False
+            return True
+        if isinstance(parent, (ast.ListComp, ast.DictComp, ast.SetComp, ast.GeneratorExp)):
+            return True
+    return False
+
+
+def extract_referenced_names(expr: ast.AST | None) -> set[str]:
+    """Recursively extracts all Name ids referenced within an AST expression."""
+    if expr is None:
+        return set()
+    return {n.id for n in ast.walk(expr) if isinstance(n, ast.Name)}
 
 
 def is_known_numeric_value(node: ast.AST) -> bool:
@@ -107,13 +129,31 @@ def audit_file(path: Path) -> list[dict]:
     findings = []
     stack: list[ast.AST] = []
 
-    # Map variable names to initial type hints in current function scope
-    var_init_types: dict[str, type] = {}
+    # Stack of scope symbol tables to prevent variable type leaks across functions/classes
+    scope_var_types: list[dict[str, type]] = [{}]
+    # Map each loop node to variables derived from its target
+    loop_derived_vars: dict[ast.AST, set[str]] = {}
+
+    def get_var_type(name: str) -> type | None:
+        for scope in reversed(scope_var_types):
+            if name in scope:
+                return scope[name]
+        return None
 
     def visit(node: ast.AST):
+        is_scope_boundary = isinstance(
+            node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
+        )
+        if is_scope_boundary:
+            scope_var_types.append({})
+
+        is_loop = isinstance(node, (ast.For, ast.AsyncFor))
+        if is_loop:
+            loop_derived_vars[node] = extract_referenced_names(getattr(node, "target", None))
+
         stack.append(node)
 
-        # Track variable initial assignments in scope (e.g. out = "" vs count = 0)
+        # Track variable assignments in current scope
         if (
             isinstance(node, ast.Assign)
             and len(node.targets) == 1
@@ -121,7 +161,13 @@ def audit_file(path: Path) -> list[dict]:
         ):
             target_id = node.targets[0].id
             if isinstance(node.value, ast.Constant):
-                var_init_types[target_id] = type(node.value.value)
+                scope_var_types[-1][target_id] = type(node.value.value)
+
+            # Track variables derived from active loop targets (e.g. turn_md = turn_sub / "turn.md")
+            value_names = extract_referenced_names(node.value)
+            for loop_node, d_vars in loop_derived_vars.items():
+                if loop_node in stack and (value_names & d_vars):
+                    d_vars.add(target_id)
 
         # 1. String concatenation with += inside a loop
         if (
@@ -132,9 +178,9 @@ def audit_file(path: Path) -> list[dict]:
             target_id = node.target.id if isinstance(node.target, ast.Name) else None
             # Exclude known numerics
             if not is_known_numeric_value(node.value):
-                # Flag if value is known string OR target was initialized as str
+                # Flag if value is known string OR target was initialized as str in current scope
                 if is_known_string_value(node.value) or (
-                    target_id and var_init_types.get(target_id) is str
+                    target_id and get_var_type(target_id) is str
                 ):
                     findings.append({
                         "line": node.lineno,
@@ -171,29 +217,35 @@ def audit_file(path: Path) -> list[dict]:
             }:
                 is_file_read = True
             elif isinstance(node.func, ast.Name) and node.func.id == "open":
-                is_file_read = True
+                # Check mode: only flag if opened for reading (default is "r")
+                mode = "r"
+                if len(node.args) >= 2 and isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str):
+                    mode = node.args[1].value
+                for kw in node.keywords:
+                    if kw.arg == "mode" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+                        mode = kw.value.value
+                if "r" in mode and not any(w in mode for w in ("w", "a", "x")):
+                    is_file_read = True
 
             # If inside loop and does not directly reference loop target variable
             if is_file_read:
-                # Find current loop
+                # Find current enclosing loop
                 curr_loop = next(
                     (
-                        n for n in reversed(stack)
+                        n for n in reversed(stack[:-1])
                         if isinstance(n, (ast.For, ast.AsyncFor, ast.While))
                     ),
                     None,
                 )
                 if curr_loop:
                     # Check if target is a simple file path iteration
-                    loop_target = getattr(curr_loop, "target", None)
-                    loop_var = loop_target.id if isinstance(loop_target, ast.Name) else None
-                    # If open/read is on an invariant, or in while-loop, flag it
-                    func_obj = getattr(node.func, "value", None)
-                    func_var = func_obj.id if isinstance(func_obj, ast.Name) else None
-                    arg_vars = [a.id for a in node.args if isinstance(a, ast.Name)]
+                    d_vars = loop_derived_vars.get(curr_loop, set())
+                    func_names = extract_referenced_names(getattr(node.func, "value", None))
+                    arg_names = set().union(*(extract_referenced_names(a) for a in node.args))
+                    called_names = func_names | arg_names
 
-                    if loop_var and (func_var == loop_var or loop_var in arg_vars):
-                        # Benign: iterates files and reads each once
+                    if d_vars and (called_names & d_vars):
+                        # Benign: iterates files or derived paths and reads each once
                         pass
                     else:
                         findings.append({
@@ -217,6 +269,12 @@ def audit_file(path: Path) -> list[dict]:
         for child in ast.iter_child_nodes(node):
             visit(child)
         stack.pop()
+
+        if is_loop and node in loop_derived_vars:
+            del loop_derived_vars[node]
+
+        if is_scope_boundary:
+            scope_var_types.pop()
 
     visit(tree)
     return findings
