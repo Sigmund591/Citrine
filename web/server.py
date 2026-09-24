@@ -106,6 +106,19 @@ def is_allowed_origin(origin: str | None) -> bool:
 @app.middleware("http")
 async def validate_origin_middleware(request: Request, call_next):
     """Reject cross-origin HTTP requests and state mutations from unauthorized origins."""
+    # Defend against browser cross-site requests via Fetch Metadata
+    sec_fetch_site = request.headers.get("sec-fetch-site")
+    if sec_fetch_site == "cross-site":
+        logger.warning(
+            "Rejected cross-site HTTP request via Sec-Fetch-Site header: %s %s",
+            request.method,
+            request.url.path,
+        )
+        return JSONResponse(
+            status_code=403,
+            content={"detail": "Forbidden: Cross-site request rejected."},
+        )
+
     origin = request.headers.get("origin")
     if origin and not is_allowed_origin(origin):
         logger.warning("Rejected cross-origin HTTP request from unauthorized origin: %s", origin)
@@ -125,6 +138,7 @@ async def validate_origin_middleware(request: Request, call_next):
             )
 
     return await call_next(request)
+
 
 # ── TTS synthesis cache ──────────────────────────────────────────────────
 # LRU-style dict keyed on SHA-256 of the input text.

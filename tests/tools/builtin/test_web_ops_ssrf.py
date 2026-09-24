@@ -132,3 +132,43 @@ async def test_fetch_url_prevents_dns_rebinding_at_connection_time():
         assert "[ERROR]" in res
         assert "private/internal IP address (127.0.0.1)" in res
 
+
+@pytest.mark.asyncio
+async def test_validate_url_safety_blocks_cgnat_and_shared_address_space():
+    for url in [
+        "http://100.64.0.1/admin",
+        "http://100.127.255.254/status",
+        "http://[::ffff:100.64.0.1]/internal",
+    ]:
+        with pytest.raises(ValueError) as excinfo:
+            validate_url_safety(url)
+        assert "private/internal IP address" in str(excinfo.value)
+
+
+@pytest.mark.asyncio
+async def test_safe_create_connection_dual_stack_failover():
+    import socket
+    from unittest.mock import MagicMock
+
+    from src.tools.builtin.web_ops import safe_create_connection
+
+
+    def mock_gai(*args, **kwargs):
+        port = args[1] if len(args) > 1 else 80
+        return [
+            (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2606:4700::1111", port, 0, 0)),
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("1.1.1.1", port)),
+        ]
+
+    # Simulate IPv6 unreachable (e.g. host has no IPv6 route), while IPv4 succeeds
+    def mock_create_connection(addr, *args, **kwargs):
+        ip, port = addr
+        if ":" in ip:
+            raise OSError(101, "Network is unreachable")
+        return MagicMock(name="IPv4ConnectedSocket")
+
+    with patch("socket.getaddrinfo", side_effect=mock_gai), patch("socket.create_connection", side_effect=mock_create_connection):
+        sock = safe_create_connection(("dualstack.example.com", 80))
+        assert sock is not None
+
+

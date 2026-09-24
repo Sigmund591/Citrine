@@ -27,6 +27,7 @@ def _is_ip_unsafe(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
         or ip.is_multicast
         or ip.is_reserved
         or ip.is_unspecified
+        or not ip.is_global
         or str(ip) in ("169.254.169.254", "fd00:ec2::254")
     )
 
@@ -75,9 +76,19 @@ def safe_create_connection(
                 f"Refusing to fetch URL resolving to private/internal IP address ({ip}): {host}"
             )
 
-    # Pin the connection target to the validated safe IP address literal
-    safe_ip_str = resolved_ips[0][1]
-    return socket.create_connection((safe_ip_str, port), timeout, source_address)
+    # Attempt connection across validated safe IP literals in sequence (RFC 8305 fallback)
+    err = None
+    for _, safe_ip_str in resolved_ips:
+        try:
+            return socket.create_connection((safe_ip_str, port), timeout, source_address)
+        except OSError as e:
+            err = e
+            continue
+
+    if err is not None:
+        raise err
+    raise OSError(f"Failed to connect to any resolved address for {host}")
+
 
 
 class SafeHTTPConnection(http.client.HTTPConnection):

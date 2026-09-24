@@ -170,8 +170,19 @@ def manage_context_budget(
 
     evicted: list[str] = []
     i = 0
-    while total > budget and i < len(messages):
+    while i < len(messages):
+        # When Phase 2 evicts messages, reserve headroom for the injected eviction ledger notice
+        notice_headroom = 0
+        if evicted:
+            ledger = "<evicted_history>\n" + "\n".join(evicted[-15:]) + "\n</evicted_history>"
+            notice_headroom = estimate_tokens(
+                {"role": "user", "content": f"<system_notice>\n{ledger}\n</system_notice>"}
+            )
+        if total + notice_headroom <= budget:
+            break
+
         if i not in pinned:
+
             m = messages[i]
             indices_to_remove: set[int] = {i}
 

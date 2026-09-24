@@ -711,4 +711,15 @@ class TestOriginValidation:
         resp = client.get("/api/system/capabilities", headers={"Origin": "http://localhost:8000"})
         assert resp.status_code == 200
 
+    def test_sec_fetch_site_cross_site_post_rejected(self, client):
+        # Browser request with Sec-Fetch-Site: cross-site even if Referer/Origin are stripped
+        resp = client.post(
+            "/api/system/capabilities/toggle",
+            json={"name": "run_bash_command", "kind": "tool", "enabled": False},
+            headers={"sec-fetch-site": "cross-site"},
+        )
+        assert resp.status_code == 403
+        assert "Forbidden" in resp.json().get("detail", "")
+
+
 

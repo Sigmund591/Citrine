@@ -483,3 +483,32 @@ def test_phase2_drops_tool_message_evicts_parent_assistant_atomically():
     assert not any(m.get("tool_calls") for m in messages if isinstance(m, dict))
 
 
+def test_context_budget_strictly_monotone_including_eviction_notice():
+    """Phase 2 eviction must reserve headroom so that injecting the resulting eviction ledger never breaches budget."""
+    messages = [
+        {"role": "system", "content": "You are Citrine."},
+        {"role": "user", "content": "Initial user prompt"},
+    ]
+
+    for i in range(15):
+        messages.append({"role": "assistant", "content": f"Turn {i} " + "X" * 1200})
+        messages.append({"role": "user", "content": f"User follow-up {i} " + "Y" * 1200})
+
+    # Context window set so budget = 6000 tokens
+    context_window = 7500
+    reserve_tokens = 1500
+    budget = max(4000, context_window - max(1500, reserve_tokens))
+
+    evicted = manage_context_budget(messages, context_window=context_window, reserve_tokens=reserve_tokens)
+    assert evicted, "Expected Phase 2 to evict messages"
+
+    ledger = "<evicted_history>\n" + "\n".join(evicted[-15:]) + "\n</evicted_history>"
+    notice_msg = {"role": "user", "content": f"<system_notice>\n{ledger}\n</system_notice>"}
+    messages.insert(1, notice_msg)
+
+    final_tokens = sum(estimate_tokens(m) for m in messages)
+    assert final_tokens <= budget, f"Budget violated: {final_tokens} > {budget}"
+
+
+
+

@@ -261,3 +261,22 @@ def test_to_request_strips_internal_fields_after_pipeline():
         assert "_turn" not in msg
 
 
+def test_to_request_eviction_strictly_satisfies_budget_with_notice():
+    """Verify that SessionLog.to_request strictly satisfies context budget even when inserting eviction notice."""
+    from src.agents.history import estimate_tokens
+
+    log = SessionLog()
+    for i in range(20):
+        log.append(kind="user", content=f"User message {i} " + "X" * 1200, timestamp=_ts(), turn=i)
+        log.append(kind="assistant", content=f"Turn {i} " + "Y" * 1200, timestamp=_ts(), turn=i)
+
+    cw = 8000
+    reserve = 2000
+    payload = log.to_request(system_content="You are Citrine.", context_window=cw, reserve_tokens=reserve)
+    total_tokens = sum(estimate_tokens(m) for m in payload)
+    budget = max(4000, cw - max(1500, reserve))
+    assert total_tokens <= budget, f"Budget violated: {total_tokens} > {budget}"
+    assert any("<evicted_history>" in m.get("content", "") for m in payload)
+
+
+
