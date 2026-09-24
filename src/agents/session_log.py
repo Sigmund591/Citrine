@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any, Literal, Self, TypedDict
 
@@ -21,11 +22,37 @@ class _PipelineMsg(TypedDict, total=False):
     name: str | None
     tool_calls: list[dict] | None
     tool_call_id: str | None
-    _kind: Literal["user", "assistant", "tool", "notice"]
+    _kind: Literal["user", "assistant", "tool", "system_nudge"]
     _tokens: int
     _elapsed_ms: int | None
     _turn: int | None
     _turn_context: dict[str, Any] | None
+
+
+class ToolResultFormatter:
+    """Encapsulates the tool-result archival policy for SessionLog.
+
+    SessionLog delegates the "should this raw result be archived?" decision
+    to this formatter so that the session-event layer owns what gets stored,
+    while the actual disk write is performed by the injected archiver (e.g.
+    MemoryScribe.archive_if_large).
+    """
+
+    def __init__(
+        self,
+        output_folder: str,
+        max_chars: int,
+        archiver: Callable[[str, str, str, int], Awaitable[str]],
+    ):
+        self.output_folder = output_folder
+        self.max_chars = max_chars
+        self.archiver = archiver
+
+    async def format(self, tool_name: str, result: str) -> str:
+        """Apply the archival policy to a raw tool result."""
+        if len(result) <= self.max_chars:
+            return result
+        return await self.archiver(tool_name, result, self.output_folder, self.max_chars)
 
 
 class SessionLog:
@@ -40,7 +67,7 @@ class SessionLog:
 
     def append(
         self,
-        kind: Literal["user", "assistant", "tool", "notice"],
+        kind: Literal["user", "assistant", "tool", "system_nudge"],
         content: str,
         timestamp: str,
         turn: int,
@@ -55,6 +82,26 @@ class SessionLog:
         )
         self.events.append(event)
         return event
+
+    async def append_tool_result(
+        self,
+        tool_name: str,
+        result: str,
+        timestamp: str,
+        turn: int,
+        formatter: ToolResultFormatter | None = None,
+        **kwargs: Any,
+    ) -> TurnEvent:
+        """Append a tool event, applying the configured archival formatter first.
+
+        This is the single entry point for persisting raw tool output. The
+        formatter (if provided) decides whether the result is archived to disk
+        and replaced with a compact excerpt; SessionLog stores the final form.
+        """
+        stored_result = result
+        if formatter is not None:
+            stored_result = await formatter.format(tool_name, result)
+        return self.append("tool", stored_result, timestamp, turn, **kwargs)
 
     def to_disk(self) -> dict:
         return {
@@ -92,9 +139,9 @@ class SessionLog:
 
             # 1. Determine kind
             kind = role
-            # If user message starts with <system_notice>, it's a notice
+            # If user message starts with <system_notice>, it's a system nudge
             if role == "user" and content.strip().startswith("<system_notice>"):
-                kind = "notice"
+                kind = "system_nudge"
 
             # 2. Extract clean content
             clean_content = raw_content if raw_content is not None else content
@@ -107,14 +154,14 @@ class SessionLog:
                 clean_content = re.sub(r"^<tool_result>\n", "", clean_content)
                 clean_content = re.sub(r"\n</tool_result>$", "", clean_content)
 
-            # Strip <system_notice> wrappers for notices
-            if kind == "notice":
+            # Strip <system_notice> wrappers for nudges
+            if kind == "system_nudge":
                 clean_content = re.sub(r"^<system_notice>\n?", "", clean_content)
                 clean_content = re.sub(r"\n?</system_notice>$", "", clean_content)
 
             event = TurnEvent(
                 kind=kind,
-                content=clean_content.strip() if kind == "notice" else clean_content,
+                content=clean_content.strip() if kind == "system_nudge" else clean_content,
                 timestamp=msg.get("timestamp", ""),
                 turn=msg.get("turn", 0),
                 name=msg.get("name"),
@@ -153,7 +200,7 @@ class SessionLog:
              count is charged against the context budget.
           5. `manage_context_budget` — the SOLE trimming pass (hollows old
              tool results / drops old turns). Callers must not re-trim, and
-             anything appended afterwards (ephemeral notices) must be small
+             anything appended afterwards (ephemeral nudges) must be small
              relative to reserve_tokens.
           6. `_cleanup_internal_fields` — strips the transient `_kind` /
              `_tokens` keys before the payload leaves this method.
@@ -184,7 +231,7 @@ class SessionLog:
                 {
                     "role": "user",
                     "content": f"<system_notice>\n{ledger}\n</system_notice>",
-                    "_kind": "notice",
+                    "_kind": "system_nudge",
                 },
             )
 
@@ -199,17 +246,17 @@ class SessionLog:
         auto-framing yet. Each message is tagged with a transient `_kind`
         field (and `_elapsed_ms`/`_turn` for tool messages) so the later
         pipeline steps know which events are stampable without re-deriving
-        that from the projected `role` (both "user"-kind and "notice"-kind
+        that from the projected `role` (both "user"-kind and "system_nudge"-kind
         events project to role "user", but only "user" gets a stamp).
         """
         payload: list[dict[str, Any]] = []
         for e in self.events:
             msg: _PipelineMsg
-            if e.kind == "notice":
+            if e.kind == "system_nudge":
                 msg = {
                     "role": "user",
                     "content": f"<system_notice>\n{e.content}\n</system_notice>",
-                    "_kind": "notice",
+                    "_kind": "system_nudge",
                 }
             elif e.kind == "user":
                 msg = {
@@ -249,7 +296,7 @@ class SessionLog:
     def _stamp_metadata(self, payload: list[dict[str, Any]]) -> None:
         """Wrap tool content in `<tool_result>` tags and prepend `<execution_metrics>` if elapsed_ms is present.
         Prepend `<system_notice>` turn telemetry to user messages if `_turn_context` is present.
-        Assistant and notice messages carry no stamp and are left untouched."""
+        Assistant and system_nudge messages carry no stamp and are left untouched."""
         for msg in payload:
             kind = msg.get("_kind")
             if kind == "tool":

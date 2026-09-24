@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from src.agents.session_log import SessionLog
+from src.agents.session_log import SessionLog, ToolResultFormatter
 
 
 def test_v1_to_v2_migration(tmp_path: Path):
@@ -52,8 +52,8 @@ def test_v1_to_v2_migration(tmp_path: Path):
     assert log.events[0].kind == "user"
     assert log.events[0].content == "Hello"
     
-    # Event 2: Notice
-    assert log.events[1].kind == "notice"
+    # Event 2: System nudge
+    assert log.events[1].kind == "system_nudge"
     assert log.events[1].content == "Budget warning"
     
     # Event 3: Assistant message (metadata stripped)
@@ -70,7 +70,7 @@ def test_v1_to_v2_migration(tmp_path: Path):
     v2_data = log.to_disk()
     assert v2_data["schema_version"] == 2
     assert len(v2_data["events"]) == 4
-    assert v2_data["events"][1]["kind"] == "notice"
+    assert v2_data["events"][1]["kind"] == "system_nudge"
 
 
 def test_v1_migration_strips_tool_metadata_stamp(tmp_path: Path):
@@ -105,9 +105,9 @@ def _ts() -> str:
     return "2026-07-12 12:00:00"
 
 
-def test_to_request_wraps_notice_events():
+def test_to_request_wraps_system_nudge_events():
     log = SessionLog()
-    log.append("notice", "Budget warning", _ts(), 1)
+    log.append("system_nudge", "Budget warning", _ts(), 1)
     messages = log.to_request("sys", 100000, 1500)
 
     notice_msg = messages[1]
@@ -251,7 +251,7 @@ def test_to_request_strips_internal_fields_after_pipeline():
     log = SessionLog()
     ts = _ts()
     log.append("user", "large payload " * 300, ts, 1)
-    log.append("notice", "Notice text", ts, 1)
+    log.append("system_nudge", "Nudge text", ts, 1)
 
     messages = log.to_request("sys", 100000, 1500, payload_token_threshold=100)
     for msg in messages:
@@ -277,6 +277,84 @@ def test_to_request_eviction_strictly_satisfies_budget_with_notice():
     budget = max(4000, cw - max(1500, reserve))
     assert total_tokens <= budget, f"Budget violated: {total_tokens} > {budget}"
     assert any("<evicted_history>" in m.get("content", "") for m in payload)
+
+
+# ── ToolResultFormatter / SSOT for tool-result persistence ────────────────────
+
+@pytest.mark.asyncio
+async def test_append_tool_result_delegates_archival_to_formatter():
+    """SessionLog.append_tool_result applies the formatter and stores the compact form."""
+    archived = []
+
+    async def fake_archiver(tool_name: str, result: str, output_folder: str, max_chars: int) -> str:
+        archived.append((tool_name, result, output_folder, max_chars))
+        return f"[ARCHIVED] {result[:max_chars]}"
+
+    formatter = ToolResultFormatter(
+        output_folder="/tmp/output",
+        max_chars=10,
+        archiver=fake_archiver,
+    )
+
+    log = SessionLog()
+    await log.append_tool_result(
+        tool_name="read_file",
+        result="this is a very long tool result",
+        timestamp=_ts(),
+        turn=1,
+        formatter=formatter,
+        name="read_file",
+        tool_call_id="call_1",
+    )
+
+    assert len(log.events) == 1
+    event = log.events[0]
+    assert event.kind == "tool"
+    assert event.name == "read_file"
+    assert event.tool_call_id == "call_1"
+    assert event.content == "[ARCHIVED] this is a "
+    assert archived == [("read_file", "this is a very long tool result", "/tmp/output", 10)]
+
+
+@pytest.mark.asyncio
+async def test_append_tool_result_skips_formatter_for_small_results():
+    """Results under the formatter's max_chars threshold are stored verbatim."""
+    calls = []
+
+    async def fake_archiver(tool_name: str, result: str, output_folder: str, max_chars: int) -> str:
+        calls.append((tool_name, result))
+        return "should not happen"
+
+    formatter = ToolResultFormatter(
+        output_folder="/tmp/output",
+        max_chars=100,
+        archiver=fake_archiver,
+    )
+
+    log = SessionLog()
+    await log.append_tool_result(
+        tool_name="read_file",
+        result="short",
+        timestamp=_ts(),
+        turn=1,
+        formatter=formatter,
+    )
+
+    assert log.events[0].content == "short"
+    assert calls == []
+
+
+@pytest.mark.asyncio
+async def test_append_tool_result_without_formatter_stores_raw_result():
+    """When no formatter is supplied, the raw result is stored directly."""
+    log = SessionLog()
+    await log.append_tool_result(
+        tool_name="read_file",
+        result="raw output",
+        timestamp=_ts(),
+        turn=1,
+    )
+    assert log.events[0].content == "raw output"
 
 
 

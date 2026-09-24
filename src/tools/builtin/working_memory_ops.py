@@ -8,7 +8,9 @@
 import asyncio
 from pathlib import Path
 from typing import Annotated, Literal
+
 from pydantic import Field
+
 from src.tools.tool_executor import toolbox
 from src.tools.workspace_context import get_executor
 
@@ -17,6 +19,7 @@ MAX_ENTRY_CHARS = 1000  # max chars for a single append entry
 
 
 def _wm_path() -> Path | None:
+    """Resolve the active session's working_memory.md from the tool executor."""
     try:
         ex = get_executor()
     except Exception:

@@ -42,7 +42,7 @@ def test_thought_failure_nudge_states_undelivered_and_current_request():
     )
     assert len(user_msgs) == 1
     nudge = user_msgs[0]
-    assert nudge["role"] == "notice"
+    assert nudge["role"] == "system_nudge"
     # The two facts that prevent the observed failure mode:
     assert "none of it" in nudge["content"]          # thought was never delivered
     assert "CURRENT request" in nudge["content"]   # do not repeat past replies
@@ -58,7 +58,7 @@ def test_budget_failure_forces_exhaustion():
         budget_failure=True, thought_failure=False, budget=budget,
     )
     assert budget.hard_exhausted
-    assert user_msgs[0]["role"] == "notice"
+    assert user_msgs[0]["role"] == "system_nudge"
 
 
 def test_empty_output_generates_accurate_notice():
@@ -113,6 +113,6 @@ def test_terminal_stuck_loop_aborts_cleanly(tmp_path):
     mock_ui.error.assert_called()
     assert any("Context window exhausted" in str(call) for call in mock_ui.error.call_args_list)
 
-    # 3. Session log must contain [TURN ABORTED] notice
-    notices = [e for e in session_log.events if e.kind == "notice"]
-    assert any("[TURN ABORTED]" in n.content for n in notices)
+    # 3. Session log must contain [TURN ABORTED] system nudge
+    nudges = [e for e in session_log.events if e.kind == "system_nudge"]
+    assert any("[TURN ABORTED]" in n.content for n in nudges)

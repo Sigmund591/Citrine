@@ -6,12 +6,51 @@
 
 import asyncio
 import time
+from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
 from src.agents.interfaces import AgentUIBridge
 from src.audio.tts_filter import TTSContentFilter
 from src.core.schemas import KernelRequest
 from src.kernel.kernel_adapter import KernelAdapter
+
+
+@dataclass
+class StreamBuffer:
+    """Single owner for stream text reassembly.
+
+    Keeps the raw, thinking, and agent-text slices in one place so the
+    stream consumer does not have to reconstruct semantics from three
+    independent lists.
+    """
+
+    raw_parts: list[str] = field(default_factory=list)
+    thinking_parts: list[str] = field(default_factory=list)
+    agent_parts: list[str] = field(default_factory=list)
+
+    @property
+    def raw_text(self) -> str:
+        return "".join(self.raw_parts)
+
+    @property
+    def thinking_text(self) -> str:
+        return "".join(self.thinking_parts)
+
+    @property
+    def agent_text(self) -> str:
+        return "".join(self.agent_parts)
+
+    def append(self, kind: str, text: str) -> None:
+        """Record text in the appropriate semantic bucket.
+
+        ``kind`` matches the kernel stream kinds: ``thinking``, ``agent``,
+        ``tool_call``, or ``hidden``.
+        """
+        if kind == "thinking":
+            self.thinking_parts.append(text)
+        elif kind == "agent":
+            self.agent_parts.append(text)
+        # tool_call / hidden text is captured only in raw_text
 
 
 class StreamHandler:
@@ -46,9 +85,7 @@ class StreamHandler:
         complete Panel before opening the next.
         """
 
-        raw_buffer_list = []
-        thinking_list = []
-        agent_list = []
+        buffer = StreamBuffer()
         telemetry_data: dict[str, Any] = {}
         current_kind: Optional[str] = None
         chunks_seen = 0
@@ -116,13 +153,8 @@ class StreamHandler:
                     current_kind = kind
                     pending_kind = kind
 
-            if kind == "thinking":
-                thinking_list.append(text)
-            elif kind == "tool_call":
-                pass  # tool_calls are extracted from raw text later, no need to save here
-            elif kind == "agent":
-                agent_list.append(text)
-
+            buffer.append(kind, text)
+            if kind == "agent":
                 # Toggle code block tracking so she doesn't read Python aloud.
                 tts_buffer += tts_filter.filter(text)
 
@@ -152,21 +184,21 @@ class StreamHandler:
 
                     # Reconstruct tags for the raw log buffer
                     if api_kind == "thinking":
-                        if not thinking_list:
-                            raw_buffer_list.append("<think>\n" + text)
+                        if not buffer.thinking_parts:
+                            buffer.raw_parts.append(" 思考\n" + text)
                         else:
-                            raw_buffer_list.append(text)
+                            buffer.raw_parts.append(text)
                     else:
                         if api_current_kind == "thinking" and api_kind != "thinking":
-                            raw_buffer_list.append("\n</think>\n")
-                        raw_buffer_list.append(text)
+                            buffer.raw_parts.append("\n</thinking>\n")
+                        buffer.raw_parts.append(text)
 
                     api_current_kind = api_kind
 
                     # UI Presentation logic
                     dispatch_event(api_kind, text)
                 else:
-                    raw_buffer_list.append(str(chunk))
+                    buffer.raw_parts.append(str(chunk))
 
                 # Live token-rate updates during the stream.
                 if chunks_seen % self.stream_telemetry_interval == 0:
@@ -240,12 +272,9 @@ class StreamHandler:
         raw_tc = telemetry_data.pop("tool_calls", None) if telemetry_data else None
         tool_calls: list | None = raw_tc if isinstance(raw_tc, list) else None
         if current_kind == "thinking":
-            raw_buffer_list.append("\n</think>\n")
-        raw_buffer = "".join(raw_buffer_list)
-        thinking_text = "".join(thinking_list)
-        agent_text = "".join(agent_list)
+            buffer.raw_parts.append("\n</thinking>\n")
 
         if isinstance(telemetry_data, dict) and telemetry_data.get("finish_reason") == "length":
             self.ui.warn("Model response truncated: context window or max output tokens reached.")
 
-        return raw_buffer, telemetry_data, tool_calls, thinking_text, agent_text
+        return buffer.raw_text, telemetry_data, tool_calls, buffer.thinking_text, buffer.agent_text

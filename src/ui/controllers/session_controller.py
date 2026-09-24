@@ -77,16 +77,16 @@ class SessionController:
                 panel.display = True
 
             from src.ui.widgets.messages import (
-                UserMessage,
                 AgentMessage,
-                TurnHeader,
                 SystemMessage,
+                TurnHeader,
+                UserMessage,
             )
 
             timeline = getattr(self.app, "_timeline", None)
             for event in self.app.session_log.events:
                 role = event.kind
-                if role == "system" or role == "notice":
+                if role == "system" or role == "system_nudge":
                     continue
 
                 content = event.content or ""

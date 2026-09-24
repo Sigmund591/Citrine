@@ -51,7 +51,8 @@ async def test_stream_handler_dispatches_to_ui():
     ui.update_status.assert_any_call(state="Generating")
 
     # 3. Buffer aggregation is intact
-    assert "<think>\nThinking deep thoughts..." in raw_buffer
+    assert " 思考\nThinking deep thoughts..." in raw_buffer
+    assert "</thinking>" in raw_buffer
     assert "Hello world!" in raw_buffer
     assert thinking == "Thinking deep thoughts..."
     assert agent_text == "Hello world!"

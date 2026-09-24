@@ -11,6 +11,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from src.memory.paths import get_working_memory_path
+
 logger = logging.getLogger("citrine.turn_bootstrap")
 
 
@@ -201,14 +203,15 @@ async def bootstrap_turn(
             turn_telemetry["unlocked_skills"] = unlocked
 
         # Working Memory Anchor (stamped at turn boundary on user message, preserving messages[0] prefix)
-        wm_path = scribe.session_dir / "working_memory.md" if scribe and hasattr(scribe, "session_dir") else None
-        if not wm_path or not wm_path.exists():
+        wm_path = get_working_memory_path(scribe)
+        if wm_path is None:
+            # Scribe may not have a session_dir yet during early bootstrap;
+            # fall back to the active tool executor's session context.
             try:
                 from src.tools.workspace_context import get_executor
                 ex = get_executor()
-                session_dir = ex.get_session_dir() if hasattr(ex, "get_session_dir") else None
-                if session_dir:
-                    wm_path = session_dir / "working_memory.md"
+                executor_session_dir = ex.get_session_dir() if hasattr(ex, "get_session_dir") else None
+                wm_path = get_working_memory_path(session_dir=executor_session_dir)
             except Exception:
                 pass
         if wm_path and wm_path.exists():

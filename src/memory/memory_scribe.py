@@ -222,12 +222,12 @@ class MemoryScribe:
         """Render TurnEvents as the human-readable ## Chat History block.
 
         Consumes SessionLog events directly (raw content, no v1 wrappers).
-        Notices render under their own label so system nudges are
+        System nudges render under their own label so they are
         distinguishable from real user input in turn.md and FTS text.
         """
         lines = ["\n## Chat History"]
         for e in events:
-            role = "System Notice" if e.kind == "notice" else e.kind.capitalize()
+            role = "System Nudge" if e.kind == "system_nudge" else e.kind.capitalize()
             if e.timestamp:
                 lines.append(f"### [TURN {e.turn:02d}] [{e.timestamp}] {role}")
             else:

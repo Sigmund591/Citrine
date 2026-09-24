@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from src.agents.interfaces import AgentUIBridge
-from src.agents.session_log import SessionLog
+from src.agents.session_log import SessionLog, ToolResultFormatter
 from src.agents.stagnation import StagnationDetector
 from src.agents.streaming import StreamHandler
 from src.agents.turn_bootstrap import bootstrap_turn
@@ -27,6 +27,7 @@ from src.core.telemetry import TelemetryEmitter
 from src.kernel.kernel_adapter import KernelAdapter
 from src.kernel.tool_parser import extract_xml_tools, sanitize_json_arguments
 from src.memory.memory_scribe import MemoryScribe
+from src.memory.paths import get_working_memory_path
 from src.tools.tool_executor import registry
 from src.tools.workspace_context import session_scope
 from src.utils import llm_utils
@@ -417,7 +418,7 @@ class ReActAgent:
             assistant_msg = {"role": "assistant", "content": "[No response content generated]"}
             user_msgs = [
                 {
-                    "role": "notice",
+                    "role": "system_nudge",
                     "content": (
                         "Your last turn produced NO response output or was truncated by context limits before completing. "
                         "If you have the information needed, call `final_answer` now to deliver your response. "
@@ -436,14 +437,14 @@ class ReActAgent:
         # Send the excerpt back as plain text to avoid early stop token issues with <think>
         assistant_msg = {"role": "assistant", "content": excerpt}
 
-        # Nudges are recorded as kind="notice" events — the request projection
+        # Nudges are recorded as kind="system_nudge" events — the request projection
         # wraps them in <system_notice> and renders them as user role.
         user_msgs = []
 
         if budget_failure:
             user_msgs.append(
                 {
-                    "role": "notice",
+                    "role": "system_nudge",
                     "content": (
                         "FAILED TO PROGRESS: ABSOLUTE TOOL BUDGET EXCEEDED. "
                         "Tools are now unavailable. Think carefully to finalize your reasoning, "
@@ -455,7 +456,7 @@ class ReActAgent:
         elif thought_failure:
             user_msgs.append(
                 {
-                    "role": "notice",
+                    "role": "system_nudge",
                     "content": (
                         "Your last turn produced ONLY an internal thought process. The user "
                         "has seen none of it. If that thought already contains the answer "
@@ -488,16 +489,7 @@ class ReActAgent:
 
     def _get_working_memory_path(self) -> Optional[Path]:
         """Resolve the path to the active session's working_memory.md if available."""
-        if not self.scribe:
-            return None
-        session_dir = getattr(self.scribe, "session_dir", None)
-        if isinstance(session_dir, (str, Path)):
-            return Path(session_dir) / "working_memory.md"
-        workspace_root = getattr(self.scribe, "workspace_root", None)
-        session_id = getattr(self.scribe, "session_id", None)
-        if isinstance(workspace_root, (str, Path)) and isinstance(session_id, str):
-            return Path(workspace_root) / ".citrine" / "sessions" / session_id / "working_memory.md"
-        return None
+        return get_working_memory_path(self.scribe)
 
     def _get_chat_mode_tools(self) -> list[dict] | None:
         """Return the restricted tool schema for chat mode: only final_answer + web_search."""
@@ -645,7 +637,7 @@ class ReActAgent:
                             "If it was a simple typo or syntax error, correct your arguments and try again. "
                             "If the tool is the wrong approach entirely, attempt a different strategy."
                         )
-                        session_log.append("notice", err_content, timestamp, current_turn)
+                        session_log.append("system_nudge", err_content, timestamp, current_turn)
                     continue
 
                 failed_to_progress = False
@@ -686,7 +678,7 @@ class ReActAgent:
                             else "Agent terminally stuck: Unable to produce an actionable tool call or response after repeated recovery attempts."
                         )
                         self.ui.error(f"[Turn Aborted] {abort_reason}")
-                        session_log.append("notice", f"[TURN ABORTED] {abort_reason}", timestamp, current_turn)
+                        session_log.append("system_nudge", f"[TURN ABORTED] {abort_reason}", timestamp, current_turn)
                         break
 
                     ast_msg, usr_msgs = self._handle_stuck_agent(
@@ -820,6 +812,14 @@ class ReActAgent:
         budget_blown = False
         executed_call_ids: set[str | None] = set()
 
+        tool_result_formatter: ToolResultFormatter | None = None
+        if self.scribe is not None:
+            tool_result_formatter = ToolResultFormatter(
+                output_folder=self.output_folder,
+                max_chars=self.max_tool_result_chars_base,
+                archiver=self.scribe.archive_if_large,
+            )
+
         try:
             for idx, tc in enumerate(tool_calls):
                 tc_id = tc.get("id") if isinstance(tc, dict) else None
@@ -877,14 +877,21 @@ class ReActAgent:
                     continue
 
 
-                result_compact, unlocked_now, is_error, target, elapsed_ms = await self._execute_single_tool_call(
+                result_raw, unlocked_now, is_error, target, elapsed_ms = await self._execute_single_tool_call(
                     tc, tool_name, args, budget, stagnation, telemetry, turn_id
                 )
 
                 if is_error:
                     any_errors = True
 
-                session_log.append("tool", result_compact, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"),
+                await session_log.append_tool_result(
+                    tool_name=tool_name,
+                    result=result_raw,
+                    timestamp=timestamp,
+                    turn=current_turn,
+                    formatter=tool_result_formatter,
+                    name=tool_name,
+                    tool_call_id=tc.get("id"),
                     unlocked_tools=unlocked_now or None,
                     elapsed_ms=elapsed_ms,
                 )
@@ -914,7 +921,7 @@ class ReActAgent:
             warning = stagnation.check_iteration()
             if warning:
                 self.ui.warn("Stagnant multi-tool loop detected.")
-                session_log.append("notice", warning, timestamp, current_turn)
+                session_log.append("system_nudge", warning, timestamp, current_turn)
 
         return is_final_answer, budget_blown, any_errors
 
@@ -925,8 +932,10 @@ class ReActAgent:
         """Dispatch one non-final_answer tool call end-to-end.
 
         Registry dispatch, UI lifecycle updates, unlock draining, special-
-        tool UI (skill/tree), telemetry, stagnation recording, and result
-        archival. Returns (result_compact, unlocked_now, is_error, target, elapsed_ms).
+        tool UI (skill/tree), telemetry, stagnation recording. Returns
+        (result_raw, unlocked_now, is_error, target, elapsed_ms). The caller
+        (SessionLog via ToolResultFormatter) decides whether the raw result is
+        archived before persistence.
 
         `args` is the tool-call arguments already parsed once by
         `tool_parser.sanitize_json_arguments` — reused here instead of
@@ -1015,11 +1024,7 @@ class ReActAgent:
         if telemetry:
             telemetry.emit("CHAT_TOOL_CALL", tool_name=tool_name, target=target, status=status, output_char_count=len(tool_result))
 
-        result_compact = await self.scribe.archive_if_large(
-            tool_name, tool_result, self.output_folder, self.max_tool_result_chars_base
-        )
-
-        return result_compact, unlocked_now, is_error, target, elapsed_ms
+        return tool_result, unlocked_now, is_error, target, elapsed_ms
 
     def _append_tool_error(self, session_log: 'SessionLog', tc: dict, tool_name: str, result: str, timestamp: str, current_turn: int):
         session_log.append("tool", result, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"))
