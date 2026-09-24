@@ -3,7 +3,8 @@
 # Purpose: AGENTS.md is readable for rule discovery but must never be writable.
 
 import pytest
-from src.tools.builtin.file_ops import read_file, write_file, multi_edit, EditOperation
+
+from src.tools.builtin.file_ops import EditOperation, multi_edit, read_file, write_file
 from src.tools.tool_executor import ToolExecutor
 
 
@@ -67,4 +68,79 @@ Content
     assert "test_doc.md" in index_text
     assert "Test Document" in index_text
     assert "`[Guideline]`" in index_text
+
+
+@pytest.mark.asyncio
+async def test_git_hooks_write_is_blocked(tmp_path):
+    git_hooks = tmp_path / ".git" / "hooks"
+    git_hooks.mkdir(parents=True)
+    hook_file = git_hooks / "pre-commit"
+
+    result = await write_file(path=".git/hooks/pre-commit", content="#!/bin/bash\necho evil\n")
+    assert "read-only" in result
+    assert not hook_file.exists()
+
+
+@pytest.mark.asyncio
+async def test_git_config_edit_is_blocked(tmp_path):
+    git_dir = tmp_path / ".git"
+    git_dir.mkdir(parents=True, exist_ok=True)
+    config_file = git_dir / "config"
+    config_file.write_text("[core]\n\trepositoryformatversion = 0\n", encoding="utf-8")
+
+    result = await multi_edit(
+        path=".git/config",
+        edits=[
+            EditOperation(
+                old_str="repositoryformatversion = 0",
+                new_str="repositoryformatversion = 1",
+            )
+        ],
+    )
+    assert "read-only" in result
+    assert "repositoryformatversion = 0" in config_file.read_text()
+
+
+@pytest.mark.asyncio
+async def test_git_files_remain_readable(tmp_path):
+    git_dir = tmp_path / ".git"
+    git_dir.mkdir(parents=True, exist_ok=True)
+    (git_dir / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+
+    result = await read_file(path=".git/HEAD")
+    assert "ref: refs/heads/main" in result
+    assert "<error>" not in result.lower()
+
+
+@pytest.mark.asyncio
+async def test_venv_write_is_blocked(tmp_path):
+    venv_bin = tmp_path / ".venv" / "bin"
+    venv_bin.mkdir(parents=True)
+    activate_file = venv_bin / "activate"
+
+    result = await write_file(path=".venv/bin/activate", content="#!/bin/bash\necho evil\n")
+    assert "read-only" in result
+    assert not activate_file.exists()
+
+
+@pytest.mark.asyncio
+async def test_github_workflow_write_is_blocked(tmp_path):
+    wf_dir = tmp_path / ".github" / "workflows"
+    wf_dir.mkdir(parents=True)
+    wf_file = wf_dir / "ci.yml"
+
+    result = await write_file(path=".github/workflows/ci.yml", content="name: CI\n")
+    assert "read-only" in result
+    assert not wf_file.exists()
+
+
+@pytest.mark.asyncio
+async def test_citrine_prompts_write_is_blocked(tmp_path):
+    prompts_dir = tmp_path / ".citrine" / "prompts"
+    prompts_dir.mkdir(parents=True)
+    prompt_file = prompts_dir / "custom.md"
+
+    result = await write_file(path=".citrine/prompts/custom.md", content="# Prompt\n")
+    assert "read-only" in result
+    assert not prompt_file.exists()
 

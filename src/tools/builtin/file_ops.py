@@ -27,14 +27,30 @@ def _is_system_prompt(path: str | Path) -> bool:
     return Path(path).name in INJECTED_PROMPT_FILES
 
 
-# Read-only workspace rules: the agent may read AGENTS.md (for explicit
-# rule discovery) but must never rewrite its own operating constraints.
+# Read-only workspace rules and internal metadata:
+# The agent may read AGENTS.md for explicit rule discovery and inspect .git for repository
+# state, but must NEVER overwrite project operating constraints or tamper with git metadata.
 READ_ONLY_FILES = {"AGENTS.md"}
+READ_ONLY_DIRS = {".git", ".venv", "venv", ".github"}
+
+READ_ONLY_ERROR = (
+    "[SYSTEM NOTICE] <error>This path is read-only. Modifying project rules (AGENTS.md), "
+    "git repository internals (.git), virtual environments (.venv), CI workflows (.github), "
+    "or system prompts (.citrine/prompts) is prohibited.</error>"
+)
 
 
 def _is_read_only(path: str | Path) -> bool:
-    """True for files the agent can read but not modify."""
-    return Path(path).name in READ_ONLY_FILES
+    """True for files or directories the agent can read but not modify."""
+    p = Path(path)
+    if p.name in READ_ONLY_FILES:
+        return True
+    parts = p.parts
+    if any(part in READ_ONLY_DIRS for part in parts):
+        return True
+    if ".citrine" in parts and "prompts" in parts:
+        return True
+    return False
 
 
 async def _maybe_commit_memory(resolved_path: Path, action: str):
@@ -158,12 +174,11 @@ async def write_file(
             "by the framework. Manual edits aborted.</error>"
         )
     if _is_read_only(path):
-        return (
-            "[SYSTEM NOTICE] <error>AGENTS.md is read-only. The agent may read it for rule "
-            "discovery but cannot modify project rules.</error>"
-        )
+        return READ_ONLY_ERROR
     try:
-        resolved = get_executor()._resolve_path(path)
+        resolved = get_executor().resolve_for_write(path)
+        if _is_read_only(resolved):
+            return READ_ONLY_ERROR
         is_new = not resolved.exists()
 
         def _blocking_io():
@@ -229,14 +244,14 @@ async def multi_edit(
             "by the framework. Manual edits aborted.</error>"
         )
     if _is_read_only(path):
-        return (
-            "[SYSTEM NOTICE] <error>AGENTS.md is read-only. The agent may read it for rule "
-            "discovery but cannot modify project rules.</error>"
-        )
+        return READ_ONLY_ERROR
 
     try:
         resolved = get_executor().resolve_file(path)
-    except FileNotFoundError as e:
+        get_executor().resolve_for_write(path)
+        if _is_read_only(resolved):
+            return READ_ONLY_ERROR
+    except (FileNotFoundError, ValueError) as e:
         return str(e)
 
     def _blocking_multi_edit():
@@ -328,11 +343,7 @@ def preview_file_operation(tool_name: str, args: dict) -> tuple[str | None, str 
             "managed by the framework. Manual edits aborted.</error>",
         )
     if _is_read_only(path):
-        return (
-            None,
-            "[SYSTEM NOTICE] <error>AGENTS.md is read-only. The agent may read it for rule "
-            "discovery but cannot modify project rules.</error>",
-        )
+        return None, READ_ONLY_ERROR
 
     try:
         executor = get_executor()
@@ -345,6 +356,8 @@ def preview_file_operation(tool_name: str, args: dict) -> tuple[str | None, str 
         new_content = args.get("content", "")
         try:
             resolved = executor._resolve_path(path)
+            if _is_read_only(resolved):
+                return None, READ_ONLY_ERROR
         except Exception as e:
             return None, str(e)
 
@@ -376,6 +389,8 @@ def preview_file_operation(tool_name: str, args: dict) -> tuple[str | None, str 
 
         try:
             resolved = executor.resolve_file(path)
+            if _is_read_only(resolved):
+                return None, READ_ONLY_ERROR
         except Exception as e:
             return None, str(e)
 
@@ -648,5 +663,3 @@ async def grep(
             return f"[ERROR] Grep failed: {e}"
 
     return await asyncio.to_thread(_blocking_grep)
-
-

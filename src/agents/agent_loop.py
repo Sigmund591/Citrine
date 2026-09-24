@@ -758,88 +758,93 @@ class ReActAgent:
         any_errors = False
         is_final_answer = False
         budget_blown = False
+        executed_call_ids: set[str | None] = set()
 
-        for idx, tc in enumerate(tool_calls):
-            tool_name = tc.get("function", {}).get("name", "unknown") if isinstance(tc, dict) else "unknown"
-            # sanitize_json_arguments() above is the single deserialization
-            # point — every tc here already carries its arguments pre-parsed.
-            args = tc.get("_parsed_arguments", {}) if isinstance(tc, dict) else {}
-            if not isinstance(args, dict):
-                args = {}
+        try:
+            for idx, tc in enumerate(tool_calls):
+                tc_id = tc.get("id") if isinstance(tc, dict) else None
+                tool_name = tc.get("function", {}).get("name", "unknown") if isinstance(tc, dict) else "unknown"
+                # sanitize_json_arguments() above is the single deserialization
+                # point — every tc here already carries its arguments pre-parsed.
+                args = tc.get("_parsed_arguments", {}) if isinstance(tc, dict) else {}
+                if not isinstance(args, dict):
+                    args = {}
 
-            # final_answer is the terminal contract deliverable — always honor it immediately,
-            # even if preceding tool calls in the same batch exhausted the budget.
-            if tool_name == "final_answer":
-                # Close any remaining tool calls in the batch to maintain the OpenAI wire protocol
-                # invariant: every declared tool_call must receive a matching role:tool response
-                # before subsequent assistant messages or turns.
-                for skipped_tc in tool_calls[idx + 1:]:
-                    skipped_name = (
-                        skipped_tc.get("function", {}).get("name", "unknown")
-                        if isinstance(skipped_tc, dict)
-                        else "unknown"
-                    )
-                    skipped_id = skipped_tc.get("id") if isinstance(skipped_tc, dict) else None
-                    session_log.append(
-                        "tool",
-                        "[TOOL SKIPPED] Execution aborted because final_answer concluded the turn.",
+                # final_answer is the terminal contract deliverable — always honor it immediately,
+                # even if preceding tool calls in the same batch exhausted the budget.
+                if tool_name == "final_answer":
+                    self._handle_final_answer(
+                        args,
+                        session_log,
                         timestamp,
                         current_turn,
-                        name=skipped_name,
-                        tool_call_id=skipped_id,
+                        tc.get("id"),
+                        fallback_text=clean_text,
+                        skipped_tool_calls=tool_calls[idx + 1:],
+                        telemetry=telemetry,
+                        executed_call_ids=executed_call_ids,
                     )
-                    if telemetry:
-                        telemetry.emit(
-                            "CHAT_TOOL_CALL",
-                            tool_name=skipped_name,
-                            target="",
-                            status="skipped",
-                            output_char_count=0,
-                        )
-                self._handle_final_answer(
-                    args, session_log, timestamp, current_turn, tc.get("id"),
-                    fallback_text=clean_text,
+                    is_final_answer = True
+                    break
+
+                if budget.is_exhausted(iteration):
+                    err_msg = "[TOOL ERROR] Absolute tool budget exceeded. Call aborted."
+
+                    session_log.append("tool", err_msg, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"))
+                    executed_call_ids.add(tc_id)
+                    any_errors = True
+                    budget_blown = True
+                    continue
+
+                if tc.get("_citrine_error"):
+                    tool_result = tc["_citrine_error"]
+                    if tool_name not in self._BUDGET_EXEMPT_TOOLS:
+                        budget.use_tool()
+                    self._render_tool_error(tc.get("id", ""), tool_name, "JSON Parse", tool_result, budget)
+                    any_errors = True
+                    self._append_tool_error(session_log, tc, tool_name, tool_result, timestamp, current_turn)
+                    executed_call_ids.add(tc_id)
+                    continue
+
+                if tc.get("type") == "error":
+                    tool_result = f"[TOOL ERROR] {tc.get('error')}"
+                    if tool_name not in self._BUDGET_EXEMPT_TOOLS:
+                        budget.use_tool()
+                    self._render_tool_error(tc.get("id", ""), "system_parser", "Syntax", tool_result, budget)
+                    any_errors = True
+                    self._append_tool_error(session_log, tc, "system_parser", tool_result, timestamp, current_turn)
+                    executed_call_ids.add(tc_id)
+                    continue
+
+                result_compact, unlocked_now, is_error, target, elapsed_ms = await self._execute_single_tool_call(
+                    tc, tool_name, args, budget, stagnation, telemetry, turn_id
                 )
-                is_final_answer = True
-                break
 
-            if budget.is_exhausted(iteration):
-                err_msg = "[TOOL ERROR] Absolute tool budget exceeded. Call aborted."
+                if is_error:
+                    any_errors = True
 
-                session_log.append("tool", err_msg, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"))
-                any_errors = True
-                budget_blown = True
-                continue
-
-            if tc.get("_citrine_error"):
-                tool_result = tc["_citrine_error"]
-                if tool_name not in self._BUDGET_EXEMPT_TOOLS:
-                    budget.use_tool()
-                self._render_tool_error(tc.get("id", ""), tool_name, "JSON Parse", tool_result, budget)
-                any_errors = True
-                self._append_tool_error(session_log, tc, tool_name, tool_result, timestamp, current_turn)
-                continue
-
-            if tc.get("type") == "error":
-                tool_result = f"[TOOL ERROR] {tc.get('error')}"
-                if tool_name not in self._BUDGET_EXEMPT_TOOLS:
-                    budget.use_tool()
-                self._render_tool_error(tc.get("id", ""), "system_parser", "Syntax", tool_result, budget)
-                any_errors = True
-                self._append_tool_error(session_log, tc, "system_parser", tool_result, timestamp, current_turn)
-                continue
-
-            result_compact, unlocked_now, is_error, target, elapsed_ms = await self._execute_single_tool_call(
-                tc, tool_name, args, budget, stagnation, telemetry, turn_id
-            )
-
-            if is_error:
-                any_errors = True
-
-            session_log.append("tool", result_compact, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"),
-                unlocked_tools=unlocked_now or None,
-                elapsed_ms=elapsed_ms,
-            )
+                session_log.append("tool", result_compact, timestamp, current_turn, name=tool_name, tool_call_id=tc.get("id"),
+                    unlocked_tools=unlocked_now or None,
+                    elapsed_ms=elapsed_ms,
+                )
+                executed_call_ids.add(tc_id)
+        finally:
+            # Wire protocol invariant safeguard:
+            # If dispatch was interrupted (exception, cancellation, error in single tool execution),
+            # guarantee that every tool_call in this batch receives a matching role: "tool" response.
+            for tc in tool_calls:
+                tc_id = tc.get("id") if isinstance(tc, dict) else None
+                if tc_id not in executed_call_ids:
+                    t_name = tc.get("function", {}).get("name", "unknown") if isinstance(tc, dict) else "unknown"
+                    session_log.append(
+                        "tool",
+                        "[TOOL ERROR] Execution aborted before completion.",
+                        timestamp,
+                        current_turn,
+                        name=t_name,
+                        tool_call_id=tc_id,
+                    )
+                    executed_call_ids.add(tc_id)
 
         if not is_final_answer and not budget_blown:
             # Intercept must fire regardless of whether the sig window is full yet —
@@ -991,12 +996,15 @@ class ReActAgent:
         current_turn: int,
         tool_call_id: Optional[str] = None,
         fallback_text: Optional[str] = None,
+        skipped_tool_calls: Optional[list[dict]] = None,
+        telemetry: Optional['TelemetryEmitter'] = None,
+        executed_call_ids: Optional[set[str | None]] = None,
     ) -> None:
         """Parse, persist, and present a final_answer response.
 
-        Enforces the protocol invariant that the final_answer tool event and the
-        assistant message are always persisted together in the session log before
-        presentation to the UI and TTS.
+        Enforces the protocol invariant that tool events (final_answer followed by any
+        trailing skipped calls in declaration order) and the final assistant message
+        are persisted in exact wire sequence before presentation to the UI and TTS.
         """
         # 1. Parse arguments
         try:
@@ -1026,10 +1034,45 @@ class ReActAgent:
             next_steps = extra_next_steps
 
         # 2. Persist protocol events in session log
+        # First: Record the tool response for final_answer itself
         session_log.append(
             "tool", "Final answer delivered to the user.", timestamp, current_turn,
             name="final_answer", tool_call_id=tool_call_id,
         )
+        if executed_call_ids is not None:
+            executed_call_ids.add(tool_call_id)
+
+        # Second: Close any trailing tool calls in the batch to maintain the OpenAI wire protocol
+        # invariant: every declared tool_call must receive a matching role:tool response
+        # in declared sequence before subsequent assistant messages or turns.
+        if skipped_tool_calls:
+            for skipped_tc in skipped_tool_calls:
+                skipped_name = (
+                    skipped_tc.get("function", {}).get("name", "unknown")
+                    if isinstance(skipped_tc, dict)
+                    else "unknown"
+                )
+                skipped_id = skipped_tc.get("id") if isinstance(skipped_tc, dict) else None
+                session_log.append(
+                    "tool",
+                    "[TOOL SKIPPED] Execution aborted because final_answer concluded the turn.",
+                    timestamp,
+                    current_turn,
+                    name=skipped_name,
+                    tool_call_id=skipped_id,
+                )
+                if executed_call_ids is not None:
+                    executed_call_ids.add(skipped_id)
+                if telemetry:
+                    telemetry.emit(
+                        "CHAT_TOOL_CALL",
+                        tool_name=skipped_name,
+                        target="",
+                        status="skipped",
+                        output_char_count=0,
+                    )
+
+        # Third: Persist the assistant message containing the final response
         session_log.append("assistant", final_text, timestamp, current_turn)
 
         # 3. Present in UI & TTS

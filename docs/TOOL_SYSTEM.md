@@ -228,7 +228,8 @@ Defined canonically in [`DEFAULT_UNLOCKED_TOOLS`](src/tools/tool_allowlist.py), 
 - **Dedicated Content Grep (`grep`):** `grep` performs regex or substring content searches across files and directories, returning line numbers and configurable surrounding context lines without requiring follow-up reads. Employs an early-exit pre-filter check that tests for query occurrence before splitting files into lines, avoiding unnecessary string allocations across non-matching files. All content searches are consolidated on `grep`. Direct searches against `.citrine/sessions` and `.citrine/logs` are strictly blocked to prevent context token flooding; historical session retrieval is routed through the `session-recall` skill.
 - **Smart Context Truncation:** Centralized in `llm_utils.truncate_lines_middle`, `read_file` uses a budget-aware "Top & Tail" approach. It ensures large files don't exceed `agent.max_tool_result_chars` by extracting the top ~45%, the bottom ~45%, and injecting an actionable `<system_notice>` stub with exact line ranges and command syntax so the agent can query the missing middle. It also prepends line numbers so the model can orient itself for edits.
 - **System prompt files read-blocked:** `identity.md`, `FILE_TREE.md`, etc., return an error explaining the content is already in the system prompt.
-- **Read-Only Rule Protection (`_is_read_only`):** Critical governance files such as `AGENTS.md` are marked read-only. The agent may freely inspect them via `read_file` for rule discovery, but any mutation attempts via `write_file` or `multi_edit` are strictly rejected.
+- **Read-Only Rule & Infrastructure Protection (`_is_read_only`):** Critical governance files (`AGENTS.md`), internal version control metadata (`.git`), virtual environment trees (`.venv`, `venv`), CI workflows (`.github`), and system prompts (`.citrine/prompts`) are marked read-only. The agent may freely inspect these files via `read_file` for repository state and rule discovery, but any modification attempts via `write_file`, `multi_edit`, or `preview_file_operation` are strictly rejected.
+- **Write Path Separation (`resolve_for_write`):** In [`WorkspaceContext`](src/tools/workspace_context.py), path resolution differentiates between read access (`resolve_file`) and write access (`resolve_for_write`). While non-destructive read operations on Citrine installation files or virtual environment assets inside the workspace are permitted, `resolve_for_write` strictly raises access denial on attempts to alter runtime installation files.
 - **Interactive File Edit Previews (`preview_file_operation`):** When `agent.gate_file_edits` is enabled, mutations from `write_file` and `multi_edit` undergo in-memory simulation via `preview_file_operation()` before writing to disk. This produces a unified diff preview for user review in the HITL approval card and surfaces simulation errors immediately without touching files.
 - **Git-versioned memory commits:** Any write/patch/delete to files under `.citrine/memory/` triggers an automatic `_maybe_commit_memory()` call, rebuilding `MEMORY.md` and committing changes when `memory.git_versioning` is enabled.
 
@@ -266,7 +267,7 @@ To minimize the Attention Tax on smaller (<12B) models and preserve prompt cache
 
 #### Terminal & System Execution (`terminal-ops`, `version-control`)
 
-- **`run_bash_command`**: Runs workspace-confined bash commands. Features virtual environment auto-sourcing, regex pattern safety blocks (`rm -rf`, `chmod`), and Human-in-the-Loop approval gating.
+- **`run_bash_command`**: Runs workspace-confined bash commands. Features virtual environment auto-sourcing, regex safety blocks (blocking `rm -rf`, `sudo`, `chmod`, `mkfs`, deletion of `.git`/`.citrine`/`.venv`, and shell redirections `>` targeting `.git`, `.citrine`, or `.venv`), and Human-in-the-Loop approval gating. Note that while `get_sanitized_env()` strips sensitive credentials from child process environments, processes executing under the user's host UID retain access to `/proc` and host resources; Citrine's primary security containment boundary for host shell execution is therefore the Human-in-the-Loop (HITL) approval gate.
 - **`run_python_snippet`**: Runs sandboxed Python code in isolated mode (`sys.executable -I`). Includes a Print-Only Script Interceptor (`_is_print_only_script`) to prevent model output abuse.
 - **`get_env`**: Returns environment variables visible to the sandbox with sensitive token/key masking.
 - **`list_workspaces`**: Lists active workspace roots known to the Citrine daemon.
@@ -450,12 +451,12 @@ All Python AST operations use `iter_ast_trees()` from [`src/utils/file_utils.py`
 | Layer | Mechanism | Protects Against |
 | --- | --- | --- |
 | **Path traversal** | `_resolve_path()` checks `is_relative_to(workspace_root)` | Escaping the workspace via `../` |
-| **System file protection** | Writes to install directory blocked | Agent corrupting its own core code |
+| **System file protection** | `resolve_for_write()` blocks writes/edits to installation directory | Agent corrupting its own core code while allowing non-destructive reads |
 | **Prompt file blocking** | `_is_system_prompt()` check on read/write/patch | Redundant token waste and unauthorized prompt edits |
-| **Rule file immutability** | `_is_read_only()` check blocks write/patch to `AGENTS.md` | Agent tampering with or deleting its operational rulebook |
-| **Command blocklist** | `run_bash_command` regex check rejects `rm -rf`, `sudo`, `mkfs`, etc. | Destructive shell execution |
+| **Rule & infrastructure immutability** | `_is_read_only()` check blocks write/patch to `AGENTS.md`, `.git`, `.venv`, `.github`, and `.citrine/prompts` | Agent tampering with or deleting its operational rulebook, git history, or environment |
+| **Command blocklist & redirection shield** | `run_bash_command` regex check rejects `rm -rf`, `sudo`, `mkfs`, deletions and `>` redirections into `.git`, `.citrine`, `.venv` | Destructive shell execution, repository corruption, and hook tampering |
 | **Directory blocklist** | File deletion rejects paths containing `.git`, `.citrine` | Corrupting critical workspace and versioning data |
-| **Env masking** | `get_env` redacts keys matching sensitive patterns | Credential exfiltration |
+| **Env masking & Credential Minimization** | `get_sanitized_env()` strips sensitive keys from subprocesses; host containment governed by HITL gate | Accidental credential leakage into subprocess logs/outputs |
 | **Tool locking** | `unlocked_tools` filtered dynamically in `ToolRegistry` | Uncontrolled tool access without playbook context |
 | **Print-only interception** | `_is_print_only_script()` short-circuits text-only `print()` scripts | Wasted tool iteration budget and unnecessary subprocess execution |
 | **Python isolation** | `run_python_snippet` uses `-I` flag and `unshare -rn` | Site-package pollution, env variable injection, network exfiltration |

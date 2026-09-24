@@ -169,7 +169,11 @@ class WorkspaceContext:
             raise FileNotFoundError(f"[ERROR] Directory not found: {rel_path}.{hint}")
         return resolved
 
-    def _resolve_path(self, rel_path: str) -> Path:
+    def resolve_for_write(self, rel_path: str) -> Path:
+        """Resolve a path and ensure it is safe for write/modification operations."""
+        return self._resolve_path(rel_path, for_write=True)
+
+    def _resolve_path(self, rel_path: str, for_write: bool = False) -> Path:
         if not rel_path:
             raise ValueError("Path argument must not be empty.")
 
@@ -198,11 +202,12 @@ class WorkspaceContext:
                 f"Path traversal denied: '{rel_path}' resolves outside workspace root."
             )
 
-        # Protect critical system files from agent tampering
+        # Protect critical system files from agent tampering on write
         # If the installation directory is located inside the workspace (e.g. .venv/lib/citrine),
         # prevent the agent from modifying Citrine's own runtime files unless developing Citrine itself.
         if (
-            self.install_dir != self.workspace_root
+            for_write
+            and self.install_dir != self.workspace_root
             and resolved.is_relative_to(self.install_dir)
         ):
             raise ValueError(

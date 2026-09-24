@@ -349,12 +349,13 @@ def extract_xml_tools(
 ) -> Tuple[Optional[List[dict]], str, str]:
 ```
 
-When models do not use native function calling or accidentally output tool calls within `<think>` channels, `extract_xml_tools` scans both `agent_text` and `thinking_text` across 3 fallback tiers:
+When models do not use native function calling or accidentally output tool calls within `<think>` channels, `extract_xml_tools` scans both `agent_text` and `thinking_text` across defense shields and fallback tiers:
 
-1. **Code Block Shield**: Pre-filters markdown backticks (``` and `) so tool call examples or code snippets discussed by the model are never executed accidentally.
-2. **Tier 1 (Wrapper JSON)**: Matches wrapper tags (`<tool_call>`, `<tool_code>`, `<invoke>`, `<action>`, `<function_call>`, etc.) containing standard JSON payloads or flattened JSON (`{"action": "read_file", "path": "..."}`).
-3. **Tier 2 (Hermes / Mythos XML)**: Matches `<function=name><parameter=key>value</parameter></function>` blocks used by Hermes-2/3 and fine-tuned Qwen models.
-4. **Tier 3 (Generic XML)**: Parses nested parameter tags via `xml.etree.ElementTree` as structured key-value dictionaries.
+1. **Multiline Blockquote Shield**: Pre-filters tool patterns inside markdown blockquotes (`> ...`), traversing continuous preceding lines back to the previous blank line to shield against executing tool calls discussed or cited in quotes.
+2. **Code Block Shield**: Generic tool execution (`tool_call`, `tool_code`, `tool`, `function_call`, `action`, etc.) within fenced markdown code blocks is strictly shielded against secondary prompt injection from code blocks or documentation examples. Only `final_answer` is permitted within markdown fences (accommodating reasoning models emitting terminal deliverables in code blocks).
+3. **Tier 1 (Wrapper JSON)**: Matches wrapper tags (`<tool_call>`, `<tool_code>`, `<invoke>`, `<action>`, `<function_call>`, etc.) containing standard JSON payloads or flattened JSON (`{"action": "read_file", "path": "..."}`).
+4. **Tier 2 (Hermes / Mythos XML)**: Matches `<function=name><parameter=key>value</parameter></function>` blocks used by Hermes-2/3 and fine-tuned Qwen models.
+5. **Tier 3 (Generic XML)**: Parses nested parameter tags via `xml.etree.ElementTree` as structured key-value dictionaries.
 
 **UI Presentation Protection**:
 Recognized tool call wrapper tags are cleanly stripped from `agent_text` and `thinking_text` so terminal panels don't display raw tool syntax. Legitimate HTML/XML formatting emitted as part of the user-visible answer (such as `<b>` or `<example>`) is strictly preserved.

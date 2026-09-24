@@ -205,7 +205,8 @@ The `KernelRequest` is passed to `StreamHandler.stream_response()`:
 
 After streaming completes, the agent loop calls `extract_xml_tools()` to catch tool calls emitted as XML tags rather than native function calling JSON. It inspects both `clean_text` and `thinking_text`:
 
-- **Code Block Shield**: Explicitly ignores tool calls inside markdown backticks (`` ` `` or ```` ``` ````).
+- **Multiline Blockquote Shield**: Pre-filters tool patterns occurring inside markdown blockquotes (`> ...`), traversing backwards across continuous lines to the previous blank line to prevent executing quoted tool snippets or discussion of untrusted payloads.
+- **Code Block Shield**: Generic tool execution (`tool_call`, `tool_code`, `invoke`, `action`, etc.) within fenced markdown code blocks is strictly shielded against secondary prompt injection from code blocks or documentation examples. Only `final_answer` is permitted within markdown fences (accommodating reasoning models emitting terminal deliverables in code blocks).
 - **Tier 1 (Wrapper JSON)**: Wrapper tags (`<tool_call>`, `<tool_code>`, `<invoke>`, `<call>`, `<action>`, `<function_call>`) enclosing JSON or flattened action JSON (`{"action": ...}`).
 - **Tier 2 (Hermes/Mythos)**: `<function=name><parameter=key>value</parameter></function>`.
 - **Tier 3 (Generic XML)**: Nested XML child elements parsed via `xml.etree.ElementTree` (`<name>`, `<arguments>`, `<parameters>`).
@@ -218,18 +219,21 @@ When tool calls are returned and the hard budget is not blown:
 
 1. **Sanitization & Single Deserialization**: `sanitize_json_arguments()` is the single deserialization point for tool arguments. It validates parseable JSON and attaches the parsed dictionary as `_parsed_arguments` on each tool call for all downstream consumers (`_resolve_target`, HITL approval, and `registry.dispatch`). When appending to `session_log`, internal markers (`_`-prefixed keys) are stripped off so the persisted wire format replayed to LiteLLM remains clean. Malformed JSON is marked with `_citrine_error` and replaced with `"{}"` to produce a visible error terminal rather than crashing LiteLLM.
 
-2. **`final_answer` handling**:
+2. **`final_answer` handling & Trailing Skipped Call Sequencing**:
    - The primary and expected path for turn completion.
    - Parses `final_text` and optional `next_steps` list from arguments.
-   - Protocol invariant: appends tool event ("Final answer delivered to the user.") and assistant message (`final_text`) to `session_log`. The reasoning trace (`thinking`) is captured strictly on the assistant turn initiating the `final_answer` tool call (or synthetic dispatch), preventing duplicate thought entries in `chat_history.json`.
+   - **Wire Protocol Sequencing Invariant**: To strictly comply with OpenAI wire specifications, all declared tool calls in the batch must have corresponding `role: "tool"` responses before any subsequent assistant messages or turns:
+     1. Appends the tool event for `final_answer` itself (`"Final answer delivered to the user."`).
+     2. Appends `[TOOL SKIPPED] Execution aborted because final_answer concluded the turn.` for any trailing tool calls in the declared batch, strictly preserving declaration order and emitting telemetry with `status="skipped"`.
+     3. Appends the assistant message (`final_text`) to `session_log`. The reasoning trace (`thinking`) is captured strictly on the assistant turn initiating the `final_answer` tool call (or synthetic dispatch), preventing duplicate thought entries in `chat_history.json`.
    - Renders the response cleanly in the UI via `self.ui.present_turn_response(final_text, title=self.citrine_model, next_steps=next_steps)`.
    - Speaks `final_text` via TTS if enabled.
    - Loop breaks cleanly.
 
-3. **Hard-Budget Mid-Batch Stubs**:
+3. **Mid-Batch Stubs & Interruption Safeguards**:
    - If the hard budget is reached mid-batch, subsequent tool calls append:
      `[TOOL ERROR] Absolute tool budget exceeded. Call aborted.`
-   - These stubs are mandatory to satisfy the OpenAI-compatible requirement that every `tool_call` has a corresponding `tool` response.
+   - **Batch Dispatch `finally` Guarantee**: The entire tool batch dispatch loop is wrapped in a `try...finally` block tracking `executed_call_ids`. If execution aborts prematurely due to an unexpected exception, task cancellation, or unhandled runtime failure, the `finally` block guarantees that every declared tool call in the batch receives a synthetic `[TOOL ERROR] Execution aborted before completion.` response. This prevents malformed conversation logs where an assistant `tool_calls` message has unmatched tool responses.
 
 4. **Single Tool Execution**:
    - Resolves target string via `_resolve_target(args, tool_name)` using the pre-parsed arguments (formats readable targets for `grep`, `read_file` line slices, `list_past_sessions`, profile facts, `run_python_snippet` first line, etc.).

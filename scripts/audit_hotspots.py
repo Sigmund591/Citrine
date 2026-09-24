@@ -38,7 +38,7 @@ def is_inside_loop(node_stack: list[ast.AST]) -> bool:
     for i in range(len(node_stack) - 1, 0, -1):
         parent = node_stack[i - 1]
         child = node_stack[i]
-        if isinstance(parent, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        if isinstance(parent, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
             return False
         if isinstance(parent, (ast.For, ast.AsyncFor)):
             # If child is the loop's iterable (iter) or target, it is not inside the loop body
@@ -142,7 +142,17 @@ def audit_file(path: Path) -> list[dict]:
 
     def visit(node: ast.AST):
         is_scope_boundary = isinstance(
-            node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
+            node,
+            (
+                ast.FunctionDef,
+                ast.AsyncFunctionDef,
+                ast.ClassDef,
+                ast.Lambda,
+                ast.ListComp,
+                ast.SetComp,
+                ast.DictComp,
+                ast.GeneratorExp,
+            ),
         )
         if is_scope_boundary:
             scope_var_types.append({})
@@ -154,20 +164,21 @@ def audit_file(path: Path) -> list[dict]:
         stack.append(node)
 
         # Track variable assignments in current scope
-        if (
-            isinstance(node, ast.Assign)
-            and len(node.targets) == 1
-            and isinstance(node.targets[0], ast.Name)
-        ):
-            target_id = node.targets[0].id
-            if isinstance(node.value, ast.Constant):
-                scope_var_types[-1][target_id] = type(node.value.value)
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                for target_id in extract_referenced_names(target):
+                    if isinstance(node.value, ast.Constant):
+                        scope_var_types[-1][target_id] = type(node.value.value)
 
-            # Track variables derived from active loop targets (e.g. turn_md = turn_sub / "turn.md")
-            value_names = extract_referenced_names(node.value)
-            for loop_node, d_vars in loop_derived_vars.items():
-                if loop_node in stack and (value_names & d_vars):
-                    d_vars.add(target_id)
+                    # Track variables derived from active loop targets
+                    # (e.g. turn_md = turn_sub / "turn.md")
+                    value_names = extract_referenced_names(node.value)
+                    for loop_node, d_vars in loop_derived_vars.items():
+                        if loop_node in stack:
+                            if value_names & d_vars:
+                                d_vars.add(target_id)
+                            else:
+                                d_vars.discard(target_id)
 
         # 1. String concatenation with += inside a loop
         if (
@@ -229,22 +240,21 @@ def audit_file(path: Path) -> list[dict]:
 
             # If inside loop and does not directly reference loop target variable
             if is_file_read:
-                # Find current enclosing loop
-                curr_loop = next(
-                    (
-                        n for n in reversed(stack[:-1])
-                        if isinstance(n, (ast.For, ast.AsyncFor, ast.While))
-                    ),
-                    None,
-                )
-                if curr_loop:
-                    # Check if target is a simple file path iteration
-                    d_vars = loop_derived_vars.get(curr_loop, set())
+                # Find all enclosing loops on the stack
+                enclosing_loops = [
+                    n for n in stack[:-1]
+                    if isinstance(n, (ast.For, ast.AsyncFor, ast.While))
+                ]
+                if enclosing_loops:
+                    all_d_vars = set()
+                    for loop_node in enclosing_loops:
+                        all_d_vars.update(loop_derived_vars.get(loop_node, set()))
+
                     func_names = extract_referenced_names(getattr(node.func, "value", None))
                     arg_names = set().union(*(extract_referenced_names(a) for a in node.args))
                     called_names = func_names | arg_names
 
-                    if d_vars and (called_names & d_vars):
+                    if all_d_vars and (called_names & all_d_vars):
                         # Benign: iterates files or derived paths and reads each once
                         pass
                     else:

@@ -126,11 +126,29 @@ def extract_xml_tools(
                 tool_calls = []
 
             for match in matches:
-                # Blockquote Shield: Ignore tool patterns on blockquoted lines (> ...)
-                line_start = current_text.rfind("\n", 0, match.start())
-                prefix_start = 0 if line_start == -1 else line_start + 1
-                line_prefix = current_text[prefix_start:match.start()].lstrip()
-                if line_prefix.startswith(">"):
+                # Blockquote Shield: Ignore tool patterns inside markdown blockquotes (> ...)
+                # Checks the current line and preceding continuous lines back to the
+                # previous blank line without allocating copies of the preceding text.
+                pos = match.start()
+                line_start = current_text.rfind("\n", 0, pos)
+                cur_line_start = 0 if line_start == -1 else line_start + 1
+                if current_text[cur_line_start:pos].lstrip().startswith(">"):
+                    continue
+
+                is_in_blockquote = False
+                curr_end = cur_line_start - 1
+                while curr_end > 0:
+                    prev_nl = current_text.rfind("\n", 0, curr_end)
+                    prev_start = 0 if prev_nl == -1 else prev_nl + 1
+                    line = current_text[prev_start:curr_end].strip()
+                    if not line:
+                        break
+                    if line.startswith(">"):
+                        is_in_blockquote = True
+                        break
+                    curr_end = prev_nl
+
+                if is_in_blockquote:
                     continue
 
                 tag_name = None
@@ -139,12 +157,15 @@ def extract_xml_tools(
                 # Check if group 1 matched (code block)
                 if match.group(1) is not None:
                     block = match.group(1)
-                    # Check if this code block is a fenced tool call (e.g. ```final_answer or ```tool_call)
+                    # Only final_answer is permitted within markdown fenced blocks
+                    # (required by reasoning models emitting terminal deliverables in fences).
+                    # Generic tool execution from code blocks is strictly shielded against
+                    # secondary prompt injection from documentation or tool-call examples.
                     fence_match = _RE_FENCE_BLOCK.match(block)
                     if not fence_match:
                         continue
                     fence_lang = fence_match.group(1).lower()
-                    if fence_lang not in {"final_answer", "tool_code", "tool_call", "tool", "function_call", "call", "action", "invoke"}:
+                    if fence_lang != "final_answer":
                         continue
                     tag_name = fence_lang
                     inner_content = fence_match.group(2).strip()

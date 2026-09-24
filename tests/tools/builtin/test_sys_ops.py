@@ -149,3 +149,18 @@ async def test_run_bash_command_passes_sanitized_env():
         for key in kwargs["env"]:
             assert not any(s in key.upper() for s in ["KEY", "TOKEN", "SECRET", "PASSWORD"])
 
+
+@pytest.mark.asyncio
+async def test_run_bash_command_blocks_redirection_into_sensitive_dirs():
+    from src.tools.builtin.sys_ops import run_bash_command
+
+    for cmd in [
+        "echo evil > .git/hooks/pre-commit",
+        "cat exploit > .venv/bin/activate",
+        "echo prompt > .citrine/prompts/test.md",
+        "rm -rf .venv",
+    ]:
+        result = await run_bash_command(cmd)
+        assert "[TOOL ERROR] Command blocked by security policy." in result
+
+

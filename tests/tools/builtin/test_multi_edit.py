@@ -2,9 +2,11 @@
 # tests/tools/builtin/test_multi_edit.py
 # Purpose: Unit tests for the multi_edit tool.
 
+from unittest.mock import MagicMock, patch
+
 import pytest
-from unittest.mock import patch, MagicMock
-from src.tools.builtin.file_ops import multi_edit, EditOperation
+
+from src.tools.builtin.file_ops import EditOperation, multi_edit
 
 
 def _make_executor(tmp_path):
@@ -19,6 +21,7 @@ def _make_executor(tmp_path):
         return path_obj
 
     executor.resolve_file.side_effect = _resolve
+    executor.resolve_for_write.side_effect = _resolve
     return executor
 
 

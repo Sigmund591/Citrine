@@ -24,6 +24,7 @@ def _make_executor(tmp_path):
 
     executor.resolve_file.side_effect = _resolve
     executor._resolve_path.side_effect = _resolve_path
+    executor.resolve_for_write.side_effect = _resolve_path
     return executor
 
 

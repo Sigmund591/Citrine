@@ -69,7 +69,11 @@ def test_workspace_context_protects_install_dir_inside_workspace(tmp_path: Path)
 
     ctx = WorkspaceContext(workspace_root=tmp_path, install_dir=install_dir)
     with pytest.raises(ValueError, match="Access denied: Cannot modify Citrine installation files"):
-        ctx._resolve_path(".venv/lib/citrine/agent.py")
+        ctx.resolve_for_write(".venv/lib/citrine/agent.py")
+
+    # Reading installation files must succeed without denial
+    resolved_read = ctx.resolve_file(".venv/lib/citrine/agent.py")
+    assert resolved_read == citrine_file.resolve()
 
 
 def test_workspace_context_allows_modification_when_root_is_install_dir(tmp_path: Path):

@@ -174,10 +174,16 @@ Several high-traffic core operations used pure-Python primitives that incur sign
 2. **C-Level Circular Buffer with `collections.deque`:** Converted `_recent_sigs` in `StagnationDetector` to `collections.deque(maxlen=self.window_size)`. Implemented in C (`_collectionsmodule.c`), it achieves true **$O(1)$ auto-eviction** without manual list popping. Added unit tests in [tests/agents/test_stagnation.py](tests/agents/test_stagnation.py).
 3. **C-Speed Pointer Inversion:** Replaced `insert(0, line)` with `bottom_lines.append(line)` followed by native C-level `bottom_lines.reverse()`. On a 5,000-line sample, this was **13.5x faster** (0.00017s vs 0.00230s).
 
-### 3.5 Remaining heuristic warnings
+### 3.5 Heuristic scanner refinements & remaining warnings
 
-The heuristic hotspot scanner (`scripts/audit_hotspots.py`) still flags bounded traversals and string checks:
+The heuristic hotspot scanner (`scripts/audit_hotspots.py`) has been refined with precise AST scope and loop-variable analysis to eliminate false positives:
 
+- **Lexical Scope Boundaries:** Comprehensions (`ListComp`, `SetComp`, `DictComp`, `GeneratorExp`) and `Lambda` nodes are recognized as distinct lexical scopes, preventing comprehension targets from contaminating enclosing loop variable tracking.
+- **Unpacking Assignments:** Multi-target and unpacked assignments (`path, ext = entry.split(...)`) extract target identifiers for accurate loop derivation tracking.
+- **Reassignment to Invariants:** When a previously loop-derived variable is reassigned to a static expression or invariant, it is discarded from derived variable sets so unhoisted operations are correctly detected.
+- **Multi-Loop Inheritance:** Nested loops inspect all enclosing loop nodes on the AST stack to inherit derived loop targets across multi-loop constructs.
+
+Remaining flagged warnings are verified benign patterns:
 - Bounded traversals such as AST walking in [src/tools/code_intelligence.py](src/tools/code_intelligence.py).
 - Context-range grouping in [src/tools/builtin/file_ops.py](src/tools/builtin/file_ops.py).
 - Tiny string checks and state trackers in TTS filters.

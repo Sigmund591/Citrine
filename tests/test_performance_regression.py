@@ -184,3 +184,106 @@ def file_iteration(files, base_dir):
     io_findings = [f for f in findings if f["type"] == "file_io_loop"]
     assert not io_findings
 
+
+def test_audit_hotspots_reassignment_to_invariant(tmp_path: Path):
+    from scripts.audit_hotspots import audit_file
+
+    sample_code = """
+def process_files(files):
+    for f in files:
+        target = f
+        target = "static_config.json"
+        with open(target) as fp:
+            data = fp.read()
+"""
+    test_file = tmp_path / "reassigned.py"
+    test_file.write_text(sample_code, encoding="utf-8")
+
+    findings = audit_file(test_file)
+    io_findings = [f for f in findings if f["type"] == "file_io_loop"]
+    assert len(io_findings) == 1
+    assert io_findings[0]["line"] == 6
+
+
+def test_audit_hotspots_comprehension_scope(tmp_path: Path):
+    from scripts.audit_hotspots import audit_file
+
+    sample_code = """
+def test_func():
+    items = [x for x in range(10)]
+    for i in range(5):
+        pass
+"""
+    test_file = tmp_path / "comp.py"
+    test_file.write_text(sample_code, encoding="utf-8")
+
+    findings = audit_file(test_file)
+    assert not findings
+
+
+def test_audit_hotspots_lambda_boundary(tmp_path: Path):
+    from scripts.audit_hotspots import audit_file
+
+    sample_code = """
+def make_formatters():
+    for i in range(5):
+        fn = lambda x: x + " suffix"
+"""
+    test_file = tmp_path / "lambda_scope.py"
+    test_file.write_text(sample_code, encoding="utf-8")
+
+    findings = audit_file(test_file)
+    concat_findings = [f for f in findings if f["type"] == "string_concat_loop"]
+    assert not concat_findings
+
+
+def test_audit_hotspots_unpacking_assignment(tmp_path: Path):
+    from scripts.audit_hotspots import audit_file
+
+    sample_code = """
+def process_tuples(entries):
+    for entry in entries:
+        path, ext = entry.split(".", 1)
+        data = open(path).read()
+"""
+    test_file = tmp_path / "unpack.py"
+    test_file.write_text(sample_code, encoding="utf-8")
+
+    findings = audit_file(test_file)
+    io_findings = [f for f in findings if f["type"] == "file_io_loop"]
+    # open(path) should be recognized as benign because path is unpacked from loop entry
+    assert not io_findings
+
+
+def test_audit_hotspots_multi_loop_derived_scope(tmp_path: Path):
+    from scripts.audit_hotspots import audit_file
+
+    sample_code = """
+def retry_reads(paths):
+    for path in paths:
+        while True:
+            data = path.read_text()
+            break
+
+def inner_retry_for(paths):
+    for path in paths:
+        for _ in range(3):
+            data = path.read_text()
+            break
+
+def nested_invariant(batches):
+    for batch in batches:
+        for item in batch:
+            data = open("static_config.json").read()
+"""
+    test_file = tmp_path / "multi_loop.py"
+    test_file.write_text(sample_code, encoding="utf-8")
+
+    findings = audit_file(test_file)
+    io_findings = [f for f in findings if f["type"] == "file_io_loop"]
+    # retry_reads and inner_retry_for should not be flagged as unhoisted file_io_loop,
+    # but the static read in nested_invariant must be flagged.
+    assert len(io_findings) == 1
+    assert io_findings[0]["line"] == 17
+
+

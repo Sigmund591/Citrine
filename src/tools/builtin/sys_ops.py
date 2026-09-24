@@ -153,7 +153,15 @@ def _is_sensitive_env_key(key: str) -> bool:
 def get_sanitized_env() -> dict[str, str]:
     """Return a copy of os.environ with sensitive credential keys stripped out.
 
-    Prevents child processes (bash, python) from inheriting parent API keys and tokens.
+    NOTE ON PROCESS ISOLATION:
+    This environment sanitization provides credential minimization against accidental
+    leakage (e.g. into subprocess stdout/stderr or debug logs). It does NOT constitute
+    a process isolation boundary against adversarial execution. Unprivileged processes
+    running under the same host UID on Linux retain access to parent/sibling process
+    memory and environment via /proc/<pid>/environ unless strict kernel namespaces or
+    container isolation are enforced. Host system execution via `run_bash_command` and
+    `run_python_snippet` is therefore fundamentally governed by Citrine's Human-in-the-Loop
+    (HITL) approval gate rather than environment sanitization alone.
     """
     return {
         k: v
@@ -258,6 +266,10 @@ async def run_bash_command(
         r"\brm\s+-[a-zA-Z]*f[a-zA-Z]*\b",
         r"\brm\b.*\.git\b",
         r"\brm\b.*\.citrine\b",
+        r"\brm\b.*\.venv\b",
+        r">\s*.*\.git\b",
+        r">\s*.*\.citrine\b",
+        r">\s*.*\.venv\b",
         r"\bsudo\b",
         r"\bmkfs\b",
         r"\bchown\b",
@@ -267,7 +279,10 @@ async def run_bash_command(
         return "[TOOL ERROR] Command blocked by security policy."
     try:
         try:
-            # Auto-activate local virtual environment if present
+            # Bash commands execute directly on the host under the user's UID.
+            # get_sanitized_env() is used to prevent accidental token inheritance,
+            # but does not isolate the process tree (e.g. /proc/$PPID inspection).
+            # The true security containment boundary is the Human-in-the-Loop (HITL) approval gate.
             workspace = get_executor().workspace_root
             if (workspace / ".venv" / "bin" / "activate").exists():
                 command = f"source .venv/bin/activate && {command}"

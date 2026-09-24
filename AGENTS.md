@@ -55,6 +55,26 @@ Always verify system behavior before making assumptions. If you need deep archit
 3. **Verify Execution:** Run the TUI (`python main.py`) or web server (`python -m web`) after a major refactor to verify the UI event loop isn't frozen or crashing on startup.
 </refactoring_rules>
 
+<empirical_verification>
+
+## EMPIRICAL VERIFICATION PROTOCOL (BEFORE-AND-AFTER PROOF)
+
+Do not trust claims, documentation, or optimistic assumptions. Every bug fix, security patch, performance optimization, or structural refactor MUST follow a strict empirical methodology:
+
+1. **The Documentation is Compromised:**
+   - Assume docstrings, inline comments, commit messages, and variable names may be outdated, hallucinated, or actively misleading.
+   - Base understanding strictly on the raw execution path, state mutations, and structural logic of the code itself.
+   - If the code and the comments disagree, treat comments as unverified claims; the code's execution path is the only ground truth.
+
+2. **Empirical Before-and-After Proof:**
+   - **Reproduce First (Before):** Before applying a fix, isolate and empirically demonstrate the flaw with an exact reproduction script, trace, or failing test. Document the exact failure output and state violation.
+   - **Verify Resolution (After):** After applying the fix, execute the exact same workload to prove the failure condition is eliminated and that invariants are upheld.
+   - **Full Suite Regression Protection:** Run the complete test suite (`pytest tests/`) and repository linters (`ruff check`) to ensure changes do not introduce collateral regressions or break test mocks. Never declare a task complete based on a single isolated subtest.
+
+3. **Constructive Opposition & Stress-Testing:**
+   - Attack edge cases, unhandled state transitions, race conditions, sandbox escape vectors, prompt injection boundaries, wire protocol invariants, and abort safety (cancellation and exception cleanup in `try/finally`) before considering any fix complete.
+</empirical_verification>
+
 <testing_protocol>
 
 ## CREATING UNIT TESTS

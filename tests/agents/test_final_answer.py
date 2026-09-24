@@ -334,11 +334,79 @@ def test_multi_tool_batch_with_final_answer_preserves_wire_invariants():
     assert len(assistant_msg["tool_calls"]) == 3
 
     tool_msgs = [m for m in messages if m.get("role") == "tool"]
-    tool_ids = {m["tool_call_id"] for m in tool_msgs}
-    assert tool_ids == {"call_1_read", "call_2_fa", "call_3_skip"}
+    tool_ids = [m["tool_call_id"] for m in tool_msgs]
+    # Exact declaration order is strictly preserved:
+    # call_1, then final_answer, then trailing skipped
+    assert tool_ids == ["call_1_read", "call_2_fa", "call_3_skip"]
 
     # 2. Skipped tool call verification
     skipped_msg = next(m for m in tool_msgs if m["tool_call_id"] == "call_3_skip")
     assert "[TOOL SKIPPED]" in skipped_msg["content"]
 
+
+def test_multi_tool_batch_exception_recovery_preserves_wire_invariants(monkeypatch):
+    """When a tool raises an unhandled exception mid-batch, the finally block must ensure
+    all declared tool calls receive role: 'tool' events to preserve wire invariants.
+    """
+    import asyncio
+
+    import pytest
+
+    from src.agents.agent_loop import TurnBudget
+    from src.agents.stagnation import StagnationDetector
+
+    agent = _make_agent()
+    log = SessionLog()
+    budget = TurnBudget(soft_limit=10, hard_limit=20, max_iterations=5)
+    stagnation = StagnationDetector()
+
+    tool_calls = [
+        {
+            "id": "call_1_crash",
+            "type": "function",
+            "function": {
+                "name": "crash_tool",
+                "arguments": "{}",
+            },
+        },
+        {
+            "id": "call_2_unreached",
+            "type": "function",
+            "function": {
+                "name": "read_file",
+                "arguments": json.dumps({"path": "foo.txt"}),
+            },
+        },
+    ]
+
+    async def _mock_crash(*args, **kwargs):
+        raise RuntimeError("Simulated crash in single tool call execution")
+
+    monkeypatch.setattr(agent, "_execute_single_tool_call", _mock_crash)
+
+    with pytest.raises(RuntimeError, match="Simulated crash"):
+        asyncio.run(
+            agent._dispatch_tool_calls(
+                session_log=log,
+                tool_calls=tool_calls,
+                clean_text="",
+                budget=budget,
+                stagnation=stagnation,
+                iteration=1,
+                timestamp=TS,
+                current_turn=1,
+                turn_id="turn_test_crash",
+                thinking="",
+            )
+        )
+
+    # Invariant check: despite the exception, every declared tool_call must have a matching role: tool message
+    messages = log.to_request("sys", 100000, 1500)
+    assistant_msg = next(m for m in messages if m.get("role") == "assistant" and m.get("tool_calls"))
+    assert len(assistant_msg["tool_calls"]) == 2
+
+    tool_msgs = [m for m in messages if m.get("role") == "tool"]
+    tool_ids = [m["tool_call_id"] for m in tool_msgs]
+    assert tool_ids == ["call_1_crash", "call_2_unreached"]
+    assert all("[TOOL ERROR]" in m["content"] for m in tool_msgs)
 
