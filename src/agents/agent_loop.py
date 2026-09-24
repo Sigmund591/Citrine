@@ -413,6 +413,20 @@ class ReActAgent:
         is_pure_thought = not clean_text.strip()
         base_text = clean_text if not is_pure_thought else thinking
 
+        if not base_text.strip():
+            assistant_msg = {"role": "assistant", "content": "[No response content generated]"}
+            user_msgs = [
+                {
+                    "role": "notice",
+                    "content": (
+                        "Your last turn produced NO response output or was truncated by context limits before completing. "
+                        "If you have the information needed, call `final_answer` now to deliver your response. "
+                        "If you still need information, call an appropriate tool with concise arguments."
+                    ),
+                }
+            ]
+            return assistant_msg, user_msgs
+
         # Preserve the beginning and end of the thought to maintain context
         excerpt = llm_utils.truncate_output(base_text, max_chars=MAX_THINKING_CHARS)
 
@@ -570,6 +584,18 @@ class ReActAgent:
                 else:
                     self.ui.update_status(state="Finalizing")
 
+                est_tok = sum(llm_utils.estimate_tokens(str(m.get("content", ""))) for m in loop_messages)
+                logger.info(
+                    "Turn %s [Iter %d/%d]: %d messages (~%d est tokens), thinking=%s, tools=%d",
+                    turn_id[:8],
+                    iteration + 1,
+                    budget.max_iterations,
+                    len(loop_messages),
+                    est_tok,
+                    "ON" if request.enable_thinking else "OFF",
+                    len(request.tools) if request.tools else 0,
+                )
+
                 (
                     raw_text,
                     response_telemetry,
@@ -577,6 +603,24 @@ class ReActAgent:
                     thinking,
                     clean_text,
                 ) = await self.stream_handler.stream_response(request)
+
+                finish_reason = response_telemetry.get("finish_reason") if response_telemetry else None
+                logger.info(
+                    "Turn %s [Iter %d]: Stream completed in %.2fs (finish_reason=%s, tools=%d, text_len=%d, thought_len=%d)",
+                    turn_id[:8],
+                    iteration + 1,
+                    response_telemetry.get("duration", 0) if response_telemetry else 0.0,
+                    finish_reason,
+                    len(tool_calls) if tool_calls else 0,
+                    len(clean_text),
+                    len(thinking),
+                )
+                if finish_reason == "length":
+                    logger.warning(
+                        "Turn %s [Iter %d]: Model generation truncated by context limit or max_output_tokens!",
+                        turn_id[:8],
+                        iteration + 1,
+                    )
 
                 tool_calls, clean_text, thinking = extract_xml_tools(
                     clean_text, thinking, tool_calls
@@ -630,7 +674,30 @@ class ReActAgent:
 
                 if failed_to_progress:
                     if budget.record_strand_and_check_terminal():
-                        self.ui.warn("Agent terminally stuck. Breaking loop.")
+                        logger.error(
+                            "Turn %s [Iter %d]: Agent terminally stuck "
+                            "(stranded_count=%d, budget_failure=%s, thought_failure=%s, finish_reason=%s). Breaking loop.",
+                            turn_id[:8],
+                            iteration + 1,
+                            budget.stranded_count,
+                            budget_failure,
+                            thought_failure,
+                            finish_reason,
+                        )
+                        telemetry.emit(
+                            "AGENT_TERMINALLY_STUCK",
+                            turn_id=turn_id,
+                            stranded_count=budget.stranded_count,
+                            finish_reason=finish_reason,
+                        )
+                        self.ui.end_work_group()
+                        abort_reason = (
+                            "Context window exhausted. The model's generation was truncated before completing its response."
+                            if finish_reason == "length"
+                            else "Agent terminally stuck: Unable to produce an actionable tool call or response after repeated recovery attempts."
+                        )
+                        self.ui.error(f"[Turn Aborted] {abort_reason}")
+                        session_log.append("notice", f"[TURN ABORTED] {abort_reason}", timestamp, current_turn)
                         break
 
                     ast_msg, usr_msgs = self._handle_stuck_agent(
@@ -774,6 +841,26 @@ class ReActAgent:
                 if not isinstance(args, dict):
                     args = {}
 
+                if tc.get("_citrine_error"):
+                    tool_result = tc["_citrine_error"]
+                    if tool_name not in self._BUDGET_EXEMPT_TOOLS and tool_name != "final_answer":
+                        budget.use_tool()
+                    self._render_tool_error(tc.get("id", ""), tool_name, "JSON Parse", tool_result, budget)
+                    any_errors = True
+                    self._append_tool_error(session_log, tc, tool_name, tool_result, timestamp, current_turn)
+                    executed_call_ids.add(tc_id)
+                    continue
+
+                if tc.get("type") == "error":
+                    tool_result = f"[TOOL ERROR] {tc.get('error')}"
+                    if tool_name not in self._BUDGET_EXEMPT_TOOLS and tool_name != "final_answer":
+                        budget.use_tool()
+                    self._render_tool_error(tc.get("id", ""), tool_name, "Syntax", tool_result, budget)
+                    any_errors = True
+                    self._append_tool_error(session_log, tc, tool_name, tool_result, timestamp, current_turn)
+                    executed_call_ids.add(tc_id)
+                    continue
+
                 # final_answer is the terminal contract deliverable — always honor it immediately,
                 # even if preceding tool calls in the same batch exhausted the budget.
                 if tool_name == "final_answer":
@@ -798,26 +885,6 @@ class ReActAgent:
                     executed_call_ids.add(tc_id)
                     any_errors = True
                     budget_blown = True
-                    continue
-
-                if tc.get("_citrine_error"):
-                    tool_result = tc["_citrine_error"]
-                    if tool_name not in self._BUDGET_EXEMPT_TOOLS and tool_name != "final_answer":
-                        budget.use_tool()
-                    self._render_tool_error(tc.get("id", ""), tool_name, "JSON Parse", tool_result, budget)
-                    any_errors = True
-                    self._append_tool_error(session_log, tc, tool_name, tool_result, timestamp, current_turn)
-                    executed_call_ids.add(tc_id)
-                    continue
-
-                if tc.get("type") == "error":
-                    tool_result = f"[TOOL ERROR] {tc.get('error')}"
-                    if tool_name not in self._BUDGET_EXEMPT_TOOLS and tool_name != "final_answer":
-                        budget.use_tool()
-                    self._render_tool_error(tc.get("id", ""), tool_name, "Syntax", tool_result, budget)
-                    any_errors = True
-                    self._append_tool_error(session_log, tc, tool_name, tool_result, timestamp, current_turn)
-                    executed_call_ids.add(tc_id)
                     continue
 
 

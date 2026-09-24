@@ -13,10 +13,13 @@ from src.agents.agent_loop import ReActAgent, TurnBudget
 
 
 def _make_agent() -> ReActAgent:
+    from unittest.mock import AsyncMock
     kernel = MagicMock()
     kernel.config = {"citrine_model": "test-model"}
+    scribe = MagicMock()
+    scribe.log_raw_response = AsyncMock()
     return ReActAgent(
-        kernel=kernel, ui=MagicMock(), scribe=MagicMock(), tool_registry=MagicMock()
+        kernel=kernel, ui=MagicMock(), scribe=scribe, tool_registry=MagicMock()
     )
 
 
@@ -56,3 +59,60 @@ def test_budget_failure_forces_exhaustion():
     )
     assert budget.hard_exhausted
     assert user_msgs[0]["role"] == "notice"
+
+
+def test_empty_output_generates_accurate_notice():
+    agent = _make_agent()
+    ast_msg, user_msgs = agent._handle_stuck_agent(
+        clean_text="", thinking="",
+        budget_failure=False, thought_failure=True, budget=TurnBudget(),
+    )
+    assert ast_msg["role"] == "assistant"
+    assert "[No response content generated]" in ast_msg["content"]
+    assert len(user_msgs) == 1
+    assert "truncated" in user_msgs[0]["content"] or "NO response" in user_msgs[0]["content"]
+
+
+def test_terminal_stuck_loop_aborts_cleanly(tmp_path):
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    from src.agents.session_log import SessionLog
+
+    agent = _make_agent()
+    mock_ui: MagicMock = MagicMock()
+    agent.ui = mock_ui
+    agent.stream_handler = MagicMock()
+    agent.stream_handler.stream_response = AsyncMock(
+        return_value=("", {"duration": 0.1, "finish_reason": "length"}, None, "", "")
+    )
+
+    telemetry = MagicMock()
+    session_log = SessionLog()
+
+    asyncio.run(
+        agent.run_loop(
+            turn_id="turn_test_stuck_123",
+            turn_dir=tmp_path,
+            user_goal="test goal",
+            telemetry=telemetry,
+            session_log=session_log,
+            system_content="system",
+        )
+    )
+
+    # 1. Telemetry must record AGENT_TERMINALLY_STUCK
+    telemetry.emit.assert_any_call(
+        "AGENT_TERMINALLY_STUCK",
+        turn_id="turn_test_stuck_123",
+        stranded_count=4,
+        finish_reason="length",
+    )
+    # 2. UI bridge must end work group and present error
+    mock_ui.end_work_group.assert_called()
+    mock_ui.error.assert_called()
+    assert any("Context window exhausted" in str(call) for call in mock_ui.error.call_args_list)
+
+    # 3. Session log must contain [TURN ABORTED] notice
+    notices = [e for e in session_log.events if e.kind == "notice"]
+    assert any("[TURN ABORTED]" in n.content for n in notices)

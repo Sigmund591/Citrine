@@ -410,3 +410,59 @@ def test_multi_tool_batch_exception_recovery_preserves_wire_invariants(monkeypat
     assert tool_ids == ["call_1_crash", "call_2_unreached"]
     assert all("[TOOL ERROR]" in m["content"] for m in tool_msgs)
 
+
+def test_final_answer_with_citrine_error_does_not_terminate_on_preamble():
+    """Regression: When final_answer carries a _citrine_error (e.g. backend aborted call),
+    _dispatch_tool_calls must NOT treat it as a terminal response, must NOT deliver the
+    preamble fallback_text, and must record the error for turn recovery."""
+    import asyncio
+    from unittest.mock import MagicMock
+
+    from src.agents.agent_loop import TurnBudget
+    from src.agents.stagnation import StagnationDetector
+
+    agent = _make_agent()
+    agent._handle_final_answer = MagicMock()
+    log = SessionLog()
+    budget = TurnBudget(soft_limit=10, hard_limit=15)
+    stagnation = StagnationDetector()
+
+    tool_calls = [
+        {
+            "id": "call_fa_err",
+            "type": "function",
+            "function": {
+                "name": "final_answer",
+                "arguments": "{}",
+            },
+            "_citrine_error": "[TOOL ERROR] LLM backend aborted tool call 'final_answer' due to invalid JSON argument syntax.",
+        }
+    ]
+
+    is_final, budget_blown, any_errors = asyncio.run(
+        agent._dispatch_tool_calls(
+            session_log=log,
+            tool_calls=tool_calls,
+            clean_text="I now have complete documentation. Here is the synthesis.",
+            budget=budget,
+            stagnation=stagnation,
+            iteration=1,
+            timestamp=TS,
+            current_turn=1,
+            turn_id="turn_test_fa_err",
+            thinking="",
+        )
+    )
+
+    # Must NOT conclude turn
+    assert is_final is False
+    assert any_errors is True
+    # Must NOT have invoked _handle_final_answer with the preamble
+    agent._handle_final_answer.assert_not_called()
+    # Invariant: error must be recorded as role: tool
+    messages = log.to_request("sys", 100000, 1500)
+    tool_msg = next(m for m in messages if m.get("role") == "tool")
+    assert tool_msg["tool_call_id"] == "call_fa_err"
+    assert "[TOOL ERROR]" in tool_msg["content"]
+
+
