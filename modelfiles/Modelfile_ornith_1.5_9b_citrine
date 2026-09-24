@@ -10,7 +10,5 @@ PARAMETER num_gpu 99
 PARAMETER repeat_penalty 1.05
 PARAMETER repeat_last_n 64
 
-# Prevent the model from hallucinating system/tool responses
+# Model EOS stop tokens
 PARAMETER stop "<|im_end|>"
-PARAMETER stop "<tool_response>"
-PARAMETER stop "<system_notice>"

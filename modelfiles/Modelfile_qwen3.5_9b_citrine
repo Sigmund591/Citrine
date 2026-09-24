@@ -1,7 +1,7 @@
 FROM qwen3.5:9b
 
 # Pre-allocate max context window for 4-bit quantization on 16GB VRAM
-PARAMETER num_ctx 65535
+PARAMETER num_ctx 131072
 
 # Force it fully onto the GPU
 PARAMETER num_gpu 99
@@ -10,7 +10,5 @@ PARAMETER num_gpu 99
 PARAMETER repeat_penalty 1.05
 PARAMETER repeat_last_n 64
 
-# Prevent the model from hallucinating system/tool responses
+# Model EOS stop tokens
 PARAMETER stop "<|im_end|>"
-PARAMETER stop "<tool_response>"
-PARAMETER stop "<system_notice>"
