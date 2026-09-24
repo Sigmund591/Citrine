@@ -5,18 +5,19 @@
 import json
 from datetime import datetime, timedelta
 from pathlib import Path
+
 import pytest
 from starlette.testclient import TestClient
 
 from web.server import app
 from web.session import (
     _relative_time,
-    reconstruct_turns_from_events,
-    list_sessions,
-    load_session_history,
     delete_session,
     get_memory_metrics,
     get_system_info,
+    list_sessions,
+    load_session_history,
+    reconstruct_turns_from_events,
 )
 
 
@@ -647,6 +648,7 @@ class TestMemoryAndSystemInfoDirect:
 class TestWebSessionCommands:
     def test_handle_command_consolidate(self):
         from unittest.mock import MagicMock
+
         from web.session import WebSession
 
         sess = WebSession("test_session")
@@ -661,6 +663,7 @@ class TestWebSessionCommands:
 
     def test_handle_command_consolidate_alias(self):
         from unittest.mock import MagicMock
+
         from web.session import WebSession
 
         sess = WebSession("test_session")
@@ -670,4 +673,42 @@ class TestWebSessionCommands:
         handled = sess.handle_command("/cons")
         assert handled is True
         sess.scribe.rebuild_index.assert_called_once()
+
+
+class TestOriginValidation:
+    def test_unauthorized_origin_get_rejected(self, client):
+        resp = client.get("/api/system/capabilities", headers={"Origin": "https://evil.attacker.com"})
+        assert resp.status_code == 403
+        assert "Forbidden" in resp.json().get("detail", "")
+
+    def test_unauthorized_origin_post_rejected(self, client):
+        resp = client.post(
+            "/api/system/capabilities/toggle",
+            json={"name": "run_bash_command", "kind": "tool", "enabled": False},
+            headers={"Origin": "https://malicious-site.io"},
+        )
+        assert resp.status_code == 403
+        assert "Forbidden" in resp.json().get("detail", "")
+
+    def test_unauthorized_referer_post_rejected(self, client):
+        resp = client.post(
+            "/api/system/capabilities/toggle",
+            json={"name": "run_bash_command", "kind": "tool", "enabled": False},
+            headers={"Referer": "https://malicious-site.io/attack"},
+        )
+        assert resp.status_code == 403
+        assert "Forbidden" in resp.json().get("detail", "")
+
+    def test_null_origin_rejected(self, client):
+        resp = client.post(
+            "/api/system/capabilities/toggle",
+            json={"name": "run_bash_command", "kind": "tool", "enabled": False},
+            headers={"Origin": "null"},
+        )
+        assert resp.status_code == 403
+
+    def test_authorized_origin_allowed(self, client):
+        resp = client.get("/api/system/capabilities", headers={"Origin": "http://localhost:8000"})
+        assert resp.status_code == 200
+
 

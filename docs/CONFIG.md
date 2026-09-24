@@ -298,7 +298,7 @@ Murmurs are read from a separate file: `.citrine/murmurs.yaml`. The config secti
 
 | Key | Type | Default | Consumer | Effect |
 | --- | --- | --- | --- | --- |
-| `allowed_origins` | list | `[]` | [server.py](web/server.py#L514) | Additional allowed `Origin` headers for WebSocket connections (`localhost`, `127.0.0.1`, `::1` are always allowed). Handshakes from other origins are closed with code 1008 (CSWSH defense). |
+| `allowed_origins` | list | `[]` | [server.py](web/server.py#L76) | Additional allowed `Origin` headers for HTTP REST requests and WebSocket connections (`localhost`, `127.0.0.1`, `::1` are always allowed). Cross-origin HTTP requests from other origins are rejected with HTTP 403 Forbidden, and WebSocket handshakes are closed with code 1008 (CSWSH and CSRF defense). |
 
 ---
 

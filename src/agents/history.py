@@ -173,41 +173,61 @@ def manage_context_budget(
     while total > budget and i < len(messages):
         if i not in pinned:
             m = messages[i]
-            # When dropping an assistant message with tool calls, atomically evict
-            # all corresponding tool responses to preserve OpenAI wire protocol invariants.
+            indices_to_remove: set[int] = {i}
+
+            # 1. Assistant message declaring tool calls: evict assistant and all matching child tool responses
             if m.get("role") == "assistant" and m.get("tool_calls"):
                 tc_ids = {
                     tc.get("id")
                     for tc in m.get("tool_calls", [])
                     if isinstance(tc, dict) and tc.get("id")
                 }
-                group = [m]
-                j = i + 1
-                while j < len(messages) and messages[j].get("role") == "tool":
-                    tool_id = messages[j].get("tool_call_id")
-                    if not tc_ids or tool_id in tc_ids:
-                        group.append(messages[j])
-                        j += 1
-                    else:
-                        break
+                if tc_ids:
+                    for k in range(len(messages)):
+                        if (
+                            messages[k].get("role") == "tool"
+                            and messages[k].get("tool_call_id") in tc_ids
+                        ):
+                            indices_to_remove.add(k)
 
-                del messages[i : i + len(group)]
-                for removed in group:
-                    total -= estimate_tokens(removed)
-                    summary = _eviction_summary(removed)
-                    if summary:
-                        evicted.append(summary)
+            # 2. Tool response message: evict parent assistant and all sibling tool responses
+            elif m.get("role") == "tool":
+                t_id = m.get("tool_call_id")
+                parent_idx = None
+                for k in range(len(messages)):
+                    if messages[k].get("role") == "assistant" and messages[k].get("tool_calls"):
+                        p_ids = {
+                            tc.get("id")
+                            for tc in messages[k].get("tool_calls", [])
+                            if isinstance(tc, dict) and tc.get("id")
+                        }
+                        if t_id and t_id in p_ids:
+                            parent_idx = k
+                            break
+                if parent_idx is not None:
+                    indices_to_remove.add(parent_idx)
+                    p_ids = {
+                        tc.get("id")
+                        for tc in messages[parent_idx].get("tool_calls", [])
+                        if isinstance(tc, dict) and tc.get("id")
+                    }
+                    for k in range(len(messages)):
+                        if (
+                            messages[k].get("role") == "tool"
+                            and messages[k].get("tool_call_id") in p_ids
+                        ):
+                            indices_to_remove.add(k)
 
-                num_removed = len(group)
-                pinned = {p - num_removed if p > i else p for p in pinned}
-            else:
-                removed = messages.pop(i)
+            # Atomically evict all identified indices in reverse order to preserve indexing
+            for idx in sorted(indices_to_remove, reverse=True):
+                removed = messages.pop(idx)
                 total -= estimate_tokens(removed)
                 summary = _eviction_summary(removed)
                 if summary:
                     evicted.append(summary)
-                # Adjust pinned indices for removed element
-                pinned = {p - 1 if p > i else p for p in pinned}
+                pinned = {p - 1 if p > idx else p for p in pinned}
+                if idx < i:
+                    i -= 1
         else:
             i += 1
 

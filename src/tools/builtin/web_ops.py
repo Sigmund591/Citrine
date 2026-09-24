@@ -4,6 +4,7 @@
 # Primary: web_search, fetch_url.
 
 import asyncio
+import http.client
 import ipaddress
 import socket
 import threading
@@ -16,6 +17,89 @@ from pydantic import Field
 from src.core import config as citrine_config
 from src.tools.tool_executor import toolbox
 from src.utils import llm_utils
+
+
+def _is_ip_unsafe(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    return (
+        ip.is_loopback
+        or ip.is_private
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+        or str(ip) in ("169.254.169.254", "fd00:ec2::254")
+    )
+
+
+def safe_create_connection(
+    address: tuple[str, int],
+    timeout: float = socket._GLOBAL_DEFAULT_TIMEOUT,  # type: ignore
+    source_address: tuple[str, int] | None = None,
+):
+    """Create a socket connection directly to a pre-validated safe IP address, eliminating TOCTOU DNS rebinding."""
+    host, port = address
+    clean_host = host.strip("[]").lower()
+
+    blocked_hosts = {
+        "localhost",
+        "metadata.google.internal",
+        "instance-data",
+        "metadata",
+    }
+    if clean_host in blocked_hosts or any(
+        clean_host.endswith(suffix)
+        for suffix in (".localhost", ".local", ".internal", ".arpa")
+    ):
+        raise ValueError(f"Refusing to fetch private/internal host: {host}")
+
+    resolved_ips: list[tuple[ipaddress.IPv4Address | ipaddress.IPv6Address, str]] = []
+    try:
+        ip = ipaddress.ip_address(clean_host)
+        resolved_ips.append((ip, clean_host))
+    except ValueError:
+        addr_info = socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
+        for item in addr_info:
+            sockaddr = item[4]
+            ip_str = str(sockaddr[0])
+            try:
+                resolved_ips.append((ipaddress.ip_address(ip_str), ip_str))
+            except ValueError:
+                pass
+
+    if not resolved_ips:
+        raise ValueError(f"Could not resolve host: {host}")
+
+    for ip, _ in resolved_ips:
+        if _is_ip_unsafe(ip):
+            raise ValueError(
+                f"Refusing to fetch URL resolving to private/internal IP address ({ip}): {host}"
+            )
+
+    # Pin the connection target to the validated safe IP address literal
+    safe_ip_str = resolved_ips[0][1]
+    return socket.create_connection((safe_ip_str, port), timeout, source_address)
+
+
+class SafeHTTPConnection(http.client.HTTPConnection):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._create_connection = safe_create_connection
+
+
+class SafeHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._create_connection = safe_create_connection
+
+
+class SafeHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(SafeHTTPConnection, req)
+
+
+class SafeHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(SafeHTTPSConnection, req)
 
 
 async def _web_search(
@@ -99,15 +183,7 @@ def validate_url_safety(url: str) -> None:
             raise ValueError(f"Could not resolve host: {hostname}")
 
         for ip in resolved_ips:
-            if (
-                ip.is_loopback
-                or ip.is_private
-                or ip.is_link_local
-                or ip.is_multicast
-                or ip.is_reserved
-                or ip.is_unspecified
-                or str(ip) in ("169.254.169.254", "fd00:ec2::254")
-            ):
+            if _is_ip_unsafe(ip):
                 raise ValueError(
                     f"Refusing to fetch URL resolving to private/internal IP address ({ip}): {url}"
                 )
@@ -135,7 +211,11 @@ def _fetch_url(
         return f"[ERROR] Blocked unsafe URL: {e}"
 
     try:
-        opener = urllib.request.build_opener(SafeRedirectHandler)
+        opener = urllib.request.build_opener(
+            SafeRedirectHandler,
+            SafeHTTPHandler,
+            SafeHTTPSHandler,
+        )
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         timeout = 60
 

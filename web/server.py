@@ -18,9 +18,22 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+import urllib.parse
+
 import uvicorn  # noqa: E402
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect  # noqa: E402
-from fastapi.responses import FileResponse, Response, StreamingResponse  # noqa: E402
+from fastapi import (  # noqa: E402
+    FastAPI,
+    HTTPException,
+    Request,
+    WebSocket,
+    WebSocketDisconnect,
+)
+from fastapi.responses import (  # noqa: E402
+    FileResponse,
+    JSONResponse,
+    Response,
+    StreamingResponse,
+)
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 
@@ -72,6 +85,46 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Citrine Web UI", version="0.3.0", lifespan=lifespan)
+
+
+def is_allowed_origin(origin: str | None) -> bool:
+    """Validate whether an Origin or Referer URI is authorized to access the Web UI."""
+    if not origin:
+        return True
+    try:
+        parsed = urllib.parse.urlsplit(origin)
+        hostname = (parsed.hostname or "").lower()
+        if not hostname:
+            return False
+        allowed_hosts = {"localhost", "127.0.0.1", "::1", "testserver"}
+        allowed_origins = set(citrine_config.get("web.allowed_origins", []))
+        return hostname in allowed_hosts or origin in allowed_origins
+    except Exception:
+        return False
+
+
+@app.middleware("http")
+async def validate_origin_middleware(request: Request, call_next):
+    """Reject cross-origin HTTP requests and state mutations from unauthorized origins."""
+    origin = request.headers.get("origin")
+    if origin and not is_allowed_origin(origin):
+        logger.warning("Rejected cross-origin HTTP request from unauthorized origin: %s", origin)
+        return JSONResponse(
+            status_code=403,
+            content={"detail": "Forbidden: Cross-origin request rejected."},
+        )
+
+    # For mutating requests (POST, PUT, DELETE, PATCH), verify Referer if Origin is omitted
+    if request.method in ("POST", "PUT", "DELETE", "PATCH") and not origin:
+        referer = request.headers.get("referer")
+        if referer and not is_allowed_origin(referer):
+            logger.warning("Rejected mutating HTTP request from unauthorized referer: %s", referer)
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "Forbidden: Cross-origin request rejected."},
+            )
+
+    return await call_next(request)
 
 # ── TTS synthesis cache ──────────────────────────────────────────────────
 # LRU-style dict keyed on SHA-256 of the input text.
@@ -505,17 +558,10 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
               {"type": "error", "text": "..."} for protocol errors
     """
     origin = ws.headers.get("origin")
-    if origin:
-        import urllib.parse
-
-        parsed = urllib.parse.urlsplit(origin)
-        hostname = (parsed.hostname or "").lower()
-        allowed_hosts = {"localhost", "127.0.0.1", "::1", "testserver"}
-        allowed_origins = set(citrine_config.get("web.allowed_origins", []))
-        if hostname not in allowed_hosts and origin not in allowed_origins:
-            logger.warning("Rejected WebSocket handshake from unauthorized origin: %s", origin)
-            await ws.close(code=1008)
-            return
+    if origin and not is_allowed_origin(origin):
+        logger.warning("Rejected WebSocket handshake from unauthorized origin: %s", origin)
+        await ws.close(code=1008)
+        return
 
     await ws.accept()
     logger.info("WebSocket connected (session_id=%s)", session_id or "<new>")

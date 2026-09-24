@@ -414,3 +414,72 @@ def test_phase2_drops_assistant_and_tools_atomically():
         "assistant",
     ]
 
+
+def test_phase2_drops_assistant_and_non_contiguous_tools_atomically():
+    """Phase 2 must atomically drop all tool responses belonging to an assistant even if
+    separated by an interleaved system notice or middleware message."""
+    messages = [
+        {"role": "system", "content": "You are Citrine."},
+        {"role": "user", "content": "Hello"},
+        {
+            "role": "assistant",
+            "content": "Thought " + "Z" * 8000,
+            "tool_calls": [
+                {"id": "call_1", "function": {"name": "read_file"}},
+                {"id": "call_2", "function": {"name": "read_file"}},
+            ],
+        },
+        {"role": "tool", "tool_call_id": "call_1", "name": "read_file", "content": "result 1"},
+        {"role": "system", "content": "<system_notice>Memory update</system_notice>"},
+        {"role": "tool", "tool_call_id": "call_2", "name": "read_file", "content": "result 2"},
+        {"role": "assistant", "content": "Finished."},
+        {"role": "user", "content": "Next: " + "X" * 16000},
+    ]
+
+    total = sum(estimate_tokens(m) for m in messages)
+    budget = total - estimate_tokens(messages[2]) - estimate_tokens(messages[3]) + 10
+    context_window = budget + 1500
+
+    manage_context_budget(messages, context_window=context_window)
+
+    remaining_tool_ids = {
+        m.get("tool_call_id")
+        for m in messages
+        if isinstance(m, dict) and m.get("role") == "tool"
+    }
+    # Neither tool 1 nor tool 2 should remain orphaned
+    assert "call_1" not in remaining_tool_ids
+    assert "call_2" not in remaining_tool_ids
+
+
+def test_phase2_drops_tool_message_evicts_parent_assistant_atomically():
+    """Phase 2 encountering a tool message must evict its parent assistant and all sibling tool responses."""
+    messages = [
+        {"role": "system", "content": "You are Citrine."},
+        {"role": "tool", "tool_call_id": "call_1", "name": "read_file", "content": "result 1"},
+        {"role": "user", "content": "Hello"},
+        {
+            "role": "assistant",
+            "content": "Thought " + "Z" * 8000,
+            "tool_calls": [
+                {"id": "call_1", "function": {"name": "read_file"}},
+                {"id": "call_2", "function": {"name": "read_file"}},
+            ],
+        },
+        {"role": "tool", "tool_call_id": "call_2", "name": "read_file", "content": "result 2"},
+        {"role": "assistant", "content": "Done."},
+        {"role": "user", "content": "Final: " + "X" * 16000},
+    ]
+
+    total = sum(estimate_tokens(m) for m in messages)
+    budget = total - 100
+    context_window = budget + 1500
+
+    manage_context_budget(messages, context_window=context_window)
+
+    roles = [m.get("role") for m in messages if isinstance(m, dict)]
+    assert "tool" not in roles
+    # The parent assistant with tool_calls should also be evicted
+    assert not any(m.get("tool_calls") for m in messages if isinstance(m, dict))
+
+

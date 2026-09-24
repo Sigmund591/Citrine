@@ -253,8 +253,9 @@ Defined canonically in [`DEFAULT_UNLOCKED_TOOLS`](src/tools/tool_allowlist.py), 
 - **Context protection:** Hard truncation aligned with the global `agent.max_tool_result_chars` budget (default 12,000 characters) per URL and a 5MB download limit.
 - **SSRF & Protocol Defense:** `_fetch_url` enforces strict security boundaries before and during network requests:
   - *Scheme Allowlist:* Only `http` and `https` schemes are accepted; local file protocols (`file://`), `ftp://`, `gopher://`, and other schemes are rejected immediately.
-  - *DNS Pre-Resolution & IP Filtering:* Resolves hostnames to IP addresses prior to connecting and blocks loopback (`127.0.0.0/8`, `::1`), private RFC1918 networks (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), link-local addresses (`169.254.0.0/16`, `fe80::/10`), and cloud metadata services (`169.254.169.254`, `metadata.google.internal`).
-  - *Safe Redirect Validation (`SafeRedirectHandler`):* Employs a custom `urllib.request.HTTPRedirectHandler` that re-validates scheme and destination IP address on every HTTP redirect hop, preventing open-redirect SSRF bypasses.
+  - *DNS Pre-Resolution & IP Filtering:* Resolves hostnames to IP addresses prior to connecting and blocks loopback (`127.0.0.0/8`, `::1`), private RFC1918 networks (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), link-local addresses (`169.254.0.0/16`, `fe80::/10`), multicast, reserved, and cloud metadata services (`169.254.169.254`, `metadata.google.internal`, `fd00:ec2::254`).
+  - *Connection Pinning & Anti-DNS-Rebinding (`SafeHTTPConnection`, `SafeHTTPSConnection`):* Custom connection handlers pin the underlying TCP socket directly to the pre-validated IP literal via `safe_create_connection()`, preventing Time-of-Check to Time-of-Use (TOCTOU) DNS rebinding attacks while preserving TLS SNI and certificate validation on HTTPS connections.
+  - *Safe Redirect Validation (`SafeRedirectHandler`):* Employs a custom `urllib.request.HTTPRedirectHandler` that re-validates scheme and destination IP address on every HTTP redirect hop, re-routing connections through `SafeHTTP(S)Handler` to prevent open-redirect SSRF bypasses.
 
 #### Terminal Finalizer ([`sys_ops.py`](src/tools/builtin/sys_ops.py))
 

@@ -142,14 +142,26 @@ Coordinates HTTP REST endpoints, WebSocket connections, Kokoro TTS pipelines, an
 | `POST` | `/api/tts` | Monolithic WAV speech synthesis backed by in-memory SHA-256 LRU cache. |
 | `POST` | `/api/tts/stream` | Low-latency streaming speech synthesis. Streams NDJSON lines (`{"idx": int, "text": str, "audio": "<base64_wav>"}`) chunked sentence-by-sentence via Kokoro. Chunk 0 arrives within ~350–400ms. Aborts worker thread on client disconnect; concatenates and caches complete audio on completion. |
 
+#### REST & WebSocket Security Boundary
+
+The web gateway enforces strict origin validation and cross-site attack prevention across both HTTP REST endpoints and the WebSocket connection via `is_allowed_origin()`:
+
+1. **Cross-Origin & CSRF Defense (`validate_origin_middleware`)**:
+   - Inspects the `Origin` header of every incoming HTTP request.
+   - Validates the origin hostname against authorized local hosts (`localhost`, `127.0.0.1`, `::1`, `testserver`) and explicitly configured `citrine_config.web.allowed_origins`.
+   - Rejects unauthorized cross-origin requests immediately with `403 Forbidden` (`{"detail": "Forbidden: Cross-origin request rejected."}`).
+   - Rejects `Origin: "null"` to block execution from sandboxed iframes or local `file:///` contexts.
+   - For mutating HTTP requests (`POST`, `PUT`, `DELETE`, `PATCH`), validates the `Referer` header if `Origin` is omitted, eliminating Cross-Site Request Forgery (CSRF) vectors against session deletion, rollback, and capability toggling endpoints.
+
+2. **WebSocket Handshake & CSWSH Defense**:
+   - Re-validates the client `Origin` header using `is_allowed_origin()`.
+   - Rejects unauthorized cross-origin connections immediately with close code 1008 (Policy Violation) to eliminate Cross-Site WebSocket Hijacking (CSWSH).
+
 #### WebSocket Route (`/ws`)
 
 Accepts connections with optional `?session_id=` query parameter:
 
-1. **Handshake & CSWSH Defense**:
-   - Validates client `Origin` header against local hostnames (`localhost`, `127.0.0.1`, `::1`, `testserver`) and configured `citrine_config.web.allowed_origins`.
-   - Rejects unauthorized cross-origin requests immediately with WebSocket close code 1008 (Policy Violation) to eliminate Cross-Site WebSocket Hijacking (CSWSH) vectors.
-   - Accepts authorized sockets, initializes a [`WebSession`](web/session.py), and emits a `session_init` payload containing the session ID, active model, active backend, command list, memory metrics, tools, skills, and disabled capability lists.
+1. **Handshake & Session Initialization**: Re-validates origin via `is_allowed_origin()`, rejecting unauthorized connections with close code 1008. Accepts authorized sockets, initializes a [`WebSession`](web/session.py), and emits a `session_init` payload containing the session ID, active model, active backend, command list, memory metrics, tools, skills, and disabled capability lists.
 2. **Concurrent Workers**:
    - `_drainer`: Background task that continuously awaits `session.bridge.drain()` and forwards JSON frames to the browser. Flushes remaining events via `drain_nowait()` on cancellation.
    - `_reader`: Message loop listening for incoming client frames (`user_message`, `command`, `abort`, `rollback_turn`, `select_model`, `toggle_tool`, `toggle_all_tools`, `toggle_skill`, `toggle_all_skills`, `approval_response`).

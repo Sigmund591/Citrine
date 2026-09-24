@@ -108,3 +108,27 @@ async def test_dns_rebinding_resolving_to_loopback_is_blocked():
         with pytest.raises(ValueError) as excinfo:
             validate_url_safety("http://innocent-looking-domain.com/secret")
         assert "private/internal IP address (127.0.0.1)" in str(excinfo.value)
+
+
+@pytest.mark.asyncio
+async def test_fetch_url_prevents_dns_rebinding_at_connection_time():
+    import socket
+    call_count = 0
+    orig_getaddrinfo = socket.getaddrinfo
+
+    def rebinding_getaddrinfo(*args, **kwargs):
+        nonlocal call_count
+        call_count += 1
+        if args[0] == "rebind.attacker.com":
+            if call_count == 1:
+                # Query 1 (validate_url_safety): returns public IP
+                return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.215.14", args[1] or 80))]
+            # Query 2 (connection attempt): attempts to rebind to loopback
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", args[1] or 80))]
+        return orig_getaddrinfo(*args, **kwargs)
+
+    with patch("socket.getaddrinfo", side_effect=rebinding_getaddrinfo):
+        res = _fetch_url("http://rebind.attacker.com/")
+        assert "[ERROR]" in res
+        assert "private/internal IP address (127.0.0.1)" in res
+
