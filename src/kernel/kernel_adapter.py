@@ -12,9 +12,11 @@ import time
 
 import litellm
 
-from src.core.schemas import KernelRequest, KernelResponse  # type: ignore # noqa: E402
 from src.core import config as citrine_config
+from src.core.schemas import KernelRequest, KernelResponse  # type: ignore # noqa: E402
 from src.utils.llm_utils import estimate_tokens
+
+logger = logging.getLogger("citrine.kernel.kernel_adapter")
 
 
 class KernelAdapter:
@@ -401,6 +403,7 @@ class KernelAdapter:
             start_time = None
             completion_tokens = 0
             tool_calls_buffer = {}
+            last_finish_reason = None
 
             async for chunk in response:  # type: ignore
                 if start_time is None:
@@ -416,6 +419,10 @@ class KernelAdapter:
                 choices = getattr(chunk, "choices", None)
                 if not choices:
                     continue
+
+                fr = getattr(choices[0], "finish_reason", None)
+                if fr:
+                    last_finish_reason = fr
 
                 delta = choices[0].delta
 
@@ -472,12 +479,26 @@ class KernelAdapter:
                 list(tool_calls_buffer.values()) if tool_calls_buffer else None
             )
 
+            if last_finish_reason == "length":
+                logger.warning(
+                    f"KernelAdapter: Model generation truncated by context limit or max_tokens "
+                    f"(model='{request.model}', finish_reason='length', prompt_tokens={current_tokens}, "
+                    f"completion_tokens={completion_tokens}, context_limit={limit})."
+                )
+            else:
+                logger.info(
+                    f"KernelAdapter: Stream completed in {duration:.2f}s "
+                    f"(model='{request.model}', finish_reason='{last_finish_reason}', "
+                    f"prompt_tokens={current_tokens}, completion_tokens={completion_tokens})."
+                )
+
             yield {
                 "duration": duration,
                 "prompt_tokens": current_tokens,
                 "completion_tokens": completion_tokens,
                 "context_limit": limit,
                 "tool_calls": final_tool_calls,
+                "finish_reason": last_finish_reason,
             }
         except Exception as e:
             err_str = str(e)

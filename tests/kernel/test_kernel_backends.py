@@ -3,8 +3,9 @@
 # Purpose: Verify KernelAdapter active_backend, backends configuration hierarchy,
 #          and LiteLLM kwargs preparation across all supported providers.
 
-import pytest
 from unittest.mock import patch
+
+import pytest
 
 from src.core.schemas import KernelRequest
 from src.kernel.kernel_adapter import KernelAdapter
@@ -158,3 +159,39 @@ def test_prepare_kwargs_across_providers():
         assert kwargs["api_base"] == "http://127.0.0.1:8080/v1"
         assert kwargs["extra_body"]["cache_prompt"] is True
         assert kwargs["extra_body"]["think"] is True
+
+
+@pytest.mark.asyncio
+async def test_kernel_adapter_generate_stream_captures_finish_reason():
+    """Verify KernelAdapter.generate_stream extracts finish_reason and yields it in telemetry."""
+    from unittest.mock import AsyncMock, MagicMock
+
+    kernel = KernelAdapter()
+    req = KernelRequest(
+        model="qwen3.5_9b_citrine:latest",
+        messages=[{"role": "user", "content": "hello"}],
+        max_output_tokens=100,
+        context_window=2000,
+    )
+
+    # Mock chunk generator
+    chunk1 = MagicMock()
+    chunk1.choices = [MagicMock(delta=MagicMock(content="Hello", reasoning_content=None, tool_calls=None), finish_reason=None)]
+    chunk1.usage = None
+
+    chunk2 = MagicMock()
+    chunk2.choices = [MagicMock(delta=MagicMock(content="", reasoning_content=None, tool_calls=None), finish_reason="length")]
+    chunk2.usage = MagicMock(completion_tokens=25)
+
+    async def fake_stream():
+        yield chunk1
+        yield chunk2
+
+    with patch("litellm.acompletion", new=AsyncMock(return_value=fake_stream())):
+        events = [item async for item in kernel.generate_stream(req)]
+
+        # The final item must be the telemetry dictionary
+        telemetry = events[-1]
+        assert isinstance(telemetry, dict)
+        assert telemetry.get("finish_reason") == "length"
+        assert telemetry.get("completion_tokens") == 25

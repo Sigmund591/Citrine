@@ -243,7 +243,7 @@ class MemoryScribe:
     def create_turn_context(self, turn_id: str) -> Path:
         """Creates the directory structure for a new turn and returns the turn directory path."""
         now = datetime.now()
-        timestamp = now.strftime("%Y-%m-%d_%H%M")
+        timestamp = now.strftime("%Y-%m-%d_%H%M%S")
         turn_dir_name = f"turn_{timestamp}_{turn_id}"
         turn_dir = self.turns_dir / turn_dir_name
         turn_dir.mkdir(parents=True, exist_ok=True)
@@ -306,8 +306,8 @@ class MemoryScribe:
                 history_text = self.format_events(session_log.events)
             async with self.db.session() as conn:
                 await conn.execute(
-                    "INSERT INTO turns_fts (turn_id, timestamp, user_goal, chat_history) VALUES (?, ?, ?, ?)",
-                    (turn_id, now.isoformat(), user_goal, history_text),
+                    "INSERT INTO turns_fts (session_id, turn_id, timestamp, user_goal, chat_history) VALUES (?, ?, ?, ?, ?)",
+                    (self.session_id, turn_id, now.isoformat(), user_goal, history_text),
                 )
                 await conn.commit()
         except Exception as e:
@@ -400,7 +400,10 @@ class MemoryScribe:
                 f.write(
                     f"\n\n=== TURN {current_turn} | MODEL RESPONSE | {timestamp_now} ===\n"
                 )
-                f.write(raw_text)
+                if not raw_text.strip():
+                    f.write("[EMPTY MODEL RESPONSE — 0 characters emitted]\n")
+                else:
+                    f.write(raw_text)
                 if tool_calls:
                     f.write(f"\n[Tool Calls: {orjson.dumps(tool_calls, default=str).decode()}]\n")
 

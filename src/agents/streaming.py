@@ -245,4 +245,7 @@ class StreamHandler:
         thinking_text = "".join(thinking_list)
         agent_text = "".join(agent_list)
 
+        if isinstance(telemetry_data, dict) and telemetry_data.get("finish_reason") == "length":
+            self.ui.warn("Model response truncated: context window or max output tokens reached.")
+
         return raw_buffer, telemetry_data, tool_calls, thinking_text, agent_text
