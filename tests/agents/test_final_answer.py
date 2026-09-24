@@ -114,6 +114,7 @@ def test_raw_text_fallback_preserves_invariants_and_calls_ui():
     """When the model produces text without calling final_answer, the loop
     synthesizes a final_answer protocol pair and presents to the UI with next_steps."""
     import uuid
+
     from src.agents.agent_loop import extract_suggested_next_steps
 
     agent = _make_agent()
@@ -266,5 +267,78 @@ def test_extract_and_clean_bare_json_final_answer():
     cleaned, steps = extract_suggested_next_steps_and_clean(raw)
     assert cleaned == "Overview complete."
     assert steps == ["Step 1", "Step 2"]
+
+
+def test_multi_tool_batch_with_final_answer_preserves_wire_invariants():
+    import asyncio
+
+    from src.agents.agent_loop import TurnBudget
+
+    agent = _make_agent()
+    from unittest.mock import AsyncMock
+    agent.scribe.archive_if_large = AsyncMock(side_effect=lambda name, res, folder, limit: res)
+    agent.tool_registry.dispatch = MagicMock(return_value="file contents")
+    agent.tool_registry.drain_unlock_events = MagicMock(return_value=[])
+    log = SessionLog()
+    budget = TurnBudget(soft_limit=10, hard_limit=15)
+    stagnation = MagicMock()
+    stagnation.check_iteration.return_value = None
+
+    tool_calls = [
+        {
+            "id": "call_1_read",
+            "type": "function",
+            "function": {
+                "name": "read_file",
+                "arguments": json.dumps({"path": "test.txt"}),
+            },
+        },
+        {
+            "id": "call_2_fa",
+            "type": "function",
+            "function": {
+                "name": "final_answer",
+                "arguments": json.dumps({"content": "Done!"}),
+            },
+        },
+        {
+            "id": "call_3_skip",
+            "type": "function",
+            "function": {
+                "name": "list_workspaces",
+                "arguments": "{}",
+            },
+        },
+    ]
+
+    is_final, budget_blown, any_errors = asyncio.run(
+        agent._dispatch_tool_calls(
+            session_log=log,
+            tool_calls=tool_calls,
+            clean_text="",
+            budget=budget,
+            stagnation=stagnation,
+            iteration=1,
+            timestamp=TS,
+            current_turn=1,
+            turn_id="turn_test_123",
+            thinking="",
+        )
+    )
+
+    assert is_final is True
+
+    # 1. Wire invariant verification: no dangling tool calls
+    messages = log.to_request("sys", 100000, 1500)
+    assistant_msg = next(m for m in messages if m.get("role") == "assistant" and m.get("tool_calls"))
+    assert len(assistant_msg["tool_calls"]) == 3
+
+    tool_msgs = [m for m in messages if m.get("role") == "tool"]
+    tool_ids = {m["tool_call_id"] for m in tool_msgs}
+    assert tool_ids == {"call_1_read", "call_2_fa", "call_3_skip"}
+
+    # 2. Skipped tool call verification
+    skipped_msg = next(m for m in tool_msgs if m["tool_call_id"] == "call_3_skip")
+    assert "[TOOL SKIPPED]" in skipped_msg["content"]
 
 

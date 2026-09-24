@@ -4,35 +4,32 @@
 #          the model calls `final_answer` or the budget is exhausted.
 #
 
-import json
-import asyncio
-import logging
-import time
-import re
 import ast
+import asyncio
+import json
+import logging
+import re
+import time
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Optional
 
-from pathlib import Path
-
-from src.kernel.kernel_adapter import KernelAdapter
+from src.agents.interfaces import AgentUIBridge
+from src.agents.session_log import SessionLog
+from src.agents.stagnation import StagnationDetector
+from src.agents.streaming import StreamHandler
+from src.agents.turn_bootstrap import bootstrap_turn
+from src.core import config
 from src.core.schemas import KernelRequest
 from src.core.telemetry import TelemetryEmitter
+from src.kernel.kernel_adapter import KernelAdapter
+from src.kernel.tool_parser import extract_xml_tools, sanitize_json_arguments
+from src.memory.memory_scribe import MemoryScribe
 from src.tools.tool_executor import registry
 from src.tools.workspace_context import session_scope
 from src.utils import llm_utils
-from src.core import config
-from src.memory.memory_scribe import MemoryScribe
-
-from src.agents.streaming import StreamHandler
-from src.agents.session_log import SessionLog
-from src.agents.turn_bootstrap import bootstrap_turn
-from src.agents.stagnation import StagnationDetector
-from src.kernel.tool_parser import sanitize_json_arguments, extract_xml_tools
-
-from src.agents.interfaces import AgentUIBridge
 
 logger = logging.getLogger("citrine.agent_loop")
 
@@ -762,7 +759,7 @@ class ReActAgent:
         is_final_answer = False
         budget_blown = False
 
-        for tc in tool_calls:
+        for idx, tc in enumerate(tool_calls):
             tool_name = tc.get("function", {}).get("name", "unknown") if isinstance(tc, dict) else "unknown"
             # sanitize_json_arguments() above is the single deserialization
             # point — every tc here already carries its arguments pre-parsed.
@@ -773,6 +770,32 @@ class ReActAgent:
             # final_answer is the terminal contract deliverable — always honor it immediately,
             # even if preceding tool calls in the same batch exhausted the budget.
             if tool_name == "final_answer":
+                # Close any remaining tool calls in the batch to maintain the OpenAI wire protocol
+                # invariant: every declared tool_call must receive a matching role:tool response
+                # before subsequent assistant messages or turns.
+                for skipped_tc in tool_calls[idx + 1:]:
+                    skipped_name = (
+                        skipped_tc.get("function", {}).get("name", "unknown")
+                        if isinstance(skipped_tc, dict)
+                        else "unknown"
+                    )
+                    skipped_id = skipped_tc.get("id") if isinstance(skipped_tc, dict) else None
+                    session_log.append(
+                        "tool",
+                        "[TOOL SKIPPED] Execution aborted because final_answer concluded the turn.",
+                        timestamp,
+                        current_turn,
+                        name=skipped_name,
+                        tool_call_id=skipped_id,
+                    )
+                    if telemetry:
+                        telemetry.emit(
+                            "CHAT_TOOL_CALL",
+                            tool_name=skipped_name,
+                            target="",
+                            status="skipped",
+                            output_char_count=0,
+                        )
                 self._handle_final_answer(
                     args, session_log, timestamp, current_turn, tc.get("id"),
                     fallback_text=clean_text,
