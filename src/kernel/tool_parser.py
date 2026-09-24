@@ -100,14 +100,25 @@ def extract_xml_tools(
         Tuple of (tool_calls, cleaned_agent_text, cleaned_thinking_text)
     """
     if tool_calls is not None:
-        tool_calls = list(tool_calls) # Copy
+        tool_calls = list(tool_calls)  # Copy
     else:
         tool_calls = None
 
-    # Some models mistakenly place tool calls inside their <think> blocks
-    texts_to_check = [("agent", agent_text), ("thinking", thinking_text)]
+    # Priority 1: Native Function Calling is authoritative.
+    # If native tool calls were returned by the provider, do not scan text or
+    # reasoning channels for synthetic tool calls. This preserves the deliberate
+    # decision boundary and protects against indirect prompt injection via reflected text.
+    if tool_calls and len(tool_calls) > 0:
+        return tool_calls, agent_text, thinking_text
 
-    for text_type, current_text in texts_to_check:
+    # Priority 2: Fallback extraction for models lacking native function calling.
+    # Check agent_text first. If agent_text produces valid tool calls, do NOT scan
+    # thinking_text, preventing scratchpad reflection from duplicating/injecting tools.
+    for text_type in ("agent", "thinking"):
+        if tool_calls and len(tool_calls) > 0:
+            break
+
+        current_text = agent_text if text_type == "agent" else thinking_text
         matches = list(_RE_TOOL_PATTERN.finditer(current_text))
 
         if matches:
@@ -115,6 +126,13 @@ def extract_xml_tools(
                 tool_calls = []
 
             for match in matches:
+                # Blockquote Shield: Ignore tool patterns on blockquoted lines (> ...)
+                line_start = current_text.rfind("\n", 0, match.start())
+                prefix_start = 0 if line_start == -1 else line_start + 1
+                line_prefix = current_text[prefix_start:match.start()].lstrip()
+                if line_prefix.startswith(">"):
+                    continue
+
                 tag_name = None
                 inner_content = None
 
