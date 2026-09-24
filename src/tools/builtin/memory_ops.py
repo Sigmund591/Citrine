@@ -4,6 +4,7 @@
 
 import asyncio
 import json
+import re
 from pathlib import Path
 from typing import Annotated
 
@@ -254,6 +255,30 @@ async def read_past_session(
         return f"[ERROR] Could not read session: {e}"
 
 
+def _sanitize_fts5_query(query: str) -> str:
+    """Sanitize arbitrary search queries for safe SQLite FTS5 MATCH evaluation.
+
+    Extracts terms or quoted phrases and wraps them as escaped FTS5 string literals
+    to prevent syntax errors or column lookup failures caused by colons, brackets,
+    boolean keywords (AND, OR, NOT), or unmatched quotes.
+    """
+    if not query:
+        return ""
+
+    tokens = re.findall(r'"[^"]*"|\S+', query)
+    safe_tokens: list[str] = []
+    for tok in tokens:
+        if tok.startswith('"') and tok.endswith('"') and len(tok) >= 2:
+            clean = tok[1:-1].replace('"', '""')
+        else:
+            clean = tok.replace('"', '""')
+        clean = clean.strip()
+        if clean:
+            safe_tokens.append(f'"{clean}"')
+
+    return " ".join(safe_tokens)
+
+
 @toolbox.tool(
     name="search_past_sessions",
     description="Keyword search across past conversation turns using SQLite FTS5 index.",
@@ -270,8 +295,13 @@ async def search_past_sessions(
         if not hasattr(get_executor(), "workspace_root"):
             return "[ERROR] Tool execution environment is missing workspace_root."
 
-        if not query:
+        if not query or not query.strip():
             return "[ERROR] Must provide 'query' for search action."
+
+        safe_query = _sanitize_fts5_query(query)
+        if not safe_query:
+            return f"No results found in past sessions for '{query}'."
+
         import sqlite3
 
         from src.memory.database import DatabaseManager
@@ -289,14 +319,16 @@ async def search_past_sessions(
                     ORDER BY rank
                     LIMIT ?;
                 """,
-                    (query, search_limit),
+                    (safe_query, search_limit),
                 )
 
                 results = await cursor.fetchall()
-        except sqlite3.OperationalError:
-            return (
-                "[SYSTEM NOTICE] Search index not yet built. Use the app for a few sessions first."
-            )
+        except sqlite3.OperationalError as e:
+            if "no such table" in str(e).lower():
+                return (
+                    "[SYSTEM NOTICE] Search index not yet built. Use the app for a few sessions first."
+                )
+            return f"[ERROR] Search failed: {e}"
         if not results:
             return f"No results found in past sessions for '{query}'."
 

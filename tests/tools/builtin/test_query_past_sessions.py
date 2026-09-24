@@ -124,4 +124,32 @@ async def test_search_past_sessions_live_fts_match(tmp_path):
         res_empty = await search_past_sessions(query="nonexistent_keyword")
         assert "No results found in past sessions for 'nonexistent_keyword'." in res_empty
 
+        # 3. Query with colon (formerly triggered 'no such column' error and fake unbuilt index notice)
+        res_colon = await search_past_sessions(query="User: The database")
+        assert "=== SESSION SEARCH RESULTS FOR: 'User: The database' ===" in res_colon
+        assert "[Turn turn-001]" in res_colon
+
+        # 4. Query with boolean keywords and unbalanced quotes
+        res_syntax = await search_past_sessions(query='AND OR NOT "unclosed')
+        assert "No results found" in res_syntax or "SESSION SEARCH RESULTS" in res_syntax
+        assert "Search index not yet built" not in res_syntax
+
+        # 5. Query with brackets and special characters
+        res_brackets = await search_past_sessions(query="[PRAGMA busy_timeout]")
+        assert "=== SESSION SEARCH RESULTS FOR: '[PRAGMA busy_timeout]' ===" in res_brackets
+        assert "[Turn turn-001]" in res_brackets
+
+
+@pytest.mark.asyncio
+async def test_search_past_sessions_uninitialized_index_notice(tmp_path):
+    """Verify genuine missing table returns index unbuilt notice."""
+    executor = _make_executor(tmp_path)
+    # Database exists but tables have not been created
+    with (
+        patch("src.tools.builtin.memory_ops.get_executor", return_value=executor),
+        patch("src.memory.database.DatabaseManager._init_schema"),
+    ):
+        res = await search_past_sessions(query="anything")
+        assert "[SYSTEM NOTICE] Search index not yet built." in res
+
 
