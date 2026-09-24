@@ -165,6 +165,9 @@ class SessionLog:
 
         payload = self._project_to_messages()
 
+        self._stamp_metadata(payload)
+        self._auto_frame_large_payloads(payload, payload_token_threshold)
+
         if system_content:
             payload.insert(0, {"role": "system", "content": system_content})
 
@@ -182,9 +185,6 @@ class SessionLog:
                     "_kind": "notice",
                 },
             )
-
-        self._stamp_metadata(payload)
-        self._auto_frame_large_payloads(payload, payload_token_threshold)
 
         self._cleanup_internal_fields(payload)
 

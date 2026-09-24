@@ -3,7 +3,11 @@
 
 import json
 from pathlib import Path
+
+import pytest
+
 from src.agents.session_log import SessionLog
+
 
 def test_v1_to_v2_migration(tmp_path: Path):
     v1_history = [
@@ -177,7 +181,83 @@ def test_thinking_persistence_and_clean_request_projection(tmp_path: Path):
 
     # 2. Verify to_request leaves message clean of thinking field for LiteLLM wire compatibility
     messages = loaded.to_request("sys", 100000, 1500)
-    assistant_msg = [m for m in messages if m["role"] == "assistant"][0]
+    assistant_msg = next(m for m in messages if m["role"] == "assistant")
     assert assistant_msg["content"] == "The answer is 4."
     assert "thinking" not in assistant_msg
+
+
+@pytest.mark.parametrize(
+    "context_window, reserve_tokens, tool_chars, user_repeats, expected_budget",
+    [
+        pytest.param(
+            5650, 1500, 8000, 400, 4150,
+            id="synthetic_tight_budget",
+        ),
+        pytest.param(
+            8192, 8192, 6000, 480, 4000,
+            id="8k_fallback_floor",
+        ),
+    ],
+)
+def test_to_request_execution_order_auto_framing_budgeted(
+    context_window, reserve_tokens, tool_chars, user_repeats, expected_budget,
+):
+    """Regression: auto-framing and stamping must run BEFORE manage_context_budget.
+
+    If manage_context_budget ran first, a large user payload would be evaluated
+    without the <context_document> / <system_notice> wrapper tokens. The budget
+    pass would see total <= budget and not hollow old tool results. Then
+    _auto_frame_large_payloads would inflate the payload beyond the budget ceiling.
+
+    Parametrized over two production-relevant budget scenarios:
+      - synthetic_tight_budget: a narrow synthetic window where the ~51-token
+        framing overhead is the sole difference between under/over budget.
+      - 8k_fallback_floor: context_window == max_output_tokens (the agent_loop
+        default of 8192 for both), which collapses the budget to the 4000-token
+        floor via max(4000, 8192 - 8192).
+    """
+    from src.agents.history import estimate_tokens
+
+    log = SessionLog()
+    ts = _ts()
+    log.append("user", "initial question", ts, 1)
+    log.append("assistant", "calling tool", ts, 1, tool_calls=[{"id": "c1"}])
+    log.append("tool", "x" * tool_chars, ts, 1, name="read_file", tool_call_id="c1")
+    log.append("assistant", "tool finished", ts, 1)
+    # A large user payload that will trigger auto-framing
+    log.append("user", "document content " * user_repeats, ts, 2)
+
+    messages = log.to_request(
+        "system prompt",
+        context_window=context_window,
+        reserve_tokens=reserve_tokens,
+        payload_token_threshold=500,
+    )
+
+    tool_msg = next(m for m in messages if m["role"] == "tool")
+    user_framed = [m for m in messages if m["role"] == "user"][-1]
+
+    # Verify auto-framing was applied
+    assert "<context_document>" in user_framed["content"]
+    assert "<system_notice>" in user_framed["content"]
+
+    # Verify tool was hollowed to satisfy the budget
+    assert "[Cleared" in tool_msg["content"]
+    assert sum(estimate_tokens(m) for m in messages) <= expected_budget
+
+
+def test_to_request_strips_internal_fields_after_pipeline():
+    """Verify transient pipeline fields (_tokens, _kind) are stripped before returning."""
+    log = SessionLog()
+    ts = _ts()
+    log.append("user", "large payload " * 300, ts, 1)
+    log.append("notice", "Notice text", ts, 1)
+
+    messages = log.to_request("sys", 100000, 1500, payload_token_threshold=100)
+    for msg in messages:
+        assert "_tokens" not in msg
+        assert "_kind" not in msg
+        assert "_elapsed_ms" not in msg
+        assert "_turn" not in msg
+
 
