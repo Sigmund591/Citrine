@@ -802,7 +802,7 @@ class ReActAgent:
 
                 if tc.get("_citrine_error"):
                     tool_result = tc["_citrine_error"]
-                    if tool_name not in self._BUDGET_EXEMPT_TOOLS:
+                    if tool_name not in self._BUDGET_EXEMPT_TOOLS and tool_name != "final_answer":
                         budget.use_tool()
                     self._render_tool_error(tc.get("id", ""), tool_name, "JSON Parse", tool_result, budget)
                     any_errors = True
@@ -812,13 +812,14 @@ class ReActAgent:
 
                 if tc.get("type") == "error":
                     tool_result = f"[TOOL ERROR] {tc.get('error')}"
-                    if tool_name not in self._BUDGET_EXEMPT_TOOLS:
+                    if tool_name not in self._BUDGET_EXEMPT_TOOLS and tool_name != "final_answer":
                         budget.use_tool()
-                    self._render_tool_error(tc.get("id", ""), "system_parser", "Syntax", tool_result, budget)
+                    self._render_tool_error(tc.get("id", ""), tool_name, "Syntax", tool_result, budget)
                     any_errors = True
-                    self._append_tool_error(session_log, tc, "system_parser", tool_result, timestamp, current_turn)
+                    self._append_tool_error(session_log, tc, tool_name, tool_result, timestamp, current_turn)
                     executed_call_ids.add(tc_id)
                     continue
+
 
                 result_compact, unlocked_now, is_error, target, elapsed_ms = await self._execute_single_tool_call(
                     tc, tool_name, args, budget, stagnation, telemetry, turn_id

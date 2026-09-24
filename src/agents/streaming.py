@@ -4,14 +4,14 @@
 #          to UI panels with batched flushing.
 #
 
-import time
-from typing import Optional, Any, Callable
 import asyncio
+import time
+from typing import Any, Callable, Optional
 
+from src.agents.interfaces import AgentUIBridge
+from src.audio.tts_filter import TTSContentFilter
 from src.core.schemas import KernelRequest
 from src.kernel.kernel_adapter import KernelAdapter
-from src.audio.tts_filter import TTSContentFilter
-from src.agents.interfaces import AgentUIBridge
 
 
 class StreamHandler:
@@ -199,16 +199,39 @@ class StreamHandler:
 
             err_str = str(e)
             if "XML syntax error" in err_str or "unexpected response from Ollama" in err_str:
+                import re
                 import uuid
+
+                # Extract the target tool name if specified by the backend error
+                tool_match = re.search(r'invalid tool call arguments for ["\']([^"\']+)["\']', err_str)
+                target_tool = (
+                    tool_match.group(1)
+                    if tool_match
+                    else ("final_answer" if "final_answer" in err_str else "unknown")
+                )
+
+                if "invalid tool call arguments" in err_str or "unexpected end of JSON input" in err_str:
+                    err_msg = (
+                        f"[TOOL ERROR] LLM backend aborted tool call '{target_tool}' due to invalid JSON argument syntax "
+                        f"(unexpected end of JSON or unescaped characters in code blocks)."
+                    )
+                    if target_tool == "final_answer":
+                        err_msg += (
+                            " To deliver your final answer without triggering backend JSON parsing errors, "
+                            "you may output your final response directly as standard markdown text without wrapping it in a tool call."
+                        )
+                else:
+                    err_msg = f"[TOOL ERROR] LLM backend aborted tool calling generation: {err_str}"
+
                 telemetry_data = {
                     "tool_calls": [{
                         "id": f"call_{uuid.uuid4().hex[:8]}",
                         "type": "function",
                         "function": {
-                            "name": "system_parser",
+                            "name": target_tool,
                             "arguments": "{}"
                         },
-                        "_citrine_error": f"[TOOL ERROR] LLM Backend aborted your generation due to malformed XML tool calling formatting: {err_str}"
+                        "_citrine_error": err_msg
                     }]
                 }
             else:
