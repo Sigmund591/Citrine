@@ -65,7 +65,11 @@ Implements the [`AgentUIBridge`](src/agents/interfaces.py) protocol by transform
 - **Non-blocking Synchronous Puts**: Calls use `self._queue.put_nowait(...)`, ensuring synchronous callbacks in [`StreamHandler`](src/agents/stream_handler.py) and [`ReActAgent`](src/agents/agent_loop.py) never block the execution loop.
 - **Dual Queue Draining**: Exposes `await drain()` (async blocking wait for the WebSocket worker) and `drain_nowait()` (sync non-blocking poll to flush leftover events on task cancellation or disconnect).
 - **Status Context Manager**: Provides `status(msg)` context manager capturing `_prev_status` and restoring the prior status state on exit, mirroring the TUI's state stack.
-- **Approval Gate Synchronization**: Manages `_pending_approvals` (dict of `asyncio.Event`) and `_approval_decisions` (dict of decision strings). `request_tool_approval` creates the `Event` and emits the request; `wait_for_approval` blocks on `Event.wait()` with `try/finally` cleanup that clears both dicts even on `CancelledError` (abort-safe); `resolve_approval` is called by the server's WebSocket reader to unblock the gate.
+- **Fail-Secure Approval Gate Synchronization**: Manages `_pending_approvals` (dict of `asyncio.Event`) and `_approval_decisions` (dict of decision strings):
+  - *Pre-Seeding Defense:* `resolve_approval` rejects decisions targeting unregistered or already-resolved `tool_call_id` keys (`ValueError`), blocking arbitrary pre-seeding or race injection.
+  - *Fail-Secure Normalization:* Any invalid, unhandled, or empty decision payload defaults strictly to `"reject"`.
+  - *Abort Safety:* `wait_for_approval` blocks on `Event.wait()` within a `try...finally` block that guarantees cleanup of `_pending_approvals` and `_approval_decisions` dictionaries even under `CancelledError` or unexpected disconnections.
+  - *Fallback Safety:* If an event unblocks without a recorded decision, `wait_for_approval` returns `"reject"`.
 - **Protocol Method Mapping**:
   - `info(msg)`, `warn(msg)`, `error(msg)` $\to$ `{"type": "notice", "text": msg, "level": ...}`
   - `clear_timeline()` $\to$ `{"type": "clear_timeline"}`
@@ -142,7 +146,10 @@ Coordinates HTTP REST endpoints, WebSocket connections, Kokoro TTS pipelines, an
 
 Accepts connections with optional `?session_id=` query parameter:
 
-1. **Handshake**: Initializes a [`WebSession`](web/session.py) and emits a `session_init` payload containing the session ID, active model, active backend, command list, memory metrics, tools, skills, and disabled capability lists.
+1. **Handshake & CSWSH Defense**:
+   - Validates client `Origin` header against local hostnames (`localhost`, `127.0.0.1`, `::1`, `testserver`) and configured `citrine_config.web.allowed_origins`.
+   - Rejects unauthorized cross-origin requests immediately with WebSocket close code 1008 (Policy Violation) to eliminate Cross-Site WebSocket Hijacking (CSWSH) vectors.
+   - Accepts authorized sockets, initializes a [`WebSession`](web/session.py), and emits a `session_init` payload containing the session ID, active model, active backend, command list, memory metrics, tools, skills, and disabled capability lists.
 2. **Concurrent Workers**:
    - `_drainer`: Background task that continuously awaits `session.bridge.drain()` and forwards JSON frames to the browser. Flushes remaining events via `drain_nowait()` on cancellation.
    - `_reader`: Message loop listening for incoming client frames (`user_message`, `command`, `abort`, `rollback_turn`, `select_model`, `toggle_tool`, `toggle_all_tools`, `toggle_skill`, `toggle_all_skills`, `approval_response`).

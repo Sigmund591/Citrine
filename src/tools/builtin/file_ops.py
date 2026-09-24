@@ -115,7 +115,12 @@ async def read_file(
             )
         try:
             resolved = get_executor().resolve_file(path)
-        except FileNotFoundError as e:
+            if _is_system_prompt(resolved):
+                return (
+                    "[SYSTEM NOTICE] <error>File content is already injected into the system prompt. "
+                    "Redundant read aborted.</error>"
+                )
+        except (FileNotFoundError, ValueError) as e:
             return str(e)
         try:
             text = resolved.read_text(encoding="utf-8", errors="replace")
@@ -177,6 +182,11 @@ async def write_file(
         return READ_ONLY_ERROR
     try:
         resolved = get_executor().resolve_for_write(path)
+        if _is_system_prompt(resolved):
+            return (
+                "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed "
+                "by the framework. Manual edits aborted.</error>"
+            )
         if _is_read_only(resolved):
             return READ_ONLY_ERROR
         is_new = not resolved.exists()
@@ -249,6 +259,11 @@ async def multi_edit(
     try:
         resolved = get_executor().resolve_file(path)
         get_executor().resolve_for_write(path)
+        if _is_system_prompt(resolved):
+            return (
+                "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed "
+                "by the framework. Manual edits aborted.</error>"
+            )
         if _is_read_only(resolved):
             return READ_ONLY_ERROR
     except (FileNotFoundError, ValueError) as e:
@@ -355,7 +370,13 @@ def preview_file_operation(tool_name: str, args: dict) -> tuple[str | None, str 
     if tool_name == "write_file":
         new_content = args.get("content", "")
         try:
-            resolved = executor._resolve_path(path)
+            resolved = executor.resolve_for_write(path)
+            if _is_system_prompt(resolved):
+                return (
+                    None,
+                    "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is "
+                    "managed by the framework. Manual edits aborted.</error>",
+                )
             if _is_read_only(resolved):
                 return None, READ_ONLY_ERROR
         except Exception as e:
@@ -389,6 +410,13 @@ def preview_file_operation(tool_name: str, args: dict) -> tuple[str | None, str 
 
         try:
             resolved = executor.resolve_file(path)
+            executor.resolve_for_write(path)
+            if _is_system_prompt(resolved):
+                return (
+                    None,
+                    "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is "
+                    "managed by the framework. Manual edits aborted.</error>",
+                )
             if _is_read_only(resolved):
                 return None, READ_ONLY_ERROR
         except Exception as e:

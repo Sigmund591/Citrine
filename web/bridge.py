@@ -5,7 +5,10 @@
 #
 
 import asyncio
-from typing import Optional, List
+import logging
+from typing import List, Optional
+
+logger = logging.getLogger("citrine.web.bridge")
 
 
 
@@ -205,17 +208,28 @@ class WebUIBridge:
         """Block until the user approves or rejects."""
         event = self._pending_approvals.get(tool_call_id)
         if not event:
-            return "approve"
+            return "reject"
         try:
             await event.wait()
-            return self._approval_decisions.get(tool_call_id, "approve")
+            return self._approval_decisions.get(tool_call_id, "reject")
         finally:
             self._pending_approvals.pop(tool_call_id, None)
             self._approval_decisions.pop(tool_call_id, None)
 
-    def resolve_approval(self, tool_call_id: str, decision: str = "approve") -> None:
+    def resolve_approval(self, tool_call_id: str, decision: str = "reject") -> bool:
         """Resolve a pending approval request with 'approve' or 'reject'."""
-        self._approval_decisions[tool_call_id] = decision
         event = self._pending_approvals.get(tool_call_id)
-        if event:
-            event.set()
+        if not event:
+            logger.warning(
+                "Attempted to resolve approval for non-pending tool_call_id: %s",
+                tool_call_id,
+            )
+            return False
+
+        norm_decision = decision.strip().lower() if isinstance(decision, str) else ""
+        if norm_decision != "approve":
+            norm_decision = "reject"
+
+        self._approval_decisions[tool_call_id] = norm_decision
+        event.set()
+        return True

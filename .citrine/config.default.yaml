@@ -71,6 +71,7 @@ agent:
   gap_annotation_threshold_seconds: 900     # Idle wall-clock gap before the environment anchor gains a "time_since_last_activity" phrase (models can't perceive tokenless idle gaps; arXiv:2506.05790). 0 disables.
   block_python_network: true                # When true, blocks network/internet access for the run_python_snippet tool.
   gate_file_edits: true                     # When true, requires user approval with diff review for write_file and multi_edit before writing to disk.
+  gate_mcp_tools: true                      # When true, requires user approval before executing any tool provided by an external MCP server.
   timezone: local                           # Timezone for timestamps shown to the agent. "local" = system clock, or use IANA names like "America/New_York", "UTC", "Europe/London".
 
 # Citrine's murmurs: ambient idle thoughts.
@@ -117,6 +118,10 @@ workspace:
 ui:
   theme: "tokyo-night"                      # Active UI color scheme: tokyo-night, rubedo, albedo, nigredo, emerald-tablet, catppuccin-mocha, nord, dracula, gruvbox-dark, rose-pine, one-dark
   max_recent_tools: 8                       # Max tool calls shown in the sidebar panel history.
+
+# Web server settings
+web:
+  allowed_origins: []                       # Additional allowed Origin headers for WebSocket connections (localhost and 127.0.0.1 are always permitted).
 
 # MCP Server integration
 mcp:

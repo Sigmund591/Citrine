@@ -239,4 +239,4 @@ class TestApprovalGate:
     @pytest.mark.asyncio
     async def test_wait_for_approval_unknown_id(self, bridge: WebUIBridge):
         decision = await bridge.wait_for_approval("unknown_id")
-        assert decision == "approve"
+        assert decision == "reject"

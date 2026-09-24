@@ -231,6 +231,7 @@ Tuning knobs for the agent execution loop, streaming UI, and context management.
 | `timezone` | str | `"local"` | [turn_bootstrap.py](src/agents/turn_bootstrap.py) | Timezone format for timestamps shown to the agent (`local`, `utc`, or IANA name). |
 | `block_python_network` | bool | `true` | [sys_ops.py](src/tools/builtin/sys_ops.py) | Enable network sandboxing via `unshare -rn` for `run_python_snippet`. |
 | `gate_file_edits` | bool | `true` | [ReActAgent](src/agents/agent_loop.py) | Require interactive user approval with syntax-highlighted diff preview before executing `write_file` and `multi_edit`. |
+| `gate_mcp_tools` | bool | `true` | [ReActAgent](src/agents/agent_loop.py) | Require interactive user approval before executing any tool provided by an external MCP server. |
 
 ---
 
@@ -293,6 +294,14 @@ Murmurs are read from a separate file: `.citrine/murmurs.yaml`. The config secti
 
 ---
 
+### `web:` — Web Subsystem
+
+| Key | Type | Default | Consumer | Effect |
+| --- | --- | --- | --- | --- |
+| `allowed_origins` | list | `[]` | [server.py](web/server.py#L514) | Additional allowed `Origin` headers for WebSocket connections (`localhost`, `127.0.0.1`, `::1` are always allowed). Handshakes from other origins are closed with code 1008 (CSWSH defense). |
+
+---
+
 ### `ui:` — User Interface
 
 | Key | Type | Default | Consumer | Effect |
@@ -333,6 +342,8 @@ agent:
   stream_flush_ms: 150
   stream_telemetry_interval: 10
   block_python_network: true
+  gate_file_edits: true
+  gate_mcp_tools: true
 
 murmurs:
   enabled: true
@@ -356,6 +367,12 @@ tts:
 
 workspace:
   ignore_dirs: [.git, node_modules, .citrine, __pycache__, venv, .venv]
+
+web:
+  allowed_origins: []
+
+mcp:
+  servers: []
 
 ui:
   theme: "tokyo-night"

@@ -4,15 +4,18 @@
 # Primary: web_search, fetch_url.
 
 import asyncio
+import ipaddress
+import socket
 import threading
+import urllib.parse
+import urllib.request
 from typing import Annotated
 
 from pydantic import Field
 
+from src.core import config as citrine_config
 from src.tools.tool_executor import toolbox
 from src.utils import llm_utils
-from src.core import config as citrine_config
-
 
 
 async def _web_search(
@@ -45,19 +48,100 @@ async def _web_search(
 
 _trafilatura_lock = threading.Lock()
 
+
+def validate_url_safety(url: str) -> None:
+    """Validate that a URL is safe to fetch and not targeting internal/private services or metadata."""
+    import urllib.parse
+
+    parsed = urllib.parse.urlsplit(url)
+    scheme = parsed.scheme.lower()
+    if scheme not in ("http", "https"):
+        raise ValueError(f"Blocked scheme '{parsed.scheme}': only http and https are permitted.")
+
+    hostname = parsed.hostname
+    if not hostname:
+        raise ValueError("Invalid URL: missing host component.")
+
+    # Strip square brackets from IPv6 hostnames
+    clean_host = hostname.strip("[]").lower()
+
+    # Block well-known internal / metadata hostnames
+    blocked_hosts = {
+        "localhost",
+        "metadata.google.internal",
+        "instance-data",
+        "metadata",
+    }
+    if clean_host in blocked_hosts or any(
+        clean_host.endswith(suffix)
+        for suffix in (".localhost", ".local", ".internal", ".arpa")
+    ):
+        raise ValueError(f"Refusing to fetch private/internal host: {hostname}")
+
+    # Check if host is direct IP literal or resolves to IP
+    try:
+        resolved_ips = []
+        try:
+            ip = ipaddress.ip_address(clean_host)
+            resolved_ips.append(ip)
+        except ValueError:
+            # Host is a domain name — resolve it
+            addr_info = socket.getaddrinfo(hostname, None, proto=socket.IPPROTO_TCP)
+            for item in addr_info:
+                sockaddr = item[4]
+                ip_str = sockaddr[0]
+                try:
+                    resolved_ips.append(ipaddress.ip_address(ip_str))
+                except ValueError:
+                    pass
+
+        if not resolved_ips:
+            raise ValueError(f"Could not resolve host: {hostname}")
+
+        for ip in resolved_ips:
+            if (
+                ip.is_loopback
+                or ip.is_private
+                or ip.is_link_local
+                or ip.is_multicast
+                or ip.is_reserved
+                or ip.is_unspecified
+                or str(ip) in ("169.254.169.254", "fd00:ec2::254")
+            ):
+                raise ValueError(
+                    f"Refusing to fetch URL resolving to private/internal IP address ({ip}): {url}"
+                )
+    except socket.gaierror as e:
+        raise ValueError(f"Failed to resolve host '{hostname}': {e}") from e
+
+
+class SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Intercept and validate all HTTP redirects to prevent SSRF bypass via redirects."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        validate_url_safety(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def _fetch_url(
     url: str,
 ) -> str:
-    import urllib.request
     import urllib.error
+    import urllib.request
 
     try:
+        validate_url_safety(url)
+    except ValueError as e:
+        return f"[ERROR] Blocked unsafe URL: {e}"
+
+    try:
+        opener = urllib.request.build_opener(SafeRedirectHandler)
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         timeout = 60
 
         MAX_FETCH_BYTES = 5_000_000
 
-        with urllib.request.urlopen(req, timeout=timeout) as response:
+        with opener.open(req, timeout=timeout) as response:
             ctype = response.headers.get("Content-Type", "").lower()
             if any(
                 t in ctype
@@ -78,8 +162,9 @@ def _fetch_url(
             html = raw.decode("utf-8", errors="replace")
 
         try:
-            import trafilatura
             import concurrent.futures
+
+            import trafilatura
 
             def _run_trafilatura():
                 with _trafilatura_lock:

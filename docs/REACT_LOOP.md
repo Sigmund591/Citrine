@@ -153,6 +153,7 @@ Then `SessionLog.to_request()` builds a fresh request payload from durable `Turn
    - **Phase 2: Drop oldest messages & build `<evicted_history>` ledger**:
      - If still over budget after Phase 1, drops messages oldest-first from the front.
      - Always preserves two pinned anchors: the system message (index 0) and the original user goal (first user message).
+     - *Atomic Tool/Assistant Group Eviction Invariant*: To strictly maintain OpenAI wire protocol rules (where every `tool_call` declared on an assistant message must have a corresponding `role: "tool"` response), dropping an assistant message with `tool_calls` automatically evicts all of its child `tool` messages atomically. Conversely, if a `tool` message is selected for eviction, its parent assistant message and all sibling `tool` messages are evicted together as an indivisible unit. This prevents orphaned tool responses or dangling call IDs from triggering 400 Bad Request errors.
      - Returns 1-line eviction summaries (`_eviction_summary`) for dropped messages (e.g. `[Assistant called: read_file, grep]`, `[User: "inspect logs"]`).
      - `to_request()` injects up to 15 of these summaries inside `<system_notice><evicted_history>...</evicted_history></system_notice>` right after the system message, allowing the model to retain awareness of evicted discussion.
 4. **Metadata Stamping**: Wraps tool content in `<tool_result>` tags and prepends `<execution_metrics elapsed_ms="..." turn="..." />` if elapsed time or turn numbers exist.
@@ -241,12 +242,13 @@ When tool calls are returned and the hard budget is not blown:
    - **Approval Gate (Human-in-the-Loop)**: Checked via `_is_gated_tool(tool_name)`:
      - Shell & script execution: `_GATED_TOOLS: frozenset({"run_bash_command", "run_python_snippet"})`.
      - File edit operations: `_FILE_EDIT_TOOLS: frozenset({"multi_edit", "write_file"})`, active when `agent.gate_file_edits` is `true` (default).
+     - External MCP tools: active when `agent.gate_mcp_tools` is `true` (default).
      - If gated, execution suspends pending explicit user confirmation via the `AgentUIBridge` protocol:
        1. Uses pre-parsed arguments dict (`args`).
        2. For file edit tools, calls `file_ops.preview_file_operation(tool_name, args)` to generate a simulated unified diff (`diff_preview`) or simulation error before touching disk.
        3. Calls `self.ui.request_tool_approval(call_id, tool_name, target, args, diff=diff_preview)` to surface the interactive approval card and sets status to `"Awaiting approval: <tool_name>"`.
        4. `await self.ui.wait_for_approval(call_id)` asynchronously blocks the loop until the user responds.
-       5. On **reject**: streams `[TOOL SKIPPED] User rejected execution.` to terminal, marks tool call status as `"error"`, emits telemetry with `status="rejected"`, and records the skipped stub in `session_log` (preserving the OpenAI tool-call/tool-response pairing invariant without executing the tool).
+       5. On **reject**: streams `[TOOL SKIPPED] User rejected execution.` to terminal, marks tool call status as `"error"`, emits telemetry with `status="rejected"`, and records the skipped stub in `session_log` (preserving the OpenAI tool-call/tool-response pairing invariant without executing the tool). The gate enforces fail-secure semantics: any decision other than `"approve"` is treated as a rejection.
        6. On **approve**: resets status to `"Executing <tool_name>"` and resumes execution into `tool_registry.dispatch()`.
      - *Bridge Behavior*: The TUI adapter (`UIBridgeMixin`) auto-approves all gates, whereas the Web adapter (`WebUIBridge`) blocks on an `asyncio.Event` until a client WebSocket message (`approval_response`) resolves it.
      - *Web UI Integration*: The frontend unifies the approval review and tool execution terminal into a single, cohesive card per tool call with dynamic status indicators (`⚡ Pending`, `⚙ Running`, `✓ Approved/Success`, `✗ Rejected/Error`), diff metrics (`+N -M`), and expandable drawer tabs (Diff & Output).

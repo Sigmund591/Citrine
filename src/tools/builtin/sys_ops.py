@@ -5,12 +5,15 @@
 
 import ast
 import asyncio
+import logging
 import os
 import sys
 import tempfile
 from typing import Annotated
 
 from pydantic import Field
+
+logger = logging.getLogger("citrine.tools.sys_ops")
 
 from src.core import config as citrine_config
 from src.tools.subprocess_utils import run_async_subprocess
@@ -135,6 +138,8 @@ SENSITIVE_ENV_PATTERNS = (
     "COOKIE",
     "DSN",
     "WEBHOOK",
+    "ENDPOINT",
+    "CONNECTION",
 )
 
 
@@ -146,6 +151,8 @@ def _is_sensitive_env_key(key: str) -> bool:
         return True
     parts = upper.split("_")
     if "PAT" in parts or (upper.startswith("PAT") and not upper.startswith("PATH")):
+        return True
+    if "URL" in parts or "URI" in parts:
         return True
     return False
 
@@ -201,6 +208,11 @@ async def run_python_snippet(
             if citrine_config.get("agent.block_python_network", True):
                 if await is_unshare_supported():
                     cmd = ["unshare", "-rn"] + cmd
+                else:
+                    logger.warning(
+                        "agent.block_python_network is enabled, but 'unshare' is not supported "
+                        "on this platform. Python snippet running without network isolation."
+                    )
 
             returncode, stdout, stderr = await run_async_subprocess(
                 cmd,
@@ -262,6 +274,11 @@ async def run_bash_command(
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
 
     import re
+    # NOTE ON COMMAND FILTERING:
+    # This regex blocklist is an advisory soft guard designed to catch accidental model slips
+    # (such as unintended rm -rf or modifying repository venvs/prompts).
+    # It is NOT an adversarial security sandbox, as shell syntax trivially allows syntactic
+    # obfuscation. The true containment boundary for bash commands is the Human-in-the-Loop (HITL) approval gate.
     forbidden_patterns = [
         r"\brm\s+-[a-zA-Z]*f[a-zA-Z]*\b",
         r"\brm\b.*\.git\b",

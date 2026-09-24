@@ -10,8 +10,7 @@
 #   - load_skill tool gets a different stub
 #   - Token monotonicity
 
-from src.agents.history import manage_context_budget, estimate_tokens
-
+from src.agents.history import estimate_tokens, manage_context_budget
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -357,4 +356,61 @@ def test_no_eviction_when_under_budget():
     messages = [system_msg(), user_msg(), asst_msg()]
     evicted = manage_context_budget(messages, context_window=128_000)
     assert evicted == []
+
+
+def test_phase2_drops_assistant_and_tools_atomically():
+    """Phase 2 must drop assistant messages with tool calls together with their child tool responses."""
+    messages = [
+        {"role": "system", "content": "You are Citrine."},
+        {"role": "user", "content": "Hello"},
+        {
+            "role": "assistant",
+            "content": "Large assistant thought " + "Z" * 8000,
+            "tool_calls": [
+                {"id": "call_1", "function": {"name": "read_file"}},
+                {"id": "call_2", "function": {"name": "read_file"}},
+            ],
+        },
+        {"role": "tool", "tool_call_id": "call_1", "name": "read_file", "content": "result 1"},
+        {"role": "tool", "tool_call_id": "call_2", "name": "read_file", "content": "result 2"},
+        {"role": "assistant", "content": "I finished the task."},
+        {"role": "user", "content": "Next question: " + "X" * 16000},
+        {"role": "assistant", "content": "Answer: " + "Y" * 16000},
+    ]
+
+    total = sum(estimate_tokens(m) for m in messages)
+    budget = total - 500
+    context_window = budget + 1500
+
+    manage_context_budget(messages, context_window=context_window)
+
+    # Invariant: No orphaned tool messages without their parent assistant message
+    remaining_tool_ids = {
+        str(m.get("tool_call_id"))
+        for m in messages
+        if isinstance(m, dict) and m.get("role") == "tool" and m.get("tool_call_id")
+    }
+    remaining_assistant_calls = set()
+    for m in messages:
+        if isinstance(m, dict) and m.get("role") == "assistant":
+            tool_calls = m.get("tool_calls")
+            if isinstance(tool_calls, list):
+                for tc in tool_calls:
+                    if isinstance(tc, dict):
+                        call_id = tc.get("id")
+                        if isinstance(call_id, str):
+                            remaining_assistant_calls.add(call_id)
+
+    # Every remaining tool message must have a corresponding assistant tool_call
+    assert remaining_tool_ids.issubset(remaining_assistant_calls)
+    # The evicted assistant and its tools should not be present
+    assert "call_1" not in remaining_tool_ids
+    assert "call_2" not in remaining_tool_ids
+    assert [m.get("role") for m in messages if isinstance(m, dict)] == [
+        "system",
+        "user",
+        "assistant",
+        "user",
+        "assistant",
+    ]
 

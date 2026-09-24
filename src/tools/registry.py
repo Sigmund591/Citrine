@@ -12,8 +12,8 @@ from typing import TYPE_CHECKING, Any, Callable
 
 from pydantic import create_model
 
-from src.tools.tool_allowlist import DEFAULT_UNLOCKED_TOOLS
 from src.core.workspace_manifest import ToolPolicy
+from src.tools.tool_allowlist import DEFAULT_UNLOCKED_TOOLS
 
 if TYPE_CHECKING:
     from src.tools.providers.mcp_provider import MCPProvider
@@ -125,6 +125,7 @@ class ToolRegistry:
         mcp_servers: list[dict] = []
         if workspace_root is not None:
             from pathlib import Path as _Path
+
             from src.core import workspace_manifest
 
             manifest = workspace_manifest.load(_Path(workspace_root))
@@ -332,6 +333,10 @@ class ToolRegistry:
 
         return f"[ERROR] Unknown tool: {name}"
 
+    def is_mcp_tool(self, name: str) -> bool:
+        """Return True if the specified tool name is provided by any registered MCP provider."""
+        return any(name in provider.tool_names for provider in self._mcp_providers)
+
     def discover_builtin_tools(self) -> None:
         discover_builtin_tools()
 
@@ -346,6 +351,7 @@ def discover_builtin_tools() -> None:
     """Dynamically imports everything in src/tools/builtin/"""
     import importlib
     import pkgutil
+
     import src.tools.builtin
 
     for _, module_name, _ in pkgutil.iter_modules(getattr(src.tools.builtin, "__path__", [])):

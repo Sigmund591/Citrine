@@ -96,19 +96,22 @@ async def test_run_python_snippet_network_allowed_by_config():
 async def test_run_python_snippet_unshare_not_supported():
     with patch("src.tools.builtin.sys_ops.is_unshare_supported", return_value=False), \
          patch("src.tools.builtin.sys_ops.citrine_config.get", return_value=True), \
+         patch("src.tools.builtin.sys_ops.logger.warning") as mock_warn, \
          patch("src.tools.builtin.sys_ops.run_async_subprocess") as mock_run:
-        
+
         mock_run.return_value = (0, "success", "")
-        
+
         code = "print('hello')"
         _ = await run_python_snippet(code)
-        
-        # Verify run_async_subprocess was called without unshare prefix
+
+        # Verify run_async_subprocess was called without unshare prefix and warning logged
         assert mock_run.call_count == 1
         args, kwargs = mock_run.call_args
         cmd = args[0]
         assert cmd[0] != "unshare"
         assert "python" in cmd[0]
+        assert mock_warn.call_count == 1
+        assert "without network isolation" in mock_warn.call_args[0][0]
 
 
 def test_get_sanitized_env_strips_sensitive_keys(monkeypatch):
@@ -119,6 +122,11 @@ def test_get_sanitized_env_strips_sensitive_keys(monkeypatch):
     monkeypatch.setenv("GITHUB_TOKEN", "ghp_secret789")
     monkeypatch.setenv("DATABASE_PASSWORD", "secret_pass")
     monkeypatch.setenv("CUSTOM_BEARER", "bearer_token")
+    monkeypatch.setenv("DATABASE_URL", "postgres://user:pass@host/db")
+    monkeypatch.setenv("REDIS_URL", "redis://:secret@cache:6379/0")
+    monkeypatch.setenv("POSTGRES_CONNECTION_STRING", "Server=db;Password=sec;")
+    monkeypatch.setenv("AWS_ENDPOINT", "https://s3.amazonaws.com?key=123")
+    monkeypatch.setenv("CURL_CA_BUNDLE", "/etc/ssl/certs/ca-certificates.crt")
     monkeypatch.setenv("PATH", "/usr/bin:/bin")
     monkeypatch.setenv("USER", "testuser")
 
@@ -129,6 +137,11 @@ def test_get_sanitized_env_strips_sensitive_keys(monkeypatch):
     assert "GITHUB_TOKEN" not in clean
     assert "DATABASE_PASSWORD" not in clean
     assert "CUSTOM_BEARER" not in clean
+    assert "DATABASE_URL" not in clean
+    assert "REDIS_URL" not in clean
+    assert "POSTGRES_CONNECTION_STRING" not in clean
+    assert "AWS_ENDPOINT" not in clean
+    assert clean["CURL_CA_BUNDLE"] == "/etc/ssl/certs/ca-certificates.crt"
     assert clean["PATH"] == "/usr/bin:/bin"
     assert clean["USER"] == "testuser"
 

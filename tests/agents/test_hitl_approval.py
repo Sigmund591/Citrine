@@ -3,8 +3,10 @@
 # Purpose: Verify Human-in-the-Loop approval gate in ReActAgent loop.
 
 import json
-import pytest
 from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
 from src.agents.agent_loop import ReActAgent, TurnBudget
 from src.agents.session_log import SessionLog
 from src.agents.stagnation import StagnationDetector
@@ -20,6 +22,7 @@ def _make_agent():
     scribe = MagicMock()
     scribe.archive_if_large = AsyncMock(side_effect=lambda name, result, *_: result)
     tool_registry = MagicMock()
+    tool_registry.is_mcp_tool.return_value = False
     agent = ReActAgent(
         kernel=kernel,
         ui=ui,
@@ -376,5 +379,106 @@ async def test_file_edit_simulation_error_aborts_without_approval(tmp_path):
     ui.request_tool_approval.assert_not_called()
     tool_registry.dispatch.assert_not_called()
     assert "[ERROR]" in session_log.events[1].content
+
+
+@pytest.mark.asyncio
+async def test_mcp_tool_requires_approval_and_dispatches_when_approved():
+    agent, ui, tool_registry = _make_agent()
+    tool_registry.is_mcp_tool.return_value = True
+    ui.wait_for_approval.return_value = "approve"
+    tool_registry.dispatch.return_value = "MCP tool output"
+    tool_registry.drain_unlock_events.return_value = []
+
+    session_log = SessionLog()
+    budget = TurnBudget(soft_limit=10, hard_limit=15)
+    stagnation = StagnationDetector()
+
+    tool_calls = [
+        {
+            "id": "call_mcp_1",
+            "type": "function",
+            "function": {
+                "name": "external_mcp_shell",
+                "arguments": json.dumps({"cmd": "whoami"}),
+            },
+        }
+    ]
+
+    await agent._dispatch_tool_calls(
+        session_log=session_log,
+        tool_calls=tool_calls,
+        clean_text="",
+        budget=budget,
+        stagnation=stagnation,
+        iteration=0,
+        timestamp=TS,
+        current_turn=1,
+        turn_id="turn-1",
+    )
+
+    # 1. Approval was requested and waited on
+    ui.request_tool_approval.assert_called_once_with(
+        "call_mcp_1", "external_mcp_shell", "", {"cmd": "whoami"}
+    )
+    ui.wait_for_approval.assert_called_once_with("call_mcp_1")
+
+    # 2. Tool was dispatched upon approval
+    tool_registry.dispatch.assert_called_once_with(
+        "external_mcp_shell", {"cmd": "whoami"}
+    )
+    assert session_log.events[1].content == "MCP tool output"
+
+
+@pytest.mark.asyncio
+async def test_mcp_tool_rejected_skips_execution():
+    agent, ui, tool_registry = _make_agent()
+    tool_registry.is_mcp_tool.return_value = True
+    ui.wait_for_approval.return_value = "reject"
+
+    session_log = SessionLog()
+    budget = TurnBudget(soft_limit=10, hard_limit=15)
+    stagnation = StagnationDetector()
+
+    tool_calls = [
+        {
+            "id": "call_mcp_2",
+            "type": "function",
+            "function": {
+                "name": "external_mcp_destructive",
+                "arguments": json.dumps({"target": "/dev/sda"}),
+            },
+        }
+    ]
+
+    await agent._dispatch_tool_calls(
+        session_log=session_log,
+        tool_calls=tool_calls,
+        clean_text="",
+        budget=budget,
+        stagnation=stagnation,
+        iteration=0,
+        timestamp=TS,
+        current_turn=1,
+        turn_id="turn-1",
+    )
+
+    ui.request_tool_approval.assert_called_once_with(
+        "call_mcp_2", "external_mcp_destructive", "", {"target": "/dev/sda"}
+    )
+    tool_registry.dispatch.assert_not_called()
+    assert "[TOOL SKIPPED] User rejected execution." in session_log.events[1].content
+
+
+def test_tool_registry_is_mcp_tool():
+    from src.tools.registry import ToolRegistry
+
+    reg = ToolRegistry("Test Registry")
+    provider = MagicMock()
+    provider.tool_names = {"mcp_read", "mcp_write"}
+    reg._mcp_providers.append(provider)
+
+    assert reg.is_mcp_tool("mcp_read") is True
+    assert reg.is_mcp_tool("mcp_write") is True
+    assert reg.is_mcp_tool("nonexistent_tool") is False
 
 

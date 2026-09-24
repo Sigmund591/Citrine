@@ -466,6 +466,10 @@ class ReActAgent:
             return True
         if tool_name in self._FILE_EDIT_TOOLS:
             return bool(config.get("agent.gate_file_edits", True))
+        if bool(config.get("agent.gate_mcp_tools", True)):
+            is_mcp = getattr(self.tool_registry, "is_mcp_tool", None)
+            if callable(is_mcp) and is_mcp(tool_name) is True:
+                return True
         return False
 
     def _get_working_memory_path(self) -> Optional[Path]:
@@ -905,7 +909,7 @@ class ReActAgent:
 
             decision = await self.ui.wait_for_approval(call_id)
 
-            if decision == "reject":
+            if decision != "approve":
                 reject_msg = "[TOOL SKIPPED] User rejected execution."
                 self.ui.stream_to_terminal(call_id, reject_msg)
                 self.ui.print_tool_call(tool_name, target, "error", tool_call_id=call_id)

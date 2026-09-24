@@ -172,13 +172,42 @@ def manage_context_budget(
     i = 0
     while total > budget and i < len(messages):
         if i not in pinned:
-            removed = messages.pop(i)
-            total -= estimate_tokens(removed)
-            summary = _eviction_summary(removed)
-            if summary:
-                evicted.append(summary)
-            # Adjust pinned indices for removed element
-            pinned = {p - 1 if p > i else p for p in pinned}
+            m = messages[i]
+            # When dropping an assistant message with tool calls, atomically evict
+            # all corresponding tool responses to preserve OpenAI wire protocol invariants.
+            if m.get("role") == "assistant" and m.get("tool_calls"):
+                tc_ids = {
+                    tc.get("id")
+                    for tc in m.get("tool_calls", [])
+                    if isinstance(tc, dict) and tc.get("id")
+                }
+                group = [m]
+                j = i + 1
+                while j < len(messages) and messages[j].get("role") == "tool":
+                    tool_id = messages[j].get("tool_call_id")
+                    if not tc_ids or tool_id in tc_ids:
+                        group.append(messages[j])
+                        j += 1
+                    else:
+                        break
+
+                del messages[i : i + len(group)]
+                for removed in group:
+                    total -= estimate_tokens(removed)
+                    summary = _eviction_summary(removed)
+                    if summary:
+                        evicted.append(summary)
+
+                num_removed = len(group)
+                pinned = {p - num_removed if p > i else p for p in pinned}
+            else:
+                removed = messages.pop(i)
+                total -= estimate_tokens(removed)
+                summary = _eviction_summary(removed)
+                if summary:
+                    evicted.append(summary)
+                # Adjust pinned indices for removed element
+                pinned = {p - 1 if p > i else p for p in pinned}
         else:
             i += 1
 

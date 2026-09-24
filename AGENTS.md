@@ -125,7 +125,7 @@ These rules codify anti-patterns that were identified and resolved. Do not reint
 ### Context Management
 
 - **One function, two phases:** Context window management is handled by `history.manage_context_budget()`. Maintain all context window management strictly within this existing two-phase function (hollow old tool results $\to$ drop oldest messages). If the logic needs to change, modify this existing function.
-- **Maintain tool invariants:** The OpenAI-compatible API requires every `tool_call` in an assistant message to have a matching `tool` response. Phase 1 hollows content, Phase 2 drops messages — but both preserve this invariant. When dropping messages, you must remove tool messages together with their parent assistant message.
+- **Maintain tool invariants & atomic group eviction:** The OpenAI-compatible API requires every `tool_call` in an assistant message to have a matching `tool` response. Phase 1 hollows content, Phase 2 drops messages — but both preserve this invariant. In Phase 2, dropping an assistant message with `tool_calls` must atomically drop all of its child `tool` messages; conversely, dropping a `tool` message must evict its parent assistant and all sibling tool messages together as an indivisible unit to prevent orphaned tool responses or dangling call IDs from triggering 400 Bad Request errors.
 
 ### XML Boundaries
 
@@ -156,7 +156,9 @@ Keep modules cohesive: one clear purpose per file, stated in its one-line `# Pur
 ### Tool Sandboxing & Paths
 
 - **File System Operations:** Do not manually sanitize paths (e.g., stripping bash escapes or converting to relative). `read_file`, `write_file`, and `ToolExecutor` automatically handle bash-escaped spaces (`\`), convert absolute paths into workspace-relative paths, and strip redundant workspace folder names. Do not hallucinate nested workspace folders.
-- **Read-Only System Rules:** Agents must never overwrite or mutate [`AGENTS.md`](AGENTS.md). File operation tools strictly enforce read-only access on project rules.
+- **Read-Only System Rules & Symlink Canonicalization:** Agents must never overwrite or mutate [`AGENTS.md`](AGENTS.md). File operation tools strictly enforce read-only access on project rules. All path guards (`_is_read_only`, `_is_system_prompt`) resolve symlink targets (`Path.resolve()`) to evaluate their physical targets, preventing symlink aliasing bypasses. Out-of-workspace escapes strictly raise `ValueError` path traversal rejections.
+- **Outbound Web & SSRF Protection:** Network tools (`read_urls`) strictly enforce an HTTP/HTTPS scheme allowlist, resolve DNS before connecting to block loopback (`127.0.0.0/8`, `::1`), private RFC1918, link-local, and cloud metadata (`169.254.169.254`, `metadata.google.internal`), and validate every redirect hop via `SafeRedirectHandler`.
+- **Sensitive Environment Scrubbing:** Child execution environments (`get_sanitized_env()`) strip variables matching `TOKEN`, `KEY`, `SECRET`, `PASSWORD`, `AUTH`, `URL`, `URI`, `ENDPOINT`, `CONNECTION` (while preserving TLS trust chains like `CURL_CA_BUNDLE`).
 
 ### Audio & Daemon Isolation
 
@@ -165,12 +167,14 @@ Keep modules cohesive: one clear purpose per file, stated in its one-line `# Pur
 ### Web Subsystem Discipline
 
 - **Preserve the AgentUIBridge Protocol:** [`web/`](web/) lives at the workspace root outside `src/` to respect `import-linter` architecture boundaries. It integrates with Citrine exclusively via `WebUIBridge(AgentUIBridge)` and `WebSession`. Never import internal Textual TUI widgets into `web/` or mutate agent state directly outside the bridge abstraction.
+- **CSWSH Defense:** The WebSocket `/ws` handshake must validate incoming `Origin` headers against `localhost`, `127.0.0.1`, `[::1]`, and `citrine_config.web.allowed_origins`, rejecting unauthorized origins immediately with close code `1008` (Policy Violation).
 
 ### Human-in-the-Loop Approval Gate
 
-- **Gated tools require explicit approval:** Tools in `ReActAgent._GATED_TOOLS` (`run_bash_command`, `run_python_snippet`) as well as `ReActAgent._FILE_EDIT_TOOLS` (`write_file`, `multi_edit`, when `config.agent.gate_file_edits` is enabled) suspend execution and surface an approval card via the `AgentUIBridge` protocol before dispatch. File edits generate a unified diff preview via `preview_file_operation()`. The TUI adapter auto-approves; the Web adapter blocks on an `asyncio.Event` until the frontend sends an `approval_response`.
+- **Gated tools require explicit approval:** Tools in `ReActAgent._GATED_TOOLS` (`run_bash_command`, `run_python_snippet`), `ReActAgent._FILE_EDIT_TOOLS` (`write_file`, `multi_edit`, when `config.agent.gate_file_edits` is enabled), and external MCP tools (when `config.agent.gate_mcp_tools` is enabled) suspend execution and surface an approval card via the `AgentUIBridge` protocol before dispatch. File edits generate a unified diff preview via `preview_file_operation()`. The TUI adapter auto-approves; the Web adapter blocks on an `asyncio.Event` until the frontend sends an `approval_response`.
 - **Unified Tool Card UI:** In the Web UI, approval cards are integrated directly into their respective `WorkGroup` / `ToolTerminal` blocks (`ToolBlock.approval`) rather than floating as detached standalone components.
 - **Preserve tool invariants on rejection:** When the user rejects a gated tool, a `[TOOL SKIPPED]` stub must be recorded as the tool result to maintain the OpenAI-compatible tool_call/tool response pairing. Never silently drop a rejected tool call.
+- **Fail-Secure Gate Semantics:** The agent loop requires affirmative approval (`decision == "approve"`), treating any unrecognized or missing decision string as a rejection. `WebUIBridge` rejects resolving unrequested `tool_call_id` keys (`ValueError`) to prevent race pre-seeding.
 - **Abort safety:** `wait_for_approval` must clean up `_pending_approvals` and `_approval_decisions` dicts in a `try/finally` block so that turn cancellation does not leak dangling entries.
 
 ### Workspace Indexing

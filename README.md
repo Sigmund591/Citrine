@@ -193,6 +193,7 @@ Tuning knobs for the agent execution loop, streaming UI, and context management.
 | `payload_token_threshold` | `int` | `2000` | Max tokens in user msg before Auto-Framing |
 | `block_python_network` | `bool` | `true` | Blocks network access for run_python_snippet |
 | `gate_file_edits` | `bool` | `true` | Prompt for user approval with unified diff preview before executing file writes (`write_file`, `multi_edit`) |
+| `gate_mcp_tools` | `bool` | `true` | Prompt for user approval before executing any tool provided by an external MCP server |
 
 ### `memory:` (Memory)
 

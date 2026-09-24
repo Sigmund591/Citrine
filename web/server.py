@@ -19,9 +19,9 @@ from dotenv import load_dotenv
 load_dotenv()
 
 import uvicorn  # noqa: E402
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException  # noqa: E402
-from fastapi.staticfiles import StaticFiles  # noqa: E402
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect  # noqa: E402
 from fastapi.responses import FileResponse, Response, StreamingResponse  # noqa: E402
+from fastapi.staticfiles import StaticFiles  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 
 try:
@@ -35,18 +35,18 @@ except ImportError:
     ConnectionClosed = WebSocketDisconnect
     InvalidState = WebSocketDisconnect
 
-from src.core.commands import COMMAND_REGISTRY  # noqa: E402
 from src.core import config as citrine_config  # noqa: E402
+from src.core.commands import COMMAND_REGISTRY  # noqa: E402
 from web.session import (  # noqa: E402
-    WebSession,
-    WORKSPACE_ROOT,
     CITRINE_INSTALL_DIR,
-    list_sessions,
-    load_session_history,
+    WORKSPACE_ROOT,
+    WebSession,
     delete_session,
-    get_system_info,
     get_memory_metrics,
     get_pulled_models,
+    get_system_info,
+    list_sessions,
+    load_session_history,
 )
 
 logger = logging.getLogger("citrine.web.server")
@@ -166,9 +166,10 @@ async def api_rollback_session(session_id: str, req: RollbackSessionRequest):
 
     # Offline session rollback
     try:
-        from src.core.checkpoint import checkpoint_mgr
-        from src.agents.session_log import SessionLog
         import shutil
+
+        from src.agents.session_log import SessionLog
+        from src.core.checkpoint import checkpoint_mgr
 
         reverted_files = checkpoint_mgr.rollback_to_checkpoint(
             WORKSPACE_ROOT, session_id, req.turn_number
@@ -503,6 +504,19 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
         Plus: {"type": "turn_complete"} when a turn finishes
               {"type": "error", "text": "..."} for protocol errors
     """
+    origin = ws.headers.get("origin")
+    if origin:
+        import urllib.parse
+
+        parsed = urllib.parse.urlsplit(origin)
+        hostname = (parsed.hostname or "").lower()
+        allowed_hosts = {"localhost", "127.0.0.1", "::1", "testserver"}
+        allowed_origins = set(citrine_config.get("web.allowed_origins", []))
+        if hostname not in allowed_hosts and origin not in allowed_origins:
+            logger.warning("Rejected WebSocket handshake from unauthorized origin: %s", origin)
+            await ws.close(code=1008)
+            return
+
     await ws.accept()
     logger.info("WebSocket connected (session_id=%s)", session_id or "<new>")
 
@@ -611,7 +625,7 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
 
             elif msg_type == "approval_response":
                 tool_call_id = data.get("tool_call_id", "")
-                decision = data.get("decision", "approve")
+                decision = data.get("decision", "reject")
                 session.bridge.resolve_approval(tool_call_id, decision)
 
             elif msg_type == "abort":
