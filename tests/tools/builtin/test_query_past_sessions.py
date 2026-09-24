@@ -153,3 +153,99 @@ async def test_search_past_sessions_uninitialized_index_notice(tmp_path):
         assert "[SYSTEM NOTICE] Search index not yet built." in res
 
 
+@pytest.mark.asyncio
+async def test_search_and_read_roundtrip_by_session_and_turn(tmp_path):
+    """Verify search returns session_id, and read_past_session works with session_id or turn_id."""
+    from src.memory.database import DatabaseManager
+
+    executor = _make_executor(tmp_path)
+    session_id = "20260920_100000"
+    turn_id = "turn-uuid-abc-999"
+
+    # Setup session on disk
+    turns_dir = tmp_path / ".citrine" / "sessions" / session_id / "turns" / f"turn_2026-09-20_100000_{turn_id}"
+    turns_dir.mkdir(parents=True, exist_ok=True)
+    (turns_dir / "turn.md").write_text("# Turn Header\nUser: We investigated the connection pool deadlock.", encoding="utf-8")
+
+    db = DatabaseManager(tmp_path)
+    async with db.session() as conn:
+        await conn.execute(
+            "INSERT INTO turns_fts (session_id, turn_id, timestamp, user_goal, chat_history) VALUES (?, ?, ?, ?, ?)",
+            (session_id, turn_id, "2026-09-20T10:00:00", "Investigate connection pool", "connection pool deadlock"),
+        )
+        await conn.commit()
+
+    with patch("src.tools.builtin.memory_ops.get_executor", return_value=executor):
+        # 1. Search returns both session and turn
+        search_res = await search_past_sessions(query="deadlock")
+        assert f"Session {session_id} | Turn {turn_id}" in search_res
+
+        # 2. Read by session_id
+        read_by_sess = await read_past_session(session_id=session_id)
+        assert f"Previous Session: {session_id}" in read_by_sess
+        assert "We investigated the connection pool deadlock." in read_by_sess
+
+        # 3. Read directly by turn_id (fallback resolution)
+        read_by_turn = await read_past_session(session_id=turn_id)
+        assert f"Previous Session: {session_id}" in read_by_turn
+        assert "We investigated the connection pool deadlock." in read_by_turn
+
+
+@pytest.mark.asyncio
+async def test_search_past_sessions_empty_database_returns_notice(tmp_path):
+    """Verify an empty database (0 records) returns the unbuilt index notice without mocking schema."""
+    executor = _make_executor(tmp_path)
+    with patch("src.tools.builtin.memory_ops.get_executor", return_value=executor):
+        res = await search_past_sessions(query="anything")
+        assert "[SYSTEM NOTICE] Search index not yet built." in res
+
+
+@pytest.mark.asyncio
+async def test_search_past_sessions_null_byte_query(tmp_path):
+    """Verify search handles strings with null bytes without crashing."""
+    from src.memory.database import DatabaseManager
+
+    executor = _make_executor(tmp_path)
+    db = DatabaseManager(tmp_path)
+    async with db.session() as conn:
+        await conn.execute(
+            "INSERT INTO turns_fts (session_id, turn_id, timestamp, user_goal, chat_history) VALUES (?, ?, ?, ?, ?)",
+            ("sess1", "turn1", "2026-09-20T10:00:00", "goal", "binary data stream"),
+        )
+        await conn.commit()
+
+    with patch("src.tools.builtin.memory_ops.get_executor", return_value=executor):
+        res = await search_past_sessions(query="binary\x00data")
+        assert "SESSION SEARCH RESULTS FOR: 'binary\x00data'" in res
+        assert "Turn turn1" in res
+
+
+@pytest.mark.asyncio
+async def test_turn_chronological_ordering_within_same_minute(tmp_path):
+    """Verify turns created within the same minute are sorted chronologically by mtime, not by random UUID."""
+    import time
+
+    executor = _make_executor(tmp_path)
+    session_id = "20260920_120000"
+    turns_dir = tmp_path / ".citrine" / "sessions" / session_id / "turns"
+
+    # Turn 1 has UUID starting with 'z' but created earlier
+    t1 = turns_dir / "turn_2026-09-20_1200_z999"
+    t1.mkdir(parents=True, exist_ok=True)
+    (t1 / "turn.md").write_text("# Turn 1\n**User Goal:** First Turn Goal", encoding="utf-8")
+    time.sleep(0.02)
+
+    # Turn 2 has UUID starting with 'a' but created later
+    t2 = turns_dir / "turn_2026-09-20_1200_a000"
+    t2.mkdir(parents=True, exist_ok=True)
+    (t2 / "turn.md").write_text("# Turn 2\n**User Goal:** Second Turn Goal", encoding="utf-8")
+
+    with patch("src.tools.builtin.memory_ops.get_executor", return_value=executor):
+        res = await read_past_session(session_id=session_id)
+        idx_t1 = res.find("First Turn Goal")
+        idx_t2 = res.find("Second Turn Goal")
+        assert idx_t1 != -1 and idx_t2 != -1
+        assert idx_t1 < idx_t2, "Turn 1 must be presented before Turn 2 chronologically"
+
+
+

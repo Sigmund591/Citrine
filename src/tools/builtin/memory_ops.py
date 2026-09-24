@@ -15,6 +15,16 @@ from src.tools.tool_executor import get_executor, toolbox
 from src.utils import llm_utils
 
 
+def _turn_sort_key(d: Path) -> tuple[float, list[int | str]]:
+    """Sort key for turn directories to maintain strict chronological order."""
+    try:
+        mtime = d.stat().st_mtime
+    except OSError:
+        mtime = 0.0
+    parts = [int(text) if text.isdigit() else text.lower() for text in re.split(r"(\d+)", d.name)]
+    return (mtime, parts)
+
+
 def _get_session_summary(session_dir: Path) -> tuple[int, str]:
     """Returns (turn_count, first_prompt_title) for a given session directory."""
     turns_dir = session_dir / "turns"
@@ -22,7 +32,7 @@ def _get_session_summary(session_dir: Path) -> tuple[int, str]:
         return 0, "No turns recorded"
 
     turn_subdirs = sorted(
-        [sub for sub in turns_dir.iterdir() if sub.is_dir()], key=lambda x: x.name
+        [sub for sub in turns_dir.iterdir() if sub.is_dir()], key=_turn_sort_key
     )
     turn_count = len(turn_subdirs)
     if turn_count == 0:
@@ -167,8 +177,27 @@ async def read_past_session(
             if session_id:
                 target_session = sessions_dir / session_id
                 if not target_session.exists() or not target_session.is_dir():
-                    return f"[ERROR] Session '{session_id}' not found."
-                output_parts = [f"--- Previous Session: {target_session.name} ---\n\n"]
+                    # Fallback: check if session_id is a turn_id or prefix
+                    matched_session = None
+                    for s_dir in session_dirs:
+                        turns_folder = s_dir / "turns"
+                        if turns_folder.exists():
+                            matching_turns = [
+                                t for t in turns_folder.iterdir()
+                                if t.is_dir() and session_id in t.name
+                            ]
+                            if matching_turns:
+                                matched_session = s_dir
+                                break
+                    if matched_session is not None:
+                        target_session = matched_session
+                        output_parts = [
+                            f"--- Previous Session: {target_session.name} (Resolved from Turn: {session_id}) ---\n\n"
+                        ]
+                    else:
+                        return f"[ERROR] Session or Turn '{session_id}' not found."
+                else:
+                    output_parts = [f"--- Previous Session: {target_session.name} ---\n\n"]
             else:
                 past_sessions_count = len(session_dirs)
                 if past_sessions_count < 1:
@@ -198,7 +227,7 @@ async def read_past_session(
             turns_dir = target_session / "turns"
             if turns_dir.exists():
                 turn_subdirs = sorted(
-                    [d for d in turns_dir.iterdir() if d.is_dir()], key=lambda x: x.name
+                    [d for d in turns_dir.iterdir() if d.is_dir()], key=_turn_sort_key
                 )
                 if turn_subdirs:
                     output_parts.append("--- Session Conversational History ---\n")
@@ -265,6 +294,9 @@ def _sanitize_fts5_query(query: str) -> str:
     if not query:
         return ""
 
+    # Strip null bytes and ASCII control characters that break SQLite FTS5
+    query = re.sub(r"[\x00-\x1f\x7f]", " ", query)
+
     tokens = re.findall(r'"[^"]*"|\S+', query)
     safe_tokens: list[str] = []
     for tok in tokens:
@@ -310,9 +342,16 @@ async def search_past_sessions(
         search_limit = int(citrine_config.get("memory.session_search_limit", 5))
         try:
             async with db.session() as conn:
+                count_cursor = await conn.execute("SELECT 1 FROM turns_fts LIMIT 1;")
+                has_rows = await count_cursor.fetchone()
+                if not has_rows:
+                    return (
+                        "[SYSTEM NOTICE] Search index not yet built. Use the app for a few sessions first."
+                    )
+
                 cursor = await conn.execute(
                     """
-                    SELECT turn_id, timestamp,
+                    SELECT session_id, turn_id, timestamp,
                            snippet(turns_fts, -1, '[', ']', '...', 64) as snippet
                     FROM turns_fts
                     WHERE turns_fts MATCH ?
@@ -334,7 +373,17 @@ async def search_past_sessions(
 
         out = [f"=== SESSION SEARCH RESULTS FOR: '{query}' ==="]
         for row in results:
-            out.append(f"\n[Turn {row['turn_id']}] ({row['timestamp']})")
+            sess_id = (
+                row["session_id"]
+                if "session_id" in row.keys() and row["session_id"]
+                else None
+            )
+            header = (
+                f"Session {sess_id} | Turn {row['turn_id']}"
+                if sess_id
+                else f"Turn {row['turn_id']}"
+            )
+            out.append(f"\n[{header}] ({row['timestamp']})")
             out.append(f"  {row['snippet']}")
 
         return "\n".join(out)
@@ -348,7 +397,7 @@ def _read_user_profile_entries() -> tuple[Path, list[str], str]:
     if not file_path.exists():
         file_path.write_text("", encoding="utf-8")
     content = file_path.read_text(encoding="utf-8").strip()
-    entries = [e.strip() for e in content.split("\n") if e.strip()]
+    entries = [p.strip() for p in re.split(r"\n\s*\n", content) if p.strip()]
     return file_path, entries, content
 
 

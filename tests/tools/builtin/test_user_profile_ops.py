@@ -2,12 +2,14 @@
 # tests/tools/builtin/test_user_profile_ops.py
 # Purpose: Unit tests for atomic user profile fact tools: add, replace, remove.
 
+from unittest.mock import MagicMock, patch
+
 import pytest
-from unittest.mock import patch, MagicMock
+
 from src.tools.builtin.memory_ops import (
     add_user_profile_fact,
-    replace_user_profile_fact,
     remove_user_profile_fact,
+    replace_user_profile_fact,
 )
 
 
@@ -79,3 +81,36 @@ async def test_replace_ambiguous_fact_fails(tmp_path):
 
     assert "[ERROR]" in res
     assert "Ambiguous" in res
+
+
+@pytest.mark.asyncio
+async def test_multiline_fact_preservation_and_mutation(tmp_path):
+    """Test multi-line facts with sub-bullets are preserved as single entries and matchable."""
+    executor = _make_executor(tmp_path)
+    user_md = tmp_path / ".citrine" / "memory" / "USER.md"
+
+    multiline_fact = "Coding Standards:\n- Always run pytest\n- Never skip linting"
+    with patch("src.tools.builtin.memory_ops.get_executor", return_value=executor):
+        # 1. Add multiline fact
+        res_add = await add_user_profile_fact(fact=multiline_fact)
+        assert "SUCCESS" in res_add
+
+        # 2. Verify on disk
+        content = user_md.read_text(encoding="utf-8")
+        assert multiline_fact in content
+
+        # 3. Replace using multiline old_text
+        res_rep = await replace_user_profile_fact(
+            old_text="Coding Standards:\n- Always run pytest",
+            new_fact="Coding Standards:\n- Always run pytest with -v\n- Never skip linting",
+        )
+        assert "SUCCESS" in res_rep
+        content_rep = user_md.read_text(encoding="utf-8")
+        assert "pytest with -v" in content_rep
+        assert "Coding Standards:\n- Always run pytest\n" not in content_rep
+
+        # 4. Remove using substring
+        res_rem = await remove_user_profile_fact(old_text="Coding Standards")
+        assert "SUCCESS" in res_rem
+        assert user_md.read_text(encoding="utf-8").strip() == ""
+

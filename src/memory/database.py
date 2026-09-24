@@ -4,10 +4,12 @@
 #          search over turns and artifacts.
 #
 
-import aiosqlite
-from pathlib import Path
+import asyncio
 import contextlib
 import logging
+from pathlib import Path
+
+import aiosqlite
 
 logger = logging.getLogger(__name__)
 
@@ -45,9 +47,28 @@ class DatabaseManager:
         # Turns and Artifacts FTS tables for MemoryScribe
         await conn.execute("""
             CREATE VIRTUAL TABLE IF NOT EXISTS turns_fts USING fts5(
-                turn_id, timestamp, user_goal, chat_history
+                session_id, turn_id, timestamp, user_goal, chat_history
             );
         """)
+        # Ensure session_id column exists on pre-existing turns_fts tables
+        cursor = await conn.execute("PRAGMA table_info(turns_fts);")
+        if hasattr(cursor, "fetchall"):
+            res = cursor.fetchall()
+            rows = await res if asyncio.iscoroutine(res) else (res or [])
+            cols = [r[1] for r in rows if len(r) > 1]
+            if cols and "session_id" not in cols:
+                await conn.execute("""
+                    CREATE VIRTUAL TABLE turns_fts_v2 USING fts5(
+                        session_id, turn_id, timestamp, user_goal, chat_history
+                    );
+                """)
+                await conn.execute("""
+                    INSERT INTO turns_fts_v2 (turn_id, timestamp, user_goal, chat_history)
+                    SELECT turn_id, timestamp, user_goal, chat_history FROM turns_fts;
+                """)
+                await conn.execute("DROP TABLE turns_fts;")
+                await conn.execute("ALTER TABLE turns_fts_v2 RENAME TO turns_fts;")
+
         await conn.execute("""
             CREATE VIRTUAL TABLE IF NOT EXISTS artifacts_fts USING fts5(
                 path, category, content
