@@ -3,8 +3,10 @@
 # Purpose: Unit tests for MemoryScribe, focusing on OKF frontmatter parsing,
 #          MEMORY.md index generation, and OKF conformance validation.
 
-import pytest
 from pathlib import Path
+
+import pytest
+
 from src.memory.memory_scribe import MemoryScribe
 
 
@@ -174,4 +176,90 @@ def test_rebuild_index_instance_method(tmp_path: Path):
     content = memory_md.read_text(encoding="utf-8")
     assert "new_guide.md" in content
     assert "New Guide" in content
+
+
+@pytest.mark.asyncio
+async def test_archive_if_large_saves_and_truncates(tmp_path: Path):
+    """Outputs exceeding max_chars must be saved to tool_results/ and truncated."""
+    scribe = MemoryScribe(tmp_path, "session_archive_test")
+    turn_dir = scribe.create_turn_context("turn_001")
+    artifacts_dir = turn_dir / "Artifacts"
+
+    huge_payload = "A" * 15000
+    res = await scribe.archive_if_large(
+        tool_name="run_bash_command",
+        result=huge_payload,
+        output_folder=str(artifacts_dir),
+        max_chars=1000,
+    )
+
+    # 1. Check returned content has system notice and truncation
+    assert "<system_notice>OUTPUT TOO LARGE:" in res
+    assert len(res) < len(huge_payload)
+
+    # 2. Check full file was written to sibling tool_results/
+    tool_results_dir = turn_dir / "tool_results"
+    saved_files = list(tool_results_dir.glob("tool_out_run_bash_command_*.txt"))
+    assert len(saved_files) == 1
+    assert saved_files[0].read_text(encoding="utf-8") == huge_payload
+
+
+@pytest.mark.asyncio
+async def test_archive_if_large_below_threshold_untouched(tmp_path: Path):
+    """Outputs at or below max_chars must not write files or truncate."""
+    scribe = MemoryScribe(tmp_path, "session_archive_test")
+    turn_dir = scribe.create_turn_context("turn_002")
+    artifacts_dir = turn_dir / "Artifacts"
+
+    small_payload = "Normal tool output"
+    res = await scribe.archive_if_large(
+        tool_name="read_file",
+        result=small_payload,
+        output_folder=str(artifacts_dir),
+        max_chars=1000,
+    )
+    assert res == small_payload
+    tool_results_dir = turn_dir / "tool_results"
+    assert len(list(tool_results_dir.glob("*"))) == 0
+
+
+@pytest.mark.asyncio
+async def test_write_turn_persists_files_and_fts(tmp_path: Path):
+    """write_turn must write turn.md, chat_history.json, and insert into turns_fts."""
+    from src.agents.session_log import SessionLog
+
+    scribe = MemoryScribe(tmp_path, "session_write_test")
+    turn_dir = scribe.create_turn_context("turn_001")
+
+    session_log = SessionLog()
+    session_log.append(kind="user", content="Build a parser", timestamp="2026-09-24 10:00:00", turn=1)
+    session_log.append(kind="assistant", content="Parser created", timestamp="2026-09-24 10:01:00", turn=1)
+
+    await scribe.write_turn(
+        turn_dir=turn_dir,
+        turn_id="turn_001",
+        user_goal="Build a parser",
+        session_log=session_log,
+    )
+
+    # 1. Verify turn.md
+    turn_md = turn_dir / "turn.md"
+    assert turn_md.exists()
+    turn_text = turn_md.read_text(encoding="utf-8")
+    assert "**User Goal:** Build a parser" in turn_text
+    assert "Parser created" in turn_text
+
+    # 2. Verify chat_history.json
+    chat_json = turn_dir / "chat_history.json"
+    assert chat_json.exists()
+
+    # 3. Verify SQLite FTS insertion
+    async with scribe.db.session() as conn:
+        cursor = await conn.execute(
+            "SELECT turn_id, user_goal FROM turns_fts WHERE turns_fts MATCH 'parser'"
+        )
+        row = await cursor.fetchone()
+        assert row is not None
+        assert row["turn_id"] == "turn_001"
+
 

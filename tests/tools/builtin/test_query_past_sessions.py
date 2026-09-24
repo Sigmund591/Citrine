@@ -2,9 +2,15 @@
 # tests/tools/builtin/test_query_past_sessions.py
 # Purpose: Unit tests for atomic past session tools: read_past_session, list_past_sessions, search_past_sessions.
 
+from unittest.mock import MagicMock, patch
+
 import pytest
-from unittest.mock import patch, MagicMock
-from src.tools.builtin.memory_ops import list_past_sessions, read_past_session, search_past_sessions
+
+from src.tools.builtin.memory_ops import (
+    list_past_sessions,
+    read_past_session,
+    search_past_sessions,
+)
 
 
 def _make_executor(tmp_path):
@@ -75,4 +81,47 @@ async def test_search_past_sessions_empty_query(tmp_path):
     with patch("src.tools.builtin.memory_ops.get_executor", return_value=executor):
         res = await search_past_sessions(query="")
     assert "[ERROR]" in res
+
+
+@pytest.mark.asyncio
+async def test_search_past_sessions_live_fts_match(tmp_path):
+    """Verify live SQLite FTS5 search returns ranked turns with highlight snippets."""
+    from src.memory.database import DatabaseManager
+
+    executor = _make_executor(tmp_path)
+    db = DatabaseManager(tmp_path)
+
+    # Populate real turns_fts rows
+    async with db.session() as conn:
+        await conn.execute(
+            "INSERT INTO turns_fts (turn_id, timestamp, user_goal, chat_history) VALUES (?, ?, ?, ?)",
+            (
+                "turn-001",
+                "2026-09-20T10:00:00",
+                "Fix SQLite lock contention",
+                "User: The database is locked under WAL mode.\nAssistant: Applying PRAGMA busy_timeout.",
+            ),
+        )
+        await conn.execute(
+            "INSERT INTO turns_fts (turn_id, timestamp, user_goal, chat_history) VALUES (?, ?, ?, ?)",
+            (
+                "turn-002",
+                "2026-09-20T11:00:00",
+                "Refactor UI widgets",
+                "User: Update the button styles.\nAssistant: Refactoring textual widgets.",
+            ),
+        )
+        await conn.commit()
+
+    with patch("src.tools.builtin.memory_ops.get_executor", return_value=executor):
+        # 1. Matching search
+        res = await search_past_sessions(query="contention")
+        assert "=== SESSION SEARCH RESULTS FOR: 'contention' ===" in res
+        assert "[Turn turn-001]" in res
+        assert "[contention]" in res
+
+        # 2. Non-matching search
+        res_empty = await search_past_sessions(query="nonexistent_keyword")
+        assert "No results found in past sessions for 'nonexistent_keyword'." in res_empty
+
 

@@ -2,8 +2,10 @@
 # tests/tools/builtin/test_file_ops_search.py
 # Purpose: Unit tests for atomic read_file (slicing, line numbering) and write_file.
 
+from unittest.mock import MagicMock, patch
+
 import pytest
-from unittest.mock import patch, MagicMock
+
 from src.tools.builtin.file_ops import read_file, write_file
 
 
@@ -122,3 +124,31 @@ async def test_read_file_truncation_informative_stub(tmp_path):
     assert "</system_notice>" in result
     assert "LINES TRUNCATED: Lines" in result
     assert "To read the middle, call read_file with path='big_file.py', start_line=" in result
+
+
+@pytest.mark.asyncio
+async def test_write_file_auto_rebuilds_memory_index(tmp_path):
+    """Writing a concept file to .citrine/memory/domain/ must trigger MEMORY.md index rebuild."""
+    executor = _make_executor(tmp_path)
+    concept_content = """---
+type: Architecture
+title: Event Bridge Pattern
+description: Details of the WebSocket UI event bridge.
+tags: [architecture, web]
+---
+# Content
+"""
+    with patch("src.tools.builtin.file_ops.get_executor", return_value=executor):
+        result = await write_file(
+            path=".citrine/memory/domain/bridge.md",
+            content=concept_content,
+        )
+
+    assert "SUCCESS" in result
+    memory_md = tmp_path / ".citrine" / "memory" / "MEMORY.md"
+    assert memory_md.exists()
+    content = memory_md.read_text(encoding="utf-8")
+    assert "Event Bridge Pattern" in content
+    assert "`[Architecture]`" in content
+    assert "`tags: [architecture, web]`" in content
+

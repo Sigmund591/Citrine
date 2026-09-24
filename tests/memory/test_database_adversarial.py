@@ -1,9 +1,12 @@
 # Citrine v0.3.0
 # tests/memory/test_database_adversarial.py
-import pytest
 import asyncio
-from unittest.mock import patch, MagicMock, AsyncMock
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+
 from src.memory.database import DatabaseManager
+
 
 @pytest.fixture
 def db_manager(tmp_path):
@@ -17,7 +20,7 @@ async def test_database_locked_contention(db_manager):
     instead of deadlocking the python thread.
     """
     async def mock_connect(*args, **kwargs):
-        raise asyncio.TimeoutError("database is locked (timeout)")
+        raise TimeoutError("database is locked (timeout)")
 
     with patch("aiosqlite.connect", new=mock_connect):
         with pytest.raises(asyncio.TimeoutError, match="database is locked"):
@@ -43,19 +46,19 @@ async def test_concurrent_schema_initialization_race(tmp_path):
         return MagicMock()
         
     async def worker():
-        from unittest.mock import AsyncMock
-        with patch("aiosqlite.connect", new_callable=AsyncMock) as mock_connect:
-            mock_conn = MagicMock()
-            mock_conn.execute = slow_execute
-            mock_conn.close = AsyncMock()
-            mock_conn.commit = AsyncMock()
-            mock_connect.return_value = mock_conn
-            
-            async with db_manager.session() as conn:
-                pass
-                
-    # Run two workers concurrently
-    await asyncio.gather(worker(), worker())
+        async with db_manager.session():
+            pass
+
+    mock_conn = MagicMock()
+    mock_conn.execute = slow_execute
+    mock_conn.close = AsyncMock()
+    mock_conn.commit = AsyncMock()
+
+    with patch("aiosqlite.connect", new_callable=AsyncMock) as mock_connect:
+        mock_connect.return_value = mock_conn
+        # Run two workers concurrently
+        await asyncio.gather(worker(), worker())
+
     
     # In a perfect world, schema is init only once. 
     # Because there is no asyncio.Lock around _init_schema in the current code, 
