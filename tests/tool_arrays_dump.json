@@ -445,11 +445,11 @@
     "type": "function",
     "function": {
       "name": "run_python_snippet",
-      "description": "Execute arbitrary Python code in a sandboxed environment.",
+      "description": "Execute Python code in the workspace with network isolation (when supported) and sanitized environment.",
       "parameters": {
         "properties": {
           "code": {
-            "description": "Python code to execute in the sandbox.",
+            "description": "Python code to execute in the workspace.",
             "type": "string"
           }
         },

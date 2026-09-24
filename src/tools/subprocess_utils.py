@@ -10,6 +10,7 @@ async def run_async_subprocess(
     cwd: str | None = None,
     timeout: int = 10,
     is_shell: bool = False,
+    env: dict[str, str] | None = None,
 ) -> tuple[int, str, str]:
     """
     Executes a subprocess asynchronously with a timeout.
@@ -20,7 +21,7 @@ async def run_async_subprocess(
         if not isinstance(cmd, str):
             raise TypeError("cmd must be a string if is_shell is True")
         process = await asyncio.create_subprocess_shell(
-            cmd, cwd=cwd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+            cmd, cwd=cwd, env=env, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
         )
     else:
         if not isinstance(cmd, (list, tuple)):
@@ -28,6 +29,7 @@ async def run_async_subprocess(
         process = await asyncio.create_subprocess_exec(
             *cmd,
             cwd=cwd,
+            env=env,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )

@@ -1,8 +1,10 @@
 # Citrine v0.3.0
 # tests/tools/builtin/test_sys_ops.py
-import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
-from src.tools.builtin.sys_ops import run_python_snippet, is_unshare_supported
+
+import pytest
+
+from src.tools.builtin.sys_ops import is_unshare_supported, run_python_snippet
 from src.tools.tool_executor import ToolExecutor
 
 
@@ -60,7 +62,7 @@ async def test_run_python_snippet_network_blocked():
         mock_run.return_value = (0, "success", "")
         
         code = "print('hello')"
-        res = await run_python_snippet(code)
+        _ = await run_python_snippet(code)
         
         # Verify run_async_subprocess was called with unshare prefix
         assert mock_run.call_count == 1
@@ -80,7 +82,7 @@ async def test_run_python_snippet_network_allowed_by_config():
         mock_run.return_value = (0, "success", "")
         
         code = "print('hello')"
-        res = await run_python_snippet(code)
+        _ = await run_python_snippet(code)
         
         # Verify run_async_subprocess was called without unshare prefix
         assert mock_run.call_count == 1
@@ -99,7 +101,7 @@ async def test_run_python_snippet_unshare_not_supported():
         mock_run.return_value = (0, "success", "")
         
         code = "print('hello')"
-        res = await run_python_snippet(code)
+        _ = await run_python_snippet(code)
         
         # Verify run_async_subprocess was called without unshare prefix
         assert mock_run.call_count == 1
@@ -107,3 +109,43 @@ async def test_run_python_snippet_unshare_not_supported():
         cmd = args[0]
         assert cmd[0] != "unshare"
         assert "python" in cmd[0]
+
+
+def test_get_sanitized_env_strips_sensitive_keys(monkeypatch):
+    from src.tools.builtin.sys_ops import get_sanitized_env
+
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-secret123")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-secret456")
+    monkeypatch.setenv("GITHUB_TOKEN", "ghp_secret789")
+    monkeypatch.setenv("DATABASE_PASSWORD", "secret_pass")
+    monkeypatch.setenv("CUSTOM_BEARER", "bearer_token")
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    monkeypatch.setenv("USER", "testuser")
+
+    clean = get_sanitized_env()
+
+    assert "OPENAI_API_KEY" not in clean
+    assert "ANTHROPIC_API_KEY" not in clean
+    assert "GITHUB_TOKEN" not in clean
+    assert "DATABASE_PASSWORD" not in clean
+    assert "CUSTOM_BEARER" not in clean
+    assert clean["PATH"] == "/usr/bin:/bin"
+    assert clean["USER"] == "testuser"
+
+
+@pytest.mark.asyncio
+async def test_run_bash_command_passes_sanitized_env():
+    from src.tools.builtin.sys_ops import run_bash_command
+
+    with patch("src.tools.builtin.sys_ops.run_async_subprocess") as mock_run:
+        mock_run.return_value = (0, "output", "")
+        await run_bash_command("echo hello")
+
+        assert mock_run.call_count == 1
+        args, kwargs = mock_run.call_args
+        assert "env" in kwargs
+        assert isinstance(kwargs["env"], dict)
+        # Verify sensitive keys are not in kwargs["env"]
+        for key in kwargs["env"]:
+            assert not any(s in key.upper() for s in ["KEY", "TOKEN", "SECRET", "PASSWORD"])
+

@@ -3,16 +3,18 @@
 # Purpose: Built-in tools for system operations.
 # Primary: run_python_snippet, get_env, run_bash_command.
 
-from src.tools.tool_executor import toolbox, get_executor
-from pydantic import Field
-from typing import Annotated
+import ast
+import asyncio
 import os
 import sys
 import tempfile
-import asyncio
-from src.tools.subprocess_utils import run_async_subprocess
-import ast
+from typing import Annotated
+
+from pydantic import Field
+
 from src.core import config as citrine_config
+from src.tools.subprocess_utils import run_async_subprocess
+from src.tools.tool_executor import get_executor, toolbox
 
 
 def _is_print_only_script(code: str) -> bool:
@@ -94,12 +96,78 @@ async def is_unshare_supported() -> bool:
     return _unshare_supported
 
 
+SAFE_ENV_KEYS = {
+    "PATH",
+    "PYTHONPATH",
+    "LD_LIBRARY_PATH",
+    "MANPATH",
+    "INFOPATH",
+    "CLASSPATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "SHELL",
+    "TERM",
+    "TMPDIR",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "TZ",
+    "PWD",
+    "OLDPWD",
+    "SHLVL",
+    "_",
+    "VIRTUAL_ENV",
+}
+
+SENSITIVE_ENV_PATTERNS = (
+    "KEY",
+    "TOKEN",
+    "SECRET",
+    "PASSWORD",
+    "CREDENTIAL",
+    "PASS",
+    "AUTH",
+    "PRIVATE",
+    "BEARER",
+    "SIGNATURE",
+    "SESSION",
+    "COOKIE",
+    "DSN",
+    "WEBHOOK",
+)
+
+
+def _is_sensitive_env_key(key: str) -> bool:
+    upper = key.upper()
+    if upper in SAFE_ENV_KEYS:
+        return False
+    if any(s in upper for s in SENSITIVE_ENV_PATTERNS):
+        return True
+    parts = upper.split("_")
+    if "PAT" in parts or (upper.startswith("PAT") and not upper.startswith("PATH")):
+        return True
+    return False
+
+
+def get_sanitized_env() -> dict[str, str]:
+    """Return a copy of os.environ with sensitive credential keys stripped out.
+
+    Prevents child processes (bash, python) from inheriting parent API keys and tokens.
+    """
+    return {
+        k: v
+        for k, v in os.environ.items()
+        if not _is_sensitive_env_key(k)
+    }
+
+
 @toolbox.tool(
     name="run_python_snippet",
-    description="Execute arbitrary Python code in a sandboxed environment.",
+    description="Execute Python code in the workspace with network isolation (when supported) and sanitized environment.",
 )
 async def run_python_snippet(
-    code: Annotated[str, Field(description="Python code to execute in the sandbox.")],
+    code: Annotated[str, Field(description="Python code to execute in the workspace.")],
 ) -> str:
     if "identity.md" in code:
         return "[SYSTEM NOTICE] This system prompt is locked and cannot be edited."
@@ -131,6 +199,7 @@ async def run_python_snippet(
                 cwd=str(get_executor().workspace_root),
                 timeout=10,
                 is_shell=False,
+                env=get_sanitized_env(),
             )
         except asyncio.TimeoutError:
             return "[ERROR] Python snippet execution timed out after 10 seconds."
@@ -160,26 +229,9 @@ async def run_python_snippet(
 )
 async def get_env() -> str:
     def _blocking_io():
-        sensitive_keys = [
-            "KEY",
-            "TOKEN",
-            "SECRET",
-            "PASSWORD",
-            "CREDENTIAL",
-            "PASS",
-            "AUTH",
-            "PRIVATE",
-            "BEARER",
-            "SIGNATURE",
-            "SESSION",
-            "COOKIE",
-            "PAT",
-            "DSN",
-            "WEBHOOK",
-        ]
         env_vars = []
         for k, v in os.environ.items():
-            if any(s in k.upper() for s in sensitive_keys):
+            if _is_sensitive_env_key(k):
                 env_vars.append(f"{k}=***MASKED***")
             else:
                 env_vars.append(f"{k}={v}")
@@ -227,6 +279,7 @@ async def run_bash_command(
                 cwd=str(workspace),
                 timeout=30,
                 is_shell=True,
+                env=get_sanitized_env(),
             )
         except asyncio.TimeoutError:
             return "[ERROR] Bash command timed out after 30 seconds."
