@@ -2,8 +2,10 @@
 # tests/core/test_workspace.py
 # Purpose: Verify WorkspaceManager indexing, file tree generation, and critical file backups.
 
-import pytest
 from pathlib import Path
+
+import pytest
+
 from src.core.workspace import WorkspaceManager
 
 
@@ -47,3 +49,37 @@ def test_generate_local_index_respects_max_depth(tmp_path: Path, monkeypatch):
     assert "level2/" in content
     # level 3 and beyond should be omitted
     assert "deep_file.txt" not in content
+
+
+def test_workspace_context_resolve_path_traversal(tmp_path: Path):
+    from src.tools.workspace_context import WorkspaceContext
+
+    ctx = WorkspaceContext(workspace_root=tmp_path, install_dir=tmp_path)
+    with pytest.raises(ValueError, match="Path traversal denied"):
+        ctx._resolve_path("../../etc/passwd")
+
+
+def test_workspace_context_protects_install_dir_inside_workspace(tmp_path: Path):
+    from src.tools.workspace_context import WorkspaceContext
+
+    install_dir = tmp_path / ".venv" / "lib" / "citrine"
+    install_dir.mkdir(parents=True)
+    citrine_file = install_dir / "agent.py"
+    citrine_file.write_text("agent code", encoding="utf-8")
+
+    ctx = WorkspaceContext(workspace_root=tmp_path, install_dir=install_dir)
+    with pytest.raises(ValueError, match="Access denied: Cannot modify Citrine installation files"):
+        ctx._resolve_path(".venv/lib/citrine/agent.py")
+
+
+def test_workspace_context_allows_modification_when_root_is_install_dir(tmp_path: Path):
+    from src.tools.workspace_context import WorkspaceContext
+
+    target = tmp_path / "src" / "agent.py"
+    target.parent.mkdir(parents=True)
+    target.write_text("agent code", encoding="utf-8")
+
+    ctx = WorkspaceContext(workspace_root=tmp_path, install_dir=tmp_path)
+    resolved = ctx._resolve_path("src/agent.py")
+    assert resolved == target.resolve()
+

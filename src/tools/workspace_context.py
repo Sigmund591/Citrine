@@ -199,20 +199,15 @@ class WorkspaceContext:
             )
 
         # Protect critical system files from agent tampering
-        try:
-            rel_to_workspace = resolved.relative_to(self.workspace_root)
-            parts = rel_to_workspace.parts
-
-            # Block writes to the global installation if somehow they escape
-            if resolved.is_relative_to(
-                self.install_dir
-            ) and not resolved.is_relative_to(self.workspace_root):
-                raise ValueError(
-                    "Access denied: Cannot modify Citrine installation files."
-                )
-        except ValueError as e:
-            if "Access denied" in str(e):
-                raise
+        # If the installation directory is located inside the workspace (e.g. .venv/lib/citrine),
+        # prevent the agent from modifying Citrine's own runtime files unless developing Citrine itself.
+        if (
+            self.install_dir != self.workspace_root
+            and resolved.is_relative_to(self.install_dir)
+        ):
+            raise ValueError(
+                "Access denied: Cannot modify Citrine installation files."
+            )
 
         return resolved
 
