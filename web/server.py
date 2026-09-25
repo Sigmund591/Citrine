@@ -55,11 +55,13 @@ from web.session import (  # noqa: E402
     WORKSPACE_ROOT,
     WebSession,
     delete_session,
+    list_sessions,
+    load_session_history,
+)
+from web.system_telemetry import (  # noqa: E402
     get_memory_metrics,
     get_pulled_models,
     get_system_info,
-    list_sessions,
-    load_session_history,
 )
 
 logger = logging.getLogger("citrine.web.server")

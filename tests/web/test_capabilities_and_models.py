@@ -2,11 +2,14 @@
 # tests/web/test_capabilities_and_models.py
 # Purpose: Verify model selection and interactive capability endpoints and logic.
 
+from pathlib import Path
+
 import pytest
 from starlette.testclient import TestClient
 
-from web.server import app, ACTIVE_SESSIONS
-from web.session import WebSession, get_pulled_models, get_system_info
+import web.system_telemetry as telemetry
+from web.server import app
+from web.session import WebSession
 
 
 @pytest.fixture
@@ -14,9 +17,31 @@ def client():
     return TestClient(app)
 
 
+def test_system_telemetry_direct_imports_and_reexports():
+    """Verify system telemetry functions can be imported directly and are re-exported by web.session."""
+    import web.session as session_module
+    import web.system_telemetry as telemetry_module
+
+    assert session_module.get_memory_metrics is telemetry_module.get_memory_metrics
+    assert session_module.get_pulled_models is telemetry_module.get_pulled_models
+    assert session_module.get_system_info is telemetry_module.get_system_info
+
+    # Direct call to system_telemetry module
+    info = telemetry_module.get_system_info()
+    assert "tools" in info
+    assert "final_answer" not in info["tools"]
+
+    # Direct call to memory metrics
+    metrics = telemetry_module.get_memory_metrics(Path.cwd())
+    assert isinstance(metrics, dict)
+    assert "index_lines" in metrics
+    assert "user_lines" in metrics
+    assert "docs_count" in metrics
+
+
 def test_get_system_info_excludes_final_answer():
     """Verify final_answer never appears in system tools list."""
-    info = get_system_info()
+    info = telemetry.get_system_info()
     assert "tools" in info
     assert "final_answer" not in info["tools"]
 
@@ -24,7 +49,7 @@ def test_get_system_info_excludes_final_answer():
 @pytest.mark.asyncio
 async def test_get_pulled_models():
     """Verify get_pulled_models returns a list of dictionaries with model metadata."""
-    models = await get_pulled_models()
+    models = await telemetry.get_pulled_models()
     assert isinstance(models, list)
     for m in models:
         assert "name" in m

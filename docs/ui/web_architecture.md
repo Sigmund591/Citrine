@@ -75,6 +75,13 @@ Holds the state for a single browser tab.
 - **Isolated State:** Each session gets its own `ReActAgent`, `MemoryScribe`, and `ToolExecutor`.
 - **Slash Commands:** Handles commands like `/clear`, `/chat`, and `/plan`.
 
+### `web/system_telemetry.py`
+
+Probes hardware, OS, memory, and model backends for dashboard inspection.
+
+- **Model Discovery:** `get_pulled_models` queries local Ollama tags and merges configured backend models from `config.yaml`.
+- **System & Memory Metrics:** `get_system_info` and `get_memory_metrics` inspect disk-backed memory files (`MEMORY.md`, `USER.md`), skill manifests, murmurs, and active tool registries without tangling with WebSocket connection state.
+
 ### `web/server.py`
 
 The FastAPI entry point.
