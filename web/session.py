@@ -7,26 +7,24 @@
 import asyncio
 import json
 import logging
-from datetime import datetime
-from pathlib import Path
 import re
 import shutil
-from typing import Optional, Any
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Optional
 
 from src.core.boot import setup_environment
 
 setup_environment()
 
-from src.kernel.kernel_adapter import KernelAdapter  # noqa: E402
-from src.kernel.prompt_builder import PromptBuilder  # noqa: E402
-from src.memory.memory_scribe import MemoryScribe  # noqa: E402
 from src.agents.agent_loop import ReActAgent  # noqa: E402
 from src.agents.session_log import SessionLog  # noqa: E402
 from src.core import config as citrine_config  # noqa: E402
 from src.core.checkpoint import checkpoint_mgr  # noqa: E402
-
+from src.kernel.kernel_adapter import KernelAdapter  # noqa: E402
+from src.kernel.prompt_builder import PromptBuilder  # noqa: E402
+from src.memory.memory_scribe import MemoryScribe  # noqa: E402
 from web.bridge import WebUIBridge  # noqa: E402
-
 
 logger = logging.getLogger("citrine.web.session")
 
@@ -86,9 +84,11 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict]:
 
         if kind == "user":
             if content.strip().startswith("<system_notice>"):
+                clean_text = re.sub(r"^<system_notice>\n?", "", content.strip())
+                clean_text = re.sub(r"\n?</system_notice>$", "", clean_text)
                 turn["workGroup"]["blocks"].append({
                     "kind": "notice",
-                    "text": content,
+                    "text": clean_text,
                     "level": "info",
                 })
             else:
@@ -239,11 +239,21 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict]:
                         }
                     turn["workGroup"]["blocks"].append(tool_block)
 
-        elif kind == "notice":
+        elif kind == "system_notice":
+            level = event.get("level")
+            if not level:
+                if "[TURN ABORTED]" in content or "FAILED" in content:
+                    level = "error"
+                elif "warning" in content.lower() or "stagnant" in content.lower() or "budget" in content.lower():
+                    level = "warning"
+                else:
+                    level = "info"
+            clean_text = re.sub(r"^<system_notice>\n?", "", content.strip())
+            clean_text = re.sub(r"\n?</system_notice>$", "", clean_text)
             turn["workGroup"]["blocks"].append({
                 "kind": "notice",
-                "text": content,
-                "level": event.get("level", "info"),
+                "text": clean_text,
+                "level": level,
             })
 
     return list(turns.values())
@@ -601,7 +611,7 @@ class WebSession:
 
     async def initialize(self) -> None:
         """Async initialisation — must be called after __init__."""
-        from src.tools.tool_executor import registry, ToolExecutor, get_executor
+        from src.tools.tool_executor import ToolExecutor, get_executor, registry
 
         try:
             self.tool_executor = get_executor()

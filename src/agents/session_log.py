@@ -22,7 +22,7 @@ class _PipelineMsg(TypedDict, total=False):
     name: str | None
     tool_calls: list[dict] | None
     tool_call_id: str | None
-    _kind: Literal["user", "assistant", "tool", "system_nudge"]
+    _kind: Literal["user", "assistant", "tool", "system_notice"]
     _tokens: int
     _elapsed_ms: int | None
     _turn: int | None
@@ -67,7 +67,7 @@ class SessionLog:
 
     def append(
         self,
-        kind: Literal["user", "assistant", "tool", "system_nudge"],
+        kind: Literal["user", "assistant", "tool", "system_notice"],
         content: str,
         timestamp: str,
         turn: int,
@@ -139,9 +139,9 @@ class SessionLog:
 
             # 1. Determine kind
             kind = role
-            # If user message starts with <system_notice>, it's a system nudge
+            # If user message starts with <system_notice>, it's a system_notice
             if role == "user" and content.strip().startswith("<system_notice>"):
-                kind = "system_nudge"
+                kind = "system_notice"
 
             # 2. Extract clean content
             clean_content = raw_content if raw_content is not None else content
@@ -154,14 +154,14 @@ class SessionLog:
                 clean_content = re.sub(r"^<tool_result>\n", "", clean_content)
                 clean_content = re.sub(r"\n</tool_result>$", "", clean_content)
 
-            # Strip <system_notice> wrappers for nudges
-            if kind == "system_nudge":
+            # Strip <system_notice> wrappers for notices
+            if kind == "system_notice":
                 clean_content = re.sub(r"^<system_notice>\n?", "", clean_content)
                 clean_content = re.sub(r"\n?</system_notice>$", "", clean_content)
 
             event = TurnEvent(
                 kind=kind,
-                content=clean_content.strip() if kind == "system_nudge" else clean_content,
+                content=clean_content.strip() if kind == "system_notice" else clean_content,
                 timestamp=msg.get("timestamp", ""),
                 turn=msg.get("turn", 0),
                 name=msg.get("name"),
@@ -231,7 +231,7 @@ class SessionLog:
                 {
                     "role": "user",
                     "content": f"<system_notice>\n{ledger}\n</system_notice>",
-                    "_kind": "system_nudge",
+                    "_kind": "system_notice",
                 },
             )
 
@@ -246,17 +246,17 @@ class SessionLog:
         auto-framing yet. Each message is tagged with a transient `_kind`
         field (and `_elapsed_ms`/`_turn` for tool messages) so the later
         pipeline steps know which events are stampable without re-deriving
-        that from the projected `role` (both "user"-kind and "system_nudge"-kind
+        that from the projected `role` (both "user"-kind and "system_notice"-kind
         events project to role "user", but only "user" gets a stamp).
         """
         payload: list[dict[str, Any]] = []
         for e in self.events:
             msg: _PipelineMsg
-            if e.kind == "system_nudge":
+            if e.kind == "system_notice":
                 msg = {
                     "role": "user",
                     "content": f"<system_notice>\n{e.content}\n</system_notice>",
-                    "_kind": "system_nudge",
+                    "_kind": "system_notice",
                 }
             elif e.kind == "user":
                 msg = {
@@ -296,7 +296,7 @@ class SessionLog:
     def _stamp_metadata(self, payload: list[dict[str, Any]]) -> None:
         """Wrap tool content in `<tool_result>` tags and prepend `<execution_metrics>` if elapsed_ms is present.
         Prepend `<system_notice>` turn telemetry to user messages if `_turn_context` is present.
-        Assistant and system_nudge messages carry no stamp and are left untouched."""
+        Assistant and system_notice messages carry no stamp and are left untouched."""
         for msg in payload:
             kind = msg.get("_kind")
             if kind == "tool":

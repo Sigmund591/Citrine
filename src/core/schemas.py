@@ -41,7 +41,7 @@ class KernelResponse(BaseModel):
 
 @dataclass
 class TurnEvent:
-    kind: Literal["user", "assistant", "tool", "system_nudge"]
+    kind: Literal["user", "assistant", "tool", "system_notice"]
     content: str
     timestamp: str
     turn: int

@@ -52,8 +52,8 @@ def test_v1_to_v2_migration(tmp_path: Path):
     assert log.events[0].kind == "user"
     assert log.events[0].content == "Hello"
     
-    # Event 2: System nudge
-    assert log.events[1].kind == "system_nudge"
+    # Event 2: System notice
+    assert log.events[1].kind == "system_notice"
     assert log.events[1].content == "Budget warning"
     
     # Event 3: Assistant message (metadata stripped)
@@ -70,7 +70,7 @@ def test_v1_to_v2_migration(tmp_path: Path):
     v2_data = log.to_disk()
     assert v2_data["schema_version"] == 2
     assert len(v2_data["events"]) == 4
-    assert v2_data["events"][1]["kind"] == "system_nudge"
+    assert v2_data["events"][1]["kind"] == "system_notice"
 
 
 def test_v1_migration_strips_tool_metadata_stamp(tmp_path: Path):
@@ -105,9 +105,9 @@ def _ts() -> str:
     return "2026-07-12 12:00:00"
 
 
-def test_to_request_wraps_system_nudge_events():
+def test_to_request_wraps_system_notice_events():
     log = SessionLog()
-    log.append("system_nudge", "Budget warning", _ts(), 1)
+    log.append("system_notice", "Budget warning", _ts(), 1)
     messages = log.to_request("sys", 100000, 1500)
 
     notice_msg = messages[1]
@@ -251,7 +251,7 @@ def test_to_request_strips_internal_fields_after_pipeline():
     log = SessionLog()
     ts = _ts()
     log.append("user", "large payload " * 300, ts, 1)
-    log.append("system_nudge", "Nudge text", ts, 1)
+    log.append("system_notice", "Nudge text", ts, 1)
 
     messages = log.to_request("sys", 100000, 1500, payload_token_threshold=100)
     for msg in messages:
@@ -355,6 +355,7 @@ async def test_append_tool_result_without_formatter_stores_raw_result():
         turn=1,
     )
     assert log.events[0].content == "raw output"
+
 
 
 

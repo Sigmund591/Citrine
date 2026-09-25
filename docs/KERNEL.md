@@ -120,7 +120,7 @@ Alongside the transport schemas, `schemas.py` defines the canonical dataclass fo
 ```python
 @dataclass
 class TurnEvent:
-    kind: Literal["user", "assistant", "tool", "notice"]
+    kind: Literal["user", "assistant", "tool", "system_notice"]
     content: str
     timestamp: str
     turn: int

@@ -432,6 +432,19 @@ class TestTurnReconstruction:
         assert thinking_blocks[0]["content"] == "I should tell a joke about recursion or off-by-one errors."
         assert turns[0]["response"]["content"] == "Why do programmers prefer dark mode? Because light attracts bugs."
 
+    def test_reconstruct_system_notice_blocks(self):
+        """Verify that system_notice events are reconstructed into workGroup notice blocks."""
+        events = [
+            {"kind": "user", "content": "Run task", "timestamp": "2026-09-05 01:00:00", "turn": 1},
+            {"kind": "system_notice", "content": "Stagnation warning", "timestamp": "2026-09-05 01:00:01", "turn": 1},
+            {"kind": "assistant", "content": "Done", "timestamp": "2026-09-05 01:00:04", "turn": 1},
+        ]
+        turns = reconstruct_turns_from_events(events)
+        assert len(turns) == 1
+        blocks = turns[0]["workGroup"]["blocks"]
+        notice_blocks = [b for b in blocks if b["kind"] == "notice"]
+        assert len(notice_blocks) == 1
+        assert notice_blocks[0]["text"] == "Stagnation warning"
 
 
 class TestSessionFilesystem:

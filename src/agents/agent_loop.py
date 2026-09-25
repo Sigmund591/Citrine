@@ -418,7 +418,7 @@ class ReActAgent:
             assistant_msg = {"role": "assistant", "content": "[No response content generated]"}
             user_msgs = [
                 {
-                    "role": "system_nudge",
+                    "role": "system_notice",
                     "content": (
                         "Your last turn produced NO response output or was truncated by context limits before completing. "
                         "If you have the information needed, call `final_answer` now to deliver your response. "
@@ -437,14 +437,14 @@ class ReActAgent:
         # Send the excerpt back as plain text to avoid early stop token issues with <think>
         assistant_msg = {"role": "assistant", "content": excerpt}
 
-        # Nudges are recorded as kind="system_nudge" events — the request projection
+        # Nudges are recorded as kind="system_notice" events — the request projection
         # wraps them in <system_notice> and renders them as user role.
         user_msgs = []
 
         if budget_failure:
             user_msgs.append(
                 {
-                    "role": "system_nudge",
+                    "role": "system_notice",
                     "content": (
                         "FAILED TO PROGRESS: ABSOLUTE TOOL BUDGET EXCEEDED. "
                         "Tools are now unavailable. Think carefully to finalize your reasoning, "
@@ -456,7 +456,7 @@ class ReActAgent:
         elif thought_failure:
             user_msgs.append(
                 {
-                    "role": "system_nudge",
+                    "role": "system_notice",
                     "content": (
                         "Your last turn produced ONLY an internal thought process. The user "
                         "has seen none of it. If that thought already contains the answer "
@@ -637,7 +637,7 @@ class ReActAgent:
                             "If it was a simple typo or syntax error, correct your arguments and try again. "
                             "If the tool is the wrong approach entirely, attempt a different strategy."
                         )
-                        session_log.append("system_nudge", err_content, timestamp, current_turn)
+                        session_log.append("system_notice", err_content, timestamp, current_turn)
                     continue
 
                 failed_to_progress = False
@@ -678,7 +678,7 @@ class ReActAgent:
                             else "Agent terminally stuck: Unable to produce an actionable tool call or response after repeated recovery attempts."
                         )
                         self.ui.error(f"[Turn Aborted] {abort_reason}")
-                        session_log.append("system_nudge", f"[TURN ABORTED] {abort_reason}", timestamp, current_turn)
+                        session_log.append("system_notice", f"[TURN ABORTED] {abort_reason}", timestamp, current_turn)
                         break
 
                     ast_msg, usr_msgs = self._handle_stuck_agent(
@@ -921,7 +921,7 @@ class ReActAgent:
             warning = stagnation.check_iteration()
             if warning:
                 self.ui.warn("Stagnant multi-tool loop detected.")
-                session_log.append("system_nudge", warning, timestamp, current_turn)
+                session_log.append("system_notice", warning, timestamp, current_turn)
 
         return is_final_answer, budget_blown, any_errors
 
