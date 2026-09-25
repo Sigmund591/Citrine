@@ -98,10 +98,10 @@ async def test_session_recall_and_user_profile_unlock():
     registry.clear_discovered_tools()
     WorkspaceContext(workspace_root=root, install_dir=root)
 
-    # Tool schemas are always present in get_litellm_tools() to preserve the KV cache prefix
-    all_tools = {t["function"]["name"] for t in registry.get_litellm_tools()}
-    assert "list_past_sessions" in all_tools
-    assert "add_user_profile_fact" in all_tools
+    # Initially neither session recall nor user profile tools are in baseline
+    base_tools = {t["function"]["name"] for t in registry.get_litellm_tools()}
+    assert "list_past_sessions" not in base_tools
+    assert "add_user_profile_fact" not in base_tools
 
     # Initially neither session recall nor user profile tools are in unlocked_tools
     assert "list_past_sessions" not in registry.unlocked_tools
@@ -114,12 +114,16 @@ async def test_session_recall_and_user_profile_unlock():
 
     # Load session-recall
     await load_skill("session-recall")
+    sr_tools = {t["function"]["name"] for t in registry.get_litellm_tools()}
+    assert {"list_past_sessions", "read_past_session", "search_past_sessions"}.issubset(sr_tools)
     assert {"list_past_sessions", "read_past_session", "search_past_sessions"}.issubset(
         registry.unlocked_tools
     )
 
     # Load user-profile
     await load_skill("user-profile")
+    up_tools = {t["function"]["name"] for t in registry.get_litellm_tools()}
+    assert {"add_user_profile_fact", "replace_user_profile_fact", "remove_user_profile_fact"}.issubset(up_tools)
     assert {
         "add_user_profile_fact",
         "replace_user_profile_fact",
@@ -128,6 +132,9 @@ async def test_session_recall_and_user_profile_unlock():
 
     # Clean reset
     registry.clear_discovered_tools()
+    reset_tools = {t["function"]["name"] for t in registry.get_litellm_tools()}
+    assert "list_past_sessions" not in reset_tools
+    assert "add_user_profile_fact" not in reset_tools
     assert "list_past_sessions" not in registry.unlocked_tools
     assert "add_user_profile_fact" not in registry.unlocked_tools
     res = await registry.dispatch("list_past_sessions", {})
@@ -142,9 +149,9 @@ async def test_terminal_ops_unlocks_list_workspaces():
     registry.clear_discovered_tools()
     WorkspaceContext(workspace_root=root, install_dir=root)
 
-    # Schema is stable for KV cache preservation
-    all_tools = {t["function"]["name"] for t in registry.get_litellm_tools()}
-    assert "list_workspaces" in all_tools
+    base_tools = {t["function"]["name"] for t in registry.get_litellm_tools()}
+    assert "list_workspaces" not in base_tools
+    assert len(base_tools) == 10
 
     # Locked before skill load
     assert "list_workspaces" not in registry.unlocked_tools
@@ -152,6 +159,8 @@ async def test_terminal_ops_unlocks_list_workspaces():
     assert "is not yet available" in res
 
     await load_skill("terminal-ops")
+    unlocked = {t["function"]["name"] for t in registry.get_litellm_tools()}
+    assert {"run_python_snippet", "run_bash_command", "get_env", "list_workspaces"}.issubset(unlocked)
     assert {
         "run_python_snippet",
         "run_bash_command",
@@ -164,6 +173,8 @@ async def test_terminal_ops_unlocks_list_workspaces():
     assert "is not yet available" not in res_after
 
     registry.clear_discovered_tools()
+    reset_tools = {t["function"]["name"] for t in registry.get_litellm_tools()}
+    assert "list_workspaces" not in reset_tools
     assert "list_workspaces" not in registry.unlocked_tools
     res_reset = await registry.dispatch("list_workspaces", {})
     assert "is not yet available" in res_reset

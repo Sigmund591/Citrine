@@ -268,15 +268,11 @@ class ToolRegistry:
                     cleaned[k] = v
             return cleaned
 
-        # Emit ALL native tools (ignoring unlock state) so the tool schema
-        # block in the Ollama chat template is bit-for-bit identical across
-        # iterations and turns, preserving the KV cache prefix.  Disabled
-        # tools (explicit user opt-out) are still filtered.  Locked tools
-        # are guarded at dispatch() time with an informative error.
+        active_tools = (self.unlocked_tools - self.disabled_tools) | {"final_answer"}
         all_tools = []
-        # 1. Native tools — include ALL except user-disabled
+        # 1. Native tools — emit only active unlocked tools
         for name, t in self._native_tools.items():
-            if name not in self.disabled_tools or name == "final_answer":
+            if name in active_tools:
                 all_tools.append({
                     "type": "function",
                     "function": {
@@ -286,8 +282,7 @@ class ToolRegistry:
                     },
                 })
 
-        # 2. MCP tools — these are external and always considered active
-        active_tools = (self.unlocked_tools - self.disabled_tools) | {"final_answer"}
+        # 2. MCP tools — these are external and active when unlocked
         for provider in self._mcp_providers:
             all_tools.extend(
                 {
