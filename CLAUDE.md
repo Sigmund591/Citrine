@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A local-first, terminal-based autonomous agent environment (Python 3.11+). A Textual async TUI hosts a model-agnostic ReAct loop that drives local or cloud LLMs through LiteLLM, with a 3-level memory system, deterministic exit consolidation, and optional local voice (Kokoro TTS / Whisper STT).
 
-**`AGENTS.md` is the authoritative agentic rulebook for this repo — read it before making changes.** It contains architectural guardrails (token estimation, context management, XML boundaries, module ownership table) that codify resolved anti-patterns. Deep-dive docs live in `docs/` (`REACT_LOOP.md`, `TOOL_SYSTEM.md`, `MEMORY_SYSTEM.md`, `KERNEL.md`, `PROMPT_ARCHITECTURE.md`, `UI_CONVENTIONS.md`, `CONFIG.md`, `TTS_CONVENTIONS.md`, `STT_ENGINE.md`) — consult the relevant one before touching a subsystem.
+**`AGENTS.md` is the authoritative agentic rulebook for this repo — read it before making changes.** It contains architectural guardrails (token estimation, context management, XML boundaries, module ownership table) that codify resolved anti-patterns. Deep-dive docs live in `docs/` (`core/react_loop.md`, `tools/tool_system.md`, `core/memory_system.md`, `core/kernel.md`, `core/prompt_architecture.md`, `ui/ui_conventions.md`, `ops/config.md`, `audio/tts_conventions.md`, `audio/stt_engine.md`) — consult the relevant one before touching a subsystem.
 
 ## Commands
 
@@ -52,7 +52,7 @@ The system is three concentric layers wired together in `main.py` (`CitrineOS`),
 
 **Module ownership** — Core modules across every layer (agents, kernel, memory, core, UI mixins and widgets) carry a header declaring `# Owns:` / `# Does NOT own:` boundaries; the full authoritative table is in AGENTS.md. Read the header before modifying a file, and put logic in the module that owns it — if a header says a module does NOT own something, find the module that does.
 
-**Configuration** — Runtime config in `.citrine/config.yaml` (defaults in `.citrine/config.default.yaml`); workspace capabilities (skills, MCP servers, tool policies) in `.citrine/workspace.yaml`. Loaded by `src/core/config.py`. See `docs/CONFIG.md` for every key.
+**Configuration** — Runtime config in `.citrine/config.yaml` (defaults in `.citrine/config.default.yaml`); workspace capabilities (skills, MCP servers, tool policies) in `.citrine/workspace.yaml`. Loaded by `src/core/config.py`. See `docs/ops/config.md` for every key.
 
 ## Critical Guardrails (from AGENTS.md — full detail there)
 

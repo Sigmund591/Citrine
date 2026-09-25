@@ -46,3 +46,6 @@ Plan.md
 # Web Frontend
 web/frontend/node_modules/
 web/frontend/dist/
+
+# Legacy Docs
+/old_docs/
