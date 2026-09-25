@@ -62,13 +62,18 @@ This converts Python UI methods into JSON events for the WebSocket.
 - **Non-blocking:** We use `queue.put_nowait(...)` so the agent loop never stalls waiting for the network.
 - **Human Approval:** Manages the gate for dangerous tools. If the user doesn't respond or the socket drops, it defaults to `"reject"` to prevent runaway tools.
 
+### `web/reconstruction.py`
+
+Pure-function ViewModel projection:
+
+- **History Recovery:** `reconstruct_turns_from_events` transforms raw `SessionLog` and `TurnEvent` streams into the exact nested JSON turn structure expected by the React frontend, handling diff extraction, thinking block deduplication, and system notice severity formatting.
+
 ### `web/session.py`
 
 Holds the state for a single browser tab.
 
 - **Isolated State:** Each session gets its own `ReActAgent`, `MemoryScribe`, and `ToolExecutor`.
 - **Slash Commands:** Handles commands like `/clear`, `/chat`, and `/plan`.
-- **History Recovery:** `reconstruct_turns_from_events` rebuilding the UI exactly as it was on a page reload. We explicitly deduplicate thinking blocks so they don't clone themselves.
 
 ### `web/server.py`
 

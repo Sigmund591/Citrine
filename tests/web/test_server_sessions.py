@@ -446,6 +446,15 @@ class TestTurnReconstruction:
         assert len(notice_blocks) == 1
         assert notice_blocks[0]["text"] == "Stagnation warning"
 
+    def test_direct_import_from_web_reconstruction(self):
+        """Verify that reconstruct_turns_from_events is directly importable from web.reconstruction."""
+        from web.reconstruction import reconstruct_turns_from_events as direct_fn
+
+        events = [{"kind": "user", "content": "Hello", "turn": 1}]
+        turns = direct_fn(events)
+        assert len(turns) == 1
+        assert turns[0]["userMessage"] == "Hello"
+
 
 class TestSessionFilesystem:
     def test_list_and_delete_session(self, tmp_path: Path):
