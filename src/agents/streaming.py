@@ -185,12 +185,12 @@ class StreamHandler:
                     # Reconstruct tags for the raw log buffer
                     if api_kind == "thinking":
                         if not buffer.thinking_parts:
-                            buffer.raw_parts.append(" 思考\n" + text)
+                            buffer.raw_parts.append("<think>\n" + text)
                         else:
                             buffer.raw_parts.append(text)
                     else:
                         if api_current_kind == "thinking" and api_kind != "thinking":
-                            buffer.raw_parts.append("\n</thinking>\n")
+                            buffer.raw_parts.append("\n</think>\n")
                         buffer.raw_parts.append(text)
 
                     api_current_kind = api_kind
@@ -272,7 +272,7 @@ class StreamHandler:
         raw_tc = telemetry_data.pop("tool_calls", None) if telemetry_data else None
         tool_calls: list | None = raw_tc if isinstance(raw_tc, list) else None
         if current_kind == "thinking":
-            buffer.raw_parts.append("\n</thinking>\n")
+            buffer.raw_parts.append("\n</think>\n")
 
         if isinstance(telemetry_data, dict) and telemetry_data.get("finish_reason") == "length":
             self.ui.warn("Model response truncated: context window or max output tokens reached.")
