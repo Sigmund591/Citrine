@@ -17,14 +17,9 @@ def client():
     return TestClient(app)
 
 
-def test_system_telemetry_direct_imports_and_reexports():
-    """Verify system telemetry functions can be imported directly and are re-exported by web.session."""
-    import web.session as session_module
+def test_system_telemetry_direct_imports():
+    """Verify system telemetry functions can be imported and executed directly."""
     import web.system_telemetry as telemetry_module
-
-    assert session_module.get_memory_metrics is telemetry_module.get_memory_metrics
-    assert session_module.get_pulled_models is telemetry_module.get_pulled_models
-    assert session_module.get_system_info is telemetry_module.get_system_info
 
     # Direct call to system_telemetry module
     info = telemetry_module.get_system_info()
@@ -192,7 +187,7 @@ async def test_session_capability_and_model_methods():
 @pytest.mark.asyncio
 async def test_skill_and_tool_persistence_across_sessions():
     from src.tools.tool_executor import registry
-    from web.session import get_system_info
+    from web.system_telemetry import get_system_info
 
     # Clean starting slate
     session1 = WebSession()

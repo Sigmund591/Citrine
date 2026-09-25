@@ -75,6 +75,13 @@ Holds the state for a single browser tab.
 - **Isolated State:** Each session gets its own `ReActAgent`, `MemoryScribe`, and `ToolExecutor`.
 - **Slash Commands:** Handles commands like `/clear`, `/chat`, and `/plan`.
 
+### `web/session_store.py`
+
+Single source of truth for session disk persistence and rollbacks.
+
+- **Disk Queries:** `list_sessions`, `load_session_log`, `load_session_history`, and `delete_session` read and manage turn directories without touching runtime session instances. Includes title extraction and in-memory title caching.
+- **Unified Rollbacks:** `rollback_session` unifies workspace checkpoint restoration, turn directory pruning, and session log re-serialization across both active WebSocket sessions and offline REST calls.
+
 ### `web/system_telemetry.py`
 
 Probes hardware, OS, memory, and model backends for dashboard inspection.

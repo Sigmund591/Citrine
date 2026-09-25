@@ -3,222 +3,33 @@
 # Purpose: Per-WebSocket session state — mirrors the runtime objects that
 #          CitrineOS.__init__ + on_mount create, without any Textual dependency.
 #
+# Disk-level session persistence lives in web/session_store.py.
+# This file contains only the stateful WebSession class.
+#
 
 import asyncio
-import json
 import logging
-import re
-import shutil
 from datetime import datetime
-from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from src.core.boot import setup_environment
 
 setup_environment()
 
-from src.agents.agent_loop import ReActAgent  # noqa: E402
-from src.agents.session_log import SessionLog  # noqa: E402
-from src.core import config as citrine_config  # noqa: E402
-from src.core.checkpoint import checkpoint_mgr  # noqa: E402
-from src.kernel.kernel_adapter import KernelAdapter  # noqa: E402
-from src.kernel.prompt_builder import PromptBuilder  # noqa: E402
-from src.memory.memory_scribe import MemoryScribe  # noqa: E402
-from web.bridge import WebUIBridge  # noqa: E402
-from web.reconstruction import reconstruct_turns_from_events  # noqa: E402
-from web.system_telemetry import (  # noqa: E402
-    get_memory_metrics,
-    get_pulled_models,
-    get_system_info,
-)
+from src.agents.agent_loop import ReActAgent
+from src.agents.session_log import SessionLog
+from src.core import config as citrine_config
+from src.core.checkpoint import checkpoint_mgr
+from src.kernel.kernel_adapter import KernelAdapter
+from src.kernel.prompt_builder import PromptBuilder
+from src.memory.memory_scribe import MemoryScribe
+from web.bridge import WebUIBridge
+from web.session_store import CITRINE_INSTALL_DIR, WORKSPACE_ROOT, rollback_session
+from web.system_telemetry import get_system_info
 
 logger = logging.getLogger("citrine.web.session")
 
-__all__ = [
-    "CITRINE_INSTALL_DIR",
-    "WORKSPACE_ROOT",
-    "WebSession",
-    "clear_session_title_cache",
-    "delete_session",
-    "get_memory_metrics",
-    "get_pulled_models",
-    "get_system_info",
-    "list_sessions",
-    "load_session_history",
-    "reconstruct_turns_from_events",
-]
-
-# Resolved once at import time — same as main.py's module-level constants.
-CITRINE_INSTALL_DIR = Path(__file__).resolve().parent.parent
-WORKSPACE_ROOT = Path.cwd().resolve()
-
-
-def _relative_time(session_name: str) -> str:
-    """Convert a session ID (YYYYMMDD_HHMMSS) to a relative time string."""
-    try:
-        dt = datetime.strptime(session_name, "%Y%m%d_%H%M%S")
-        now = datetime.now()
-        delta = now - dt
-
-        if delta.days > 30:
-            months = delta.days // 30
-            return f"{months}mo ago"
-        elif delta.days > 0:
-            return f"{delta.days}d ago"
-        elif delta.seconds > 3600:
-            hours = delta.seconds // 3600
-            return f"{hours}h ago"
-        elif delta.seconds > 60:
-            minutes = delta.seconds // 60
-            return f"{minutes}m ago"
-        else:
-            return "just now"
-    except ValueError:
-        return session_name
-
-
-_SESSION_TITLE_CACHE: dict[str, str] = {}
-
-
-def clear_session_title_cache() -> None:
-    """Clear the in-memory cache of session titles."""
-    _SESSION_TITLE_CACHE.clear()
-
-
-def list_sessions(workspace_root: Path) -> list[dict]:
-    """List all available sessions with metadata, sorted newest first."""
-    sessions_dir = workspace_root / ".citrine" / "sessions"
-    if not sessions_dir.exists():
-        return []
-
-    result = []
-    session_dirs = sorted(
-        [d for d in sessions_dir.iterdir() if d.is_dir()],
-        key=lambda x: x.name,
-        reverse=True,
-    )
-
-    for s in session_dirs:
-        turns_dir = s / "turns"
-        turn_count = 0
-        if s.name in _SESSION_TITLE_CACHE:
-            title = _SESSION_TITLE_CACHE[s.name]
-            if turns_dir.exists():
-                turn_count = sum(1 for e in turns_dir.iterdir() if e.name.startswith("turn_"))
-        else:
-            title = s.name
-            if turns_dir.exists():
-                turns = sorted(list(turns_dir.glob("turn_*")))
-                turn_count = len(turns)
-                if turns:
-                    # 1. Primary: extract first user message from chat_history.json
-                    for t in reversed(turns):
-                        ch_file = t / "chat_history.json"
-                        if ch_file.exists():
-                            try:
-                                data = json.loads(ch_file.read_text(encoding="utf-8"))
-                                for ev in data.get("events", []):
-                                    if ev.get("kind") == "user" and ev.get("content"):
-                                        prompt_text = " ".join(ev["content"].strip().split())
-                                        if prompt_text and prompt_text.lower() != "chat":
-                                            title = prompt_text[:60] + ("…" if len(prompt_text) > 60 else "")
-                                            break
-                                if title != s.name:
-                                    break
-                            except Exception:
-                                pass
-
-                    # 2. Fallback: parse turn.md User Goal if chat_history didn't yield a title
-                    if title == s.name:
-                        for t in turns:
-                            first_turn_md = t / "turn.md"
-                            if first_turn_md.exists():
-                                try:
-                                    content = first_turn_md.read_text(encoding="utf-8")
-                                    goal_match = re.search(r"\*\*User Goal:\*\*\s*(.*)", content)
-                                    if goal_match:
-                                        goal = " ".join(goal_match.group(1).strip().split())
-                                        if goal and goal.lower() != "chat":
-                                            title = goal[:60] + ("…" if len(goal) > 60 else "")
-                                            break
-                                except Exception:
-                                    pass
-
-            if title != s.name:
-                _SESSION_TITLE_CACHE[s.name] = title
-
-        created_at = s.name
-        try:
-            dt = datetime.strptime(s.name, "%Y%m%d_%H%M%S")
-            created_at = dt.isoformat()
-        except ValueError:
-            pass
-
-        result.append({
-            "id": s.name,
-            "title": title,
-            "relative_time": _relative_time(s.name),
-            "turn_count": turn_count,
-            "created_at": created_at,
-        })
-
-    return result
-
-
-def load_session_history(workspace_root: Path, session_id: str) -> list[dict]:
-    """Load and reconstruct turns for a session from disk."""
-    if not re.match(r"^[a-zA-Z0-9_\-]+$", session_id):
-        raise ValueError("Invalid session ID format")
-
-    sessions_dir = (workspace_root / ".citrine" / "sessions").resolve()
-    session_dir = (sessions_dir / session_id).resolve()
-
-    if not session_dir.is_relative_to(sessions_dir) or not session_dir.exists():
-        return []
-
-    turns_dir = session_dir / "turns"
-    if not turns_dir.exists():
-        return []
-
-    turns = sorted(list(turns_dir.glob("turn_*")))
-    if not turns:
-        return []
-
-    history_file = None
-    for turn_dir in reversed(turns):
-        candidate = turn_dir / "chat_history.json"
-        if candidate.exists():
-            history_file = candidate
-            break
-
-    if not history_file:
-        return []
-
-    try:
-        session_log = SessionLog.from_disk(history_file)
-        return reconstruct_turns_from_events(session_log.events)
-    except Exception as e:
-        logger.error("Failed to load session history for %s: %s", session_id, e)
-        return []
-
-
-def delete_session(workspace_root: Path, session_id: str) -> bool:
-    """Safely delete a session directory from disk."""
-    if not re.match(r"^[a-zA-Z0-9_\-]+$", session_id):
-        raise ValueError("Invalid session ID format")
-
-    sessions_dir = (workspace_root / ".citrine" / "sessions").resolve()
-    target_dir = (sessions_dir / session_id).resolve()
-
-    if not target_dir.is_relative_to(sessions_dir):
-        raise ValueError("Path traversal attempt detected")
-
-    if not target_dir.exists():
-        return False
-
-    shutil.rmtree(target_dir)
-    _SESSION_TITLE_CACHE.pop(session_id, None)
-    return True
+__all__ = ["WebSession"]
 
 
 class WebSession:
@@ -229,7 +40,7 @@ class WebSession:
     This mirrors the TUI's single-session model but allows concurrency.
     """
 
-    def __init__(self, session_id: Optional[str] = None) -> None:
+    def __init__(self, session_id: str | None = None) -> None:
         self.session_id = session_id or datetime.now().strftime("%Y%m%d_%H%M%S")
         self.bridge = WebUIBridge()
 
@@ -238,10 +49,10 @@ class WebSession:
         self.session_log = SessionLog()
         self.turn_count = 1
 
-        self.scribe: Optional[MemoryScribe] = None
-        self.agent: Optional[ReActAgent] = None
+        self.scribe: MemoryScribe | None = None
+        self.agent: ReActAgent | None = None
 
-        self._active_task: Optional[asyncio.Task] = None
+        self._active_task: asyncio.Task | None = None
         self._active_mode: str = "agent"
 
         # Session capability overrides — seed from global registry state so that
@@ -344,74 +155,30 @@ class WebSession:
     def rollback_turn(self, target_turn: int) -> dict[str, Any]:
         """Rollback workspace modifications made during and after target_turn.
 
-        Restores modified/deleted files to their pre-turn state and removes
-        newly added files. Truncates session log events and turn directories.
+        Delegates to session_store.rollback_session() for the unified rollback
+        implementation, then broadcasts the result to the WebSocket client.
         """
         self.abort()
 
-        # 1. Rollback workspace files via git checkpoint manager
-        reverted_files = checkpoint_mgr.rollback_to_checkpoint(
-            WORKSPACE_ROOT, self.session_id, target_turn
-        )
+        result = rollback_session(WORKSPACE_ROOT, self.session_id, target_turn, active_session=self)
 
-        # 2. Truncate in-memory session log events
-        self.session_log.events = [
-            e for e in self.session_log.events if getattr(e, "turn", 1) < target_turn
-        ]
-
-        # 3. Truncate turn directories and persisted chat_history.json
-        if self.scribe and self.scribe.turns_dir.exists():
-            turns_dirs = sorted(self.scribe.turns_dir.glob("turn_*"))
-            for t_dir in turns_dirs:
-                ch_file = t_dir / "chat_history.json"
-                if ch_file.exists():
-                    try:
-                        s_log = SessionLog.from_disk(ch_file)
-                        max_t = max((e.turn for e in s_log.events), default=0)
-                        if max_t >= target_turn:
-                            shutil.rmtree(t_dir, ignore_errors=True)
-                    except Exception as e:
-                        logger.warning("Error inspecting turn dir %s during rollback: %s", t_dir, e)
-
-            # Re-save truncated session_log into the most recent remaining turn directory if one exists
-            remaining_turns = sorted(self.scribe.turns_dir.glob("turn_*"))
-            if remaining_turns:
-                latest_dir = remaining_turns[-1]
-                ch_file = latest_dir / "chat_history.json"
-                try:
-                    import orjson
-                    ch_file.write_bytes(
-                        orjson.dumps(self.session_log.to_disk(), option=orjson.OPT_INDENT_2)
-                    )
-                except Exception as e:
-                    logger.warning("Failed to update chat_history.json in %s: %s", latest_dir, e)
-
-        # 4. Reset turn_count
-        self.turn_count = max(1, target_turn - 1)
-
-        # 5. Reconstruct new turns list and broadcast turn_rollback
-        new_turns = reconstruct_turns_from_events(self.session_log.events)
+        # Broadcast turn_rollback event to the WebSocket client
         self.bridge._put({
             "type": "turn_rollback",
             "target_turn": target_turn,
-            "turns": new_turns,
-            "reverted_files": reverted_files,
+            "turns": result["turns"],
+            "reverted_files": result["reverted_files"],
         })
 
         logger.info(
             "WebSession %s rolled back to turn %d (%d files reverted, %d turns remain)",
             self.session_id,
             target_turn,
-            len(reverted_files),
-            len(new_turns),
+            len(result["reverted_files"]),
+            len(result["turns"]),
         )
 
-        return {
-            "success": True,
-            "target_turn": target_turn,
-            "turns": new_turns,
-            "reverted_files": reverted_files,
-        }
+        return result
 
     def abort(self) -> None:
         """Cancel the active agent task if one is running."""
@@ -500,7 +267,7 @@ class WebSession:
 
         return False
 
-    def set_model(self, model_name: str, backend: Optional[str] = None) -> None:
+    def set_model(self, model_name: str, backend: str | None = None) -> None:
         """Switch active model and optionally backend for this session and update kernel configuration."""
         if not backend:
             backends_cfg = citrine_config.get("kernel.backends", {})

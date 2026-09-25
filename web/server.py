@@ -50,13 +50,14 @@ except ImportError:
 
 from src.core import config as citrine_config  # noqa: E402
 from src.core.commands import COMMAND_REGISTRY  # noqa: E402
-from web.session import (  # noqa: E402
+from web.session import WebSession  # noqa: E402
+from web.session_store import (  # noqa: E402
     CITRINE_INSTALL_DIR,
     WORKSPACE_ROOT,
-    WebSession,
     delete_session,
     list_sessions,
     load_session_history,
+    rollback_session,
 )
 from web.system_telemetry import (  # noqa: E402
     get_memory_metrics,
@@ -235,36 +236,9 @@ async def api_rollback_session(session_id: str, req: RollbackSessionRequest):
 
     # Offline session rollback
     try:
-        import shutil
-
-        from src.agents.session_log import SessionLog
-        from src.core.checkpoint import checkpoint_mgr
-
-        reverted_files = checkpoint_mgr.rollback_to_checkpoint(
-            WORKSPACE_ROOT, session_id, req.turn_number
-        )
-
-        turns_dir = WORKSPACE_ROOT / ".citrine" / "sessions" / session_id / "turns"
-        if turns_dir.exists():
-            for t_dir in sorted(turns_dir.glob("turn_*")):
-                ch_file = t_dir / "chat_history.json"
-                if ch_file.exists():
-                    try:
-                        s_log = SessionLog.from_disk(ch_file)
-                        max_t = max((e.turn for e in s_log.events), default=0)
-                        if max_t >= req.turn_number:
-                            shutil.rmtree(t_dir, ignore_errors=True)
-                    except Exception as e:
-                        logger.warning("Error inspecting turn dir %s during rollback: %s", t_dir, e)
-
-        new_turns = load_session_history(WORKSPACE_ROOT, session_id)
-        return {
-            "success": True,
-            "sessionId": session_id,
-            "target_turn": req.turn_number,
-            "turns": new_turns,
-            "reverted_files": reverted_files,
-        }
+        result = rollback_session(WORKSPACE_ROOT, session_id, req.turn_number)
+        result["sessionId"] = session_id
+        return result
     except Exception as e:
         logger.error("Failed to rollback session %s: %s", session_id, e)
         raise HTTPException(status_code=500, detail=str(e))

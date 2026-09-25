@@ -9,15 +9,17 @@ from pathlib import Path
 import pytest
 from starlette.testclient import TestClient
 
+from web.reconstruction import reconstruct_turns_from_events
 from web.server import app
-from web.session import (
+from web.session_store import (
     _relative_time,
     delete_session,
-    get_memory_metrics,
-    get_system_info,
     list_sessions,
     load_session_history,
-    reconstruct_turns_from_events,
+)
+from web.system_telemetry import (
+    get_memory_metrics,
+    get_system_info,
 )
 
 
@@ -531,7 +533,7 @@ class TestSessionFilesystem:
             load_session_history(tmp_path, "../hack")
 
     def test_list_sessions_caching(self, tmp_path: Path):
-        from web.session import _SESSION_TITLE_CACHE, clear_session_title_cache
+        from web.session_store import _SESSION_TITLE_CACHE, clear_session_title_cache
         clear_session_title_cache()
 
         citrine_dir = tmp_path / ".citrine" / "sessions"
