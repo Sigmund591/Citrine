@@ -223,8 +223,6 @@ async def test_search_past_sessions_null_byte_query(tmp_path):
 @pytest.mark.asyncio
 async def test_turn_chronological_ordering_within_same_minute(tmp_path):
     """Verify turns created within the same minute are sorted chronologically by mtime, not by random UUID."""
-    import time
-
     executor = _make_executor(tmp_path)
     session_id = "20260920_120000"
     turns_dir = tmp_path / ".citrine" / "sessions" / session_id / "turns"
@@ -233,7 +231,8 @@ async def test_turn_chronological_ordering_within_same_minute(tmp_path):
     t1 = turns_dir / "turn_2026-09-20_1200_z999"
     t1.mkdir(parents=True, exist_ok=True)
     (t1 / "turn.md").write_text("# Turn 1\n**User Goal:** First Turn Goal", encoding="utf-8")
-    time.sleep(0.02)
+    import asyncio
+    await asyncio.sleep(0.02)
 
     # Turn 2 has UUID starting with 'a' but created later
     t2 = turns_dir / "turn_2026-09-20_1200_a000"
@@ -246,6 +245,73 @@ async def test_turn_chronological_ordering_within_same_minute(tmp_path):
         idx_t2 = res.find("Second Turn Goal")
         assert idx_t1 != -1 and idx_t2 != -1
         assert idx_t1 < idx_t2, "Turn 1 must be presented before Turn 2 chronologically"
+
+
+@pytest.mark.asyncio
+async def test_search_past_sessions_db_locked_does_not_mask_as_unbuilt(tmp_path):
+    """Verify non-table SQLite operational errors (e.g. database locked) surface as errors rather than unbuilt index notices."""
+    import sqlite3
+
+    executor = _make_executor(tmp_path)
+    with (
+        patch("src.tools.builtin.memory_ops.get_executor", return_value=executor),
+        patch("src.memory.database.DatabaseManager.session") as mock_session,
+    ):
+        mock_session.side_effect = sqlite3.OperationalError("database is locked")
+        res = await search_past_sessions(query="test")
+        assert "[ERROR] Search failed: database is locked" in res
+        assert "Search index not yet built" not in res
+
+
+@pytest.mark.asyncio
+async def test_search_past_sessions_whitespace_and_empty_queries(tmp_path):
+    """Verify empty and whitespace-only queries return validation error without querying SQLite."""
+    executor = _make_executor(tmp_path)
+    with patch("src.tools.builtin.memory_ops.get_executor", return_value=executor):
+        res_empty = await search_past_sessions(query="")
+        assert "[ERROR] Must provide 'query'" in res_empty
+
+        res_ws = await search_past_sessions(query="    ")
+        assert "[ERROR] Must provide 'query'" in res_ws
+
+        res_quotes = await search_past_sessions(query='""')
+        assert "No results found in past sessions for '\"\"'." in res_quotes
+
+
+@pytest.mark.parametrize("adversarial_input", [
+    '""',
+    '"""',
+    '   ',
+    '   "   "   ',
+    '*',
+    '***',
+    '-',
+    '^',
+    'NEAR(a, b, 10)',
+    'column:value',
+    '()',
+    '{}',
+    '[]',
+    'a OR b AND NOT c',
+    '"unclosed',
+    'unclosed"',
+])
+def test_sanitize_fts5_query_grammar_resilience(adversarial_input):
+    """Verify adversarial syntax inputs are safely sanitized and execute against FTS5 without OperationalError."""
+    import sqlite3
+
+    from src.tools.builtin.memory_ops import _sanitize_fts5_query
+
+    safe = _sanitize_fts5_query(adversarial_input)
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE VIRTUAL TABLE t USING fts5(content);")
+
+    if safe:
+        cursor = conn.execute("SELECT * FROM t WHERE t MATCH ?", (safe,))
+        assert cursor.fetchall() == []
+    else:
+        assert safe == ""
+
 
 
 
