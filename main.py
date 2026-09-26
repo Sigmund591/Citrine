@@ -130,10 +130,6 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
         self._last_scroll_time: float = 0.0
         self._stt_pulse_timer = None
 
-    @property
-    def slash_commands(self) -> dict[str, tuple[str, Any]]:
-        return self.commands.commands
-
     def compose(self) -> ComposeResult:
         with Horizontal(id="body"):
             yield SessionPanel(workspace_root=WORKSPACE_ROOT)

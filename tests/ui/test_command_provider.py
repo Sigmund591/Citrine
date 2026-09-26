@@ -14,11 +14,11 @@ async def test_slash_command_provider_discover():
     screen = MagicMock()
     app = MagicMock()
     screen.app = app
-    app.slash_commands = {
+    app.commands = MagicMock()
+    app.commands.commands = {
         "/help": ("Show help", MagicMock()),
         "/clear": ("Clear chat", MagicMock()),
     }
-    app.commands = MagicMock()
 
     provider = SlashCommandProvider(screen)
 
@@ -39,11 +39,11 @@ async def test_slash_command_provider_search():
     screen = MagicMock()
     app = MagicMock()
     screen.app = app
-    app.slash_commands = {
+    app.commands = MagicMock()
+    app.commands.commands = {
         "/help": ("Show help", MagicMock()),
         "/clear": ("Clear chat", MagicMock()),
     }
-    app.commands = MagicMock()
 
     provider = SlashCommandProvider(screen)
 

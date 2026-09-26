@@ -41,7 +41,6 @@ class StatusBar(Widget):
         if not model_name or model_name == "Unknown":
             model_name = (
                 citrine_config.get("kernel.citrine_model")
-                or citrine_config.get("citrine_model")
                 or "Unknown"
             )
 

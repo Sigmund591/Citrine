@@ -17,7 +17,7 @@ class SlashCommandProvider(Provider):
     async def discover(self) -> Hits:
         """Commands shown before the user types anything."""
         app = cast(Any, self.app)
-        for cmd, (desc, _handler) in app.slash_commands.items():
+        for cmd, (desc, _handler) in app.commands.commands.items():
             yield DiscoveryHit(
                 cmd,
                 partial(app.commands.dispatch, cmd),
@@ -27,7 +27,7 @@ class SlashCommandProvider(Provider):
     async def search(self, query: str) -> Hits:
         app = cast(Any, self.app)
         matcher = self.matcher(query)
-        for cmd, (desc, _handler) in app.slash_commands.items():
+        for cmd, (desc, _handler) in app.commands.commands.items():
             score = matcher.match(cmd)
             if score > 0:
                 yield Hit(
