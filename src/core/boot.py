@@ -3,13 +3,19 @@
 # Purpose: Initialize environmental settings, mute audio drivers, and sanitize loggers.
 
 import ctypes
+import importlib.util
+import logging
 import os
 import sys
-import logging
 import warnings
 from pathlib import Path
 
 _c_error_handler = None
+
+
+def is_stt_available() -> bool:
+    """Check if RealtimeSTT voice dependencies are installed without importing them."""
+    return importlib.util.find_spec("RealtimeSTT") is not None
 
 def setup_environment():
     """
@@ -63,14 +69,14 @@ def setup_environment():
 
 def sanitize_loggers():
     """Strips stdout/stderr StreamHandlers from third-party loggers (LiteLLM, etc.)"""
-    for name, l in logging.root.manager.loggerDict.items():
-        if isinstance(l, logging.Logger):
-            l.handlers = [
+    for name, logger_obj in logging.root.manager.loggerDict.items():
+        if isinstance(logger_obj, logging.Logger):
+            logger_obj.handlers = [
                 h
-                for h in l.handlers
+                for h in logger_obj.handlers
                 if getattr(h, "stream", None)
                 not in (sys.stdout, sys.stderr, sys.__stdout__, sys.__stderr__)
             ]
             if "litellm" in name.lower():
-                l.setLevel(logging.WARNING)
-                l.propagate = False
+                logger_obj.setLevel(logging.WARNING)
+                logger_obj.propagate = False

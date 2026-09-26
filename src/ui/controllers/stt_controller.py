@@ -7,8 +7,11 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
+from src.core.boot import is_stt_available
+
 if TYPE_CHECKING:
     from textual.widgets import Button
+
     from main import CitrineOS
 
 logger = logging.getLogger("citrine.stt")
@@ -20,18 +23,29 @@ class STTController:
     def __init__(self, app: CitrineOS):
         self.app = app
         self._pulse_timer = None
+        self._is_recording = False
+
+    @property
+    def is_recording(self) -> bool:
+        """Return True if UI is currently recording voice."""
+        return self._is_recording
 
     def toggle(self, button: Button) -> None:
         """Toggle STT recording state and update UI button appearance/pulsing."""
+        if not is_stt_available():
+            self.app.notify(
+                "Voice dependencies not installed. Install with: pip install -e '.[voice]'",
+                severity="warning",
+            )
+            return
+
         from src.audio.stt_engine import get_stt
 
-        log = logging.getLogger("citrine.stt_debug")
         stt = get_stt()
-        log.info(f"Button pressed. Current is_listening: {stt._is_listening}")
 
-        if stt._is_listening:
-            log.info("Attempting to stop listening...")
-            stt.stop_listening()
+        if self._is_recording:
+            self._is_recording = False
+            stt.stop()
             if self._pulse_timer:
                 self._pulse_timer.stop()
                 self._pulse_timer = None
@@ -40,9 +54,8 @@ class STTController:
             button.remove_class("stt-recording")
             button.remove_class("stt-recording-pulse")
             self.app.update_status("Idle")
-            log.info("UI updated to Idle.")
         else:
-            log.info("Attempting to start listening...")
+            self._is_recording = True
             button.variant = "error"
             button.label = "🛑"
             button.add_class("stt-recording")
@@ -63,8 +76,7 @@ class STTController:
             def on_transcription(text: str) -> None:
                 self.app.call_from_thread(self.handle_transcription, text)
 
-            stt.start_listening(on_transcription)
-            log.info("UI updated to Listening.")
+            stt.start(on_transcription)
 
     def handle_transcription(self, text: str) -> None:
         """Handle transcribed text from worker thread and append to the active prompt input."""

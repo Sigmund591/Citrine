@@ -2,32 +2,33 @@
 # src/audio/stt_engine.py
 # Purpose: Handles speech-to-text using Whisper, running in a separate daemon process to prevent GIL blocking.
 
-import threading
+import json
 import logging
-from typing import Callable
+import os
 import subprocess
 import sys
-import json
+import threading
 from pathlib import Path
-import os
+from typing import Callable, Optional
+
+from src.core.boot import is_stt_available
 
 logger = logging.getLogger("citrine.stt")
 
 
 class LocalSTT:
-    def __init__(self):
+    """Manages the background Whisper STT daemon process and IPC communication."""
+
+    def __init__(self) -> None:
         self._is_listening = False
-        self._on_text_callback = None
-        self._process = None
+        self._on_text_callback: Optional[Callable[[str], None]] = None
+        self._process: Optional[subprocess.Popen] = None
         self._ready = threading.Event()
         self._lock = threading.Lock()
+        self._server_log = None
 
-        # Probe for STT packages before pre-warming the daemon process.
-        # If the [voice] extras group isn't installed, skip silently.
-        try:
-            import importlib
-            importlib.import_module("RealtimeSTT")
-        except ImportError:
+        # Check for optional voice dependencies via boot capability check
+        if not is_stt_available():
             logger.info(
                 "STT disabled: missing package 'RealtimeSTT'. "
                 "Install with: pip install -e '.[voice]'"
@@ -39,14 +40,18 @@ class LocalSTT:
             target=self._start_server, daemon=True, name="STT_Warmup"
         ).start()
 
-    def _start_server(self):
+    @property
+    def is_listening(self) -> bool:
+        """Return True if push-to-talk recording is currently active."""
+        return self._is_listening
+
+    def _start_server(self) -> None:
+        """Launch STT daemon in an isolated process to protect the asyncio event loop."""
         with self._lock:
             if self._process is not None:
                 return
             try:
                 server_path = Path(__file__).parent / "stt_server.py"
-                env = os.environ.copy()
-                # Launch STT in a completely isolated process to protect the Textual asyncio event loop from GIL lockups
                 log_dir = Path(".citrine") / "logs"
                 log_dir.mkdir(parents=True, exist_ok=True)
                 self._server_log = open(log_dir / "stt_server.log", "w")
@@ -57,7 +62,7 @@ class LocalSTT:
                     stderr=self._server_log,
                     text=True,
                     bufsize=1,
-                    env=env,
+                    env=os.environ.copy(),
                 )
                 threading.Thread(
                     target=self._read_loop, daemon=True, name="STT_Reader"
@@ -65,7 +70,8 @@ class LocalSTT:
             except Exception as e:
                 logger.error(f"Failed to start STT server: {e}")
 
-    def _read_loop(self):
+    def _read_loop(self) -> None:
+        """Read and dispatch JSON status and transcription events from daemon stdout."""
         process = self._process
         if not process or not process.stdout:
             return
@@ -84,22 +90,19 @@ class LocalSTT:
                         self._ready.set()
                         logger.info("STT Server is ready.")
                     elif msg_type == "transcription":
-                        text = msg.get("text", "")
-                        self._process_text(text)
+                        text = msg.get("text", "").strip()
+                        if text and self._on_text_callback:
+                            self._on_text_callback(text)
                     elif msg_type == "error":
                         logger.error(f"STT Server Error: {msg.get('message')}")
-                        log_dir = Path(".citrine") / "logs"
-                        log_dir.mkdir(parents=True, exist_ok=True)
-                        with open(log_dir / "stt_init_error.txt", "w") as f:
-                            f.write(f"STT Server Error: {msg.get('message')}\n")
                 except json.JSONDecodeError:
                     pass
             except Exception as e:
                 logger.error(f"STT read loop error: {e}")
                 break
 
-    def start_listening(self, on_text_callback: Callable[[str], None]):
-        """Starts the microphone and processing loop in Push-To-Talk mode."""
+    def start(self, on_text_callback: Optional[Callable[[str], None]] = None) -> None:
+        """Start recording in Push-To-Talk mode."""
         if self._is_listening:
             return
         if self._process is None and not self._ready.is_set():
@@ -107,45 +110,35 @@ class LocalSTT:
             return
 
         self._is_listening = True
-        self._on_text_callback = on_text_callback
+        if on_text_callback is not None:
+            self._on_text_callback = on_text_callback
 
-        def _send_start():
-            # Wait until the daemon is fully loaded
-            if not self._ready.is_set():
-                self._ready.wait(timeout=15.0)
-            with self._lock:
-                if self._process and self._process.stdin:
-                    try:
-                        self._process.stdin.write("START\n")
-                        self._process.stdin.flush()
-                    except Exception as e:
-                        logger.error(f"Failed to send START: {e}")
-                        self._is_listening = False
+        with self._lock:
+            if self._process and self._process.stdin:
+                try:
+                    self._process.stdin.write("START\n")
+                    self._process.stdin.flush()
+                except Exception as e:
+                    logger.error(f"Failed to send START: {e}")
+                    self._is_listening = False
 
-        threading.Thread(target=_send_start, daemon=True).start()
-
-    def _process_text(self, text: str):
-        logger.debug(f"[_process_text] Received: '{text}' | Callback exists: {bool(self._on_text_callback)}")
-        if text.strip() and self._on_text_callback:
-            self._on_text_callback(text.strip())
-
-    def stop_listening(self):
-        """Stops the microphone and transcribes whatever was recorded."""
+    def stop(self) -> None:
+        """Stop recording and trigger transcription of buffered audio."""
         self._is_listening = False
+        with self._lock:
+            if self._process and self._process.stdin:
+                try:
+                    self._process.stdin.write("STOP\n")
+                    self._process.stdin.flush()
+                except Exception as e:
+                    logger.error(f"Failed to send STOP: {e}")
 
-        def _send_stop():
-            with self._lock:
-                if self._process and self._process.stdin:
-                    try:
-                        self._process.stdin.write("STOP\n")
-                        self._process.stdin.flush()
-                    except Exception as e:
-                        logger.error(f"Failed to send STOP: {e}")
+    # Backward-compatible aliases
+    start_listening = start
+    stop_listening = stop
 
-        threading.Thread(target=_send_stop, daemon=True).start()
-
-    def shutdown(self):
-        """Explicitly terminates the background server process and releases resources."""
+    def shutdown(self) -> None:
+        """Explicitly terminate background server process and release resources."""
         with self._lock:
             if not self._process:
                 return
@@ -154,7 +147,6 @@ class LocalSTT:
                 if self._process.stdin:
                     self._process.stdin.write("QUIT\n")
                     self._process.stdin.flush()
-                # Give it a moment to die gracefully
                 self._process.wait(timeout=5.0)
             except subprocess.TimeoutExpired:
                 logger.warning("STT Server failed to exit gracefully. Force killing...")
@@ -162,18 +154,21 @@ class LocalSTT:
             except Exception as e:
                 logger.error(f"Error during explicit STT shutdown: {e}")
             finally:
-                if hasattr(self, "_server_log") and self._server_log:
-                    self._server_log.close()
+                if self._server_log:
+                    try:
+                        self._server_log.close()
+                    except Exception:
+                        pass
+                    self._server_log = None
                 self._process = None
                 self._is_listening = False
 
 
-# Lazy singleton: the STT subprocess is only spawned on first get_stt() call
-# (i.e., when the user first presses the PTT button), not on module import.
-_stt_instance: "LocalSTT | None" = None
+# Lazy singleton: the STT subprocess is spawned on first get_stt() call
+_stt_instance: Optional[LocalSTT] = None
 
 
-def get_stt() -> "LocalSTT":
+def get_stt() -> LocalSTT:
     """Return the shared LocalSTT instance, creating it on first call."""
     global _stt_instance
     if _stt_instance is None:

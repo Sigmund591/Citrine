@@ -2,10 +2,10 @@
 # src/audio/stt_server.py
 # Purpose: Daemon process for RealtimeSTT to prevent GIL blocking the main asyncio loop.
 
-import sys
 import json
-import os
 import logging
+import os
+import sys
 
 os.environ["REALTIME_STT_NO_LOGS"] = "1"
 
@@ -40,6 +40,12 @@ try:
     recorder = AudioToTextRecorder(**kwargs)  # type: ignore
     print(json.dumps({"type": "status", "status": "ready"}), flush=True)
 except Exception as e:
+    stt_logger.error(f"Init failed: {e}", exc_info=True)
+    try:
+        with open(os.path.join(log_dir, "stt_init_error.txt"), "w") as f:
+            f.write(f"STT Server Error: {e}\n")
+    except Exception:
+        pass
     print(json.dumps({"type": "error", "message": f"Init failed: {e}"}), flush=True)
     sys.exit(1)
 
