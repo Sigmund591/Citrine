@@ -7,9 +7,10 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from src.agents.agent_loop import ReActAgent, TurnBudget
+from src.agents.agent_loop import ReActAgent
 from src.agents.session_log import SessionLog
 from src.agents.stagnation import StagnationDetector
+from src.agents.turn_budget import TurnBudget
 
 TS = "2026-09-16 12:00:00"
 

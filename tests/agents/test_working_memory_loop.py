@@ -10,9 +10,10 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 import src.tools.workspace_context as wc
-from src.agents.agent_loop import ReActAgent, TurnBudget
+from src.agents.agent_loop import ReActAgent
 from src.agents.session_log import SessionLog
 from src.agents.stagnation import StagnationDetector
+from src.agents.turn_budget import TurnBudget
 from src.tools.tool_executor import discover_builtin_tools, registry
 from src.tools.workspace_context import WorkspaceContext
 

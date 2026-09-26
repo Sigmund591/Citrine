@@ -168,8 +168,8 @@ kernel:
 | `gap_annotation_threshold_seconds` | int | `900` | [turn_bootstrap.py](src/agents/turn_bootstrap.py) | Inactive time before annotating the prompt with elapsed time. |
 | `timezone` | str | `"local"` | [turn_bootstrap.py](src/agents/turn_bootstrap.py) | Timezone format (`local`, `utc`, or IANA name). |
 | `block_python_network` | bool | `true` | [sys_ops.py](src/tools/builtin/sys_ops.py) | Enable network sandboxing for `run_python_snippet`. |
-| `gate_file_edits` | bool | `true` | [ReActAgent](src/agents/agent_loop.py) | Require user approval before writing files. |
-| `gate_mcp_tools` | bool | `true` | [ReActAgent](src/agents/agent_loop.py) | Require user approval before executing MCP tools. |
+| `gate_file_edits` | bool | `true` | [is_gated_tool](src/agents/hitl.py) | Require user approval before writing files. |
+| `gate_mcp_tools` | bool | `true` | [is_gated_tool](src/agents/hitl.py) | Require user approval before executing MCP tools. |
 
 ---
 

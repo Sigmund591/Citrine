@@ -1,0 +1,231 @@
+# Citrine v0.3.0
+# src/agents/response_parser.py
+# Purpose: Extract actionable next steps and sanitize leaked tool/parameter XML
+#          or JSON syntax from raw model responses.
+
+from __future__ import annotations
+
+import ast
+import json
+import re
+
+__all__ = [
+    "extract_suggested_next_steps",
+    "extract_suggested_next_steps_and_clean",
+]
+
+_RE_BRACKETS_ANY = re.compile(r"\[.*?\]", re.DOTALL)
+_RE_BRACKETS_CAPTURE = re.compile(r"\[(.*?)\]", re.DOTALL)
+_RE_QUOTED_STRINGS = re.compile(r"['\"]([^'\"]+)['\"]")
+
+_RE_FENCED_FINAL_ANSWER = re.compile(
+    r"```(?:final_answer|tool_code|tool_call|tool|json)?\s*(\{.*?\})\s*(?:```|$)",
+    re.DOTALL | re.IGNORECASE,
+)
+_RE_NEXT_STEPS_XML = re.compile(
+    r"(?:<tool_call>)?\s*<function=next_steps>\s*(?:<parameter=next_steps>)?(.*?)(?:</parameter>)?\s*(?:</function>)?\s*(?:</tool_call>)?",
+    re.DOTALL | re.IGNORECASE,
+)
+_RE_TOOL_CALL_BLOCK = re.compile(
+    r"<tool_call>.*?(?:</tool_call>|$)", re.DOTALL | re.IGNORECASE
+)
+_RE_LEAKED_TOOL_TAGS = re.compile(
+    r"</?(?:tool_call|function(?:=[^>]+)?|parameter(?:=[^>]+)?)>",
+    re.IGNORECASE,
+)
+_RE_PY_NEXT_STEPS = re.compile(r"next_steps\s*=\s*(\[.*?\])", re.DOTALL | re.IGNORECASE)
+_RE_BARE_JSON_END = re.compile(
+    r"(\{\s*\"(?:content|next_steps|name)\".*?\})\s*$", re.DOTALL | re.IGNORECASE
+)
+_RE_STRIP_HEADER_MARKDOWN = re.compile(r"[*#_:`]")
+_RE_LIST_ITEM_PREFIX = re.compile(r"^(?:[-*•]|\d+[.)])\s+(.+)$")
+_RE_STRIP_ITEM_MARKDOWN = re.compile(r"[*_`]")
+_RE_CLOSING_CHOICE_QUESTION = re.compile(
+    r"(?:(?:do you want to|would you like to|want to|shall we|should we)\s+)(.+?)\s*,\s*or\s+(.+?)\??$",
+    re.IGNORECASE,
+)
+
+
+def _parse_list_payload(payload: str) -> list[str]:
+    """Safely parse next_steps strings from JSON, Python literal, or bracketed string formats."""
+    payload = payload.strip()
+    if not payload:
+        return []
+
+    # 1. Try JSON / dict
+    try:
+        data = json.loads(payload)
+        if isinstance(data, dict):
+            ns = data.get("next_steps") or data.get("steps") or []
+            if isinstance(ns, list):
+                return [str(x).strip() for x in ns if str(x).strip()][:3]
+        elif isinstance(data, list):
+            return [str(x).strip() for x in data if str(x).strip()][:3]
+    except Exception:
+        pass
+
+    # 2. Try ast.literal_eval for Python list syntax e.g. ["Step 1", "Step 2"]
+    try:
+        match_bracket = _RE_BRACKETS_ANY.search(payload)
+        if match_bracket:
+            val = ast.literal_eval(match_bracket.group(0))
+            if isinstance(val, list):
+                return [str(x).strip() for x in val if str(x).strip()][:3]
+    except Exception:
+        pass
+
+    # 3. Fallback regex search for quoted strings inside brackets
+    match_bracket = _RE_BRACKETS_CAPTURE.search(payload)
+    if match_bracket:
+        inner = match_bracket.group(1)
+        items = _RE_QUOTED_STRINGS.findall(inner)
+        if items:
+            return [item.strip() for item in items if item.strip()][:3]
+
+    return []
+
+
+def extract_suggested_next_steps_and_clean(text: str) -> tuple[str, list[str]]:
+    """Extract actionable next steps and sanitize leaked tool/parameter syntax from raw text.
+
+    Handles:
+    - Tool/XML call syntax (<tool_call>, <function=next_steps>, etc.)
+    - Python assignments (next_steps = [...])
+    - Bare JSON blocks ({"next_steps": [...]})
+    - Markdown headers (### Next Steps)
+    - Closing questions (Would you like to X, or Y?)
+    """
+    if not text:
+        return "", []
+
+    cleaned = text
+    extracted: list[str] = []
+
+    # 0. Fenced final_answer / tool_call / json block (closed or unclosed)
+    m_fence = _RE_FENCED_FINAL_ANSWER.search(cleaned)
+    if m_fence:
+        payload = m_fence.group(1).strip()
+        try:
+            data = json.loads(payload)
+            if isinstance(data, dict):
+                ns = data.get("next_steps") or data.get("steps") or []
+                if isinstance(ns, list) and not extracted:
+                    extracted = [str(x).strip() for x in ns if str(x).strip()][:3]
+                text_before = cleaned[: m_fence.start()].strip()
+                if not text_before and data.get("content"):
+                    cleaned = str(data["content"]).strip()
+                else:
+                    cleaned = text_before
+        except Exception:
+            items = _parse_list_payload(payload)
+            if items and not extracted:
+                extracted = items
+            cleaned = cleaned[: m_fence.start()].strip()
+
+    # 1. Pseudo-tool call or Hermes XML targeting next_steps
+    m_xml = _RE_NEXT_STEPS_XML.search(cleaned)
+    if m_xml:
+        payload = m_xml.group(1).strip()
+        items = _parse_list_payload(payload)
+        if items:
+            extracted.extend(items)
+        cleaned = cleaned[: m_xml.start()] + cleaned[m_xml.end() :]
+
+    # 2. Generic unclosed or closed <tool_call> block containing next_steps or final_answer
+    tool_call_match = _RE_TOOL_CALL_BLOCK.search(cleaned)
+    if tool_call_match:
+        payload = tool_call_match.group(0)
+        items = _parse_list_payload(payload)
+        if items and not extracted:
+            extracted.extend(items)
+        cleaned = cleaned[: tool_call_match.start()] + cleaned[tool_call_match.end() :]
+
+    # 3. Strip any stray closing/opening tags from leaked tool wrappers
+    cleaned = _RE_LEAKED_TOOL_TAGS.sub("", cleaned)
+
+    # 4. Python-style assignment: next_steps = [...]
+    m_py = _RE_PY_NEXT_STEPS.search(cleaned)
+    if m_py:
+        if not extracted:
+            items = _parse_list_payload(m_py.group(1))
+            if items:
+                extracted.extend(items)
+        cleaned = cleaned[: m_py.start()] + cleaned[m_py.end() :]
+
+    # 5. Bare JSON dictionary at the end: {"next_steps": [...]} or {"content": ..., "next_steps": [...]}
+    bare_json_match = _RE_BARE_JSON_END.search(cleaned)
+    if bare_json_match:
+        payload = bare_json_match.group(1).strip()
+        try:
+            data = json.loads(payload)
+            if isinstance(data, dict):
+                ns = data.get("next_steps") or data.get("steps") or []
+                if isinstance(ns, list) and not extracted:
+                    extracted = [str(x).strip() for x in ns if str(x).strip()][:3]
+                text_before = cleaned[: bare_json_match.start()].strip()
+                if not text_before and data.get("content"):
+                    cleaned = str(data["content"]).strip()
+                else:
+                    cleaned = text_before
+        except Exception:
+            pass
+
+    cleaned = cleaned.rstrip()
+
+    # 6. Look for explicit lists following a next-steps/options/follow-up header
+    if not extracted:
+        lines = [line.strip() for line in cleaned.splitlines() if line.strip()]
+        header_idx = -1
+        for i, line in enumerate(lines):
+            clean_l = _RE_STRIP_HEADER_MARKDOWN.sub("", line).strip().lower()
+            if clean_l in (
+                "next steps",
+                "suggested next steps",
+                "potential next steps",
+                "follow-ups",
+                "options",
+                "what next",
+                "suggestions",
+                "next actions",
+            ) or clean_l.startswith("next step"):
+                header_idx = i
+                break
+
+        if header_idx != -1 and header_idx < len(lines) - 1:
+            for line in lines[header_idx + 1 :]:
+                m = _RE_LIST_ITEM_PREFIX.match(line)
+                if m:
+                    item = _RE_STRIP_ITEM_MARKDOWN.sub("", m.group(1)).strip()
+                    if item:
+                        extracted.append(item[:80])
+                elif extracted:
+                    break
+
+    # 7. Closing question offering choices ("Want to X, or Y?")
+    if not extracted:
+        lines = [line.strip() for line in cleaned.splitlines() if line.strip()]
+        if lines:
+            last_line = lines[-1]
+            question_match = _RE_CLOSING_CHOICE_QUESTION.search(last_line)
+            if question_match:
+                opt1 = question_match.group(1).strip()
+                opt2 = question_match.group(2).rstrip("?").strip()
+                opt1 = _RE_STRIP_ITEM_MARKDOWN.sub("", opt1)
+                opt2 = _RE_STRIP_ITEM_MARKDOWN.sub("", opt2)
+                if opt1 and opt2 and len(opt1) < 60 and len(opt2) < 60:
+                    extracted = [
+                        opt1[:1].upper() + opt1[1:],
+                        opt2[:1].upper() + opt2[1:],
+                    ]
+
+    return cleaned.strip(), extracted[:3]
+
+
+def extract_suggested_next_steps(text: str) -> list[str]:
+    """Extract actionable next steps or suggestions from raw model text.
+
+    Used when models breach the terminal contract by emitting conversational
+    text without explicitly calling the final_answer tool.
+    """
+    _, steps = extract_suggested_next_steps_and_clean(text)
+    return steps

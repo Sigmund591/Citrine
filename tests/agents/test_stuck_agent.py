@@ -9,7 +9,8 @@
 
 from unittest.mock import MagicMock
 
-from src.agents.agent_loop import ReActAgent, TurnBudget
+from src.agents.agent_loop import ReActAgent
+from src.agents.turn_budget import TurnBudget
 
 
 def _make_agent() -> ReActAgent:

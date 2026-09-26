@@ -88,7 +88,7 @@ def test_final_answer_chronology_visibility():
 
 
 def test_extract_suggested_next_steps_question():
-    from src.agents.agent_loop import extract_suggested_next_steps
+    from src.agents.response_parser import extract_suggested_next_steps
     text = (
         "Yes! The most recent session we had together was a deep dive into No Man's Sky.\n\n"
         "Want to pick up any of those threads, or dive into something new?"
@@ -98,7 +98,7 @@ def test_extract_suggested_next_steps_question():
 
 
 def test_extract_suggested_next_steps_bullets():
-    from src.agents.agent_loop import extract_suggested_next_steps
+    from src.agents.response_parser import extract_suggested_next_steps
     text = (
         "I have finished refactoring the module.\n\n"
         "### Next Steps:\n"
@@ -115,7 +115,7 @@ def test_raw_text_fallback_preserves_invariants_and_calls_ui():
     synthesizes a final_answer protocol pair and presents to the UI with next_steps."""
     import uuid
 
-    from src.agents.agent_loop import extract_suggested_next_steps
+    from src.agents.response_parser import extract_suggested_next_steps
 
     agent = _make_agent()
     log = SessionLog()
@@ -159,7 +159,7 @@ def test_raw_text_fallback_preserves_invariants_and_calls_ui():
 
 
 def test_extract_and_clean_xml_tool_call_leakage():
-    from src.agents.agent_loop import extract_suggested_next_steps_and_clean
+    from src.agents.response_parser import extract_suggested_next_steps_and_clean
 
     raw = (
         "Here is the breakdown of the system.\n\n"
@@ -174,7 +174,7 @@ def test_extract_and_clean_xml_tool_call_leakage():
 
 
 def test_extract_and_clean_unclosed_xml_tool_call():
-    from src.agents.agent_loop import extract_suggested_next_steps_and_clean
+    from src.agents.response_parser import extract_suggested_next_steps_and_clean
 
     raw = (
         "Analysis complete.\n\n"
@@ -188,7 +188,7 @@ def test_extract_and_clean_unclosed_xml_tool_call():
 
 
 def test_extract_and_clean_python_assignment():
-    from src.agents.agent_loop import extract_suggested_next_steps_and_clean
+    from src.agents.response_parser import extract_suggested_next_steps_and_clean
 
     raw = (
         "Refactoring complete.\n\n"
@@ -200,7 +200,7 @@ def test_extract_and_clean_python_assignment():
 
 
 def test_extract_and_clean_empty_assignment():
-    from src.agents.agent_loop import extract_suggested_next_steps_and_clean
+    from src.agents.response_parser import extract_suggested_next_steps_and_clean
 
     raw = (
         "The project is up to date.\n\n"
@@ -231,7 +231,7 @@ def test_handle_final_answer_fallback_text():
 
 
 def test_extract_and_clean_fenced_final_answer():
-    from src.agents.agent_loop import extract_suggested_next_steps_and_clean
+    from src.agents.response_parser import extract_suggested_next_steps_and_clean
 
     raw = (
         "Friedrich Nietzsche's philosophy is characterized by a radical revaluation.\n\n"
@@ -255,7 +255,7 @@ def test_extract_and_clean_fenced_final_answer():
 
 
 def test_extract_and_clean_bare_json_final_answer():
-    from src.agents.agent_loop import extract_suggested_next_steps_and_clean
+    from src.agents.response_parser import extract_suggested_next_steps_and_clean
 
     raw = (
         "Overview complete.\n\n"
@@ -272,7 +272,7 @@ def test_extract_and_clean_bare_json_final_answer():
 def test_multi_tool_batch_with_final_answer_preserves_wire_invariants():
     import asyncio
 
-    from src.agents.agent_loop import TurnBudget
+    from src.agents.turn_budget import TurnBudget
 
     agent = _make_agent()
     from unittest.mock import AsyncMock
@@ -352,8 +352,8 @@ def test_multi_tool_batch_exception_recovery_preserves_wire_invariants(monkeypat
 
     import pytest
 
-    from src.agents.agent_loop import TurnBudget
     from src.agents.stagnation import StagnationDetector
+    from src.agents.turn_budget import TurnBudget
 
     agent = _make_agent()
     log = SessionLog()
@@ -418,8 +418,8 @@ def test_final_answer_with_citrine_error_does_not_terminate_on_preamble():
     import asyncio
     from unittest.mock import MagicMock
 
-    from src.agents.agent_loop import TurnBudget
     from src.agents.stagnation import StagnationDetector
+    from src.agents.turn_budget import TurnBudget
 
     agent = _make_agent()
     agent._handle_final_answer = MagicMock()

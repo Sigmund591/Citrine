@@ -16,7 +16,11 @@ We don't trust the model to behave. If there's a rule we can enforce in code ins
 
 | File | What it does |
 | --- | --- |
-| `agent_loop.py` | The main engine. Runs the loop, runs tools, tracks budgets, and un-sticks the model. |
+| `agent_loop.py` | The main engine. Runs the loop, orchestrates tool dispatch, and un-sticks the model. |
+| `hitl.py` | Human-in-the-loop approval gating, file edit diff previews, and confirmation polling. |
+| `response_parser.py` | Extracts actionable next steps and sanitizes leaked tool/parameter tags from responses. |
+| `tool_target.py` | Resolves human-readable target labels for UI widgets/telemetry and detects skill activations. |
+| `turn_budget.py` | State machine enforcing soft/hard tool budgets, turn iterations, and stranded limits. |
 | `turn_bootstrap.py` | Sets up the environment before the loop starts (creating folders, gathering Git status, building the prompt). |
 | `stagnation.py` | Catches the model when it gets stuck in a loop repeating the same command. |
 | `interfaces.py` | The boundary between the agent logic and the UI (Textual or Web). |

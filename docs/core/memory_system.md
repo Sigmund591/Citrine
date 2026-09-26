@@ -96,7 +96,6 @@ When you edit a memory file, `MEMORY.md` is rebuilt instantly via standard Pytho
 
 Whenever memory documents in `.citrine/memory/` change (via `write_file` or `multi_edit`), `MemoryScribe` rebuilds the `MEMORY.md` index in real time. If `memory.git_versioning: true` is set in `config.yaml`, `MemoryScribe` also creates an atomic Git commit (`Auto-memory: {action} {path}`) in the memory repository.
 
-
 ## Common Pitfalls
 
 1. **Placing memory files in the wrong folder:** Files dumped directly into `.citrine/memory/` are ignored. Put your curated playbooks in the `domain/`, `tools/`, or `workflows/` subdirectories.

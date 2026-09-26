@@ -4,14 +4,17 @@
 #          UI budget synchronization, and mid-batch final_answer precedence.
 
 import json
-import pytest
+from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
-from pathlib import Path
 
-from src.agents.agent_loop import ReActAgent, TurnBudget
+import pytest
+
+from src.agents.agent_loop import ReActAgent
 from src.agents.session_log import SessionLog
 from src.agents.stagnation import StagnationDetector
+from src.agents.tool_target import resolve_target
+from src.agents.turn_budget import TurnBudget
 
 TS = "2026-09-05 00:00:00"
 
@@ -193,27 +196,26 @@ async def test_render_tool_error_budget_synchronization():
 
 
 def test_resolve_target_tools():
-    agent = _make_agent()
     # read_file Entire file
-    assert agent._resolve_target({"path": "src/main.py"}, tool_name="read_file") == "src/main.py (Entire File)"
+    assert resolve_target({"path": "src/main.py"}, tool_name="read_file") == "src/main.py (Entire File)"
     # read_file Sliced lines
-    assert agent._resolve_target({"path": "src/main.py", "start_line": 10, "end_line": 25}, tool_name="read_file") == "src/main.py (Lines 10→25)"
+    assert resolve_target({"path": "src/main.py", "start_line": 10, "end_line": 25}, tool_name="read_file") == "src/main.py (Lines 10→25)"
     # read_file Only start line
-    assert agent._resolve_target({"path": "src/main.py", "start_line": 10}, tool_name="read_file") == "src/main.py (Lines 10→?)"
+    assert resolve_target({"path": "src/main.py", "start_line": 10}, tool_name="read_file") == "src/main.py (Lines 10→?)"
     # list_past_sessions
-    assert agent._resolve_target({"limit": 5}, tool_name="list_past_sessions") == "limit 5"
+    assert resolve_target({"limit": 5}, tool_name="list_past_sessions") == "limit 5"
     # read_past_session offset
-    assert agent._resolve_target({"offset": 2}, tool_name="read_past_session") == "offset 2"
+    assert resolve_target({"offset": 2}, tool_name="read_past_session") == "offset 2"
     # read_past_session session_id
-    assert agent._resolve_target({"session_id": "sess_123"}, tool_name="read_past_session") == "session sess_123"
+    assert resolve_target({"session_id": "sess_123"}, tool_name="read_past_session") == "session sess_123"
     # search_past_sessions
-    assert agent._resolve_target({"query": "clock logic"}, tool_name="search_past_sessions") == "'clock logic'"
+    assert resolve_target({"query": "clock logic"}, tool_name="search_past_sessions") == "'clock logic'"
     # user profile tools
-    assert agent._resolve_target({"fact": "prefers dark mode"}, tool_name="add_user_profile_fact") == "'prefers dark mode'"
-    assert agent._resolve_target({"old_text": "dark mode", "new_fact": "high contrast"}, tool_name="replace_user_profile_fact") == "'dark mode' → 'high contrast'"
-    assert agent._resolve_target({"old_text": "prefers tabs"}, tool_name="remove_user_profile_fact") == "'prefers tabs'"
+    assert resolve_target({"fact": "prefers dark mode"}, tool_name="add_user_profile_fact") == "'prefers dark mode'"
+    assert resolve_target({"old_text": "dark mode", "new_fact": "high contrast"}, tool_name="replace_user_profile_fact") == "'dark mode' → 'high contrast'"
+    assert resolve_target({"old_text": "prefers tabs"}, tool_name="remove_user_profile_fact") == "'prefers tabs'"
     # grep
-    assert agent._resolve_target({"pattern": "def run", "path": "src/"}, tool_name="grep") == "'def run' in src/"
+    assert resolve_target({"pattern": "def run", "path": "src/"}, tool_name="grep") == "'def run' in src/"
 
 
 @pytest.mark.asyncio
