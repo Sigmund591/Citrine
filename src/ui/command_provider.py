@@ -20,7 +20,7 @@ class SlashCommandProvider(Provider):
         for cmd, (desc, _handler) in app.slash_commands.items():
             yield DiscoveryHit(
                 cmd,
-                partial(app._handle_slash_command, cmd),
+                partial(app.commands.dispatch, cmd),
                 help=desc,
             )
 
@@ -33,6 +33,6 @@ class SlashCommandProvider(Provider):
                 yield Hit(
                     score,
                     matcher.highlight(cmd),
-                    partial(app._handle_slash_command, cmd),
+                    partial(app.commands.dispatch, cmd),
                     help=desc,
                 )

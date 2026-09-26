@@ -5,13 +5,15 @@
 #
 
 import os
-from textual.app import ComposeResult
-from textual.widgets import Static
-from textual.containers import Horizontal, Vertical, Grid
-from textual.widget import Widget
+from typing import Any, cast
+
 from rich.text import Text
+from textual.app import ComposeResult
+from textual.containers import Grid, Horizontal, Vertical
+from textual.widget import Widget
+from textual.widgets import Static
+
 from src.ui import theme
-from typing import cast, Any
 
 # WE DO NOT CHANGE THIS HEADER.
 # THIS IS THE 'WELCOME HEADER MAKE IT WORK OR I WILL HUNT YOU DOWN!!!
@@ -31,13 +33,19 @@ class DashboardWidget(Widget):
 
     def __init__(self, terminal_width: int = 120, **kwargs):
         super().__init__(**kwargs)
+        if not terminal_width or terminal_width <= 0:
+            import shutil
+            try:
+                terminal_width = shutil.get_terminal_size().columns
+            except Exception:
+                terminal_width = 120
         self._terminal_width = terminal_width
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="dashboard-container"):
             # Left Pane: Identity & State
             with Vertical(id="dashboard-left"):
-                if self._terminal_width >= 80:
+                if self._terminal_width >= 68:
                     yield Static(
                         f"[{theme.PRIMARY}]{WELCOME_HEADER}[/{theme.PRIMARY}]",
                         classes="dashboard-ascii",
@@ -51,13 +59,33 @@ class DashboardWidget(Widget):
 
                 app = cast(Any, self.app)
 
+                from pathlib import Path
+
+                from src.core import config as citrine_config
+
                 model_name = "Unknown"
                 if hasattr(app, "kernel") and getattr(app, "kernel", None):
-                    model_name = app.kernel.config.get("citrine_model", "Unknown")
+                    model_name = app.kernel.config.get("citrine_model", "")
+                if not model_name or model_name == "Unknown":
+                    model_name = (
+                        citrine_config.get("kernel.citrine_model")
+                        or citrine_config.get("citrine_model")
+                        or "Unknown"
+                    )
 
                 workspace = "Unknown"
+                workspace_path = None
+                global_mem_dir = None
                 if hasattr(app, "scribe") and getattr(app, "scribe", None):
-                    workspace = str(app.scribe.workspace_root)
+                    workspace_path = app.scribe.workspace_root
+                    global_mem_dir = app.scribe.global_memory_dir
+                else:
+                    configured_ws = citrine_config.get("workspace_root")
+                    workspace_path = Path(configured_ws).resolve() if configured_ws else Path.cwd().resolve()
+                    global_mem_dir = workspace_path / ".citrine" / "memory"
+
+                if workspace_path:
+                    workspace = str(workspace_path)
 
                 session_id = getattr(app, "session_id", "Pending")
                 if not session_id:
@@ -103,12 +131,16 @@ class DashboardWidget(Widget):
                 )
                 yield Static(tools_text, classes="dashboard-section-header")
 
-                if (
-                    hasattr(app, "tool_registry")
-                    and getattr(app, "tool_registry", None)
-                    and hasattr(app.tool_registry, "unlocked_tools")
-                ):
-                    tools = sorted(list(app.tool_registry.unlocked_tools))
+                tool_reg = getattr(app, "tool_registry", None)
+                if not tool_reg or not getattr(tool_reg, "unlocked_tools", None):
+                    from src.tools.tool_executor import registry as fallback_reg
+
+                    tool_reg = fallback_reg
+                    if not getattr(tool_reg, "unlocked_tools", None):
+                        tool_reg.discover_builtin_tools()
+
+                if tool_reg and hasattr(tool_reg, "unlocked_tools") and tool_reg.unlocked_tools:
+                    tools = sorted(list(tool_reg.unlocked_tools))
                     grouped = {"file": [], "system": [], "other": []}
                     for t in tools:
                         if "file" in t or "dir" in t:
@@ -159,9 +191,9 @@ class DashboardWidget(Widget):
 
                 allowed_skills = None
                 categories = {}
-                if hasattr(app, "scribe") and getattr(app, "scribe", None):
+                if workspace_path and workspace_path.exists():
                     # Check AGENTS.md for a skills filter list
-                    agents_md = app.scribe.workspace_root / "AGENTS.md"
+                    agents_md = workspace_path / "AGENTS.md"
                     if agents_md.exists():
                         try:
                             raw_content = agents_md.read_text(encoding="utf-8")
@@ -170,6 +202,7 @@ class DashboardWidget(Widget):
                                 parts = stripped.split("---", 2)
                                 if len(parts) >= 3:
                                     import yaml
+
                                     meta = yaml.safe_load(parts[1]) or {}
                                     if "skills" in meta and isinstance(meta["skills"], list):
                                         allowed_skills = {str(s).strip().lower() for s in meta["skills"]}
@@ -177,7 +210,7 @@ class DashboardWidget(Widget):
                             pass
 
                     # 1. Static playbooks from workspace skills directory
-                    root_skills_dir = app.scribe.workspace_root / "skills"
+                    root_skills_dir = workspace_path / "skills"
                     if root_skills_dir.exists():
                         for skill_md in root_skills_dir.glob("**/SKILL.md"):
                             rel_path = skill_md.parent.relative_to(root_skills_dir)
@@ -198,8 +231,8 @@ class DashboardWidget(Widget):
                             categories[cat].append(skill_name)
 
                     # 2. Dynamic learned skills
-                    tools_dir = app.scribe.global_memory_dir / "tools"
-                    if tools_dir.exists():
+                    tools_dir = (global_mem_dir / "tools") if global_mem_dir else None
+                    if tools_dir and tools_dir.exists():
                         for root, _, files in os.walk(tools_dir):
                             for f in files:
                                 if f.endswith(".md"):

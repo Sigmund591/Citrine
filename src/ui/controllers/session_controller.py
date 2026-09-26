@@ -20,6 +20,28 @@ class SessionController:
     def __init__(self, app: CitrineOS):
         self.app = app
 
+    async def create_new_session(self) -> str:
+        """Create a new session, re-bind scribe, tool executor, and agent."""
+        from datetime import UTC, datetime
+
+        from src.memory.memory_scribe import MemoryScribe
+
+        tool_executor = getattr(self.app, "tool_executor", None)
+        workspace_root = tool_executor.workspace_root if tool_executor else Path.cwd().resolve()
+
+        session_id = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
+        self.app.session_id = session_id
+        self.app.scribe = MemoryScribe(workspace_root, session_id)
+        await self.app.scribe.initialize()
+
+        self.app.turns_folder = str(self.app.scribe.turns_dir)
+        if tool_executor:
+            tool_executor.bind_session(self.app.session_id, self.app.scribe)
+        agent = getattr(self.app, "agent", None)
+        if agent:
+            agent.scribe = self.app.scribe
+        return session_id
+
     async def load_session(self, session_id: str) -> None:
         """Load an existing session from disk and re-render it in the timeline.
 

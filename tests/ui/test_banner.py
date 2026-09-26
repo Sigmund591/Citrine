@@ -4,12 +4,14 @@
 import sys
 from pathlib import Path
 from unittest.mock import MagicMock
+
 import pytest
 from textual.app import App
 
 sys.path.append(str(Path(__file__).parent.parent.parent))
 
 from src.ui.widgets.banner import DashboardWidget
+
 
 class MockCitrineApp(App):
     def __init__(self, workspace_root):
@@ -47,7 +49,49 @@ async def test_dashboard_widget_filtering(tmp_path):
     agents_md.write_text("---\nskills:\n  - version-control\n---\nRules", encoding="utf-8")
     
     app = MockCitrineApp(workspace_root)
-    async with app.run_test() as pilot:
+    async with app.run_test():
         # Check that we only rendered version-control
         widget = app.query_one(DashboardWidget)
         assert widget is not None
+
+
+@pytest.mark.asyncio
+async def test_banner_model_resolution_and_fallback(tmp_path):
+    """Ensure banner resolves model from kernel or config without falling back to 'Unknown'."""
+    from textual.widgets import Static
+
+    app = MockCitrineApp(tmp_path)
+    async with app.run_test():
+        widget = app.query_one(DashboardWidget)
+        info_widget = widget.query_one(".dashboard-info", Static)
+        info_text = str(info_widget.render())
+        assert "Unknown" not in info_text
+
+
+@pytest.mark.asyncio
+async def test_banner_ascii_art_adaptive_header(tmp_path):
+    """Ensure banner renders full ASCII art on standard terminal and compact header on narrow terminal."""
+    from textual.widgets import Static
+
+    # 1. Wide terminal
+    wide_widget = DashboardWidget(terminal_width=120)
+    class WideApp(App):
+        def compose(self):
+            yield wide_widget
+
+    async with WideApp().run_test():
+        ascii_static = wide_widget.query_one(".dashboard-ascii", Static)
+        rendered = str(ascii_static.render())
+        assert "█████████" in rendered
+
+    # 2. Narrow terminal (< 68 columns)
+    narrow_widget = DashboardWidget(terminal_width=50)
+    class NarrowApp(App):
+        def compose(self):
+            yield narrow_widget
+
+    async with NarrowApp().run_test():
+        ascii_static = narrow_widget.query_one(".dashboard-ascii", Static)
+        rendered = str(ascii_static.render())
+        assert "◆ Citrine" in rendered
+        assert "█████████" not in rendered

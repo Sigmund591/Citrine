@@ -80,3 +80,33 @@ def sanitize_loggers():
             if "litellm" in name.lower():
                 logger_obj.setLevel(logging.WARNING)
                 logger_obj.propagate = False
+
+
+def prewarm_markdown_highlighters() -> None:
+    """Prewarms MarkdownIt and Pygments lexers to prevent first-turn streaming lag."""
+    try:
+        from markdown_it import MarkdownIt
+
+        md = MarkdownIt("gfm-like")
+        md.parse("```python\nprint('warmup')\n```")
+
+        from pygments.lexers import get_lexer_by_name
+
+        for lang in [
+            "python",
+            "bash",
+            "json",
+            "markdown",
+            "text",
+            "javascript",
+            "typescript",
+            "yaml",
+            "html",
+            "css",
+        ]:
+            try:
+                get_lexer_by_name(lang)
+            except Exception:
+                pass
+    except Exception as e:
+        logging.getLogger("citrine.boot").debug("Failed to prewarm markdown: %s", e)

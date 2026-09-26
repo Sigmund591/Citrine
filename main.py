@@ -2,52 +2,56 @@
 # main.py
 # Purpose: Textual TUI entry point — thin orchestration layer.
 #
-# Self-contained features (50+ lines) live in mixins under src/ui/mixins/.
+# Lifecycle: on_mount/on_unmount delegate to BootstrapController.
+# Slash commands: handled by CommandController.
+# UI rendering & gestures: this file and src/ui/mixins/.
 
-from pathlib import Path
-from typing import Any
-from datetime import datetime
-from collections import deque
 import logging
 import os
+import time
+import traceback
+from collections import deque
+from datetime import datetime
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from src.core.boot import setup_environment
 
 setup_environment()
 
-from textual.app import App, ComposeResult  # noqa: E402
-from textual.binding import Binding  # noqa: E402
-from textual.containers import Horizontal, VerticalScroll, Vertical  # noqa: E402
-from textual.widgets import Footer, TextArea, Button, Label  # noqa: E402
-from textual import work  # noqa: E402
+from textual import work
+from textual.app import App, ComposeResult
+from textual.binding import Binding
+from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.widgets import Button, Footer, Label, TextArea
 
-import time  # noqa: E402
-from rich import box  # noqa: E402
-from rich.table import Table  # noqa: E402
-from src.ui import theme  # noqa: E402
+from src.agents.session_log import SessionLog
 
-from src.audio.tts_engine import tts  # noqa: E402
-from src.kernel.kernel_adapter import KernelAdapter  # noqa: E402
-from src.memory.memory_scribe import MemoryScribe  # noqa: E402
-from src.kernel.prompt_builder import PromptBuilder  # noqa: E402
-from src.agents.session_log import SessionLog  # noqa: E402
-from src.agents.agent_loop import ReActAgent  # noqa: E402
-from src.ui.widgets.agent_panel import AgentStatePanel  # noqa: E402
-from src.ui.widgets.history_input import HistoryInput  # noqa: E402
-from src.ui.widgets.status_bar import StatusBar  # noqa: E402
-from src.ui.widgets.banner import create_banner_widget  # noqa: E402
-from src.ui.bridge import UIBridgeMixin  # noqa: E402
-from src.ui.mixins.message_handlers_mixin import MessageHandlersMixin  # noqa: E402
-from src.ui.controllers import (  # noqa: E402
-    SessionController,
+if TYPE_CHECKING:
+    from src.agents.agent_loop import ReActAgent
+    from src.core.workspace import WorkspaceManager
+    from src.kernel.kernel_adapter import KernelAdapter
+    from src.memory.memory_scribe import MemoryScribe
+    from src.tools.registry import ToolRegistry
+from src.audio.tts_engine import tts
+from src.core import config as citrine_config
+from src.ui.bridge import UIBridgeMixin
+from src.ui.command_provider import SlashCommandProvider
+from src.ui.controllers import (
+    BootstrapController,
+    CommandController,
     MemoryStatusController,
     MurmurController,
+    SessionController,
     STTController,
 )
-from src.ui.widgets.slash_hints import SlashHints  # noqa: E402
-from src.ui.widgets.session_panel import SessionPanel  # noqa: E402
-from src.ui.command_provider import SlashCommandProvider  # noqa: E402
-from src.core import config as citrine_config  # noqa: E402
+from src.ui.mixins.message_handlers_mixin import MessageHandlersMixin
+from src.ui.widgets.agent_panel import AgentStatePanel
+from src.ui.widgets.banner import create_banner_widget
+from src.ui.widgets.history_input import HistoryInput
+from src.ui.widgets.session_panel import SessionPanel
+from src.ui.widgets.slash_hints import SlashHints
+from src.ui.widgets.status_bar import StatusBar
 
 logger = logging.getLogger("citrine.tui")
 
@@ -91,32 +95,19 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
         self.memory_status = MemoryStatusController(self)
         self.murmurs = MurmurController(self, CITRINE_INSTALL_DIR)
         self.stt = STTController(self)
-
-        from src.core.commands import COMMAND_REGISTRY
-
-        self.slash_commands = {}
-        for cmd in COMMAND_REGISTRY:
-            handler = getattr(self, cmd.handler_method, None)
-            self.slash_commands[f"/{cmd.name}"] = (cmd.description, handler)
-            for alias in cmd.aliases:
-                self.slash_commands[f"/{alias}"] = (f"Alias for /{cmd.name}", handler)
-
-        # Base dependencies (do NOT initialize Agent or Scribe yet)
-        self.kernel = KernelAdapter()
-        self.prompt_builder = PromptBuilder()
-        from src.tools.tool_executor import registry, ToolExecutor
-
-        self.tool_executor = ToolExecutor(
-            WORKSPACE_ROOT, CITRINE_INSTALL_DIR
-        )
-        self.tool_registry: Any = registry
-        self.tool_registry.discover_builtin_tools()
+        self.commands = CommandController(self)
 
         # State variables to be lazy-loaded
         self.session_id: str | None = None
-        self.scribe: MemoryScribe | None = None
-        self.agent: ReActAgent | None = None
+        self.scribe: "MemoryScribe | None" = None
+        self.agent: "ReActAgent | None" = None
+        self.workspace_mgr: "WorkspaceManager | None" = None
+        self.kernel: "KernelAdapter | None" = None
+        self.tool_registry: "ToolRegistry | None" = None
+        self.tool_executor: Any = None
+        self.prompt_builder: Any = None
         self.turns_folder: str | None = None
+        self._last_activity_time: float = 0.0
 
         self.session_log = SessionLog()
         self.turn_count = 1
@@ -133,10 +124,15 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
         self._banner_widget: Any = None
         self._active_work_group: Any = None
         self._pending_next_steps: list[str] = []
+        self._bootstrap: "BootstrapController | None" = None
         self._active_mode: str = "agent"
         self._agent_busy: bool = False
         self._last_scroll_time: float = 0.0
         self._stt_pulse_timer = None
+
+    @property
+    def slash_commands(self) -> dict[str, tuple[str, Any]]:
+        return self.commands.commands
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="body"):
@@ -155,20 +151,10 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
 
     async def on_mount(self) -> None:
         from src.core.boot import sanitize_loggers
+
         sanitize_loggers()
-        self._prewarm_markdown()
 
-        from src.core.workspace import WorkspaceManager
-
-        self.workspace_mgr = WorkspaceManager(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
-
-        self.workspace_mgr.ensure_critical_system_files()
-        self.workspace_mgr.generate_local_index()
-        self.workspace_mgr.update_master_index()
-
-        self._last_activity_time = time.time()
-        murmur_interval = float(citrine_config.get("murmurs.check_interval", 60))
-        self.set_interval(murmur_interval, self.murmurs.check_ambient)
+        # Widget query cache (compose() widgets are lifelong — safe to cache here)
         self._timeline = self.query_one("#chat-timeline", VerticalScroll)
         self._panel = self.query_one(AgentStatePanel)
         self._panel.display = False  # Hidden until first prompt
@@ -178,84 +164,24 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
         self._slash_hints = self.query_one("#slash-hints", SlashHints)
         self._slash_hints.display = False
 
-        # Start memory status polling (MemoryStatusController)
+        # Bootstrap handles workspace init, kernel, scribe, agent, banner
+        self._bootstrap = BootstrapController(self)
+        await self._bootstrap.bootstrap()
+
+        # Update status bar model if kernel resolved a model
+        if self._status_bar and self.kernel:
+            model_name = self.kernel.config.get("citrine_model")
+            if model_name:
+                self._status_bar.update_model(model_name)
+
+        # Ambient controllers
+        murmur_interval = float(citrine_config.get("murmurs.check_interval", 60))
+        self.set_interval(murmur_interval, self.murmurs.check_ambient)
         self.memory_status.start_polling(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
 
-        # Eager Session Initialization
-        self.session_id = datetime.now().strftime("%Y%m%d_%H%M%S")
-        self.scribe = MemoryScribe(WORKSPACE_ROOT, self.session_id)
-        await self.scribe.initialize()
-
-        self.turns_folder = str(self.scribe.turns_dir)
-
-        # Attach active session context to the tool executor
-        self.tool_executor.bind_session(self.session_id, self.scribe)
-
-        # Initialize the agent with the session-specific folders
-        self.agent = ReActAgent(
-            self.kernel,
-            self.ui_bridge,
-            self.scribe,
-            tool_registry=self.tool_registry,
-        )
-
-        await self.tool_registry.initialize(workspace_root=WORKSPACE_ROOT)
-
-        self._mount_welcome_banner()
-        # Delayed focus to ensure CSS :focus-within triggers after mount
-        self.set_timer(0.1, self._focus_prompt)
-
     async def on_unmount(self) -> None:
-        # 1. Kill the STT and TTS engines first
-        try:
-            from src.audio.stt_engine import get_stt
-
-            get_stt().shutdown()
-        except Exception as e:
-            logger.error(f"Failed to cleanly shutdown STT: {e}")
-
-        try:
-            tts.shutdown()
-        except Exception as e:
-            logger.error(f"Failed to cleanly shutdown TTS: {e}")
-
-        # Shutdown Tool Registry
-        try:
-            await self.tool_registry.shutdown()
-        except Exception as e:
-            logger.error(f"Failed to cleanly shutdown tool registry: {e}")
-
-    @work(thread=True)
-    def _prewarm_markdown(self) -> None:
-        """Forces tree-sitter / Pygments grammars to load into memory to prevent first-turn streaming lag."""
-        try:
-            # Warm up markdown_it
-            from markdown_it import MarkdownIt
-
-            md = MarkdownIt("gfm-like")
-            md.parse("```python\nprint('warmup')\n```")
-
-            # Warm up Pygments (the real culprit of the freeze)
-            from pygments.lexers import get_lexer_by_name
-
-            for lang in [
-                "python",
-                "bash",
-                "json",
-                "markdown",
-                "text",
-                "javascript",
-                "typescript",
-                "yaml",
-                "html",
-                "css",
-            ]:
-                try:
-                    get_lexer_by_name(lang)
-                except Exception:
-                    pass
-        except Exception as e:
-            logger.debug(f"Failed to prewarm markdown: {e}")
+        if hasattr(self, "_bootstrap") and self._bootstrap is not None:
+            await self._bootstrap.teardown()
 
     def _focus_prompt(self) -> None:
         """Explicitly focus the prompt bar with a visual indicator."""
@@ -263,10 +189,18 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
             self._history_input.focus()
 
     def _mount_welcome_banner(self) -> None:
+        import shutil
+
         try:
-            width = self.size.width
+            width = self.size.width or (self.console.size.width if hasattr(self, "console") else 0)
         except Exception:
-            width = 120
+            width = 0
+
+        if not width or width <= 0:
+            try:
+                width = shutil.get_terminal_size().columns
+            except Exception:
+                width = 120
 
         self._banner_widget = create_banner_widget(width)
         if self._timeline:
@@ -302,7 +236,7 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
         """
         if self._agent_busy and self._active_worker and not self._active_worker.is_cancelled:
             self.action_abort()
-        self._cmd_exit("")
+        self.exit()
 
     def action_copy_last(self) -> None:
         try:
@@ -400,14 +334,7 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
         self.action_clear_chat(notify=False)
 
         # 2. Reset session
-        self.session_id = datetime.now().strftime("%Y%m%d_%H%M%S")
-        self.scribe = MemoryScribe(WORKSPACE_ROOT, self.session_id)
-        await self.scribe.initialize()
-        self.turns_folder = str(self.scribe.turns_dir)
-
-        self.tool_executor.bind_session(self.session_id, self.scribe)
-        if self.agent:
-            self.agent.scribe = self.scribe
+        await self.sessions.create_new_session()
 
         # 3. Mount welcome banner
         self._mount_welcome_banner()
@@ -419,183 +346,14 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
         self.update_status("Idle", None, None)
         self.info("Returned to Home.")
 
-    # ── Slash commands ──────────────────────────────────────────────────────
-
-    def _handle_slash_command(self, raw: str) -> bool:
-        """Returns True if `raw` was handled as a slash command (don't forward to agent)."""
-        if not raw.startswith("/"):
-            return False
-        parts = raw.split(maxsplit=1)
-        cmd = parts[0].lower()
-        arg = parts[1] if len(parts) > 1 else ""
-
-        meta = self.slash_commands.get(cmd)
-        if not meta:
-            self.warn(f"Unknown command: {cmd}. Type /help to see available commands.")
-            return True
-        _desc, handler = meta
-        if handler:
-            try:
-                handler(arg)
-            except Exception as e:
-                self.error(f"Command failed: {e}")
-        return True
-
-    def _cmd_help(self, _arg: str) -> None:
-        from src.core.commands import COMMAND_REGISTRY
-
-        table = Table(
-            box=box.SIMPLE_HEAD,
-            border_style=theme.BORDER_SUBTLE,
-            header_style=f"bold {theme.PRIMARY}",
-            expand=False,
-            padding=(0, 2, 0, 0),
-        )
-        table.add_column("Command", style=f"bold {theme.ACCENT}")
-        table.add_column("Aliases", style=theme.TEXT_DIM)
-        table.add_column("Description", style=theme.TEXT)
-        for cmd in COMMAND_REGISTRY:
-            aliases = ", ".join(f"/{a}" for a in cmd.aliases) if cmd.aliases else "\u2014"
-            table.add_row(f"/{cmd.name}", aliases, cmd.description)
-        self.print_static_message(table)
-
-    def _cmd_clear(self, _arg: str) -> None:
-        self.action_clear_chat()
-
-    def _cmd_home(self, _arg: str) -> None:
-        self.action_home()
-
-    def _cmd_copy(self, _arg: str) -> None:
-        self.action_copy_last()
-
-    def _cmd_sidebar(self, _arg: str) -> None:
-        self.action_toggle_sidebar()
-
-    def _cmd_skill(self, arg: str) -> None:
-        skill = arg.strip()
-        if not skill:
-            self.warn("Usage: /skill <name>  (e.g. /skill agent)")
-            return
-        skill_clean = skill[:-3] if skill.endswith(".md") else skill
-        skill_name = f"{skill_clean}.md"
-        if self._panel:
-            self._panel.skill = skill_name
-
-        from src.core import workspace_manifest
-        from src.tools.tool_executor import registry as tool_registry
-
-        manifest_skills = workspace_manifest.load(WORKSPACE_ROOT).skills
-        entry = next((s for s in manifest_skills if str(s.get("name", "")).lower() == skill_clean.lower()), None)
-        if entry and entry.get("path"):
-            skill_file = WORKSPACE_ROOT / ".citrine" / "skills" / entry["path"]
-            if not skill_file.exists():
-                skill_file = CITRINE_INSTALL_DIR / "skills" / entry["path"]
-            if skill_file.exists():
-                content = skill_file.read_text(encoding="utf-8")
-                tools_list = workspace_manifest.parse_skill_allowed_tools(content)
-                if tools_list:
-                    for t_name in tools_list:
-                        tool_registry.unlock_tool(t_name)
-                    self.info(f"Active skill switched to {skill_name} ({len(tools_list)} tools unlocked)")
-                    return
-
-        self.info(f"Active skill set to {skill_name}")
-
-    def _cmd_agent(self, _arg: str) -> None:
-        self._active_mode = "agent"
-        self.info("Mode: Agent — full agentic execution with tools.")
-
-    def _cmd_plan(self, _arg: str) -> None:
-        self._active_mode = "plan"
-        self.info("Mode: Planning — produce a structured plan before acting.")
-
-    def _cmd_chat(self, _arg: str) -> None:
-        self._active_mode = "chat"
-        self.info("Mode: Conversational — direct response, no tools.")
-
-    def _cmd_consolidate(self, _arg: str) -> None:
-        """Rebuild the MEMORY.md index on demand from memory staging folders."""
-        try:
-            if self.scribe is not None:
-                self.scribe.rebuild_index()
-                self.info("Memory index (MEMORY.md) consolidated.")
-            else:
-                self.warn("Memory scribe unavailable.")
-        except Exception as e:
-            logger.error("Failed to consolidate memory index: %s", e)
-            self.error(f"Consolidation failed: {e}")
-
-    def _cmd_undo(self, arg: str) -> None:
-        """Rollback the most recent turn and restore workspace."""
-        if not self.session_id:
-            self.warn("No active session to undo.")
-            return
-
-        from src.core.checkpoint import checkpoint_mgr
-
-        target = self.turn_count
-        if self.session_log.events:
-            target = max((e.turn for e in self.session_log.events), default=1)
-        if arg.strip().isdigit():
-            target = int(arg.strip())
-
-        reverted = checkpoint_mgr.rollback_to_checkpoint(WORKSPACE_ROOT, self.session_id, target)
-        self.session_log.events = [
-            e for e in self.session_log.events if getattr(e, "turn", 1) < target
-        ]
-        self.turn_count = max(1, target - 1)
-        if self._panel:
-            self._panel.turn_count = self.turn_count
-
-        if self.scribe and self.scribe.turns_dir.exists():
-            import shutil
-            import orjson
-            for t_dir in sorted(self.scribe.turns_dir.glob("turn_*")):
-                ch_file = t_dir / "chat_history.json"
-                if ch_file.exists():
-                    try:
-                        s_log = SessionLog.from_disk(ch_file)
-                        max_t = max((e.turn for e in s_log.events), default=0)
-                        if max_t >= target:
-                            shutil.rmtree(t_dir, ignore_errors=True)
-                    except Exception as e:
-                        logger.warning("Error inspecting turn dir %s during undo: %s", t_dir, e)
-
-            remaining_turns = sorted(self.scribe.turns_dir.glob("turn_*"))
-            if remaining_turns:
-                latest_dir = remaining_turns[-1]
-                ch_file = latest_dir / "chat_history.json"
-                try:
-                    ch_file.write_bytes(
-                        orjson.dumps(self.session_log.to_disk(), option=orjson.OPT_INDENT_2)
-                    )
-                except Exception as e:
-                    logger.warning("Failed to update chat_history.json in %s: %s", latest_dir, e)
-
-        self.info(f"Rolled back turn {target} ({len(reverted)} files reverted).")
-
-    def _cmd_exit(self, _arg: str) -> None:
-        self._consolidate_and_exit()
-
-    def _consolidate_and_exit(self) -> None:
-        """Deterministic exit hook: rebuild the MEMORY.md index and exit.
-
-        No LLM call — FTS tables are already maintained per-turn by the
-        scribe, so shutdown is instant and cannot fail on the network.
-        """
-        try:
-            if self.scribe is not None and self.session_log.events:
-                self.scribe.consolidate()
-        except Exception as e:
-            logger.error("Failed to consolidate session: %s", e)
-        finally:
-            self.exit()
+    def _touch_activity(self) -> None:
+        self._last_activity_time = time.time()
 
     # ── Slash hint dropdown ─────────────────────────────────────────────────
 
     def on_text_area_changed(self, event: TextArea.Changed) -> None:
         """Show/hide the slash-hint dropdown as the user types."""
-        self._last_activity_time = time.time()
+        self._touch_activity()
         if not isinstance(event.text_area, HistoryInput) or not self._slash_hints:
             return
 
@@ -605,11 +363,7 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
             return
 
         prefix = value.lower().split(maxsplit=1)[0]
-        matches = [
-            (cmd, desc)
-            for cmd, (desc, _) in self.slash_commands.items()
-            if cmd.startswith(prefix)
-        ]
+        matches = self.commands.get_matches(prefix)
         self._slash_hints.update_matches(matches)
 
     def on_key(self, event) -> None:
@@ -628,16 +382,15 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
             "meta_r",
             "super",
         ):
-            self._last_activity_time = time.time()
+            self._touch_activity()
 
     def on_mouse_down(self, event) -> None:
-        self._last_activity_time = time.time()
+        self._touch_activity()
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.has_class("next-step-button"):
             label = str(event.button.label)
-            if label.startswith("→ "):
-                label = label[2:]
+            label = label.removeprefix("→ ")
 
             if self._history_input:
                 self._history_input.value = label
@@ -656,10 +409,10 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
             return
 
     def on_mouse_scroll_down(self, event) -> None:
-        self._last_activity_time = time.time()
+        self._touch_activity()
 
     def on_mouse_scroll_up(self, event) -> None:
-        self._last_activity_time = time.time()
+        self._touch_activity()
 
     # ── Input handler ───────────────────────────────────────────────────────
 
@@ -695,8 +448,8 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
         # Dismiss welcome banner on first input
         self._dismiss_banner()
 
-        # Slash command? Route through the registry instead of the agent.
-        if self._handle_slash_command(user_input):
+        # Slash command? Route through CommandController instead of the agent.
+        if self.commands.dispatch(user_input):
             return
 
         # Increment the turn counter for subsequent prompts (turn 1 is the initial value).
@@ -744,16 +497,14 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
                 active_mode=self._active_mode,
             )
         except Exception as e:
-            import traceback
-
             tb = traceback.format_exc()
-            logger.error("Orchestrator turn failed: %s", e, exc_info=True)
+            logger.exception("Orchestrator turn failed: %s", e)
             self.error(f"System Error: {e}\n{tb}")
         finally:
             self._agent_busy = False
             # A finished turn counts as activity so the idle clock used by
             # ambient murmurs doesn't fire immediately after a long turn.
-            self._last_activity_time = time.time()
+            self._touch_activity()
             self._safe_finalize_stream()
             self.update_status("Idle")
             self._reenable_input()
@@ -785,10 +536,6 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
         self, message: SessionPanel.SessionSelected
     ) -> None:
         await self.sessions.load_session(message.session_id)
-
-    async def load_session(self, session_id: str) -> None:
-        """Backward-compatible helper delegating to SessionController."""
-        await self.sessions.load_session(session_id)
 
 
 def main() -> None:

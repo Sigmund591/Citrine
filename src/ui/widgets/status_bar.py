@@ -7,8 +7,9 @@
 
 from textual.app import ComposeResult
 from textual.reactive import reactive
-from textual.widgets import Label
 from textual.widget import Widget
+from textual.widgets import Label
+
 from src.ui.theme import BORDER_SUBTLE, TEXT_DIM, phase_style, status_color
 
 
@@ -28,13 +29,21 @@ class StatusBar(Widget):
         self._spinner_timer = None
 
     def compose(self) -> ComposeResult:
-        # Get the model name from the app's kernel config
-        model_name = "Unknown"
-        from typing import cast, Any
+        from typing import Any, cast
 
+        from src.core import config as citrine_config
+
+        # Get the model name from kernel or citrine config
+        model_name = "Unknown"
         app = cast(Any, self.app)
         if hasattr(app, "kernel") and app.kernel:
-            model_name = app.kernel.config.get("citrine_model", "Unknown")
+            model_name = app.kernel.config.get("citrine_model", "")
+        if not model_name or model_name == "Unknown":
+            model_name = (
+                citrine_config.get("kernel.citrine_model")
+                or citrine_config.get("citrine_model")
+                or "Unknown"
+            )
 
         # Trim model name to keep the bar compact
         display_name = model_name
@@ -50,6 +59,17 @@ class StatusBar(Widget):
         yield Label(self._format_ctx(0.0), id="status-ctx")
         yield Label("│", classes="status-separator")
         yield Label(self._format_tps(0.0), id="status-tps")
+
+    def update_model(self, model_name: str) -> None:
+        """Update the model name pill dynamically (e.g. after model switch)."""
+        display_name = model_name
+        if len(display_name) > 24:
+            display_name = display_name[:22] + "…"
+        try:
+            label = self.query_one("#status-model", Label)
+            label.update(f" {display_name} ")
+        except Exception:
+            pass
 
     def watch_state(self, new_state: str) -> None:
         """Start/stop the spinner animation when agent state changes."""
