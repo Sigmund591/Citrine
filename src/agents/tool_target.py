@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # src/agents/tool_target.py
 # Purpose: Extract concise human-readable target labels from heterogeneous tool
 #          arguments for UI display, telemetry, and skill activation detection.

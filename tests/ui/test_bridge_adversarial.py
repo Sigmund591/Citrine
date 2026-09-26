@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # tests/ui/test_bridge_adversarial.py
 import pytest
 import threading

@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # src/agents/response_parser.py
 # Purpose: Extract actionable next steps and sanitize leaked tool/parameter XML
 #          or JSON syntax from raw model responses.

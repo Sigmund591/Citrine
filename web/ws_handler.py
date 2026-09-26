@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # web/ws_handler.py
 # Purpose: WebSocket endpoint and event loop bridging ReActAgent to the browser frontend.
 

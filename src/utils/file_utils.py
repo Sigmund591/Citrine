@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # src/utils/file_utils.py
 # Purpose: Workspace traversal, AST utilities, and file operation helpers.
 

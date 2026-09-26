@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # tests/ui/test_session_controller.py
 # Purpose: Unit tests for SessionController session creation and loading.
 

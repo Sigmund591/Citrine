@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # tests/kernel/test_prompt_builder.py
 
 import sys

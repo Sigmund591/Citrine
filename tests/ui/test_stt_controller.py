@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # tests/ui/test_stt_controller.py
 # Purpose: Regression tests for STT UI Controller, toggle lifecycle, and transcription text insertion.
 

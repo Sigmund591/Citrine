@@ -245,7 +245,7 @@ export default function SessionSidebar({
         {/* Footer info */}
         <div className="p-2 border-t border-rule/50 text-[10px] font-mono text-dim/70 flex items-center justify-between px-3">
           <span>Toggle: Ctrl+B</span>
-          <span>Citrine v0.3.0</span>
+          <span>Citrine v0.5.0</span>
         </div>
       </aside>
     </>

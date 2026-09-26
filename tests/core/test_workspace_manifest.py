@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # tests/core/test_workspace_manifest.py
 # Purpose: Verify workspace_manifest.py loading, caching, tool policy, and
 #          legacy skills.yaml fallback behavior.

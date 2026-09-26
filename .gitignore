@@ -46,6 +46,7 @@ Plan.md
 # Web Frontend
 web/frontend/node_modules/
 web/frontend/dist/
+*.tsbuildinfo
 
 # Legacy Docs
 /old_docs/

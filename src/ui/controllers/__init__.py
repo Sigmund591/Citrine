@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # src/ui/controllers/__init__.py
 # Purpose: UI composition controllers for CitrineOS.
 

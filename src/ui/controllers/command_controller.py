@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # src/ui/controllers/command_controller.py
 # Purpose: All slash-command handlers extracted from CitrineOS.
 #          Each method mirrors the _cmd_* signature so COMMAND_REGISTRY

@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # src/agents/turn_budget.py
 # Purpose: State machine for turn tool budget, iteration limits, and stranded agent tracking.
 

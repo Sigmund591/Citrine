@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # tests/core/test_workspace.py
 # Purpose: Verify WorkspaceManager indexing, file tree generation, and critical file backups.
 

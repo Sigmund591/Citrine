@@ -1,5 +1,5 @@
 # prettier-ignore
-# Citrine v0.3.0
+# Citrine v0.5.0
 # config.default.yaml  —  DEFAULT CONFIGURATION TEMPLATE
 # This file is committed to the repo. On first run, Citrine copies it to config.yaml.
 # Edit config.yaml for your local overrides (it's gitignored).

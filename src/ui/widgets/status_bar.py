@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # src/ui/widgets/status_bar.py
 # Purpose: Inline status bar with animated spinner, live TPS, context gauge,
 #          and turn counter. Sits above the prompt bar to show real-time agent state.

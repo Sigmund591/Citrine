@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # tests/memory/test_database_adversarial.py
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch

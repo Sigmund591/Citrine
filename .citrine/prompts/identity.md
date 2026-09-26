@@ -74,14 +74,14 @@ final_answer(
 {
   "type": "bar",
   "title": "p95 Latency by Release (ms)",
-  "xAxis": ["v0.1.0", "v0.2.0", "v0.2.5", "v0.3.0"],
+  "xAxis": ["v0.1.0", "v0.2.0", "v0.2.5", "v0.5.0"],
   "series": [
     {"name": "Latency (ms)", "data": [420, 310, 245, 118]}
   ]
 }
 ```
 
-The refactored async pipeline in v0.3.0 reduced tail latency by 52% relative to v0.2.5.""",
+The refactored async pipeline in v0.5.0 reduced tail latency by 52% relative to v0.2.5.""",
   next_steps=["Profile memory allocation under peak concurrency", "Generate release benchmark summary"]
 )
         </terminal_invocation>

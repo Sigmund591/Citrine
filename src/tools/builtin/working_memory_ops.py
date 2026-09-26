@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # src/tools/builtin/working_memory_ops.py
 # Purpose: Agent-writable, per-iteration working memory (distinct from plan.md
 #          and the kernel-owned <environment> telemetry block).

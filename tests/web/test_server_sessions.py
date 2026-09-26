@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # tests/web/test_server_sessions.py
 # Purpose: Verify session listing, history reconstruction, deletion, and command endpoints.
 

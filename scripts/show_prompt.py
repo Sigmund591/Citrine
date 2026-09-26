@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Citrine v0.3.0
+# Citrine v0.5.0
 # scripts/show_prompt.py
 # Purpose: Inspect exactly what Citrine's LLM engine sees on Turn 1 (system prompt, stamped user telemetry, tool schemas, token budgets).
 

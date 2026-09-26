@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # tests/audio/test_stt_engine.py
 # Purpose: Regression test suite for Speech-to-Text engine, IPC protocol, and lifecycle.
 

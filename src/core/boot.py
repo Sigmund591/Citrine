@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # src/core/boot.py
 # Purpose: Initialize environmental settings, mute audio drivers, and sanitize loggers.
 

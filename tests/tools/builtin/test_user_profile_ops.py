@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # tests/tools/builtin/test_user_profile_ops.py
 # Purpose: Unit tests for atomic user profile fact tools: add, replace, remove.
 

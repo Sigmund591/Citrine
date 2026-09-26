@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # tests/agents/test_hitl_approval.py
 # Purpose: Verify Human-in-the-Loop approval gate in ReActAgent loop.
 

@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # tests/agents/test_response_parser.py
 # Purpose: Unit tests for next-steps extraction, leaked tool tag stripping,
 #          and raw response sanitization.

@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # tests/test_agent_loop_bugs.py
 import hashlib
 from unittest.mock import Mock

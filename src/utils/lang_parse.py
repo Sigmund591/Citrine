@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # src/utils/lang_parse.py
 # Purpose: Optional tree-sitter parsing for non-Python languages (JS/TS/Rust/Go/C/C++).
 # Owns: tree-sitter language registry, parser lifecycle, generic symbol/call/import extraction.

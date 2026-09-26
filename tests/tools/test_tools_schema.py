@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # tests/test_tools_schema.py
 import json
 from src.tools.tool_executor import registry, discover_builtin_tools, toolbox

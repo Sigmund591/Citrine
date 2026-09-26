@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # tests/agents/test_turn_budget.py
 # Purpose: Unit tests for TurnBudget state transitions and exhaustion predicates.
 

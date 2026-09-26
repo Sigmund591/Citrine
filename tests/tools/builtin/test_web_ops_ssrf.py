@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # tests/tools/builtin/test_web_ops_ssrf.py
 # Purpose: Regression & security tests for SSRF protection in read_urls / _fetch_url.
 

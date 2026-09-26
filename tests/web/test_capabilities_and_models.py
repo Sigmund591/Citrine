@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # tests/web/test_capabilities_and_models.py
 # Purpose: Verify model selection and interactive capability endpoints and logic.
 

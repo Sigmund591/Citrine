@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # tests/agents/test_kv_cache_invariance.py
 # Purpose: Architectural invariant tests to guarantee that LLM prompt prefixes,
 #          tool schemas, and historical turn messages never mutate across turns

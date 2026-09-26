@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # tests/tools/builtin/test_sys_ops.py
 from unittest.mock import AsyncMock, MagicMock, patch
 

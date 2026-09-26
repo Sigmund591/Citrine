@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # tests/tools/builtin/test_multi_edit.py
 # Purpose: Unit tests for the multi_edit tool.
 

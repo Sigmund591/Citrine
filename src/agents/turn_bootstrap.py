@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # src/agents/turn_bootstrap.py
 # Purpose: Single entry point for all pre-loop per-turn setup.
 #

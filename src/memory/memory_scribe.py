@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # src/memory/memory_scribe.py
 # Purpose: Session filesystem layout and structured data persistence.
 # Primary: MemoryScribe

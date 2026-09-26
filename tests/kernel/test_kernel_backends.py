@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # tests/kernel/test_kernel_backends.py
 # Purpose: Verify KernelAdapter active_backend, backends configuration hierarchy,
 #          and LiteLLM kwargs preparation across all supported providers.

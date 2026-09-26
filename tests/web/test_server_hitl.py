@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # tests/web/test_server_hitl.py
 # Purpose: Verify WebSocket delivery of approval_request and resolution via approval_response.
 

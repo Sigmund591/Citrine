@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # src/core/checkpoint.py
 # Purpose: Git-backed workspace turn checkpointing and isolated working-tree rollback.
 #

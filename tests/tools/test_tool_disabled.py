@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # tests/tools/test_tool_disabled.py
 # Purpose: Verify tool enabling/disabling, bulk toggles, and invariant preservation.
 

@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # src/tools/providers/mcp_provider.py
 # Purpose: Dynamic provider that loads tools from an external MCP server via stdio.
 

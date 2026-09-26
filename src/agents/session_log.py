@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # src/agents/session_log.py
 # Purpose: Typed turn-event storage, serialization, and LLM-payload projection pipeline.
 # Primary: SessionLog

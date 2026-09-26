@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # tests/tools/test_code_intelligence.py
 # Purpose: ASTManager multi-language tests (stdlib ast for Python, tree-sitter otherwise).
 

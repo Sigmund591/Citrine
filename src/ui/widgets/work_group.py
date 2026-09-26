@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # src/ui/widgets/work_group.py
 # Purpose: Collapsible container that groups all intermediate "work" widgets
 #          (thinking, tool calls, system messages) between a user prompt and

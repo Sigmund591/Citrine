@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # tests/agents/test_environment_enrichment.py
 # Purpose: Unit tests for separated session invariants and turn telemetry.
 

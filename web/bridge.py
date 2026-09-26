@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # web/bridge.py
 # Purpose: WebSocket UI Bridge — implements AgentUIBridge by pushing JSON
 #          events into an asyncio.Queue for the WebSocket endpoint to drain.

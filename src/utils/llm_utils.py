@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # src/utils/llm_utils.py
 # Purpose: Core LLM text parsing utilities.
 # Primary: truncate_output, estimate_tokens.

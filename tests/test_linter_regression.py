@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # tests/test_linter_regression.py
 # Purpose: Run ruff on every file modified or added in the current Git working
 #          tree so that agent-generated code is automatically linted before commit.

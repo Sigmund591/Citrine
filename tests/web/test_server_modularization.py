@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # tests/web/test_server_modularization.py
 # Purpose: Verify that decomposed web modules (security, state, audio_service,
 #          api_router, ws_handler) expose clean interfaces and backwards-compatible re-exports.

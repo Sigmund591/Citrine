@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # src/ui/widgets/banner.py
 # Purpose: Compact, elegant boot dashboard with keyboard shortcut reference.
 #          v4: Refined info display, better visual balance, cleaner tool/skill listing.

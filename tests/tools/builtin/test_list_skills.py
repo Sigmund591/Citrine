@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # tests/tools/builtin/test_list_skills.py
 # Purpose: Verify the list_skills tool reads .citrine/workspace.yaml correctly
 #          and returns name + description only (no file paths).

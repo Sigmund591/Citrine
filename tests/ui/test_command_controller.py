@@ -1,4 +1,4 @@
-# Citrine v0.3.0
+# Citrine v0.5.0
 # tests/ui/test_command_controller.py
 # Purpose: Unit tests for CommandController slash-command handlers.
 
