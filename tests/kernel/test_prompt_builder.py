@@ -89,3 +89,43 @@ def test_prompt_injects_in_memory_environment(tmp_path):
     assert "current_time: '2026-09-12T23:55:00-04:00'" in prompt or "current_time: 2026-09-12T23:55:00-04:00" in prompt
     assert "current_turn: 2" in prompt
     assert "git_branch: main" in prompt
+
+
+def test_identity_prompt_xml_validity_and_progressive_disclosure():
+    """Verify that the repository identity.md contains strictly valid XML
+    and respects the progressive disclosure boundary (zero locked tools)."""
+    import xml.etree.ElementTree as ET
+
+    identity_file = Path(__file__).parent.parent.parent / ".citrine" / "prompts" / "identity.md"
+    assert identity_file.exists(), f"Missing {identity_file}"
+
+    text = identity_file.read_text(encoding="utf-8")
+    start = text.find("<system_prompt>")
+    end = text.rfind("</system_prompt>")
+    assert start != -1 and end != -1, "Missing <system_prompt> tags in identity.md"
+
+    xml_content = text[start : end + len("</system_prompt>")]
+
+    # Must parse without XML syntax errors
+    root = ET.fromstring(xml_content)
+    assert root.tag == "system_prompt"
+
+    # Progressive disclosure: Locked tools must never be exposed in identity.md
+    locked_tools = [
+        "get_project_outline",
+        "find_by_name",
+        "view_symbol",
+        "run_bash_command",
+        "run_python_snippet",
+        "list_past_sessions",
+        "read_past_session",
+        "search_past_sessions",
+    ]
+    for tool_name in locked_tools:
+        assert tool_name not in text, f"Locked tool '{tool_name}' leaked in identity.md"
+
+    # Canonical base tools must be present
+    assert "read_file" in text
+    assert "update_working_memory" in text
+    assert "final_answer" in text
+
