@@ -1,156 +1,136 @@
 # The ReAct Loop
 
-> How Citrine actually runs code and talks to models.
+How Citrine coordinates execution, handles tool dispatch, and manages context windows.
 
 ## Overview
 
-![Citrine ReAct Execution Loop](images/Citrine_ui_work_group.png)
+![Citrine ReAct Execution Loop](../images/Citrine_ui_work_group.png)
 
-The ReAct loop (`src/agents/agent_loop.py`) isn't just a simple "generate -> run tool -> generate" cycle. It actively manages context windows, breaks infinite loops, and stops itself from blowing token budgets, all while streaming output to the UI.
+Citrine's agent loop (`src/agents/agent_loop.py`) runs a structured Reason-Act cycle. It actively budgets context windows, breaks infinite loops, halts stranded runs, and streams reasoning traces to terminal and web interfaces.
 
-We don't trust the model to behave. If there's a rule we can enforce in code instead of the system prompt, we do it in code.
+We do not rely on language models to self-regulate. Constraints that can be enforced deterministically in Python are built into the loop architecture.
 
 ---
 
-## Where Things Live
+## Subsystem Architecture
 
-| File | What it does |
+The execution engine is split into dedicated, single-responsibility modules:
+
+| Module | Responsibility |
 | --- | --- |
-| `agent_loop.py` | The main engine. Runs the loop, orchestrates tool dispatch, and un-sticks the model. |
-| `hitl.py` | Human-in-the-loop approval gating, file edit diff previews, and confirmation polling. |
-| `response_parser.py` | Extracts actionable next steps and sanitizes leaked tool/parameter tags from responses. |
-| `tool_target.py` | Resolves human-readable target labels for UI widgets/telemetry and detects skill activations. |
-| `turn_budget.py` | State machine enforcing soft/hard tool budgets, turn iterations, and stranded limits. |
-| `turn_bootstrap.py` | Sets up the environment before the loop starts (creating folders, gathering Git status, building the prompt). |
-| `stagnation.py` | Catches the model when it gets stuck in a loop repeating the same command. |
-| `interfaces.py` | The boundary between the agent logic and the UI (Textual or Web). |
-| `session_log.py` | Keeps track of the conversation without mutating the actual saved history. |
-| `history.py` | Manages the context window by hollowing out old tool results or dropping old messages. |
-| `llm_utils.py` | The only place we count tokens (`estimate_tokens()`). |
-| `streaming.py` | Handles live UI updates and routes text to the TTS engine. |
-| `tts_filter.py` | Stops the text-to-speech engine from trying to read raw code blocks out loud. |
-| `tool_parser.py` | Catches tool calls the model accidentally wrapped in XML instead of JSON. |
-| `schemas.py` | Data objects for requests and logging. |
+| `agent_loop.py` | Orchestrates the turn lifecycle, dispatches tools, and handles recovery turns. |
+| `turn_budget.py` | State machine tracking soft (15) and hard (30) tool budgets, turn iterations, and stranded limits. |
+| `hitl.py` | Human-in-the-Loop gating (`ToolApprovalGate`), unified diff generation, and confirmation polling. |
+| `response_parser.py` | Cleans leaked XML/JSON tool parameters from assistant text and parses suggested next steps. |
+| `tool_target.py` | Resolves human-readable labels for UI telemetry, detects skill activations, and unwraps `call_tool`. |
+| `turn_bootstrap.py` | Pre-turn initialization: creates turn artifact folders, gathers git/environment status, and builds the prompt. |
+| `stagnation.py` | Detects repetitive loops using digit-stripped output hashes. |
+| `session_log.py` | Single source of truth for session history, event serialization, and disk archiving for large tool results. |
+| `history.py` | Prunes and compacts conversation history to enforce context token budgets. |
+| `streaming.py` | Aggregates streaming tokens, emits UI events, and feeds sanitized text to the TTS engine. |
+| `interfaces.py` | Defines `AgentUIBridge`, the abstract protocol decoupling core loop logic from TUI and Web frontends. |
 
-### Dependency Flow
+### Execution Pipeline
 
 ```text
-User Message
+User Input
     │
     ▼
-execute_turn()          ◄── Delegates setup to bootstrap_turn()
+execute_turn()
     │
-    ├──► bootstrap_turn()                 ◄── Creates folders, gathers environment, builds prompt
-    │
-    ▼
-run_loop()              ◄── The main loop (max 20 iterations)
-    │
-    ├──► SessionLog.to_request()          ◄── Trims history to fit context window
-    │
-    ├──► StreamHandler.stream_response()  ◄── Streams text to UI panels
-    │       │
-    │       └──► KernelAdapter.generate_stream()  ◄── Talks to the LLM
-    │
-    ├──► extract_xml_tools()              ◄── Fallback tool parser
-    │
-    ├──► Tool dispatch                      ◄── Runs the actual tools (prompts user if gated)
-    │
-    ├──► Loop detection                   ◄── Catches repeating errors
-    │
-    └──► Stuck-agent recovery             ◄── Rescues frozen models
+    ├──► turn_bootstrap.bootstrap_turn()  ← Creates turn directory, gathers git/env, builds prompt
     │
     ▼
-Post-turn finalization  ◄── Saves logs, updates memory index
+run_loop()                                ← Iteration driver (max 20 iterations)
+    │
+    ├──► SessionLog.to_request()          ← Derives request messages and trims to context budget
+    │
+    ├──► StreamHandler.stream_response()  ← Streams chunks to UI; calls KernelAdapter.generate_stream()
+    │
+    ├──► tool_target & response_parser    ← Unwraps call_tool, scrubs leaked XML tags, extracts next steps
+    │
+    ├──► ToolApprovalGate.gate_tool()     ← Pauses for user approval on dangerous tools (bash, edits)
+    │
+    ├──► ToolRegistry.dispatch()          ← Runs native tools or proxies to MCP providers
+    │
+    ├──► StagnationDetector               ← Intercepts repeated commands and failing arguments
+    │
+    └──► Stuck-Agent Recovery             ← Strips thinking channel (lobotomy) or force-terminates
+    │
+    ▼
+Turn Finalization                         ← Commits turn log, updates SQLite FTS5 index, fires TURN_END
 ```
 
 ---
 
-## The Turn Lifecycle
+## Turn Lifecycle
 
-When the user sends a message, a "turn" begins. Here's exactly what happens:
+When a prompt enters `execute_turn()`, the engine runs three distinct phases:
 
-### Phase 1: Setup
+### Phase 1: Setup (`turn_bootstrap.py`)
 
-Before talking to the model, we set up the environment:
+1. **Turn Directory:** Allocates an isolated folder (`.citrine/sessions/{session_id}/turns/{turn_id}/`) to store raw output, diffs, and oversized artifacts.
+2. **Tool Reset:** Resets the per-turn tool budget counters via `TurnBudget`.
+3. **Environment Gathering:** Probes current time, timezone, git status, and workspace root.
+4. **Memory Synchronization:** Rebuilds `MEMORY.md` if any memory files changed, keeping the system prompt index current.
+5. **Prompt Assembly:** Calls `PromptBuilder` to stitch together the system prompt, invariant rules, and volatile environment anchors.
 
-1. **Directories:** We create a dedicated folder (`.citrine/sessions/.../turns/...`) to hold tool outputs and artifacts for this turn.
-2. **Tool Reset:** We reload the active tools.
-3. **Environment Anchor:** We inject the current time, context budget, and Git status.
-4. **Memory Sync:** We rebuild `MEMORY.md` so the model has the latest facts.
-5. **Prompt Assembly:** We stitch together the master prompt from disk files (`identity.md`, `MEMORY.md`, `FILE_TREE.md`).
-6. **Logging:** We log the start of the turn.
+### Phase 2: The ReAct Iteration Loop (`run_loop()`)
 
-### Phase 2: The Loop
+The core loop runs up to 20 iterations per turn, executing the following steps each round:
 
-We hand the assembled prompt to `run_loop`. It runs up to 20 times.
+#### 1. Context Budgeting & Compaction (`history.py`)
 
-- We enforce a soft tool budget (15 tools) and a hard tool budget (30 tools).
-- In `/chat` mode, the model is only allowed to use `final_answer` and `web_search`.
-- Gated tools (`run_bash_command`, `write_file`) pause the loop to wait for human approval.
+Before calling the model, `manage_context_budget()` ensures the payload fits within `kernel.context_window`:
+- **Tier 1 (Tool Hollowing):** Clears historical tool responses, leaving compact tombstones (`[Cleared | read_file | 50 lines | OK]`).
+- **Tier 2 (Atomic Eviction):** Drops the oldest message pairs, replacing them with a single-line summary inside `<evicted_history>`. Evictions drop the assistant call and its sibling tool results together to prevent orphaned tool responses that cause API rejections.
+- **Large Tool Result Archiving:** Outputs exceeding 12,000 characters are saved to disk under `turns/.../tool_results/`. The prompt receives a truncated excerpt with a path pointer.
+
+#### 2. Streaming & Tool Interception
+
+The engine calls `KernelAdapter.generate_stream()`:
+- Tokens are streamed live to UI widgets via `StreamHandler`.
+- Reasoning models emit `<think>` blocks into dedicated UI thought containers.
+- If a model outputs tool calls wrapped in XML instead of native JSON, `tool_parser.extract_xml_tools()` catches and parses them as fallback.
+
+#### 3. Dynamic Tool Unwrapping (`tool_target.py`)
+
+When the model invokes `call_tool(name="run_bash_command", arguments={...})`, `resolve_target()` unwraps the nested tool name. UI status indicators, telemetry counters, and Human-in-the-Loop gates evaluate the actual target action, not the generic proxy.
+
+#### 4. Human-in-the-Loop Gating (`hitl.py`)
+
+Destructive tools (`run_bash_command`, `write_file`, `multi_edit`, MCP tools) pass through `ToolApprovalGate`:
+- Generates a unified diff preview for file modifications via `generate_unified_diff()`.
+- Pauses the loop and awaits operator confirmation via the UI bridge.
+- If rejected by the user, returns `[TOOL SKIPPED]` directly to the model context.
+- Pending decisions clean up safely inside `try/finally` blocks to prevent stranded locks.
+
+#### 5. Tool Dispatch & Off-Ramp
+
+- Native Python tools execute in-process via `ToolRegistry.dispatch()`.
+- If the model calls `final_answer`, the loop completes immediately, skipping any sibling tool calls in the same batch.
+- Intermediate narration and tool errors return to the model inside `<tool_result>` tags.
+
+#### 6. Loop & Stagnation Detection (`stagnation.py`)
+
+The engine tracks the last 4 tool invocations. If the same tool produces identical output twice (with numbers stripped to catch recurring failures across changing timestamps or line numbers), it injects a high-priority `<system_notice>` warning: `STAGNANT LOOP DETECTED`.
+
+#### 7. Stuck-Agent Recovery
+
+- **Zero Output:** If the model yields no text and no tools for 3 consecutive iterations, the turn terminates with an error notice.
+- **Think Lobotomy:** If a reasoning model gets stuck looping inside its thought channel without executing actions, the engine sets `enable_thinking=False` on the subsequent turn to force immediate plain-text or tool generation.
 
 ### Phase 3: Finalization
 
-When the loop finishes (or crashes), we write the transcript to the SQLite database and fire the `TURN_END` event.
+1. Commits turn event stream to `chat_history.json`.
+2. Inserts turn text and artifacts into SQLite FTS5 for cross-session search.
+3. Renders suggested next-step buttons (if extracted by `response_parser`).
+4. Emits `TURN_END` to release UI inputs.
 
 ---
 
-## Inside the Loop
+## Architectural Guardrails
 
-Every iteration follows these steps:
-
-### 1. Build the Request
-
-We check for a `working_memory.md` file and inject it. Then we build the payload:
-
-- **Budget Check (`manage_context_budget`):** We make sure the payload fits. If it doesn't, we first hollow out old tool results (leaving a stub like `[Cleared | read_file | 50 lines | OK]`). If it's still too big, we drop the oldest messages entirely and leave a 1-line summary in an `<evicted_history>` block. We always evict tools and their parent assistant messages together to keep the OpenAI API happy.
-- **Auto-Framing:** If the user pastes a massive block of text, we wrap it in `<context_document>` tags so the model knows it's reading a document.
-
-### 2. Check Budgets
-
-- **Soft Limit:** At 15 tools, we inject a notice telling the model to wrap it up.
-- **Hard Limit:** At 30 tools (or 19 iterations), we cut the model off. We strip out all tools from the request and force `enable_thinking` to `False` so it has to answer immediately in plain text.
-
-### 3. Stream and Parse
-
-We stream the response to the UI. As it streams, we watch for XML tool calls (like `<tool_call>...`) in case the model failed to use native JSON tool calling. We specifically ignore anything wrapped in a markdown blockquote or code block so we don't accidentally execute a code example.
-
-### 4. Run Tools
-
-If the model calls tools, we run them:
-
-- **Validation:** We parse the JSON once. If it's broken, we inject an error instead of crashing.
-- **`final_answer`:** If the model calls `final_answer`, we stop the loop and show the result. Any other tools requested in the same batch get skipped.
-- **Human Approval:** If it's a gated tool (like a bash command or file edit), we pause, show the user a preview (like a file diff), and wait. If they reject it, we log `[TOOL SKIPPED]`.
-- **Archival:** If a tool output is larger than 12,000 characters, we save it to disk and give the model a truncated excerpt.
-
-### 5. Check for Loops
-
-We look at the last 4 iterations. If the model runs the exact same tool with the exact same output 2 times in a row (ignoring numbers), we inject a warning: "STAGNANT LOOP DETECTED".
-
-### 6. Unstick the Agent
-
-If the model outputs no text and calls no tools 3 times in a row, we force-terminate. If it gets stuck apologizing inside a `<think>` block, we strip the think channel entirely for the next turn ("Think Lobotomy") so it's forced to act.
-
----
-
-## Design Decisions
-
-### Why `final_answer` exists
-
-Models are bad at stopping. They trail off, output raw JSON, or get stuck inside `<think>` blocks. Giving them a concrete `final_answer` tool with a strict JSON schema gives them a reliable off-ramp.
-
-### Why two-tier budgets
-
-A single hard cutoff is jarring. Giving a soft warning at 15 tools lets the model wrap up its thoughts before we pull the plug at 30.
-
-### Why we strip digits in loop detection
-
-If we just checked exact outputs, a fluctuating timestamp or line number would make an identical failure look like progress. Stripping digits from the first 500 characters catches models that are truly stuck running the same bad command.
-
-### Why we use `<tool_result>` tags
-
-Models easily confuse their own text with tool output. Explicit XML tags give them a hard visual boundary.
-
-### Why `<system_notice>` goes under `role: "user"`
-
-Some models ignore system messages. Emitting warnings as a user message forces the model to pay attention.
+- **Single Source of Truth:** `SessionLog.chat_history` is the sole authority for turns and events. `request_messages` is always derived on demand.
+- **Budget Enforcements:** Soft limit at 15 tools injects a convergence notice; hard limit at 30 tools strips tools from the request, forcing immediate final answers.
+- **Thread Safety:** The agent loop runs in a background worker thread. All UI updates route through `self.ui._invoke()` or Textual message posting.

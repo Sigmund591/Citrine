@@ -1,76 +1,92 @@
 # Prompt Architecture
 
-Citrine's prompt design relies heavily on structural guardrails rather than long-winded system instructions. If we want the agent to behave a certain way, we enforce it in code, not prose.
+Citrine enforces behavior through structural code constraints, not long-winded system prompt instructions. If we want the agent to follow a rule, we build the guardrail into Python rather than pleading with the model in prose.
 
-Where other agent frameworks use massive system prompts full of personas and behavioral rules, Citrine keeps the prompt minimal.
-
-| Behavior | Enforced By | Not By |
+| Rule | Enforced By | Not By |
 | --- | --- | --- |
-| Stopping after budget | `tools=None` in API request | Prompt text saying "please stop" |
-| Workspace security | `_resolve_path()` checks in python | A "stay in workspace" instruction |
-| Returning final answers | `final_answer` strict JSON schema | A directive to "summarize your results" |
+| Stopping after budget | Stripping tools from the API request | Prompt text saying "please stop" |
+| Workspace isolation | Python `_resolve_path()` sandbox checks | A system prompt reminder to "stay in the workspace" |
+| Final answer off-ramp | `final_answer` strict JSON schema call | A directive asking the model to "summarize your results" |
+| KV cache stability | Bit-for-bit identical prefix & `call_tool` meta-dispatcher | Asking the model to ignore changing tool definitions |
 
-The prompt just tells the model what its job is. The underlying architecture physically prevents it from breaking the rules.
+The system prompt defines identity and active context. The surrounding architecture physically prevents the model from violating operational boundaries.
 
-We organize this approach using a layered framework (L0–L6). Each layer builds on the one below it, starting from raw token decoding up to agent evaluation.
+---
 
-## L0: Token Control
+## The Layered Prompt Model (L0–L6)
 
-This layer controls token generation directly at the inference engine before text even matters.
+Citrine structures prompt generation across seven distinct layers:
 
-- **Sampling:** We tune `min_p` and `temperature` dynamically based on the task type.
-- **Grammars & Prefilling:** (Planned) We intend to use engine-level constraints to guarantee 100% syntactic compliance and prefill assistant responses to bypass introductory filler.
+### L0: Token Control
 
-## L1: Context Layout & Caching
+Controls generation at the inference engine before tokens become text.
 
-Where we put text matters for cost and speed.
+- **Sampling:** Dynamic `temperature` and `min_p` tuning based on task mode (deterministic code generation vs exploratory chat).
+- **Sampling Parameters:** Forwarded through LiteLLM's `extra_body` for local engines like llama.cpp and Ollama.
 
-To maximize prefix cache hits, we strictly separate stable context from volatile context:
+### L1: Context Layout & KV Cache Invariance
 
-1. **Stable (Top):** Core identity, rules, and success criteria go at the top. Since these rarely change, they hit the prefix cache almost every time.
-2. **Volatile (Bottom):** Active memory, environment variables (like time and git status), and mode definitions go at the absolute end so they don't invalidate the cache for the stable prefix.
+Where tokens sit in the context window directly controls prompt caching and prefill latency.
 
-## L2: Instruction Design
+Local inference engines (Ollama, llama.cpp, vLLM) cache the key-value (KV) states of prompt tokens. Any change to token $N$ invalidates the cache for all tokens from $N$ to the end of the window.
 
-How we write the actual text in the prompt:
+To guarantee maximum prefix cache hits across multi-turn sessions, Citrine enforces strict prefix invariance:
 
-- **Affirmative Redirection:** We don't use negative constraints. LLMs use additive attention, so telling a model "Do not X" actually activates tokens for X. Instead of "Do not log transient actions", we write "Record exclusively long-term traits."
-- **High-Density Formatting:** We avoid narrative paragraphs. Instructions are compressed into dense, prefix-labeled bullet points inside XML boundaries.
-- **State-Based Framing:** We isolate logic into specific bounds (like `<success_criteria>` and `<failure_conditions>`).
+1. **Stable Prefix (Token 0):** `messages[0]` contains the static system prompt: identity, core operational rules, and success criteria. This block is bit-for-bit immutable across iterations and turns.
+2. **Static Tool Schemas:** `ToolRegistry.get_litellm_tools()` emits an immutable schema array per session (the 11 baseline tools including `call_tool`). Loading skills does not mutate the LiteLLM tool definition array. Instead, dynamic tools run through the `call_tool` meta-dispatcher, keeping the prefix cache warm.
+3. **Volatile Tail (End of Context):** Highly dynamic data—timestamps, git branch status, turn counters, and working memory scratchpads—is injected into the `<environment>` block at the absolute tail of the prompt.
+4. **Tail-Only Growth:** Subsequent conversation turns append strictly to the tail of `chat_history`.
 
-## L3: Reasoning & Thinking
+Automated regression tests in `tests/agents/test_kv_cache_invariance.py` assert that `messages[0]` and tool schema arrays remain identical byte-for-byte across skill loads and multi-step ReAct iterations.
 
-How we handle test-time compute:
+### L2: Instruction Design
 
-- **Native Reasoning:** For models like DeepSeek-R1 or o-series, we let them think freely in their native `<think>` blocks.
-- **Format Attractors:** Reasoning models often get trapped in their think channels and stop generating. We mandate the use of the `final_answer` tool because the structural JSON syntax physically pulls the model out of the think loop.
+How instructions inside the prompt are drafted:
 
-## L4: Action Interface
+- **Affirmative Framing:** Negative constraints fail under additive attention mechanisms ("Do not write logs" activates token embeddings for "logs"). We write positive directives: "Record exclusively long-term architectural traits."
+- **XML Scoping:** Core criteria live in isolated, explicit XML tags (`<success_criteria>` and `<failure_conditions>`).
+- **High-Density Bullets:** No narrative filler or polite conversational padding. Every bullet targets a specific failure mode observed in production evals.
 
-How the agent talks to tools:
+### L3: Reasoning & Thinking Channels
 
-- **Schema Prompting:** Tool parameter names are micro-prompts. A field named `customer_full_name` anchors generation much better than `cust_nm`.
-- **Enum Restraints:** We use strict Enums to convert wide-open generation tasks into predictable classification choices.
+Handling test-time compute across reasoning models (DeepSeek-R1, QwQ, o-series):
 
-## L5: System Composition
+- **Native `<think>` Blocks:** Reasoning models think unhindered in their native reasoning channels.
+- **Thinking Escapes:** Reasoning models often get stuck endlessly analyzing without taking action. Mandating the `final_answer` tool provides a structural syntactic sink that pulls the model out of the thought stream.
+- **Think Lobotomy (Recovery Turns):** When an agent loops or freezes inside `<think>` blocks, recovery turns set `enable_thinking=False` in the request, forcing immediate plain-text or tool actions.
 
-How we handle multi-step flows without bloating the prompt:
+### L4: Action Interface
 
-- **Progressive Disclosure:** Instead of loading every playbook into the system prompt (which wastes tokens and attention), the agent discovers skills using `list_skills` and selectively injects them using `load_skill`.
-- **Mid-Loop Corrections:** If the agent gets stuck or exhausts its budget, the ReAct loop injects a `<system_notice>` mid-flight to correct its course.
+How the model communicates with tools:
 
-## L6: Assurance Boundaries
+- **Self-Documenting Schemas:** Parameter names act as micro-prompts. Clear names (`target_path`, `search_pattern`) guide generation far better than cryptic abbreviations.
+- **Pydantic Source of Truth:** Tool schemas derive directly from type-annotated Python signatures via `@toolbox.tool()`. We never write raw JSON schemas by hand.
+- **Argument Sanitization:** All tool arguments pass through `tool_parser.sanitize_json_arguments()`, resolving unescaped newlines, trailing commas, and single-quote issues common in local model outputs.
 
-The final formatting step before the payload hits the backend. `SessionLog.to_request()` applies consistent XML tags to every event so the model never gets confused:
+### L5: Progressive Disclosure & Dynamic Dispatch
 
-- `<system_notice>`: Mid-loop corrections.
-- `<working_memory>`: The agent's running hypotheses.
-- `<execution_metrics>`: Time elapsed and historical turn numbers for tools.
-- `<environment>`: Injected at the tail end to ground the LLM in the current time and workspace state.
+Scaling capabilities without context bloat:
 
-## Appendix: Anti-Patterns
+- **Baseline Footprint:** Startup prompts include only the 11 baseline tools (~1,200 tokens).
+- **Skill Activation:** Specialized capabilities (AST code intelligence, terminal bash commands, session recall) live in markdown playbooks under `skills/`.
+- **Meta-Dispatch via `call_tool`:** When a skill is loaded via `load_skill`, the agent reads the tool documentation from the playbook and invokes it via `call_tool(name="run_bash_command", arguments={"command": "ls"})`. The base schema array never mutates.
 
-Avoid these prompt engineering myths unless you have rigorous local tests:
+### L6: Assurance Boundaries
 
-- **Parameter Anchoring:** Telling the model "You are a 70B parameter model" does nothing mechanistically.
-- **Distillation Lensing:** Telling a small local model to "emulate Claude" silently breaks when the model distribution changes.
+`SessionLog.to_request()` wraps every event in static, unambiguous XML tags before sending payloads to LiteLLM:
+
+- `<tool_result name="..." id="...">`: Isolates tool outputs from assistant text.
+- `<system_notice>`: Standardized mid-loop feedback (budget alerts, stagnation warnings, approval rejections).
+- `<working_memory>`: The agent's running hypotheses and scratchpad notes.
+- `<environment>`: Injected at the tail end to anchor the model in the current workspace, time, and git status.
+- `<evicted_history>`: One-line tombstone summaries left behind when old turns are pruned to stay within context budgets.
+- `<context_document>`: Wraps large user inputs to prevent prompt injection or confusion with instructions.
+
+---
+
+## Hard Rules
+
+1. **Never anchor on parameter counts:** Telling a model "You are a 70B model" has zero mechanistic benefit.
+2. **Never distill identities:** Telling local models to "pretend you are Claude" degrades reasoning when tokenizer distributions clash.
+3. **No negative parallelism:** State what the code must do, not what it must avoid doing.
+4. **All XML tags are static:** Do not invent ad-hoc tags at runtime. Stick strictly to the documented schema boundaries.

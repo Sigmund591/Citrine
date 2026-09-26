@@ -1,84 +1,93 @@
 # The Kernel
 
-How Citrine talks to language models.
+How Citrine communicates with local inference engines and hosted LLM providers.
 
-Our core philosophy: **LiteLLM handles all network transport, Citrine handles all agent policy.**
+## Core Principle
 
-The Kernel doesn't know *what* to say, and it doesn't decide *when* to use tools. It only knows how to:
+**LiteLLM handles network transport; Citrine handles agent policy.**
 
-1. Turn our internal `KernelRequest` into LiteLLM arguments.
-2. Send the request to Ollama, OpenRouter, Gemini, etc.
-3. Parse the streaming chunks into text, tools, and thinking.
-4. Track tokens and latency.
+The Kernel layer does not decide when to call tools or how to format user instructions. Its job is strictly defined:
 
-## Architecture
+1. Transform internal `KernelRequest` objects into provider-specific parameters.
+2. Dispatch calls to Ollama, llama.cpp, OpenRouter, Gemini, or custom OpenAI endpoints.
+3. Stream tokens, thinking traces, and tool calls back to the agent loop.
+4. Deserializes tool arguments and tracks token telemetry.
+
+---
+
+## Module Layout
 
 ```text
 src/kernel/
-├── kernel_adapter.py    ← Config loading, request prep, LiteLLM transport
-├── prompt_builder.py    ← System prompt assembly
-└── tool_parser.py       ← 5-tier XML tool extraction
+├── kernel_adapter.py    ← Configuration loading, payload mapping, LiteLLM transport
+├── prompt_builder.py    ← System prompt assembly with cache-friendly prefix ordering
+└── tool_parser.py       ← 5-tier fallback XML tool parser and argument deserializer
 ```
 
-## The Request/Response Contract
+---
 
-We use strict Pydantic models for the Kernel boundary so missing fields or bad types fail instantly, instead of crashing deep inside a LiteLLM network call.
+## Contracts & Data Flow
 
-- **`KernelRequest`:** Contains the messages, model name, temperature, budget limits, and available tools.
-- **`KernelResponse`:** Contains the final text, extracted tool calls, and telemetry (tokens used, duration).
-- **`TurnEvent`:** Every response or tool call is logged as a `TurnEvent` so we can perfectly reconstruct chat history across reloads.
+We enforce strict Pydantic schemas at the transport boundary to catch malformed fields before payloads hit network sockets:
+
+- **`KernelRequest`:** Enforces model name, message list, temperature, active tool schemas, thinking token flags, and max output tokens.
+- **`KernelResponse`:** Standardizes model output, extracted tool calls, finish reasons, and raw duration metrics.
+- **`TurnEvent`:** Structured event records logged to `SessionLog` for exact timeline re-hydration.
+
+---
 
 ## The Kernel Adapter (`kernel_adapter.py`)
 
-When the Kernel boots, it reads `.citrine/config.yaml` to set up the active backend. We support live-swapping backends without restarting the app.
+The adapter normalizes provider quirks across local and hosted backends, loading settings dynamically from `.citrine/config.yaml`:
 
-### Backend-Specific Quirks
+### Provider Normalization
 
-LiteLLM handles most of the routing, but we have to babysit the arguments for different local servers:
+- **Ollama:** Models are prefixed with `ollama_chat/` and base URLs have `/v1` stripped. Merges `num_keep`, `keep_alive`, and custom seed options into request parameters. Ollama has a known bug where parallel tool calls emit duplicate `index=0`; the adapter re-indexes these dynamically to prevent tool collisions.
+- **Llama.cpp (llama-server):** Prefixed with `openai/` to force LiteLLM's standard router. Auto-points to port `8080/v1` and passes samplers (`min_p`, `top_k`) through LiteLLM's `extra_body`.
+- **OpenAI & vLLM:** Local self-hosted servers running without authentication receive a dummy API key (`"dummy"`) so LiteLLM doesn't abort on missing credentials.
+- **Gemini & OpenRouter:** Automatically prepends provider prefixes, reads API keys from environment variables or `config.yaml`, and routes to respective upstream endpoints.
 
-- **Ollama:** We prefix models with `ollama_chat/` and strip `/v1` from the URL. We also merge custom `ollama_options` (like `num_keep`) directly into the payload. If Ollama emits multiple parallel tool calls with `index=0` (a known bug), we intercept and re-index them so they don't clobber each other.
-- **Llama.cpp:** We prefix models with `openai/` to force LiteLLM's OpenAI router. We auto-correct the default port to `8080/v1` and pass samplers (`min_p`, `top_k`) via the `extra_body` field.
-- **Gemini & OpenRouter:** We auto-prefix the model names, grab API keys from the environment, and let LiteLLM handle the endpoints.
-- **OpenAI:** If you're running a local server that doesn't need auth (like vLLM), we inject a `"dummy"` API key so LiteLLM doesn't crash complaining about missing credentials.
+### Reasoning Models & Think Channels
 
-### Thinking Tokens
+The adapter supports a tri-state control for test-time reasoning tokens:
 
-We have a 3-state system for reasoning models (like DeepSeek R1 or QwQ):
+- `True`: Thinking enabled (default for models like DeepSeek-R1, QwQ).
+- `False`: Explicitly disabled. Used during loop recovery turns ("Think Lobotomy") to prevent models from hiding apologies inside thought blocks.
+- `None`: Thinking unsupported by the model architecture.
 
-- `True`: The user enabled thinking.
-- `False`: The model *can* think, but we force it OFF. (We do this during crash recovery so the model can't bury its apology inside a thought block).
-- `None`: The model doesn't support thinking.
+### Streaming Lifecycle
 
-## Tool Parsing (`tool_parser.py`)
+`generate_stream()` yields typed chunks directly to `StreamHandler`:
 
-Local reasoning models are notoriously bad at following strict JSON function-calling formats. They often wrap tools in XML or accidentally execute them inside their `<think>` blocks.
+1. `("thinking", text)`: Raw internal reasoning tokens from `<think>` blocks.
+2. `("agent", text)`: Visible assistant prose.
+3. `dict`: A terminal telemetry dictionary containing `finish_reason`, input tokens, output tokens, and elapsed seconds. Yielding a dictionary as the terminal chunk signals the end of the stream without requiring external callbacks.
 
-To fix this, we run all output through a 5-tier extraction system:
+---
 
-1. **Blockquote Shield:** We ignore tool calls wrapped in markdown quotes (`> ...`) so the model doesn't accidentally execute a tool it's just talking about.
-2. **Code Block Shield:** We ignore tools inside fenced code blocks.
-3. **Tier 1 (Wrapper JSON):** We look for `<tool_call>{"action": "..."}</tool_call>`.
-4. **Tier 2 (Hermes XML):** We parse `<function=name><parameter=key>value</parameter></function>` blocks used by Hermes and Qwen.
-5. **Tier 3 (Generic XML):** We parse nested parameter tags using standard element trees.
+## Tool Deserialization & Parsing (`tool_parser.py`)
 
-If the arguments are malformed JSON (like unescaped newlines), we replace them with `{}` and send an error back to the model so it can try again, rather than crashing the loop.
+Small or quantised local models frequently fail to output clean JSON tool calls, wrapping them in XML tags or embedding them inside markdown.
 
-## Rate Limiting & Retries
+### Single Source of Truth for Deserialization
 
-If we hit a rate limit (HTTP 429) or a transient network timeout, the Kernel automatically backs off and retries:
+`tool_parser.sanitize_json_arguments()` is the sole deserializer for tool calls across Citrine. It sanitizes unescaped newlines, trailing commas, single-quoted JSON strings, and malformed arrays before dispatching to Python functions.
 
-1. It checks the `Retry-After` HTTP header.
-2. If missing, it scans the raw error JSON payload for `retry_after`.
-3. If still missing, it falls back to exponential backoff (capped at 30 seconds).
+### 5-Tier Fallback Parsing
 
-If a stream has already started yielding chunks and *then* the connection drops, we crash immediately. We don't retry mid-stream to avoid pasting fragmented garbage into the timeline.
+When native JSON function calling fails, output is scanned through a 5-tier fallback parser:
 
-## Streaming vs. Telemetry
+1. **Blockquote Guard:** Ignores tool calls inside markdown quotes (`> ...`) to prevent executing quoted conversation examples.
+2. **Fenced Code Guard:** Ignores tools inside code blocks (` ``` ... ``` `).
+3. **Tier 1 (Wrapper JSON):** Parses `<tool_call>{"action": "..."}</tool_call>` patterns.
+4. **Tier 2 (Hermes XML):** Parses `<function=name><parameter=key>value</parameter></function>` formats.
+5. **Tier 3 (Generic XML):** Parses arbitrary nested XML parameter tags.
 
-The main loop calls `generate_stream()`, which yields three types of chunks:
+If argument deserialization fails after all parsing passes, the adapter injects a structured error notice back into the context window, giving the model an immediate opportunity to self-correct.
 
-- `("thinking", text)` for internal reasoning.
-- `("agent", text)` for the final visible output.
-- `{...}` (A dictionary) as the absolute final yield containing all token counts and durations. By yielding a dictionary last, the UI knows exactly when the stream is finished without needing a messy callback system.
+---
 
-*Note: All token estimation routes through `src.utils.llm_utils.estimate_tokens()`. We don't use LiteLLM's internal token counter because it often fails silently on local models.*
+## Retries & Network Resilience
+
+- **Transient Errors:** Backs off on HTTP 429 and network timeouts using `Retry-After` headers, falling back to exponential backoff capped at 30 seconds.
+- **Mid-Stream Drops:** If a connection fails after token generation has begun, the adapter aborts immediately. It never retries mid-stream to avoid injecting fragmented text into the timeline.

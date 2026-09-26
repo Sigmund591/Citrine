@@ -1,4 +1,6 @@
-# A Local-First, Terminal-Based Autonomous Agent Environment (v0.3.0 / Unit 668)
+# Citrine (v0.3.0)
+
+A local-first, terminal-based autonomous agent environment engineered for local reasoning models.
 
 ```text  
    █████████   ███   █████               ███                     
@@ -13,57 +15,204 @@
 
 ![Citrine Petting a Peacock](docs/images/Citrine_hero.png)
 
-## Citrine Documentation
+Citrine gives local LLMs (Ollama, llama.cpp, vLLM) and hosted endpoints (OpenRouter, Gemini, OpenAI) a sandboxed workspace. It runs as an interactive Textual terminal UI or as a browser-based FastAPI + React 19 app.
 
-Welcome to the Citrine documentation. This directory is organized by domain to help you navigate the system's architecture, conventions, and operational guidelines.
+Instead of stuffing long prompt guidelines into the context window, Citrine enforces security, tool sandboxing, turn budgets, and cache stability directly in Python code.
 
-## Core System (`/core`)
+---
 
-The backbone of Citrine's intelligence, routing, and persistence.
+## Architecture & Project Structure
 
-- [Prompt Architecture](core/prompt_architecture.md)
-  Our "Less is More" philosophy. Details how we enforce XML boundary constraints, affirmative redirection, and avoid overloading the LLM's attention budget.
-- [ReAct Loop & Streaming](core/react_loop.md)
-  The core execution engine. Covers how Citrine interleaves reasoning with tool dispatch, manages context dynamically, and recovers from stagnant AI loops.
-- [Kernel & Telemetry](core/kernel.md)
-  The transport layer. Explains how we use LiteLLM for routing, handle 5-tier XML parsing for broken reasoning models, and extract token telemetry.
-- [Memory System](core/memory_system.md)
-  Citrine's approach to knowledge storage. Details our lean 3-level architecture (System Prompt, Session Timeline SQLite database, and Instant Memory scratchpads).
+The project separates core runtime logic (`src/`), browser web interface (`web/`), and documentation (`docs/`).
 
-## User Interface (`/ui`)
+### `src/` — Agent Core & Terminal UI
 
-The frontend systems that bridge the terminal and the web.
+```text
+src/
+├── agents/                      # ReAct execution loop and context management
+│   ├── agent_loop.py            # Main ReAct loop runner and turn coordinator
+│   ├── history.py               # Context budgeting, tool hollowing, and eviction
+│   ├── hitl.py                  # Human-in-the-Loop gating and diff confirmation
+│   ├── interfaces.py            # AgentUIBridge abstract interface
+│   ├── response_parser.py       # Leaked XML/JSON parameter sanitizer and next steps parser
+│   ├── session_log.py           # SSOT for conversation turns, events, and large tool archival
+│   ├── stagnation.py            # Loop detection via digit-stripped hashing
+│   ├── streaming.py             # Real-time token streaming and TTS chunk routing
+│   ├── tool_target.py           # Target resolution, skill detection, and tool unwrapping
+│   ├── turn_bootstrap.py        # Turn directory setup, environment anchors, and prompt build
+│   └── turn_budget.py           # State machine for soft/hard tool limits and stranded detection
+├── audio/                       # Local voice subsystem
+│   ├── __init__.py
+│   ├── stt_engine.py            # LocalSTT IPC bridge communicating with Whisper daemon
+│   ├── stt_server.py            # Standalone Whisper daemon process running on CPU
+│   ├── tts_engine.py            # KokoroTTS singleton managing inference and audio player threads
+│   ├── tts_filter.py            # Code-block filter preventing raw markdown from being spoken
+│   └── tts_parser.py            # 19-stage deterministic text normalization pipeline
+├── core/                        # System bootstrapping and shared configuration
+│   ├── boot.py                  # Startup checks, environment probes, and highlighter prewarming
+│   ├── checkpoint.py            # Git-backed workspace snapshotting and rollback
+│   ├── commands.py              # Slash command registry and execution handlers
+│   ├── config.py                # Dot-notation YAML config loader with disk fallback
+│   ├── paths.py                 # Canonical install and configuration directory paths
+│   ├── schemas.py               # Core Pydantic contracts (KernelRequest, TurnEvent, metrics)
+│   ├── telemetry.py             # Session performance metrics and latency tracking
+│   ├── workspace.py             # Workspace root detection and FILE_TREE.md generator
+│   └── workspace_manifest.py    # .citrine/workspace.yaml and SKILL.md frontmatter parser
+├── kernel/                      # Model transport and tool parsing
+│   ├── kernel_adapter.py        # LiteLLM transport bridge with backend-specific payload shaping
+│   ├── prompt_builder.py        # System prompt assembly with cache-friendly prefix layout
+│   └── tool_parser.py           # 5-tier fallback parser and SSOT argument deserializer
+├── memory/                      # Multi-tier memory, indexing, and persistence
+│   ├── database.py              # SQLite FTS5 database for cross-session transcript indexing
+│   ├── memory_scribe.py         # SSOT for .citrine/memory/ layout, MEMORY.md, and Git commits
+│   └── paths.py                 # Canonical paths for working memory and session directories
+├── tools/                       # Tool execution engine and built-in operations
+│   ├── builtin/
+│   │   ├── code_ops.py          # AST navigation, symbol lookup, and file type checking
+│   │   ├── dispatch_ops.py      # call_tool meta-dispatcher preserving KV cache invariance
+│   │   ├── file_ops.py          # Unified file reading, writing, multi-edit, diffs, and grep
+│   │   ├── memory_ops.py        # Past session queries and USER.md fact mutations
+│   │   ├── search_ops.py        # list_skills and load_skill playbook activation
+│   │   ├── sys_ops.py           # Sandboxed bash, isolated python snippets, and final_answer
+│   │   ├── web_ops.py           # SSRF-guarded web search and URL content fetching
+│   │   └── working_memory_ops.py# Free-budget scratchpad notes for intra-turn hypotheses
+│   ├── providers/
+│   │   ├── __init__.py
+│   │   └── mcp_provider.py      # Model Context Protocol (MCP) stdio client
+│   ├── code_intelligence.py     # ASTManager for project symbol indexing and references
+│   ├── registry.py              # CitrineToolBox registry, schema minification, and dispatch
+│   ├── subprocess_utils.py      # Async subprocess runner with timeout enforcement
+│   ├── tool_allowlist.py        # SSOT for DEFAULT_UNLOCKED_TOOLS (11 baseline tools)
+│   ├── tool_executor.py         # Unified executor facade re-exporting registry and context
+│   └── workspace_context.py     # Per-process workspace sandbox and path traversal blocker
+├── ui/                          # Textual Terminal User Interface (TUI)
+│   ├── controllers/
+│   │   ├── __init__.py
+│   │   ├── bootstrap_controller.py # Workspace setup, scribe wiring, and highlighter prewarming
+│   │   ├── command_controller.py   # Slash command registry, fuzzy matching, and dispatch
+│   │   ├── memory_status_controller.py # Real-time memory badge updates
+│   │   ├── murmur_controller.py    # Idle timers and ambient background thoughts
+│   │   ├── session_controller.py   # Session loading, creation, deletion, and rollback
+│   │   └── stt_controller.py       # SSOT for voice recording state and mic animations
+│   ├── mixins/
+│   │   ├── __init__.py
+│   │   └── message_handlers_mixin.py # Centralized TUI event handling logic
+│   ├── widgets/
+│   │   ├── agent_panel.py       # Right sidebar displaying tool budget and active memory
+│   │   ├── banner.py            # Welcome hero ASCII banner with dynamic width scaling
+│   │   ├── history_input.py     # Up/down arrow command history prompt input
+│   │   ├── messages.py          # UserMessage, AgentMessage, and ThinkingMessage widgets
+│   │   ├── session_panel.py     # Left sidebar listing past sessions
+│   │   ├── slash_hints.py       # Autocomplete popup for slash commands
+│   │   ├── status_bar.py        # Model indicator, spinner, context bar, and TPS telemetry
+│   │   └── work_group.py        # Collapsible container grouping turn reasoning and tool runs
+│   ├── bridge.py                # Textual TUI implementation of AgentUIBridge
+│   ├── command_provider.py      # Textual Command Palette integration
+│   ├── messages.py              # Internal Textual message definitions
+│   └── theme.py                 # WCAG AA compliant palette tokens across 11 themes
+└── utils/                       # Shared low-level utilities
+    ├── __init__.py
+    ├── file_utils.py            # Safe atomic writes and path sanity helpers
+    ├── lang_parse.py            # Tree-sitter multi-language syntax support
+    └── llm_utils.py             # C-level str.translate token estimation (SSOT)
+```
 
-- [UI Conventions](ui/ui_conventions.md)
-  The definitive guide to Citrine's Textual TUI. Covers widget threading rules, our WCAG-compliant design system, streaming message components, and layout structures.
-- [Web Architecture](ui/web_architecture.md)
-  The browser-based interface. Details the FastAPI + React stack, WebSocket event bridging, and how we map the AgentUIBridge to a web client.
+### `web/` — Browser Interface (FastAPI + React 19)
 
-## Audio Subsystem (`/audio`)
+```text
+web/
+├── __init__.py
+├── __main__.py                  # CLI entrypoint for running the web server
+├── api_router.py                # REST endpoints (sessions, models, telemetry, capabilities)
+├── audio_service.py             # TTS LRU audio cache and NDJSON streaming WAV endpoint
+├── bridge.py                    # WebUIBridge translating agent calls to async event queues
+├── frontend/                    # React 19 + TypeScript + Tailwind SPA
+│   ├── dist/                    # Production bundle served directly by FastAPI
+│   ├── src/
+│   │   ├── components/          # UI components (ChatTimeline, ThinkingBlock, ApprovalGate, etc.)
+│   │   ├── hooks/               # useSocket (WebSocket protocol) and useAutoScroll
+│   │   ├── App.tsx              # Root application layout and event routing
+│   │   ├── index.css            # Base stylesheet and theme variable bindings
+│   │   ├── main.tsx             # React entrypoint
+│   │   ├── reducer.ts           # Pure state machine managing turns, tools, and rollback
+│   │   ├── themes.ts            # Theme definitions matching TUI palette tokens
+│   │   └── types.ts             # TypeScript interfaces for WebSocket messages and state
+│   ├── index.html
+│   ├── package.json
+│   ├── tailwind.config.js
+│   ├── tsconfig.json
+│   └── vite.config.ts           # Dev server config with proxy to FastAPI backend
+├── reconstruction.py            # Pure ViewModel projection from TurnEvents to nested frontend turns
+├── security.py                  # Origin header validation and Sec-Fetch-Site CSRF defense
+├── server.py                    # Lightweight FastAPI orchestrator mounting routes and static SPA
+├── session.py                   # WebSession lifecycle owning agent, scribe, and executor instances
+├── session_store.py             # SSOT for session disk persistence, title caching, and rollbacks
+├── state.py                     # ACTIVE_SESSIONS registry (SSOT for live connections)
+├── system_telemetry.py          # Probes for hardware, memory metrics, and pulled Ollama models
+└── ws_handler.py                # WebSocket protocol handler, handshake, and async event drainer
+```
 
-Voice capabilities built for the terminal.
+---
 
-- [TTS Conventions](audio/tts_conventions.md)
-  Text-to-speech implementation details. Explains our 19-stage text cleanup pipeline and how the Kokoro lazy-loading singleton prevents UI stutter.
-- [STT Engine](audio/stt_engine.md)
-  Speech-to-text implementation details. Covers our push-to-talk microphone flow and how we isolate Whisper inference in a background process using JSON IPC.
+## Documentation Index
 
-## Tooling & Operations (`/tools`, `/ops`)
+Detailed architectural specs live under `docs/`:
 
-Extending the agent's capabilities and monitoring the system.
+### Core System (`docs/core/`)
 
-- [Tool System](tools/tool_system.md)
-  The execution pipeline for agent actions. Defines the `CitrineToolBox` registry, approval gating for risky commands, and how to write new `@toolbox.tool()` functions.
-- [Config](ops/config.md)
-  The configuration engine. Explains how runtime overrides, validation, and `.citrine/config.yaml` are loaded and applied across the system.
-- [Performance Audit](ops/performance_audit.md)
-  Benchmarking and profiling results. Contains historical performance analysis, optimization targets, and load testing data.
+- [Prompt Architecture](docs/core/prompt_architecture.md): Prefix cache stability, KV cache invariance via `call_tool`, XML boundary enforcement, and affirmative prompt framing.
+- [ReAct Loop & Execution](docs/core/react_loop.md): Modular execution engine (`TurnBudget`, `ToolApprovalGate`, `response_parser`), context budgeting, loop detection, and stuck-agent recovery.
+- [Kernel & Telemetry](docs/core/kernel.md): LiteLLM transport layer, backend-specific payload normalization (Ollama, llama.cpp, Gemini), 5-tier XML tool parsing, and token metering.
+- [Memory System](docs/core/memory_system.md): 3-tier architecture: Level 0 system prompt injection (`FILE_TREE.md`, `MEMORY.md`), Level 1 SQLite FTS5 session search, and Level 2 instant memory (`USER.md`, `plan.md`). Auto-indexing and Git sync via `MemoryScribe`.
 
-## For those who want to know, what's with the name?
+### User Interface (`docs/ui/`)
 
-This one's got three layers stacked on top of each other: geology, word history, and old alchemical lore, and each layer happens to line up with something the codebase actually does.
+- [UI Conventions](docs/ui/ui_conventions.md): Textual TUI design system, widget threading rules, dedicated UI controllers (`BootstrapController`, `CommandController`, `STTController`), collapsible `WorkGroup`, and streaming text.
+- [Web Architecture](docs/ui/web_architecture.md): FastAPI + React 19 browser interface, WebSocket event streaming, modular domain structure (`session_store`, `security`, `audio_service`), and unified rollback engine.
 
-- **Where the word comes from:** Traces back to the Latin *citrus* or French *citron* (lemon). For centuries the stone just went by "yellow quartz" until it got an official name in 1556.
-- **What people believed it did:** Ancient healers thought yellow quartz sharpened the mind and worked as an antidote to poison. That's basically the job of the context hygiene pipeline (`history.py`, `session_log.py`): it scrubs the context window of stale tool output and runaway loops before they poison a session.
-- **The alchemy:** Classical alchemy runs through four stages on the way to the Philosopher's Stone: *Nigredo* (chaos), *Albedo* (purification), *Citrinitas* (the first light), *Rubedo* (wholeness). Citrine sits at that third stage, where raw chaos starts resolving into structure.
-- **Jung's take:** Jung read *Citrinitas* as the moment scattered insight gets folded into a coherent sense of self. Same idea in the memory system: raw session logs (Nigredo) get indexed into a searchable timeline (Albedo), then boiled down into permanent memory files (Citrinitas).
+### Audio Subsystem (`docs/audio/`)
+
+- [TTS Conventions](docs/audio/tts_conventions.md): 3-thread Kokoro TTS engine, 19-stage text normalization pipeline, markdown code-block filtering, and Web audio NDJSON streaming.
+- [STT Engine](docs/audio/stt_engine.md): Push-to-talk speech transcription isolating Whisper in a child daemon via JSON IPC pipes, non-importing dependency detection, and UI controller state ownership.
+
+### Tooling & Operations (`docs/tools/`, `docs/ops/`)
+
+- [Tool System](docs/tools/tool_system.md): `CitrineToolBox` registry, 11 baseline unlocked tools, `call_tool` meta-dispatcher, skill playbook unlocking, MCP stdio bridge, and path sandboxing.
+- [Configuration Reference](docs/ops/config.md): Complete guide to `.citrine/config.yaml`, dot-notation access, and tuning recommendations for small vs large models.
+- [Performance Audit](docs/ops/performance_audit.md): Import boundary verification, C-level string token estimation, O(1) eviction queues, memory leak guards, and flamegraph analysis.
+
+---
+
+## Running Citrine
+
+### Terminal TUI
+
+```bash
+# Launch interactive TUI
+python3 main.py
+
+# Launch in specific mode
+python3 main.py --mode chat
+python3 main.py --mode plan
+```
+
+### Web Interface
+
+```bash
+# Launch FastAPI web backend (serves built React SPA on http://127.0.0.1:8000)
+python3 -m web
+
+# Or run frontend dev server with hot reload:
+cd web/frontend && npm run dev
+```
+
+---
+
+## What's in the Name?
+
+The name sits at the intersection of mineralogy, etymology, and classical alchemy:
+
+- **Etymology:** Traced back to Latin *citrus* and French *citron* (lemon). For centuries the yellow quartz was known simply as quartz until officially named citrine in 1556.
+- **Folklore:** Healers considered yellow quartz an antidote to venom and mental fog. That matches the goal of the context hygiene pipeline (`history.py`, `session_log.py`): scrubbing dirty tool residue and runaway loops before they poison the model's reasoning.
+- **Alchemy:** Classical alchemy moves through four distinct stages: *Nigredo* (raw chaos), *Albedo* (washing and purification), *Citrinitas* (the first transmutation of light), and *Rubedo* (wholeness). Citrine represents that third transitional phase: structure crystallizing out of raw input.
+- **Jungian Archetypes:** Carl Jung viewed *Citrinitas* as the dawn where fragmented thoughts consolidate into coherent self-awareness. Citrine's memory architecture follows the same trajectory: raw ephemeral turns (Nigredo) get indexed into searchable history (Albedo), then distilled into persistent user and domain knowledge (Citrinitas).

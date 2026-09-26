@@ -1,35 +1,35 @@
 # Web Architecture
 
-How the Citrine web interface (`web/` and `web/frontend/`) works.
+Architecture and operational design of the Citrine browser interface (`web/` and `web/frontend/`).
 
 ---
 
 ## 1. Overview
 
-The web UI is a browser-based alternative to the Textual terminal UI. They both use the exact same agent engine.
+The web interface is a browser alternative to the Textual TUI. Both interfaces drive the identical agent engine (`src/agents/agent_loop.py`) via the `AgentUIBridge` abstraction.
 
 ```mermaid
 graph TD
-    subgraph Browser ["Web Frontend (React 19)"]
+    subgraph Browser ["Web Frontend (React 19 + TypeScript)"]
         UI[React UI]
         Red[Session Reducer]
-        WS_Client[useSocket]
+        WS_Client[useSocket Hook]
         Audio[Web Audio Queue]
         UI -->|user actions| Red
         Red -->|client message| WS_Client
         UI -->|fetch /api/tts/stream| Audio
     end
 
-    subgraph Backend ["FastAPI Server (web/)"]
-        EP["FastAPI /ws"]
-        REST["FastAPI REST"]
-        WS_Client <-->|JSON Frames| EP
+    subgraph Backend ["FastAPI Web Layer (web/)"]
+        WS_Handler[ws_handler.py]
+        REST[api_router.py]
+        State[state.py: ACTIVE_SESSIONS]
+        Store[session_store.py: SessionStore]
+        Sec[security.py: CORS & Sec-Fetch-Site]
+        AudioSvc[audio_service.py: Kokoro Cache]
+        WS_Client <-->|JSON frames| WS_Handler
         UI <-->|HTTP / NDJSON| REST
-        Session[WebSession]
-        Bridge[WebUIBridge]
-        EP -->|dispatch message| Session
-        Session -->|drives| Bridge
-        Bridge -->|asyncio.Queue| EP
+        UI <-->|streaming WAV| AudioSvc
     end
 
     subgraph Core ["Citrine Core (src/)"]
@@ -37,198 +37,109 @@ graph TD
         Kernel[KernelAdapter]
         Scribe[MemoryScribe]
         Executor[ToolExecutor]
-        Session --> Agent
-        Session --> Kernel
-        Session --> Scribe
-        Session --> Executor
-        Agent -->|calls AgentUIBridge| Bridge
+        WS_Handler --> Agent
+        Agent --> Kernel
+        Agent --> Scribe
+        Agent --> Executor
     end
 ```
 
-### Keep the Core Clean
+### Separation of Concerns
 
-- **No core changes:** The agent loop (`ReActAgent`) has no idea if it's talking to a terminal or a browser. It just calls methods on `AgentUIBridge`.
-- **Boundaries:** The `web/` folder sits at the root so it doesn't pollute the `src/` backend.
-- **Async native:** Unlike the TUI (which uses OS threads), the web backend runs sessions in native asyncio tasks. We use an `asyncio.Queue` to safely pass messages from the agent loop to the WebSocket.
-
----
-
-## 2. The Backend (`web/`)
-
-### `web/bridge.py`
-
-This converts Python UI methods into JSON events for the WebSocket.
-
-- **Non-blocking:** We use `queue.put_nowait(...)` so the agent loop never stalls waiting for the network.
-- **Human Approval:** Manages the gate for dangerous tools. If the user doesn't respond or the socket drops, it defaults to `"reject"` to prevent runaway tools.
-
-### `web/reconstruction.py`
-
-Pure-function ViewModel projection:
-
-- **History Recovery:** `reconstruct_turns_from_events` transforms raw `SessionLog` and `TurnEvent` streams into the exact nested JSON turn structure expected by the React frontend, handling diff extraction, thinking block deduplication, and system notice severity formatting.
-
-### `web/session.py`
-
-Holds the state for a single browser tab.
-
-- **Isolated State:** Each session gets its own `ReActAgent`, `MemoryScribe`, and `ToolExecutor`.
-- **Slash Commands:** Handles commands like `/clear`, `/chat`, and `/plan`.
-
-### `web/session_store.py`
-
-Single source of truth for session disk persistence and rollbacks.
-
-- **Disk Queries:** `list_sessions`, `load_session_log`, `load_session_history`, and `delete_session` read and manage turn directories without touching runtime session instances. Includes title extraction and in-memory title caching.
-- **Unified Rollbacks:** `rollback_session` unifies workspace checkpoint restoration, turn directory pruning, and session log re-serialization across both active WebSocket sessions and offline REST calls.
-
-### `web/system_telemetry.py`
-
-Probes hardware, OS, memory, and model backends for dashboard inspection.
-
-- **Model Discovery:** `get_pulled_models` queries local Ollama tags and merges configured backend models from `config.yaml`.
-- **System & Memory Metrics:** `get_system_info` and `get_memory_metrics` inspect disk-backed memory files (`MEMORY.md`, `USER.md`), skill manifests, murmurs, and active tool registries without tangling with WebSocket connection state.
-
-### `web/state.py`
-
-In-memory active session registry:
-
-- **Single Authority:** Holds `ACTIVE_SESSIONS: dict[str, WebSession]` and `get_active_session()`, providing shared session references across REST routers and WebSocket handlers without circular imports.
-
-### `web/security.py`
-
-Origin verification and CSRF/CSWSH defense:
-
-- **Origin Validation:** `is_allowed_origin` checks `Origin` and `Referer` against local hostnames and `web.allowed_origins`.
-- **Fetch Metadata Defense:** `validate_origin_middleware` inspects `Sec-Fetch-Site: cross-site` to drop cross-site mutating requests even when referrers are stripped.
-
-### `web/audio_service.py`
-
-On-demand and streaming TTS delivery:
-
-- **LRU Audio Caching:** Keyed on the SHA-256 hash of prompt text to deliver instant responses on repeated playback clicks.
-- **Streaming Pipeline:** `POST /api/tts/stream` emits chunked NDJSON lines containing base64 WAV frames for sub-400ms first-chunk playback.
-- **Pre-warming:** `prewarm_tts` loads Kokoro in a background thread during app startup.
-
-### `web/api_router.py`
-
-REST API router for sessions, system telemetry, models, and capabilities:
-
-- **Session Lifecycle:** Endpoints for `/api/sessions` listing, creation, history retrieval, deletion, and turn rollbacks.
-- **System & Capabilities:** Manages slash command registries, system telemetry endpoints, runtime model selection, and tool/skill enablement toggles.
-
-### `web/ws_handler.py`
-
-WebSocket protocol handler and event loop:
-
-- **Connection Lifecycle:** Validates origin headers, binds `WebSession`, and emits the initial `session_init` handshake packet.
-- **Async Event Drainer:** Runs a background task continuously draining `session.bridge.drain()` into JSON WebSocket frames.
-- **Message Dispatcher:** Parses and routes client actions (`user_message`, `command`, `approval_response`, `abort`, `rollback_turn`, `select_model`, `toggle_tool`, `toggle_skill`).
-
-### `web/server.py`
-
-Lightweight FastAPI application orchestrator:
-
-- **App Assembly:** Initializes `FastAPI`, attaches security middleware, mounts `api_router`, `audio_router`, and routes `/ws`.
-- **Static Asset Serving:** Serves the built React SPA (`index.html`) at root and static bundles under `/assets`.
-- **Backward-Compatible Facade:** Re-exports canonical instances (`ACTIVE_SESSIONS`, `is_allowed_origin`, `main`) for test suites and entry points.
+- **Zero Core Contamination:** The agent loop (`ReActAgent`) has no web-specific dependencies. It dispatches events through `AgentUIBridge`.
+- **Async Event Queues:** While the TUI manages OS threads, the web layer runs natively on the asyncio event loop. `WebUIBridge` buffers agent events into an `asyncio.Queue` that is drained directly into WebSocket frames.
 
 ---
 
-## 3. The Event Protocol
+## 2. Backend Domain Modules (`web/`)
 
-All `/ws` traffic is JSON.
+The web backend is decomposed into domain-specific modules:
+
+| Module | Responsibility |
+| --- | --- |
+| `server.py` | Thin FastAPI application orchestrator. Configures security middleware, mounts routers, and serves compiled SPA static assets. |
+| `state.py` | Single authority for active sessions (`ACTIVE_SESSIONS: dict[str, WebSession]`). Shared across REST routers and WebSocket handlers without circular imports. |
+| `security.py` | Origin verification (`is_allowed_origin`) and CSRF/CSWSH mitigation via `validate_origin_middleware` inspecting `Sec-Fetch-Site: cross-site`. |
+| `session_store.py` | Single source of truth for disk persistence. Handles session queries (`list_sessions`), metadata extraction, title caching, and unified turn rollbacks. |
+| `session.py` | Manages live `WebSession` lifecycle, owning runtime instances of `ReActAgent`, `MemoryScribe`, and `ToolExecutor`. |
+| `ws_handler.py` | WebSocket lifecycle: validates origin headers, emits `session_init` handshakes, runs the background event drainer, and routes client actions. |
+| `api_router.py` | REST endpoints for session CRUD, capabilities management, model discovery, and system telemetry. |
+| `audio_service.py` | Server-side TTS synthesis. Features an LRU cache keyed by SHA-256 text hashes and streams chunked base64 WAV frames via NDJSON. |
+| `system_telemetry.py` | Telemetry probes for system metrics, disk-backed memory files (`MEMORY.md`, `USER.md`), and pulled Ollama models. |
+| `reconstruction.py` | Pure-function ViewModel projection: transforms raw `SessionLog` events into the nested turn JSON expected by the React frontend. |
+
+---
+
+## 3. WebSocket Event Protocol
+
+All communication over `/ws` uses structured JSON frames.
 
 ### Server $\to$ Client
 
-- **`turn_start` / `turn_complete`:** Wraps a turn.
-- **`block_start` / `chunk` / `block_end`:** Streams thinking or agent text.
-- **`tool_start` / `tool_stdout` / `tool_end`:** Streams terminal output for running tools.
-- **`approval_request`:** Pauses the agent and asks the user to approve a gated tool (includes diffs).
-- **`status`:** Real-time TPS and context budget metrics.
+- `session_init`: Handshake payload returning session ID, active tools, skills, and configuration.
+- `turn_start` / `turn_complete`: Delimits turn execution boundaries.
+- `block_start` / `chunk` / `block_end`: Streams incremental thinking blocks or assistant narration.
+- `tool_start` / `tool_stdout` / `tool_end`: Streams real-time terminal stdout for executing tools.
+- `approval_request`: Pauses execution for gated tools, delivering unified diffs for interactive approval.
+- `status`: Delivers live tokens-per-second (TPS) and context budget metrics.
 
 ### Client $\to$ Server
 
-- **`user_message`:** Standard chat prompt.
-- **`command`:** Slash commands.
-- **`abort`:** Kill the current turn.
-- **`approval_response`:** The user's `approve` or `reject` decision.
+- `user_message`: Submits a prompt to initiate a turn.
+- `command`: Dispatches slash commands (`/chat`, `/plan`, `/clear`).
+- `approval_response`: Resolves a gated tool request with `approve` or `reject`.
+- `rollback_turn`: Rolls back workspace files and session logs to a specified historical turn.
+- `abort`: Halts an ongoing turn immediately.
 
 ---
 
-## 4. The Frontend (`web/frontend/`)
+## 4. Frontend Architecture (`web/frontend/`)
 
 Built with React 19, TypeScript, and Tailwind CSS.
 
-### The Reducer (`reducer.ts`)
+### State Machine (`reducer.ts`)
 
-We use a single pure state machine (`sessionReducer`).
+State is managed by a single deterministic reducer (`sessionReducer`):
+- **Approval Gate:** Approval cards render inline within tool blocks. Clicking approve or reject resolves the action without creating duplicate UI elements.
+- **Turn Rollback:** Triggering a rollback prunes downstream turns from local state and populates the prompt bar with the targeted turn's input.
 
-- **Human-in-the-Loop:** Approvals are baked directly into the tool block. When an `approval_request` hits, the tool card expands and demands a click. Once clicked, it resolves in place without duplicating blocks.
-- **Turn Rollback:** Hitting the rewind button drops all subsequent turns from state and re-populates the prompt bar so you can edit your last message.
+### Low-Latency Audio Streaming
 
-### Model Selection
-
-We split provider and model selection to keep the UI clean:
-
-1. **Provider Selector:** Pick the backend (OpenRouter, Ollama, etc.).
-2. **Model Selector:** Only shows models for the active provider.
-
-### Audio Pipeline (TTS)
-
-When you click "Read":
-
-1. We kill any currently playing audio so voices don't overlap.
-2. We hit `/api/tts/stream`.
-3. The server streams back audio chunks via NDJSON.
-4. We feed the chunks directly into the browser's `AudioContext` queue. Playback starts in ~350ms while the rest of the sentence is still generating.
-
-### Themes
-
-We use CSS variables mapped to Tailwind opacity modifiers so colors stay consistent.
-
-**The Alchemical Collection:**
-
-1. **Rubedo:** Red wine canvas, crimson accents.
-2. **Albedo:** High-clarity white/slate.
-3. **Nigredo:** OLED black, electric violet.
-4. **Emerald Tablet:** Deep malachite green.
-
-**The Developer Collection:**
-5. **Tokyo Night:** (Default) Neon-noir twilight.
-6. **Catppuccin Mocha:** Warm mocha slate.
-7. **Nord:** Arctic cool.
-8. **Dracula:** Vampiric dark purple.
-9. **Gruvbox Dark:** Sepia-charcoal.
-10. **Rosé Pine:** Muted dark pine.
-11. **One Dark Pro:** Balanced slate.
+When clicking "Read" on an agent response:
+1. Active audio playback cancels immediately.
+2. The browser initiates a streaming request to `POST /api/tts/stream`.
+3. The server synthesizes sentences incrementally and streams base64 WAV frames over NDJSON.
+4. The frontend feeds chunks into the browser's `AudioContext` queue, achieving initial playback in ~350ms.
 
 ---
 
-## 5. How to Run It
+## 5. Running the Web Interface
 
 ### Production Mode
 
-The server hosts the compiled frontend directly:
+FastAPI serves the precompiled SPA directly from `web/frontend/dist`:
 
 ```bash
+# Build frontend bundle
 cd web/frontend
 npm install && npm run build
 cd ../..
-PYTHONPATH=. .venv/bin/python -m web
+
+# Run FastAPI production server
+python3 -m web
 ```
 
 Open **`http://127.0.0.1:8000`**.
 
-### Development Mode (Hot-Reload)
+### Development Mode (Vite Hot-Reload)
 
 ```bash
 # Terminal 1: Backend
-PYTHONPATH=. .venv/bin/python -m web
+python3 -m web
 
-# Terminal 2: Frontend
+# Terminal 2: Frontend dev server
 cd web/frontend
 npm run dev
 ```
 
-Open **`http://localhost:5173`**. Vite will auto-proxy the API traffic.
+Open **`http://localhost:5173`**. Vite automatically proxies API and WebSocket requests to `127.0.0.1:8000`.

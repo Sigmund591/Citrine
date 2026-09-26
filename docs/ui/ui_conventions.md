@@ -1,101 +1,121 @@
 # UI Conventions
 
-A guide to Citrine's Textual TUI architecture, including how widgets are built, our threading rules, and the design system.
+Architecture and design guidelines for Citrine's Textual Terminal User Interface (TUI).
 
-## 1. Framework & Core Architecture
+## Framework & Core Architecture
 
-We use the [Textual](https://textual.textualize.io/) framework for the terminal UI.
+Citrine's terminal interface runs on [Textual](https://textual.textualize.io/). The system cleanly separates widget rendering from operational controller logic.
 
-- **Entry Point:** `main.py` defines the root application (`CitrineOS`).
-- **Widgets:** All custom UI components live in `src/ui/widgets/`.
-- **CSS:** Stylesheets are centralized in `citrine.tcss`.
-- **Controllers:** We keep the UI clean by moving heavy logic into controllers (like `SessionController` or `STTController`).
-- **Pre-warming:** We load markdown highlighters in the background on startup so the UI doesn't stutter on the very first message.
+```text
+src/ui/
+├── bridge.py                   ← Textual implementation of AgentUIBridge
+├── command_provider.py         ← Command Palette integration
+├── theme.py                    ← WCAG AA color palettes and icon tokens
+├── controllers/
+│   ├── bootstrap_controller.py ← Eager workspace setup, scribe wiring, highlighter prewarming
+│   ├── command_controller.py   ← Slash-command registry, fuzzy matching, and dispatch
+│   ├── memory_status_controller.py ← Dynamic memory badge updates
+│   ├── murmur_controller.py    ← Idle timers and ambient background thoughts
+│   ├── session_controller.py   ← Session loading, switching, creation, and rollback
+│   └── stt_controller.py       ← SSOT for voice recording state and mic animations
+└── widgets/
+    ├── agent_panel.py          ← Right sidebar (tool budget, active memory files)
+    ├── banner.py               ← ASCII hero banner with dynamic terminal width scaling
+    ├── history_input.py        ← Prompt input with command history navigation
+    ├── messages.py             ← UserMessage, AgentMessage, and ThinkingMessage
+    ├── session_panel.py        ← Left sidebar for past session navigation
+    ├── slash_hints.py          ← Autocomplete popup for slash commands
+    ├── status_bar.py           ← Model indicator, spinner, context bar, and TPS telemetry
+    └── work_group.py           ← Collapsible container for turn reasoning and tool runs
+```
 
-## 2. Key Bindings
+---
 
-Global keyboard shortcuts are defined in `main.py` in the `BINDINGS` list:
+## Controllers as Domain Authorities
+
+To keep `main.py` lean, domain logic is partitioned into dedicated controllers:
+
+- **`BootstrapController`:** Coordinates application startup: workspace setup, background syntax highlighter prewarming (`prewarm_markdown_highlighters`), and graceful teardown. Lifetime widgets are cached prior to bootstrap execution to prevent race conditions where the welcome banner was dropped.
+- **`CommandController`:** Owns the slash-command registry, fuzzy matching, and command dispatch (`app.commands.dispatch()`). Replaces legacy inlined command loops.
+- **`STTController`:** The single source of truth for voice recording state (`is_recording`). Owns microphone button styling, pulse animations, and checks voice dependencies before state transitions.
+- **`SessionController`:** Manages timeline mounting, session switching, new sessions, and turn rollbacks.
+
+Legacy backward-compatibility properties (such as `@property def slash_commands`) and obsolete v0.2.0 configuration fallbacks have been purged; widgets query single sources of truth like `kernel.citrine_model` directly.
+
+---
+
+## Keyboard Shortcuts
+
+Global shortcuts are bound in `CitrineOS.BINDINGS`:
 
 | Shortcut | Action | Description | Options |
 | --- | --- | --- | --- |
-| `ctrl+c` | `quit` | Exit the application | Default |
+| `ctrl+c` | `quit` | Exit application | Default |
 | `ctrl+l` | `clear_chat` | Clear active chat timeline | Default |
-| `ctrl+h` | `home` | Reset workspace / return to home view | `show=True` |
-| `escape` | `abort` | Abort runaway agent turn | `show=True` |
-| `ctrl+b` | `toggle_sidebar` | Toggle left session sidebar | Default |
-| `ctrl+y` | `copy_last` | Copy last agent response | `priority=True, show=True` |
-| `ctrl+r` | `read_last` | Read last agent response aloud | `priority=True, show=True` |
+| `ctrl+h` | `home` | Return to home view / hero banner | `show=True` |
+| `escape` | `abort` | Abort active agent turn or interrupt audio | `show=True` |
+| `ctrl+b` | `toggle_sidebar` | Toggle left session panel | Default |
+| `ctrl+y` | `copy_last` | Copy last agent response to system clipboard | `priority=True, show=True` |
+| `ctrl+r` | `read_last` | Read last agent response aloud via Kokoro TTS | `priority=True, show=True` |
 
-**Important Note on Priorities:** If a child widget (like a text box) uses the same hotkey, the child will block the global app binding. Add `priority=True` to force it globally, and `show=True` to render it in the bottom footer.
+---
 
-## 3. UI Threading Rules
+## Thread Safety in Textual
 
-Textual is strict about threads. If you try to change a widget's text or CSS from a background worker thread, the app will crash or freeze.
+Textual runs an async event loop on the main thread. Agent reasoning and tool executions run in background worker threads.
 
-**The Golden Rule:** Never mutate widgets directly from worker threads.
+**Hard Rule:** Never mutate widgets directly from a worker thread. Direct mutations cause silent race conditions or hard event loop panics.
 
-Instead, use one of these two safe dispatch methods:
+Safe dispatch patterns:
 
-1. **Message Passing:** Fire a message using `self.post_message(msg)`. The main event loop will catch it and update the UI safely.
-2. **Callbacks:** Wrap your function call in `self.app.call_from_thread(callback, *args)`.
+1. **Message Passing (Preferred):** Post a message to the event loop:
+   ```python
+   self.post_message(MyCustomEvent(data))
+   ```
+2. **Thread Callbacks:** Dispatch directly via Textual's thread marshaler:
+   ```python
+   self.app.call_from_thread(self.my_widget_method, arg)
+   ```
 
-## 4. Design System & Themes
+---
 
-We use a centralized design system in `src/ui/theme.py`. There are 11 themes.
+## Design System & Theme Engine (`theme.py`)
 
-- **Alchemical Collection:** `rubedo` (crimson/gold), `albedo` (light mode), `nigredo` (oled black), `emerald-tablet` (green/gold).
-- **Developer Classics:** `tokyo-night` (default), `catppuccin-mocha`, `nord`, `dracula`, `gruvbox-dark`, `rose-pine`, `one-dark-pro`.
+Citrine provides 11 curated color palettes with strict WCAG AA contrast ratios (>= 4.5:1 text-to-background):
 
-### Styling Guidelines
+- **Alchemical Themes:** `rubedo` (crimson/gold), `albedo` (high-clarity light mode), `nigredo` (deep OLED black), `emerald-tablet` (green/gold).
+- **Developer Palettes:** `tokyo-night` (default), `catppuccin-mocha`, `nord`, `dracula`, `gruvbox-dark`, `rose-pine`, `one-dark-pro`.
 
-- **Contrast:** We ensure WCAG AA contrast (>= 4.5:1 ratio) for text against backgrounds across all themes.
-- **Variables:** Use semantic tokens from `theme.py` like `PRIMARY`, `SUCCESS`, `WARNING`, `DANGER`. In TCSS, these are available as variables like `$c-primary` or `$c-bg`.
-- **Icons:** Always use the constants in `theme.py` (e.g. `ICON_SUCCESS`). Do not hardcode raw emojis.
-- **Animations:** Textual's TCSS doesn't support `@keyframes`. If you want to animate something, use CSS `transition` or Textual's Python animation API (`self.styles.animate()`).
-- **Layout Jitter:** Adding a border dynamically pushes content over. If you want a focus border, give the default state a `transparent` border of the same width so the text doesn't jump.
+### Styling Rules
 
-## 5. Streaming & Live Updates
+- **Semantic Tokens:** Reference tokens defined in `theme.py` (`PRIMARY`, `SUCCESS`, `WARNING`, `DANGER`) or TCSS variables (`$c-primary`, `$c-bg`).
+- **Icons:** Use predefined string constants from `theme.py` (`ICON_SUCCESS`, `ICON_TOOL`). Never hardcode raw emojis in UI widgets.
+- **Layout Jitter:** Dynamic borders shift container geometry. Use matching `transparent` borders in default states so focused borders do not cause layout jumps.
 
-### Text Streaming
+---
 
-The `AgentMessage` widget streams text in real-time. But for older messages loaded from history, we pre-render the full text and fade it in over 0.3 seconds. We no longer use "fake streaming" character-by-character delays because it's slow and breaks markdown parsing.
+## Timeline & Streaming Architecture
 
-### Reasoning Traces
+### The `WorkGroup` Container
 
-The `ThinkingMessage` widget renders the agent's internal `<think>` blocks. To keep the CPU from burning out on every token, we buffer the text and only flush the screen every 100ms. Once the agent is done thinking, the block auto-collapses to save screen real estate.
-
-## 6. The WorkGroup Container
-
-All the messy intermediate steps (thinking, reading files, running terminal commands) are hidden inside a collapsible `WorkGroup` container.
-
-When the agent starts a turn, we open a `WorkGroup`. As tools run, they mount inside it. When the turn finishes, we collapse the whole group into a neat summary like `✓ Completed (4 tools · 12s)` and render the final answer below it.
-
-## 7. Timeline Hierarchy
-
-The main chat timeline (`#chat-timeline`) strictly orders widgets top-to-bottom like this:
+Intermediate turn activity—thoughts, tool inputs, stdout streaming, and file diffs—mounts inside a collapsible `WorkGroup` widget:
 
 ```text
-TurnHeader (Rule + turn label + timestamp)
+TurnHeader (Rule + turn number + timestamp)
 UserMessage
 WorkGroup (collapsible container)
-├── _WorkGroupHeader (chevron + summary + click isolation)
-└── _content (Vertical)
+├── _WorkGroupHeader (chevron + summary + runtime metrics)
+└── _content (Vertical container)
     ├── ThinkingMessage (collapsible reasoning block)
-    ├── AgentMessage (tool call JSON streaming blocks)
-    ├── ToolTerminalWidget (inline collapsible stdout terminal)
-    ├── AgentMessage (intermediate narration)
-    └── SystemMessage
-AgentMessage (pre-rendered final response)
-└── [Optional] Vertical (.next-steps-container with clickable action buttons)
+    ├── AgentMessage (tool invocation parameters)
+    ├── ToolTerminalWidget (stdout/stderr streaming terminal)
+    └── AgentMessage (intermediate narration)
+AgentMessage (final answer text)
+└── [Optional] Vertical (.next-steps-container with interactive action buttons)
 ```
 
-## 8. State & Sidebars
+Upon turn completion, `WorkGroup` auto-collapses to a compact status badge (`✓ Completed (4 tools · 12s)`), keeping the chat history clean and readable.
 
-- **Prompt Bar:** When the agent is thinking, the prompt input disables and shows a "Working..." indicator.
-- **Status Bar:** The slim bar at the bottom. It shows the active model, a braille spinner, the turn counter, your context window usage (green/yellow/red), and Tokens-Per-Second.
-- **Agent Panel (Right):** Hidden until you send the first prompt. Shows the files loaded in memory and a live progress bar of the agent's tool budget.
-- **Session Panel (Left):** Your chat history. Clicking a session reloads the timeline from `chat_history.json`.
+### Auto-Scrolling Throttling
 
-## 9. Auto-Scrolling
-
-We rate-limit auto-scrolling to every 250ms so the screen doesn't violently jitter while text streams in. If the user scrolls up manually to read something, we immediately disable auto-scrolling so we don't yank the screen away from them.
+Auto-scroll invocations are throttled to 250ms intervals to eliminate UI jitter during high-throughput token streaming. If the operator scrolls upward manually, auto-scrolling disengages immediately.

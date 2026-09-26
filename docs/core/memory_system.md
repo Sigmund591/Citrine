@@ -1,103 +1,106 @@
 # The Memory System
 
-How Citrine stores, indexes, and recalls knowledge across sessions.
+How Citrine persists, indexes, and retrieves context across sessions.
 
-Our memory system is aggressively lean. It relies on **two storage layers, one search database, and zero background processes.** We don't magically inject old conversations into your current context window. Instead, memory is pull-based: the agent searches for past context only when it actively decides it needs it.
+## Core Architecture
+
+Citrine avoids heavy vector databases and hidden background summarizers. The memory subsystem relies on two disk layers, one SQLite full-text search database, and zero background worker processes.
+
+Memory is strictly pull-based: the model searches for past context only when it actively chooses to.
 
 | Level | Name | Scope | Storage | Tools to Access |
 | :--- | :--- | :--- | :--- | :--- |
-| **0** | Working Memory | This turn | Auto-injected into the system prompt | `update_working_memory` |
-| **1** | Session Timeline | Cross-session | SQLite database & `.citrine/sessions/` | `search_past_sessions`, `list_past_sessions`, `read_past_session` |
-| **2** | Instant Memory | Cross-session | `USER.md` profile & `plan.md` | Profile mutation tools, `plan` |
+| **0** | Working Memory | Current turn | System prompt injection | `update_working_memory` |
+| **1** | Session Timeline | Cross-session | SQLite FTS5 & `.citrine/sessions/` | `search_past_sessions`, `list_past_sessions`, `read_past_session` |
+| **2** | Instant Memory | Persistent facts | `USER.md` profile & `plan.md` | User profile mutation tools, `plan` |
+
+---
 
 ## Filesystem Layout
 
 ```text
 .citrine/
-├── config.yaml                     ← Memory & session settings
+├── config.yaml                     ← Main configuration
 ├── MASTER_INDEX.md                 ← Global registry of known workspaces
 ├── memory/
 │   ├── MEMORY.md                   ← Auto-generated index of curated knowledge
-│   ├── USER.md                     ← Persistent user profile facts
-│   ├── USER.md.bak                 ← Safety snapshot before mutations
-│   ├── citrine_memory.db           ← SQLite database for searching past sessions
-│   ├── domain/                     ← Curated domain rules (*.md)
-│   ├── tools/                      ← Curated tool guides (*.md)
-│   └── workflows/                  ← Curated workflow playbooks (*.md)
+│   ├── USER.md                     ← Persistent user profile facts (max 4096 chars)
+│   ├── USER.md.bak                 ← Snapshot created before any profile mutation
+│   ├── citrine_memory.db           ← SQLite FTS5 database indexing past sessions
+│   ├── domain/                     ← Curated domain playbooks (*.md)
+│   ├── tools/                      ← Custom tool usage guides (*.md)
+│   └── workflows/                  ← Step-by-step workflow SOPs (*.md)
 ├── sessions/
-│   ├── 20260701_015858/            ← Session folder
-│   │   ├── plan.md                 ← Active task plan 
-│   │   ├── working_memory.md       ← Scratch notes (wiped on new chat)
-│   │   ├── session_raw.log         ← Raw model I/O
-│   │   └── turns/                  ← Saved data for each turn
-└── logs/                           ← App diagnostic logs
+│   ├── 20260925_015858/            ← Session directory
+│   │   ├── plan.md                 ← Active task plan
+│   │   ├── working_memory.md       ← Ephemeral scratchpad (wiped on session reset)
+│   │   ├── session_raw.log         ← Raw model I/O logs
+│   │   └── turns/                  ← Per-turn transcripts and tool outputs
+│   │       └── 0001/
+│   │           ├── turn.md
+│   │           ├── chat_history.json
+│   │           └── tool_results/   ← Large tool outputs (>12k chars)
+└── logs/                           ← Application diagnostic logs
 ```
 
-## Level 0: The System Prompt
+---
 
-Before every turn, Citrine builds the working memory.
+## Level 0: Working Memory & Prompt Layout
 
-### Prompt Structure (Optimized for Caching)
+Before each turn starts, `PromptBuilder` compiles the active context.
 
-To take advantage of prompt caching (Anthropic, OpenAI, Ollama), we place all the static, invariant rules at the very top of the prompt. Highly dynamic content (like the turn number or the live project file tree) goes at the absolute bottom. This prevents cache-busting.
+To maximize KV cache reuse, static instructions sit at the top of the prompt. Dynamic files (`FILE_TREE.md`, `MEMORY.md`, `USER.md`) and the volatile environment block (`<environment>`) sit at the tail.
 
-Any file injected into the prompt is wrapped in `<system_file name="...">` tags to prevent content bleeding.
+- **`FILE_TREE.md`:** A live directory tree of the workspace, ignoring `.git`, `node_modules`, and build artifacts. Prevents the agent from burning tool calls exploring directories.
+- **`MEMORY.md`:** A compact, compiled index of all markdown files in `.citrine/memory/`. If the agent recognizes a relevant topic, it calls `read_file` to load the full document.
+- **`<working_memory>`:** An ephemeral scratchpad populated via `update_working_memory`. Modifying working memory does not count toward the turn's tool budget.
 
-### Crucial Injected Files
+---
 
-- **`FILE_TREE.md`:** A live map of your workspace (ignoring `.git`, `node_modules`, etc.). This saves the agent from wasting tool calls blindly poking around the directory structure.
-- **`MEMORY.md`:** A compiled table of contents for any markdown files you drop into `.citrine/memory/`. If the agent sees a relevant concept here, it can use the `read_file` tool to load it.
+## Level 1: Session Timeline & SQLite FTS5
 
-## Level 1: Session Timeline
+Every interaction commits to disk to allow exact session restoration and historical search.
 
-We save every interaction to disk so you can seamlessly reload old sessions.
+Each turn writes:
+- `turn.md`: Human-readable summary of the turn.
+- `chat_history.json`: Serialized event ledger required to recreate state.
+- `tool_results/`: External disk storage for oversized tool returns (>12,000 characters).
 
-Each turn generates:
+### SQLite FTS5 Full-Text Search
 
-- `turn.md`: A human-readable log of just that turn.
-- `chat_history.json`: The exact state ledger needed to restore the session later.
-- `tool_results/`: If a tool output is too massive (like reading a giant log file), we save it to disk instead of bloating the `chat_history.json`.
+Turns and generated artifacts are indexed into `citrine_memory.db`. When the agent loads the `session-recall` skill, it unlocks:
+- `search_past_sessions(query)`: Full-text search with query sanitization.
+- `list_past_sessions(limit)`: Chronological session overview.
+- `read_past_session(offset, session_id)`: Detailed turn transcripts.
 
-### SQLite Full-Text Search
+### FTS5 Query Resilience
 
-Every turn and generated artifact is instantly indexed into an SQLite FTS5 database (`citrine_memory.db`).
+The search pipeline protects against malformed SQLite queries:
+- **Syntax Injection Defense:** Queries are sanitized against adversarial FTS5 syntax tokens (unbalanced quotes, unclosed brackets, wildcards, NEAR expressions).
+- **Concurrency Locks:** Non-table SQLite operational exceptions (e.g. temporary database locks) return explicit diagnostic errors instead of silently degrading into false "unbuilt index" notices.
+- **Input Validation:** Whitespace-only and empty queries return clean warnings without querying the database.
 
-When the agent needs to recall past context, it loads the `session-recall` skill, giving it access to:
-
-1. `search_past_sessions(query)`
-2. `list_past_sessions(limit)`
-3. `read_past_session(offset, session_id)`
+---
 
 ## Level 2: Instant Memory
 
-These are files the agent can edit to store long-term facts without bloating the conversation history.
+Long-term facts the agent can mutate directly on disk.
 
 ### User Profile (`USER.md`)
 
-This file holds your enduring preferences ("User prefers pytest over unittest"). It is auto-injected into the system prompt on every turn. The agent has dedicated tools to add, replace, or remove facts from this file.
+Stores persistent developer preferences ("User prefers pytest over unittest", "Primary language is TypeScript").
+- **Auto-Injection:** Injected into the system prompt on every turn.
+- **Size Ceiling:** Hard-capped at 4,096 characters to prevent context bloat.
+- **Snapshot Safety:** Every edit automatically updates `USER.md.bak` before writing to disk.
 
-- *Safety Guardrail:* Hard-capped at 4096 characters to prevent bloat. Edits automatically trigger a backup.
+### Task Plans (`plan.md`)
 
-### The Plan (`plan.md`)
+Multi-step engineering tasks write their execution plan to `plan.md`. Writing the plan to disk prevents it from being dropped during context compaction turns.
 
-For complex, multi-step tasks, the agent writes its plan to `plan.md`. Writing it to disk prevents the plan from being evicted or forgotten if the conversational context window gets too full.
+---
 
-### The Scratchpad (`working_memory.md`)
+## Persistence Authorities & Single Sources of Truth
 
-A temporary scratchpad the agent uses to track hypotheses or ruled-out options during a single chat session. It is wiped clean when you start a new chat. Writing to the scratchpad is "free" and does not consume the agent's tool budget.
-
-## No Background Workers
-
-Unlike other systems, Citrine does not run any background cron jobs, nor does it make hidden LLM calls to "summarize" your sessions on exit.
-
-When you edit a memory file, `MEMORY.md` is rebuilt instantly via standard Python logic. When a turn finishes, it is inserted into SQLite instantly. When you close the app, it shuts down instantly.
-
-### Live Auto-Indexing & Git Versioning
-
-Whenever memory documents in `.citrine/memory/` change (via `write_file` or `multi_edit`), `MemoryScribe` rebuilds the `MEMORY.md` index in real time. If `memory.git_versioning: true` is set in `config.yaml`, `MemoryScribe` also creates an atomic Git commit (`Auto-memory: {action} {path}`) in the memory repository.
-
-## Common Pitfalls
-
-1. **Placing memory files in the wrong folder:** Files dumped directly into `.citrine/memory/` are ignored. Put your curated playbooks in the `domain/`, `tools/`, or `workflows/` subdirectories.
-2. **Dumping garbage into `USER.md`:** Don't paste massive walls of text into your user profile. The 4096-character limit will block it. Keep facts atomic and concise.
-3. **Expecting auto-injection:** Citrine does not auto-inject your custom playbooks into the prompt. It only injects the *index* (`MEMORY.md`). The agent must actively choose to read the specific playbook if it's relevant to the current task.
+1. **Memory Indexing & Git Sync:** `MemoryScribe.sync_memory_file()` is the sole authority for `.citrine/memory/` layout, `MEMORY.md` generation, and Git commits. File operation tools (`write_file`, `multi_edit`) delegate to `MemoryScribe` directly with zero subprocess coupling in `file_ops.py`.
+2. **Web Session Persistence:** `web.session_store.SessionStore` owns session file queries, title caching, and unified turn rollbacks across active WebSockets and offline REST requests.
+3. **Path Resolution:** Working memory paths route strictly through `src/memory/paths.py`; session directories route through `MemoryScribe.session_dir`.

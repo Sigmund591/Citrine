@@ -1,290 +1,136 @@
 # The Tool System
 
-How tools are built, locked, and run.
+How tools are registered, locked, sandboxed, and dispatched.
 
-## Overview
+## Core Rules
 
-Citrine's tool system runs on two rules:
+Citrine's tool execution pipeline follows three strict principles:
 
-1. **Pydantic writes the schemas.** Every tool is a Python function decorated with `@toolbox.tool()`. We never write JSON Schema by hand.
-2. **Locked by default.** Most tools are locked until the agent loads a specific skill. The default set only allows basic file reading and reasoning.
-
-Tools run in-process through `ToolRegistry`.
+1. **Pydantic Defines Schemas:** Every tool is a typed Python function decorated with `@toolbox.tool()`. We never write JSON Schema by hand.
+2. **Immutable Prefix via `call_tool`:** To preserve the KV cache prefix in local models, `ToolRegistry.get_litellm_tools()` emits an immutable schema array containing only the 11 baseline tools. Dynamically unlocked tools run through the `call_tool` meta-dispatcher rather than mutating the schema array.
+3. **Strict Path Sandboxing:** File operations cannot escape the project root. Path resolution routes strictly through `WorkspaceContext._resolve_path()`.
 
 ---
 
-## Where Things Live
+## Architecture & Directory Layout
 
 ```text
 src/tools/
-├── registry.py             ← ToolRegistry, tool decorators, JSON schema minification
-├── workspace_context.py    ← WorkspaceContext, path sandbox
-├── tool_executor.py        ← Facade re-exporting registry & workspace_context
-├── tool_allowlist.py       ← DEFAULT_UNLOCKED_TOOLS (startup set)
-├── code_intelligence.py    ← ASTManager (code exploration)
-├── subprocess_utils.py     ← Async subprocess runner with timeouts
+├── registry.py             ← CitrineToolBox registry, schema minification, and tool dispatch
+├── workspace_context.py    ← WorkspaceContext sandboxing and path traversal defense
+├── tool_executor.py        ← Unified facade exporting registry and context
+├── tool_allowlist.py       ← Single source of truth for DEFAULT_UNLOCKED_TOOLS (11 baseline tools)
+├── code_intelligence.py    ← ASTManager for syntax indexing and symbol references
+├── subprocess_utils.py     ← Async subprocess runner with timeout enforcement
 ├── providers/
-│   └── mcp_provider.py     ← External MCP server client
+│   └── mcp_provider.py     ← Model Context Protocol (MCP) stdio client
 └── builtin/
-    ├── file_ops.py          ← read_file, write_file, multi_edit, grep
-    ├── code_ops.py          ← AST exploration & type_check_file
+    ├── file_ops.py          ← read_file, write_file, multi_edit, diff generation, grep
+    ├── dispatch_ops.py      ← call_tool meta-dispatcher
+    ├── code_ops.py          ← AST navigation and type checking
     ├── search_ops.py        ← list_skills, load_skill
-    ├── memory_ops.py        ← past sessions & user profile facts
-    ├── working_memory_ops.py ← per-iteration scratchpad
-    ├── sys_ops.py           ← run_python_snippet, run_bash_command, final_answer
-    └── web_ops.py           ← web_search, read_urls
-```
-
-### Dependency Flow
-
-```text
-@toolbox.tool() in builtin/*.py         MCP Servers (.citrine/workspace.yaml)
-         │                                               │
-         ▼                                               ▼
-CitrineToolBox / ToolRegistry ◄────────────── MCPProvider (stdio ClientSession)
-         │
-         ├──► ToolRegistry.get_litellm_tools()
-         │
-         └──► ToolRegistry.dispatch()
-                   ├──► O(1) in-process native execution
-                   └──► Fallback to MCPProvider
+    ├── memory_ops.py        ← Past session recall and USER.md fact mutations
+    ├── working_memory_ops.py← Ephemeral scratchpad for intra-turn hypotheses
+    ├── sys_ops.py           ← Sandboxed bash, isolated python snippets, final_answer
+    └── web_ops.py           ← SSRF-protected web search and URL reader
 ```
 
 ---
 
-## The Registry (`registry.py`)
+## Baseline Tools vs. Skill Unlocking
 
-### CitrineToolBox
+### Baseline Tools (`DEFAULT_UNLOCKED_TOOLS`)
 
-We create one `CitrineToolBox` when the app starts. Every tool in `src/tools/builtin/` imports it and uses the `@toolbox.tool()` decorator. When Citrine starts, it finds all these files and registers the tools automatically.
+At startup, the model receives exactly 11 active tools:
 
-### Tool States
+- `read_file`, `write_file`, `multi_edit`, `grep`: File reading, writing, multi-replacement, and pattern search.
+- `update_working_memory`: Per-iteration scratchpad notes (does not consume tool budget).
+- `list_skills`, `load_skill`: Discovers and unlocks specialized skill playbooks.
+- `web_search`, `read_urls`: Web search and article fetching (blocks private IP ranges to prevent SSRF).
+- `call_tool`: Meta-dispatcher for invoking dynamically unlocked tools.
+- `final_answer`: Closes the turn and returns the result to the operator. Cannot be disabled.
 
-You can turn tools on or off at runtime:
+### Dynamic Tools (`call_tool` Meta-Dispatcher)
+
+Specialized capabilities (terminal commands, AST code exploration, session search) are locked behind skills.
+
+When the agent calls `load_skill("terminal-ops")`, the skill's markdown playbook is returned into context. The playbook documents the tool parameters in markdown. To run the tool, the agent invokes:
+
+```json
+{
+  "name": "call_tool",
+  "arguments": {
+    "name": "run_bash_command",
+    "arguments": {
+      "command": "pytest tests/ -q"
+    }
+  }
+}
+```
+
+Because the LiteLLM tool schema array is never modified, the local engine's prompt prefix cache remains 100% warm.
+
+---
+
+## File Operations & Diff Simulation (`file_ops.py`)
+
+File operations separate simulation from disk writes:
+
+- **Unified Edit Engine:** `apply_edits_to_content()` and `generate_unified_diff()` provide a single source of truth for patch simulation. Both Human-in-the-Loop approval previews and disk writes run through this identical code path to prevent preview divergence.
+- **Decoupled Memory Sync:** Memory indexing and Git versioning are decoupled from file tools. When `write_file` or `multi_edit` touches `.citrine/memory/`, it delegates directly to `MemoryScribe.sync_memory_file()`. No subprocess calls or git CLI invocations exist in `file_ops.py`.
+- **Protected Paths:** `check_path_protection()` blocks writes to system prompts, `.git`, `AGENTS.md`, and application install files.
+
+---
+
+## Human-in-the-Loop Gating (`hitl.py`)
+
+Tools that mutate state (`run_bash_command`, `write_file`, `multi_edit`, MCP tools) pass through `ToolApprovalGate`:
+
+1. Generates unified diffs for file edits.
+2. Suspends the ReAct loop and awaits operator confirmation via the UI bridge.
+3. If approved, execution proceeds. If rejected, returns `[TOOL SKIPPED]` directly to context.
+4. Clean teardown: dangling approvals are cleared in `try/finally` blocks to prevent deadlock on turn aborts.
+
+---
+
+## External Tools via Model Context Protocol (MCP)
+
+Citrine connects to external MCP servers running over stdio (defined in `.citrine/workspace.yaml`):
+
+```yaml
+mcp:
+  - name: postgres
+    command: npx
+    args: ["-y", "@modelcontextprotocol/server-postgres", "postgresql://localhost/db"]
+```
+
+`MCPProvider` spawns the external server process, retrieves its tool schemas, and routes execution through `ToolRegistry.dispatch()`. If the server terminates or fails, the error returns as a clean notice without crashing the agent loop.
+
+---
+
+## Authoring New Native Tools
+
+1. Create a function in `src/tools/builtin/`.
+2. Decorate with `@toolbox.tool()`:
 
 ```python
-reg.disable_tool("read_file")       # Disables tool from model visibility
-reg.enable_tool("read_file")        # Restores tool visibility
-reg.set_tool_state("grep", False)   # Toggle tool state
-reg.disable_all_tools()             # Disables all unlocked tools EXCEPT final_answer
+from typing import Annotated
+from pydantic import Field
+from src.tools.tool_executor import toolbox, get_executor
 
-reg.disable_skill("arxiv")          # Blocks loading via load_skill()
-reg.enable_skill("arxiv")           # Re-enables skill loading
+@toolbox.tool(
+    name="my_custom_tool",
+    description="Precise summary of what this tool accomplishes.",
+)
+async def my_custom_tool(
+    target_path: Annotated[str, Field(description="Workspace-relative path to examine.")],
+) -> str:
+    executor = get_executor()
+    resolved = executor._resolve_path(target_path)
+    # Perform work safely
+    return "[SYSTEM SUCCESS] Operation completed."
 ```
 
-> [!IMPORTANT]
-> **The `final_answer` Exception:** You cannot disable `final_answer`. The model must always have a way to finish its turn.
-
-### Shrinking Schemas
-
-We shrink the Pydantic schemas before sending them to the LLM to save tokens:
-
-1. Strip metadata like `title` and `default`.
-2. Drop redundant `type: "object"`.
-3. Resolve `$ref` pointers directly.
-4. Flatten optional types.
-5. Clean up nested properties.
-
-### Running Tools (`dispatch`)
-
-When the model calls a tool:
-
-1. We check if the JSON is valid. If it's broken, we return a readable error instead of crashing.
-2. We try to run it as a native Python tool.
-3. If it's not native, we check if an external MCP server owns it.
-4. If a tool throws an exception, we catch it and return `[ERROR] message` to the model. We never crash the loop.
-
-### Human Approval
-
-Before running dangerous tools (`run_bash_command`, file edits), we pause the loop and ask the user.
-
-- For file edits, we show a diff preview.
-- If the user rejects the tool, we return `[TOOL SKIPPED]`. This keeps the API history clean while blocking the action.
-
----
-
-## The Workspace Context (`workspace_context.py`)
-
-This is the security boundary. There is exactly one `WorkspaceContext` per process. It tracks the project root and current session.
-
-**Rule:** Every file-touching tool must call `get_executor()._resolve_path(path)`. This prevents path traversal attacks (like `../../../etc/passwd`).
-
----
-
-## Native vs. External MCP Tools
-
-Citrine uses two kinds of tools:
-
-- **Native Tools:** Fast, in-process Python functions that safely touch the workspace (`src/tools/builtin/`).
-- **External Tools (MCP):** Connects to standard Model Context Protocol servers over stdio for things like Git or Docker (`src/tools/providers/mcp_provider.py`).
-
-### MCP Provider Lifecycle
-
-1. **Initialize:** Launches the external process and caches its available tools.
-2. **Execute:** Calls the tool. If the server throws an error or the pipe breaks, we surface it gracefully as an actionable notice.
-3. **Shutdown:** Cleanly closes the stdio channels.
-
----
-
-## Built-in Tools
-
-### Always Unlocked (Default Set)
-
-These are available immediately at startup:
-
-- **File Operations:** Basic read/write, batch editing (`multi_edit`), and content search (`grep`). We truncate large files to show just the top and bottom. We also block the model from editing system rules (`AGENTS.md`) or reading raw logs.
-- **Skill Discovery:** `list_skills` and `load_skill` let the model find and unlock new tools.
-- **Working Memory:** `update_working_memory` gives the model a scratchpad that doesn't consume its tool budget.
-- **Web:** `web_search` and `read_urls`. We block local IPs (like 127.0.0.1) to prevent SSRF attacks.
-- **Final Answer:** `final_answer` is how the model ends a turn.
-
-### Locked Tools (Require Skills)
-
-To save context space, these require loading a skill first:
-
-- **Terminal:** `run_bash_command` and `run_python_snippet`.
-- **Code Intelligence:** AST-based code exploration (`get_file_outline`, `find_function_references`).
-- **Planning:** `plan` writes to `plan.md`.
-- **Memory:** Search past sessions and update user facts.
-
----
-
-## The Skill System
-
-Skills expand what the agent can do without cluttering the default prompt.
-
-### Structure
-
-```text
-skills/
-├── creative/
-│   └── ascii-art/
-│       └── SKILL.md
-└── research/
-    └── arxiv/
-        ├── SKILL.md
-        └── scripts/
-            └── search_arxiv.py
-```
-
-### The Playbook (`SKILL.md`)
-
-Every skill has a markdown playbook. The YAML header tells the registry which tools to unlock:
-
-```yaml
----
-name: arxiv
-description: "Search arXiv papers"
-allowed-tools:
-  - run_bash_command
-  - read_urls
----
-```
-
-### The Flow
-
-```text
-Agent calls load_skill("arxiv")
-    │
-    ├──► Checks if skill is in .citrine/workspace.yaml
-    ├──► Reads SKILL.md content
-    ├──► Unlocks tools listed in "allowed-tools"
-    └──► Returns the playbook text to the agent
-```
-
-> [!IMPORTANT]
-> `load_skill` is the only way to unlock tools. Just reading `SKILL.md` with a file tool doesn't unlock anything.
-
-### Workspace Manifest (`.citrine/workspace.yaml`)
-
-Each workspace controls what Citrine can do via a manifest:
-
-```yaml
-skills:
-  - name: code-intelligence
-    description: "Codebase navigation"
-    path: software-development/code-intelligence/SKILL.md
-
-mcp:
-  - name: filesystem
-    command: npx
-    args: ["-y", "@modelcontextprotocol/server-filesystem", "/path"]
-```
-
----
-
-## Code Intelligence
-
-AST tools let the model explore code without reading entire files. It uses Python's `ast` module or tree-sitter for other languages.
-
-| Tool | Purpose |
-| --- | --- |
-| `get_project_outline()` | List classes and functions across the workspace |
-| `get_file_outline(path)` | Detailed single-file map |
-| `find_function_references(name)` | Find definitions and calls for a function |
-| `find_class_references(name)` | Find definitions and instantiations for a class |
-| `read_symbol(path, name)` | Extract the exact source code of a class or function |
-| `get_imports(path)` | List imported modules |
-| `get_imported_by(module)` | Find all files that import a module |
-| `type_check_file(path)` | Run `ruff check` and `mypy` |
-
----
-
-## Security Rules
-
-| Mechanism | Protects Against |
-| --- | --- |
-| `_resolve_path()` | Escaping the workspace via `../` |
-| Block writes to install dir | Agent breaking its own core code |
-| System prompt blocking | Unwanted edits to `identity.md` or `FILE_TREE.md` |
-| Read-only rule | Edits to `AGENTS.md`, `.git`, `.venv`, and `.github` |
-| Command blocklist | `rm -rf`, `sudo`, and redirection `>` into `.git` |
-| Python isolation | `run_python_snippet` uses `-I` and `unshare -rn` |
-| Fetch limits | 5MB download limit and binary rejection |
-| Subprocess timeouts | Hanging or frozen scripts |
-| Human approval gate | Unsupervised shell commands or file edits |
-
----
-
-## Authoring New Tools
-
-1. **Create a file** in `src/tools/builtin/` or add to an existing one.
-2. **Import the toolbox and executor:**
-
-   ```python
-   from src.tools.tool_executor import toolbox, get_executor
-   from pydantic import Field
-   from typing import Annotated
-   ```
-
-3. **Define the tool with explicit Pydantic annotations:**
-
-   ```python
-   @toolbox.tool(
-       name="my_new_tool",
-       description="Clear, concise description.",
-   )
-   async def my_new_tool(
-       target: Annotated[str, Field(description="What this parameter means.")],
-   ) -> str:
-       executor = get_executor()
-       resolved = executor._resolve_path(target)
-       # ... do work ...
-       return "[SYSTEM SUCCESS] Done."
-   ```
-
-4. **Lock or Unlock:**
-   - Always-unlocked: Add it to `DEFAULT_UNLOCKED_TOOLS` in `tool_allowlist.py`.
-   - Locked: Leave it out. Add it to a `SKILL.md`'s `allowed-tools` list instead.
-
-### Conventions
-
-- **Return strings, always.** `[SYSTEM SUCCESS]` or `[ERROR]`.
-- **Never throw exceptions.**
-- **Use `Annotated`** for descriptions so the model knows how to use the tool.
-- **Use `_resolve_path`** for any file path.
-- **Async is optional.**
-
-## Running Subprocesses
-
-All bash commands and shell scripts use `run_async_subprocess()` to guarantee hard timeouts and prevent zombie processes.
+3. **Tool Allowlist:**
+   - If the tool is always available, add it to `DEFAULT_UNLOCKED_TOOLS` in `src/tools/tool_allowlist.py`.
+   - If the tool is specialized, keep it out of the allowlist and add it to the `allowed-tools` frontmatter of its respective `SKILL.md`. Document its arguments in the skill's `## Tool Documentation` section for `call_tool`.
