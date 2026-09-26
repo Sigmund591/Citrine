@@ -89,13 +89,49 @@ Probes hardware, OS, memory, and model backends for dashboard inspection.
 - **Model Discovery:** `get_pulled_models` queries local Ollama tags and merges configured backend models from `config.yaml`.
 - **System & Memory Metrics:** `get_system_info` and `get_memory_metrics` inspect disk-backed memory files (`MEMORY.md`, `USER.md`), skill manifests, murmurs, and active tool registries without tangling with WebSocket connection state.
 
+### `web/state.py`
+
+In-memory active session registry:
+
+- **Single Authority:** Holds `ACTIVE_SESSIONS: dict[str, WebSession]` and `get_active_session()`, providing shared session references across REST routers and WebSocket handlers without circular imports.
+
+### `web/security.py`
+
+Origin verification and CSRF/CSWSH defense:
+
+- **Origin Validation:** `is_allowed_origin` checks `Origin` and `Referer` against local hostnames and `web.allowed_origins`.
+- **Fetch Metadata Defense:** `validate_origin_middleware` inspects `Sec-Fetch-Site: cross-site` to drop cross-site mutating requests even when referrers are stripped.
+
+### `web/audio_service.py`
+
+On-demand and streaming TTS delivery:
+
+- **LRU Audio Caching:** Keyed on the SHA-256 hash of prompt text to deliver instant responses on repeated playback clicks.
+- **Streaming Pipeline:** `POST /api/tts/stream` emits chunked NDJSON lines containing base64 WAV frames for sub-400ms first-chunk playback.
+- **Pre-warming:** `prewarm_tts` loads Kokoro in a background thread during app startup.
+
+### `web/api_router.py`
+
+REST API router for sessions, system telemetry, models, and capabilities:
+
+- **Session Lifecycle:** Endpoints for `/api/sessions` listing, creation, history retrieval, deletion, and turn rollbacks.
+- **System & Capabilities:** Manages slash command registries, system telemetry endpoints, runtime model selection, and tool/skill enablement toggles.
+
+### `web/ws_handler.py`
+
+WebSocket protocol handler and event loop:
+
+- **Connection Lifecycle:** Validates origin headers, binds `WebSession`, and emits the initial `session_init` handshake packet.
+- **Async Event Drainer:** Runs a background task continuously draining `session.bridge.drain()` into JSON WebSocket frames.
+- **Message Dispatcher:** Parses and routes client actions (`user_message`, `command`, `approval_response`, `abort`, `rollback_turn`, `select_model`, `toggle_tool`, `toggle_skill`).
+
 ### `web/server.py`
 
-The FastAPI entry point.
+Lightweight FastAPI application orchestrator:
 
-- **REST Endpoints:** Handles session listing, rollback, config toggles, and TTS streaming.
-- **Security:** We strictly validate the `Origin` header. If it's not `localhost`, `127.0.0.1`, or in `allowed_origins`, we drop the connection (HTTP 403 or WebSocket 1008). This stops cross-site scripting (CSRF) and WebSocket hijacking (CSWSH) dead in their tracks.
-- **The WebSocket Loop:** One background task drains the message queue to the client. Another listens for incoming commands. If a user hits "Stop", we instantly cancel the task.
+- **App Assembly:** Initializes `FastAPI`, attaches security middleware, mounts `api_router`, `audio_router`, and routes `/ws`.
+- **Static Asset Serving:** Serves the built React SPA (`index.html`) at root and static bundles under `/assets`.
+- **Backward-Compatible Facade:** Re-exports canonical instances (`ACTIVE_SESSIONS`, `is_allowed_origin`, `main`) for test suites and entry points.
 
 ---
 
