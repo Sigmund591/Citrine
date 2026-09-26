@@ -73,3 +73,21 @@ Read these before modifying subsystems:
 - **Web UI:** Web integrates via `WebUIBridge`. Websocket `/ws` strictly validates `Origin`.
 - **Gated Tools:** `_GATED_TOOLS` and `_FILE_EDIT_TOOLS` block execution via `wait_for_approval()`. Rejections return `[TOOL SKIPPED]`. Use `try/finally` to clean up dangling pending decisions.
 </architecture_guardrails>
+
+<single_sources_of_truth>
+
+## SINGLE SOURCES OF TRUTH (SSOT)
+
+- **Session State (`20668d2`, `c4b4a72`):** `SessionLog.chat_history` is the sole source of truth for turns and tool events. `request_messages` is always derived on demand.
+- **Disk Persistence (`3d04416`):** `web.session_store.SessionStore` owns session file queries, metadata, title caching, and rollbacks.
+- **Memory & Git Sync (`7aba8ea`):** `MemoryScribe.sync_memory_file()` is the sole authority for `.citrine/memory/` layout, `MEMORY.md` index generation, and Git auto-commits.
+- **Tool Schemas & Dispatch (`5ce3d6b`):** `registry.get_litellm_tools()` emits only baseline tools + `call_tool`. Skill playbooks define schemas via markdown; dynamic tools execute strictly via `call_tool`.
+- **Argument Deserialization (`50007df`):** `tool_parser.sanitize_json_arguments()` is the sole deserializer for tool calls.
+- **Skill Frontmatter (`daac088`):** `workspace_manifest.parse_skill_allowed_tools()` is the shared parser for `SKILL.md` frontmatter across TUI, CLI, and Web.
+- **Diffs & File Edits (`7aba8ea`):** `file_ops` (`apply_edits_to_content()`, `generate_unified_diff()`) unifies simulation across HITL previews and disk writes.
+- **Path Resolution (`50007df`, `c4b4a72`):** Canonical paths route strictly through `src/memory/paths.py` (working memory), `src/core/paths.py` (install root), and `MemoryScribe.session_dir`.
+- **Audio State (`d0962ce`):** `STTController.is_recording` owns voice recording state; `boot.is_stt_available()` owns dependency detection; `stt_engine.py` is purely an IPC pipe bridge.
+- **Turn Quotas (`4072d96`):** `src/agents/turn_budget.TurnBudget` is the sole state machine for tool limits, iteration ceilings, and stuck detection.
+- **Approval Gating (`4072d96`):** `src.agents.hitl.ToolApprovalGate` and `is_gated_tool()` govern HITL gating.
+- **Active Web Sessions (`6b72290`, `web/state.py`):** `web.state.ACTIVE_SESSIONS` owns live web connections; `web.security` owns origin validation and CSRF defenses.
+</single_sources_of_truth>
