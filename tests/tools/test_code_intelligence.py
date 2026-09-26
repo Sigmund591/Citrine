@@ -243,3 +243,40 @@ def test_graceful_error_for_unknown_symbol(workspace):
     result = ASTManager(workspace).read_symbol("mod.py", "MissingSymbol")
     assert result == "Error: Symbol 'MissingSymbol' not found in mod.py."
 
+
+def test_project_outline_scoping_to_target_dir(workspace):
+    sub = workspace / "sub"
+    sub.mkdir()
+    (sub / "nested.py").write_text("def nested_func():\n    pass\n")
+
+    mgr = ASTManager(workspace)
+    scoped_out = mgr.get_project_outline("sub")
+    assert "FILE: sub/nested.py" in scoped_out
+    assert "FUNC: nested_func()" in scoped_out
+    assert "FILE: mod.py" not in scoped_out
+
+    # Path escape denied
+    escape_err = mgr.get_project_outline("../outside")
+    assert "[ERROR] Access denied" in escape_err
+
+    # Nonexistent directory
+    missing_err = mgr.get_project_outline("nonexistent_dir")
+    assert "[ERROR] Directory not found" in missing_err
+
+
+def test_project_outline_middle_truncation(tmp_path):
+    # Generate 150 python files to exceed the 8k character limit
+    for i in range(150):
+        (tmp_path / f"module_{i:03d}.py").write_text(
+            f"class ModuleClass{i:03d}:\n    pass\n\ndef module_func_{i:03d}():\n    return {i}\n"
+        )
+
+    mgr = ASTManager(tmp_path)
+    outline = mgr.get_project_outline()
+
+    assert len(outline) <= 8000
+    assert "<system_notice>" in outline
+    assert "TRUNCATED" in outline
+    assert "FILE: module_000.py" in outline
+    assert "FILE: module_149.py" in outline
+

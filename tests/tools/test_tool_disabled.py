@@ -57,6 +57,7 @@ def test_get_litellm_tools_excludes_disabled_tools():
     def final_answer():
         return "done"
 
+    reg._base_unlocked.update({"custom_tool_a", "custom_tool_b"})
     reg.unlock_tool("custom_tool_a")
     reg.unlock_tool("custom_tool_b")
     reg.unlock_tool("final_answer")

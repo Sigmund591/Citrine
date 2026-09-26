@@ -8,6 +8,8 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Any, Optional
 
+from src.kernel.tool_parser import unwrap_tool_call
+
 if TYPE_CHECKING:
     from src.agents.interfaces import AgentUIBridge
 
@@ -28,6 +30,10 @@ def resolve_target(args: Any, tool_name: str = "") -> str:
     """
     try:
         if isinstance(args, dict):
+            if tool_name == "call_tool":
+                inner_name, inner_args = unwrap_tool_call(tool_name, args)
+                return resolve_target(inner_args, tool_name=inner_name)
+
             target = ""
             if tool_name == "grep" and "pattern" in args:
                 pat = str(args.get("pattern", ""))

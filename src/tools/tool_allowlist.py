@@ -25,6 +25,7 @@ DEFAULT_UNLOCKED_TOOLS: frozenset[str] = frozenset(
         "list_skills",
         "web_search",
         "read_urls",
+        "call_tool",
         "final_answer",
     }
 )

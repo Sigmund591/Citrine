@@ -74,6 +74,7 @@ def truncate_lines_middle(
     max_chars: int,
     start_line: int | None = None,
     path: str | None = None,
+    custom_notice: str | None = None,
 ) -> str:
     """Slice the middle out of a list of pre-formatted lines, keeping ~45% of
     `max_chars` from the head and ~45% from the tail (the remaining ~10% is
@@ -87,6 +88,7 @@ def truncate_lines_middle(
     `read_file` and (where applicable) other line-oriented tools call this
     instead of reimplementing their own top/bottom accumulation loop.
 
+    When `custom_notice` is provided, it is rendered inside the notice stub.
     When `start_line` is provided, the `<system_notice>` stub includes the
     exact range of hidden line numbers and actionable instructions on how to
     read the omitted lines (if `path` is also provided).
@@ -116,7 +118,9 @@ def truncate_lines_middle(
 
     hidden_count = len(lines) - len(top_lines) - len(bottom_lines)
 
-    if start_line is not None:
+    if custom_notice is not None:
+        msg = f"[... {hidden_count} LINES TRUNCATED: {custom_notice} ...]"
+    elif start_line is not None:
         hidden_start = start_line + len(top_lines)
         hidden_end = start_line + len(lines) - len(bottom_lines) - 1
         msg = f"[... {hidden_count} LINES TRUNCATED: Lines {hidden_start} to {hidden_end} hidden to save context space"

@@ -59,3 +59,12 @@ If not, create a sensible timestamped filename yourself under `.citrine/workspac
 - If no explicit instruction accompanies `/plan`, infer the task from the current conversation context.
 - If it is genuinely underspecified, ask a brief clarifying question instead of guessing.
 - After saving the plan, reply briefly with what you planned and the saved path.
+
+## Tool Documentation
+To use the tools below, you MUST call the `call_tool` base tool, passing the name of the tool and the expected arguments.
+
+**`plan`**
+- Description: Record a high-level task plan for the session so it is tracked by the planner UI.
+- Arguments: `{"content": "string"}`
+- Usage: `call_tool(name="plan", arguments={"content": "1. Analyze codebase\n2. Implement changes\n3. Run test suite"})`
+

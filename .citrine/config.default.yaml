@@ -72,6 +72,7 @@ agent:
   block_python_network: true                # When true, blocks network/internet access for the run_python_snippet tool.
   gate_file_edits: true                     # When true, requires user approval with diff review for write_file and multi_edit before writing to disk.
   gate_mcp_tools: true                      # When true, requires user approval before executing any tool provided by an external MCP server.
+  static_tool_schemas: false                # When true, emits all native tool schemas statically to preserve KV cache prefixes on local models (Ollama). When false (default), enforces strict progressive disclosure (only active unlocked tools are emitted).
   timezone: local                           # Timezone for timestamps shown to the agent. "local" = system clock, or use IANA names like "America/New_York", "UTC", "Europe/London".
 
 # Citrine's murmurs: ambient idle thoughts.

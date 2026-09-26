@@ -18,6 +18,7 @@ This skill provides the authorization and constraints for interacting with the l
 ## When to Use
 
 Use this skill when:
+
 - You need to track down when a bug was introduced using `run_bash_command(command="git log")` or `git blame`.
 - You need to review unstaged changes before finalizing using `run_bash_command(command="git status")` and `git diff`.
 - You have completed a discrete unit of work and are ready to save it using `run_bash_command(command="git commit -m '...'")`.
@@ -36,3 +37,13 @@ Use this skill when:
 - [ ] Reviewed `git status` before committing.
 - [ ] Commit message uses Conventional Commits formatting.
 - [ ] Commit represents a single, atomic logical change.
+
+## Tool Documentation
+
+To use the tools below, you MUST call the `call_tool` base tool, passing the name of the tool and the expected arguments.
+
+**`run_bash_command`**
+
+- Description: Execute a git command in the workspace repository.
+- Arguments: `{"command": "string"}`
+- Usage: `call_tool(name="run_bash_command", arguments={"command": "git status"})`

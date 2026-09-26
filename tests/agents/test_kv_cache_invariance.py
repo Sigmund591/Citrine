@@ -14,7 +14,6 @@ import src.tools.workspace_context as wc
 from src.agents.agent_loop import ReActAgent
 from src.agents.session_log import SessionLog
 from src.agents.turn_bootstrap import bootstrap_turn
-from src.tools.builtin.search_ops import load_skill
 from src.tools.tool_executor import discover_builtin_tools, registry
 from src.tools.workspace_context import WorkspaceContext
 
@@ -46,35 +45,75 @@ def _setup_workspace(tmp_path: Path):
 
 
 @pytest.mark.asyncio
-async def test_tool_schema_invariance_across_skill_loads(tmp_path: Path):
-    """Native tool schemas emitted by get_litellm_tools() must be 100% bit-for-bit
-    identical before and after loading skills to protect the <tools> cache prefix."""
+async def test_tool_schema_invariance_permanent(tmp_path: Path):
+    """Under the call_tool meta-tool regime, get_litellm_tools() is 100% bit-for-bit
+    identical before and after unlocking tools to protect the <tools> cache prefix."""
     _, _, _, _ = _setup_workspace(tmp_path)
     registry.clear_discovered_tools()
 
-    # Baseline tool schemas before any skill loading
+    # Baseline tool schemas before any skill loading (base tools only, including call_tool)
     initial_tools = registry.get_litellm_tools()
     initial_json = json.dumps(initial_tools, sort_keys=True)
+    assert len(initial_tools) == 11
+    tool_names = {t["function"]["name"] for t in initial_tools}
+    assert "call_tool" in tool_names
+    assert "read_file" in tool_names
+    assert "final_answer" in tool_names
+    assert "run_bash_command" not in tool_names
 
-    # 1. Load terminal-ops
-    await load_skill("terminal-ops")
+    # Unlock tools (simulating load_skill)
+    registry.unlock_tool("run_bash_command")
     after_terminal = registry.get_litellm_tools()
     after_terminal_json = json.dumps(after_terminal, sort_keys=True)
 
     assert after_terminal_json == initial_json, (
-        "Tool schema mutated after loading terminal-ops! Schema block must remain "
+        "Tool schema mutated after unlocking tool! Tool schema array must remain "
         "static to preserve the chat template's <tools> KV cache prefix."
     )
 
-    # 2. Load session-recall
-    await load_skill("session-recall")
+    registry.unlock_tool("list_past_sessions")
     after_recall = registry.get_litellm_tools()
     after_recall_json = json.dumps(after_recall, sort_keys=True)
 
     assert after_recall_json == initial_json, (
-        "Tool schema mutated after loading session-recall! Native tool schemas must "
+        "Tool schema mutated after unlocking session recall! Tool schemas must "
         "remain invariant in get_litellm_tools()."
     )
+
+    registry.clear_discovered_tools()
+
+
+@pytest.mark.asyncio
+async def test_dynamic_tool_gating_via_call_tool(tmp_path: Path):
+    """Citrine enforces progressive disclosure via the call_tool meta-tool:
+    only base tools + call_tool are emitted in the API schema, and locked tools
+    cannot be dispatched until unlocked via load_skill."""
+    _, _, _, _ = _setup_workspace(tmp_path)
+    registry.clear_discovered_tools()
+
+    initial_tools = registry.get_litellm_tools()
+    tool_names = {t["function"]["name"] for t in initial_tools}
+    assert len(initial_tools) == 11
+    assert "call_tool" in tool_names
+    assert "read_file" in tool_names
+    assert "final_answer" in tool_names
+    assert "run_bash_command" not in tool_names
+    assert "get_project_outline" not in tool_names
+
+    # Locked before skill load: call_tool rejects execution
+    res = await registry.dispatch("call_tool", {"name": "run_bash_command", "arguments": {"command": "echo 1"}})
+    assert "[TOOL ERROR] 'run_bash_command' is not yet available." in res
+
+    # Unlocking a tool keeps get_litellm_tools() invariant while enabling dispatch
+    registry.unlock_tool("run_bash_command")
+    unlocked_tools = registry.get_litellm_tools()
+    unlocked_names = {t["function"]["name"] for t in unlocked_tools}
+    assert "run_bash_command" not in unlocked_names
+    assert len(unlocked_tools) == 11
+
+    # Now dispatch succeeds via call_tool
+    res_after = await registry.dispatch("call_tool", {"name": "run_bash_command", "arguments": {"command": "echo 'gating_ok'"}})
+    assert "gating_ok" in res_after
 
     registry.clear_discovered_tools()
 

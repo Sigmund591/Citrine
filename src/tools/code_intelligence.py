@@ -6,7 +6,8 @@
 
 import ast
 from pathlib import Path
-from src.utils import lang_parse
+
+from src.utils import lang_parse, llm_utils
 from src.utils.file_utils import iter_ast_trees, iter_workspace_files
 
 
@@ -21,19 +22,19 @@ class ASTManager:
     """
 
     def __init__(self, workspace_root: Path):
-        self.root = workspace_root
+        self.root = workspace_root.resolve()
 
-    def _iter_ast_trees(self):
+    def _iter_ast_trees(self, root: Path | None = None):
         """Generator to parse Python files and yield (path, AST or Exception)."""
-        yield from iter_ast_trees(self.root)
+        yield from iter_ast_trees(root or self.root)
 
-    def _iter_lang_files(self):
+    def _iter_lang_files(self, root: Path | None = None):
         """Yields non-Python source files parseable by an installed tree-sitter pack."""
         if not lang_parse.available():
             return
         exts = lang_parse.supported_extensions()
         if exts:
-            yield from iter_workspace_files(self.root, exts)
+            yield from iter_workspace_files(root or self.root, exts)
 
     def _parse_lang_file(self, rel_path: str):
         """Tree-sitter parse of a non-Python file. Returns (tree, content, lang_key, error)."""
@@ -52,36 +53,74 @@ class ASTManager:
         content = source_bytes.decode("utf-8", errors="replace")
         return tree, content, lang_key, None
 
-    def get_project_outline(self) -> str:
-        """Returns a dense map of all function/class signatures across the workspace."""
-        outline = []
-        for path, tree_or_err in self._iter_ast_trees():
-            if isinstance(tree_or_err, Exception):
-                outline.append(f"  [ERROR parsing {path.name}: {tree_or_err}]")
+    def get_project_outline(self, target_dir: str = "") -> str:
+        """Returns a dense map of all function/class signatures across the workspace or a target directory.
+
+        Treats large outlines like a document: bounds total output and applies middle-truncation
+        (keeping head and tail with an actionable notice) so it fits cleanly in context without
+        triggering artifact disk archiving.
+        """
+        search_root = self.root
+        if target_dir:
+            candidate = (self.root / target_dir).resolve()
+            if not candidate.is_relative_to(self.root):
+                return f"[ERROR] Access denied: '{target_dir}' escapes workspace."
+            if not candidate.exists() or not candidate.is_dir():
+                return f"[ERROR] Directory not found: '{target_dir}'"
+            search_root = candidate
+
+        lines: list[str] = []
+        is_whole_project = search_root == self.root
+
+        for path, tree_or_err in self._iter_ast_trees(search_root):
+            # When surveying the whole project, omit tests and evals to preserve high-level architectural signal
+            rel_parts = path.relative_to(self.root).parts
+            if is_whole_project and any(p in ("tests", "evals") for p in rel_parts):
                 continue
 
-            outline.append(f"FILE: {path.relative_to(self.root)}")
-            for node in ast.walk(tree_or_err):
-                if isinstance(node, ast.ClassDef):
-                    outline.append(f"  CLASS: {node.name}")
-                if isinstance(node, ast.FunctionDef):
-                    args = [a.arg for a in node.args.args]
-                    outline.append(f"    FUNC: {node.name}({', '.join(args)})")
+            if isinstance(tree_or_err, Exception):
+                lines.append(f"FILE: {path.relative_to(self.root)}\n")
+                lines.append(f"  [ERROR parsing {path.name}: {tree_or_err}]\n")
+                continue
 
-        for path in self._iter_lang_files():
+            file_lines = [f"FILE: {path.relative_to(self.root)}\n"]
+            # Top-level body definitions (classes and functions)
+            for node in getattr(tree_or_err, "body", []):
+                if isinstance(node, ast.ClassDef):
+                    file_lines.append(f"  CLASS: {node.name}\n")
+                elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    args = [a.arg for a in node.args.args]
+                    file_lines.append(f"    FUNC: {node.name}({', '.join(args)})\n")
+
+            if len(file_lines) > 1:
+                lines.extend(file_lines)
+
+        for path in self._iter_lang_files(search_root):
+            rel_parts = path.relative_to(self.root).parts
+            if is_whole_project and any(p in ("tests", "evals") for p in rel_parts):
+                continue
             lang_key = lang_parse.language_key_for(path)
             parsed = lang_parse.parse_file(path)
             if lang_key is None or parsed is None:
                 continue
             tree, _source = parsed
-            outline.append(f"FILE: {path.relative_to(self.root)}")
+            file_lines = [f"FILE: {path.relative_to(self.root)}\n"]
             for sym in lang_parse.extract_definitions(tree, lang_key):
                 if sym.kind in lang_parse.CLASS_KINDS:
-                    outline.append(f"  CLASS: {sym.name}")
+                    file_lines.append(f"  CLASS: {sym.name}\n")
                 else:
-                    outline.append(f"    FUNC: {sym.name}{sym.params or '(...)'}")
+                    file_lines.append(f"    FUNC: {sym.name}{sym.params or '(...)'}\n")
+            if len(file_lines) > 1:
+                lines.extend(file_lines)
 
-        return "\n".join(outline)
+        if not lines:
+            return f"[INFO] No source files found under '{target_dir or '.'}'."
+
+        return llm_utils.truncate_lines_middle(
+            lines,
+            max_chars=8000,
+            custom_notice="Use get_project_outline(target_dir='...') or get_file_outline(path='...') to inspect specific directories and files",
+        )
 
     def find_function_references(self, func_name: str) -> str:
         """Finds where a specific function is defined and called."""

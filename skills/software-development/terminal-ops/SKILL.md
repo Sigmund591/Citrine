@@ -13,11 +13,12 @@ platforms: [linux, macos, windows]
 
 ## Overview
 
-This skill provides the authorization and constraints for executing arbitrary Python snippets, running bash commands, inspecting environment variables, and listing active workspace roots. 
+This skill provides the authorization and constraints for executing arbitrary Python snippets, running bash commands, inspecting environment variables, and listing active workspace roots.
 
 ## When to Use
 
 Use this skill when you need to:
+
 - Run test suites (e.g., `pytest`).
 - Execute build scripts (e.g., `npm run build`, `make`).
 - Run custom Python scripts to quickly debug logic or analyze data.
@@ -34,3 +35,31 @@ Use this skill when you need to:
 - [ ] Command does not require user input (e.g., uses `-y` flags).
 - [ ] Execution time is expected to be under 30 seconds.
 - [ ] Scripts are safe and contain no destructive operations.
+
+## Tool Documentation
+
+To use the tools below, you MUST call the `call_tool` base tool, passing the name of the tool and the expected arguments.
+
+**`run_bash_command`**
+
+- Description: Execute a bash command in the workspace (e.g., pytest, build commands). 30s timeout.
+- Arguments: `{"command": "string"}`
+- Usage: `call_tool(name="run_bash_command", arguments={"command": "pytest tests/"})`
+
+**`run_python_snippet`**
+
+- Description: Execute Python code in the workspace with network isolation and sanitized environment. 10s timeout.
+- Arguments: `{"code": "string"}`
+- Usage: `call_tool(name="run_python_snippet", arguments={"code": "import sys; print(sys.version)"})`
+
+**`get_env`**
+
+- Description: Get all environment variables visible to the sandbox (sensitive tokens masked).
+- Arguments: `{}`
+- Usage: `call_tool(name="get_env", arguments={})`
+
+**`list_workspaces`**
+
+- Description: Returns a list of all active workspaces the user has been working on.
+- Arguments: `{}`
+- Usage: `call_tool(name="list_workspaces", arguments={})`

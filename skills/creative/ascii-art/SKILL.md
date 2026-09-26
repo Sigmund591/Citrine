@@ -305,3 +305,19 @@ When tools above don't have what's needed, generate ASCII art directly using the
 7. **Weather/moon art** → wttr.in via curl
 8. **Something custom/creative** → LLM generation with Unicode palette
 9. **Any tool not installed** → install it, or fall back to next option
+
+## Tool Documentation
+
+To use the tools below, you MUST call the `call_tool` base tool, passing the name of the tool and the expected arguments.
+
+**`run_bash_command`**
+
+- Description: Execute a bash command to run ASCII art tools (e.g., pyfiglet, cowsay, curl).
+- Arguments: `{"command": "string"}`
+- Usage: `call_tool(name="run_bash_command", arguments={"command": "curl -s 'qrenco.de/Citrine'"})`
+
+**`run_python_snippet`**
+
+- Description: Run Python snippets to generate or parse ASCII art.
+- Arguments: `{"code": "string"}`
+- Usage: `call_tool(name="run_python_snippet", arguments={"code": "import cowsay; cowsay.cow('Hello Citrine')"})`

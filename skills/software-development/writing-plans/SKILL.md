@@ -309,3 +309,13 @@ Frequent commits
 ```
 
 **A good plan makes implementation obvious.**
+
+## Tool Documentation
+
+To use the tools below, you MUST call the `call_tool` base tool, passing the name of the tool and the expected arguments.
+
+**`plan`**
+
+- Description: Record a high-level task plan for the session so it is tracked by the planner UI.
+- Arguments: `{"content": "string"}`
+- Usage: `call_tool(name="plan", arguments={"content": "1. Step one\n2. Step two"})`

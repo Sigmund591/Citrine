@@ -268,11 +268,15 @@ class ToolRegistry:
                     cleaned[k] = v
             return cleaned
 
-        active_tools = (self.unlocked_tools - self.disabled_tools) | {"final_answer"}
+        # Base tools only — locked to self._base_unlocked to preserve the <tools>
+        # KV cache prefix across all turns and skill loads. Skill-unlocked tools
+        # are executed via the `call_tool` meta-tool rather than mutating this schema array.
+        base_allowed = (self._base_unlocked - self.disabled_tools) | {"final_answer"}
         all_tools = []
-        # 1. Native tools — emit only active unlocked tools
+
+        # 1. Native tools — emit base tools only
         for name, t in self._native_tools.items():
-            if name in active_tools:
+            if name in base_allowed:
                 all_tools.append({
                     "type": "function",
                     "function": {
@@ -282,7 +286,7 @@ class ToolRegistry:
                     },
                 })
 
-        # 2. MCP tools — these are external and active when unlocked
+        # 2. MCP tools — external tools included only if in base_allowed
         for provider in self._mcp_providers:
             all_tools.extend(
                 {
@@ -294,7 +298,7 @@ class ToolRegistry:
                     },
                 }
                 for t in provider.list_tools()
-                if t.name in active_tools
+                if t.name in base_allowed
             )
 
         return all_tools

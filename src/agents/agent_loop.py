@@ -30,7 +30,11 @@ from src.core import config
 from src.core.schemas import KernelRequest
 from src.core.telemetry import TelemetryEmitter
 from src.kernel.kernel_adapter import KernelAdapter
-from src.kernel.tool_parser import extract_xml_tools, sanitize_json_arguments
+from src.kernel.tool_parser import (
+    extract_xml_tools,
+    sanitize_json_arguments,
+    unwrap_tool_call,
+)
 from src.memory.memory_scribe import MemoryScribe
 from src.tools.tool_executor import registry
 from src.tools.workspace_context import session_scope
@@ -49,7 +53,7 @@ class ReActAgent:
         scribe: MemoryScribe,
         tool_registry: Any = None,
         output_folder: str = "output",
-        enable_tts: Optional[bool] = None,
+        enable_tts: bool | None = None,
     ):
         self.kernel = kernel
         self.ui = ui
@@ -587,7 +591,7 @@ class ReActAgent:
         timestamp: str,
         current_turn: int,
         turn_id: str,
-        telemetry: Optional[TelemetryEmitter] = None,
+        telemetry: TelemetryEmitter | None = None,
         thinking: str = "",
     ) -> tuple[bool, bool, bool]:
         """Dispatch a list of tool calls, updating budget, stagnation, and session log.
@@ -793,19 +797,21 @@ class ReActAgent:
         `tool_parser.sanitize_json_arguments` — reused here instead of
         re-parsing JSON at each consumer.
         """
+        effective_tool, effective_args = unwrap_tool_call(tool_name, args)
+
         target = resolve_target(args, tool_name=tool_name)
 
-        self.ui.update_status(state=f"Executing {tool_name}")
-        self.ui.create_streaming_terminal(tc.get("id", ""), tool_name, target)
+        self.ui.update_status(state=f"Executing {effective_tool}")
+        self.ui.create_streaming_terminal(tc.get("id", ""), effective_tool, target)
 
         # ── Approval gate (Human-in-the-Loop) ────────────────────────
-        if self.approval_gate.is_gated(tool_name):
+        if self.approval_gate.is_gated(effective_tool):
             call_id = tc.get("id", "")
             approved, abort_msg = await self.approval_gate.request_and_wait_approval(
                 call_id=call_id,
-                tool_name=tool_name,
+                tool_name=effective_tool,
                 target=target,
-                args=args,
+                args=effective_args,
                 budget=budget,
                 telemetry=telemetry,
             )
@@ -826,19 +832,19 @@ class ReActAgent:
 
         display_text = str(tool_result)
         if (
-            tool_name == "plan"
+            effective_tool == "plan"
             and "[SYSTEM SUCCESS]" in display_text
-            and "content" in args
+            and "content" in effective_args
         ):
-            display_text += f"\n\n--- Plan Content ---\n{args['content']}"
+            display_text += f"\n\n--- Plan Content ---\n{effective_args['content']}"
 
         is_error = tool_result.startswith("[TOOL ERROR]") or tool_result.startswith(
             "[ERROR]"
         )
         status = "error" if is_error else "success"
 
-        stagnation.record_call(tool_name, args, tool_result)
-        if tool_name not in BUDGET_EXEMPT_TOOLS:
+        stagnation.record_call(effective_tool, effective_args, tool_result)
+        if effective_tool not in BUDGET_EXEMPT_TOOLS:
             budget.use_tool()
 
         # Collect tools this call unlocked (load_skill calls unlock_tool
@@ -847,18 +853,18 @@ class ReActAgent:
 
         self.ui.stream_to_terminal(tc.get("id", ""), display_text)
         self.ui.print_tool_call(
-            tool_name, target, status, tool_call_id=tc.get("id", "")
+            effective_tool, target, status, tool_call_id=tc.get("id", "")
         )
         self.ui.update_tool_budget(budget.tools_used, budget.soft_limit)
         for t_name in unlocked_now:
             self.ui.warn(f"Skill Unlocked Tool: {t_name}")
 
-        render_special_tool_ui(self.ui, tool_name, target, status, turn_id)
+        render_special_tool_ui(self.ui, effective_tool, target, status, turn_id)
 
         if telemetry:
             telemetry.emit(
                 "CHAT_TOOL_CALL",
-                tool_name=tool_name,
+                tool_name=effective_tool,
                 target=target,
                 status=status,
                 output_char_count=len(tool_result),
@@ -912,11 +918,11 @@ class ReActAgent:
         session_log: "SessionLog",
         timestamp: str,
         current_turn: int,
-        tool_call_id: Optional[str] = None,
-        fallback_text: Optional[str] = None,
-        skipped_tool_calls: Optional[list[dict]] = None,
+        tool_call_id: str | None = None,
+        fallback_text: str | None = None,
+        skipped_tool_calls: list[dict] | None = None,
         telemetry: Optional["TelemetryEmitter"] = None,
-        executed_call_ids: Optional[set[str | None]] = None,
+        executed_call_ids: set[str | None] | None = None,
     ) -> None:
         """Parse, persist, and present a final_answer response.
 

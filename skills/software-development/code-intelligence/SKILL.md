@@ -84,3 +84,61 @@ Do not use this skill for:
 - You recursively spammed file reads to map the project tree.
 - You rewrote an entire file instead of using surgical edits.
 </failure_conditions>
+
+## Tool Documentation
+
+To use the tools below, you MUST call the `call_tool` base tool, passing the name of the tool and the expected arguments.
+
+**`get_project_outline`**
+
+- Description: Return a structural map of classes and functions across the project or target directory.
+- Arguments: `{"target_dir": "string (optional, default empty for project root)"}`
+- Usage: `call_tool(name="get_project_outline", arguments={"target_dir": "src/"})`
+
+**`get_file_outline`**
+
+- Description: Get the structural outline (classes, functions, methods, imports) of a source file.
+- Arguments: `{"path": "string"}`
+- Usage: `call_tool(name="get_file_outline", arguments={"path": "src/tools/registry.py"})`
+
+**`read_symbol`**
+
+- Description: Read the full source code of a specific class or function.
+- Arguments: `{"path": "string", "symbol_name": "string"}`
+- Usage: `call_tool(name="read_symbol", arguments={"path": "src/tools/registry.py", "symbol_name": "ToolRegistry"})`
+
+**`get_imports`**
+
+- Description: Get all modules that the target file imports.
+- Arguments: `{"path": "string"}`
+- Usage: `call_tool(name="get_imports", arguments={"path": "src/tools/registry.py"})`
+
+**`get_imported_by`**
+
+- Description: Find all files in the workspace that import the target module.
+- Arguments: `{"module": "string"}`
+- Usage: `call_tool(name="get_imported_by", arguments={"module": "src.tools.tool_allowlist"})`
+
+**`find_function_references`**
+
+- Description: Search the codebase for definitions and calls of a specific function.
+- Arguments: `{"func_name": "string"}`
+- Usage: `call_tool(name="find_function_references", arguments={"func_name": "get_litellm_tools"})`
+
+**`find_class_references`**
+
+- Description: Search the codebase for definitions, inheritance, and instantiations of a specific class.
+- Arguments: `{"class_name": "string"}`
+- Usage: `call_tool(name="find_class_references", arguments={"class_name": "ToolRegistry"})`
+
+**`type_check_file`**
+
+- Description: Run ruff and mypy type checking on a specific Python file.
+- Arguments: `{"path": "string"}`
+- Usage: `call_tool(name="type_check_file", arguments={"path": "src/tools/registry.py"})`
+
+**`run_bash_command`**
+
+- Description: Execute a bash command in the workspace (e.g. running tests or linters).
+- Arguments: `{"command": "string"}`
+- Usage: `call_tool(name="run_bash_command", arguments={"command": "pytest tests/"})`

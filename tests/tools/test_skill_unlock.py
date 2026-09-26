@@ -115,15 +115,19 @@ async def test_session_recall_and_user_profile_unlock():
     # Load session-recall
     await load_skill("session-recall")
     sr_tools = {t["function"]["name"] for t in registry.get_litellm_tools()}
-    assert {"list_past_sessions", "read_past_session", "search_past_sessions"}.issubset(sr_tools)
+    # Schema array must remain invariant (skill tools excluded from get_litellm_tools)
+    assert "list_past_sessions" not in sr_tools
     assert {"list_past_sessions", "read_past_session", "search_past_sessions"}.issubset(
         registry.unlocked_tools
     )
+    # Verified dispatch via call_tool succeeds
+    res_sr = await registry.dispatch("call_tool", {"name": "list_past_sessions", "arguments": {}})
+    assert "is not yet available" not in res_sr
 
     # Load user-profile
     await load_skill("user-profile")
     up_tools = {t["function"]["name"] for t in registry.get_litellm_tools()}
-    assert {"add_user_profile_fact", "replace_user_profile_fact", "remove_user_profile_fact"}.issubset(up_tools)
+    assert "add_user_profile_fact" not in up_tools
     assert {
         "add_user_profile_fact",
         "replace_user_profile_fact",
@@ -151,16 +155,17 @@ async def test_terminal_ops_unlocks_list_workspaces():
 
     base_tools = {t["function"]["name"] for t in registry.get_litellm_tools()}
     assert "list_workspaces" not in base_tools
-    assert len(base_tools) == 10
+    assert len(base_tools) == 11
 
     # Locked before skill load
     assert "list_workspaces" not in registry.unlocked_tools
-    res = await registry.dispatch("list_workspaces", {})
+    res = await registry.dispatch("call_tool", {"name": "list_workspaces", "arguments": {}})
     assert "is not yet available" in res
 
     await load_skill("terminal-ops")
-    unlocked = {t["function"]["name"] for t in registry.get_litellm_tools()}
-    assert {"run_python_snippet", "run_bash_command", "get_env", "list_workspaces"}.issubset(unlocked)
+    unlocked_schema = {t["function"]["name"] for t in registry.get_litellm_tools()}
+    # Schema remains locked to base tools to protect KV cache
+    assert "list_workspaces" not in unlocked_schema
     assert {
         "run_python_snippet",
         "run_bash_command",
@@ -168,15 +173,15 @@ async def test_terminal_ops_unlocks_list_workspaces():
         "list_workspaces",
     }.issubset(registry.unlocked_tools)
 
-    # Now dispatch succeeds (or doesn't fail with 'not yet available')
-    res_after = await registry.dispatch("list_workspaces", {})
+    # Now dispatch succeeds via call_tool
+    res_after = await registry.dispatch("call_tool", {"name": "list_workspaces", "arguments": {}})
     assert "is not yet available" not in res_after
 
     registry.clear_discovered_tools()
     reset_tools = {t["function"]["name"] for t in registry.get_litellm_tools()}
     assert "list_workspaces" not in reset_tools
     assert "list_workspaces" not in registry.unlocked_tools
-    res_reset = await registry.dispatch("list_workspaces", {})
+    res_reset = await registry.dispatch("call_tool", {"name": "list_workspaces", "arguments": {}})
     assert "is not yet available" in res_reset
 
 

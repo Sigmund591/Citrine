@@ -2453,3 +2453,19 @@ See [templates/README.md](templates/README.md) for compilation instructions.
 **APIs:** [Semantic Scholar](https://api.semanticscholar.org/api-docs/) | [CrossRef](https://www.crossref.org/documentation/retrieve-metadata/rest-api/) | [arXiv](https://info.arxiv.org/help/api/basics.html)
 
 **Venues:** [NeurIPS](https://neurips.cc/Conferences/2025/PaperInformation/StyleFiles) | [ICML](https://icml.cc/Conferences/2025/AuthorInstructions) | [ICLR](https://iclr.cc/Conferences/2026/AuthorGuide) | [ACL](https://github.com/acl-org/acl-style-files)
+
+## Tool Documentation
+
+To use the tools below, you MUST call the `call_tool` base tool, passing the name of the tool and the expected arguments.
+
+**`run_bash_command`**
+
+- Description: Run LaTeX compilation, experiment scripts, or paper formatting checks.
+- Arguments: `{"command": "string"}`
+- Usage: `call_tool(name="run_bash_command", arguments={"command": "pdflatex paper.tex"})`
+
+**`run_python_snippet`**
+
+- Description: Run data analysis, statistical tests, or figure plotting scripts.
+- Arguments: `{"code": "string"}`
+- Usage: `call_tool(name="run_python_snippet", arguments={"code": "import scipy.stats; print(scipy.stats.ttest_ind([1,2,3], [2,3,4]))"})`

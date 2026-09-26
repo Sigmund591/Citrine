@@ -69,7 +69,15 @@ def sanitize_json_arguments(tool_calls: List[dict]) -> List[dict]:
             if not isinstance(args_str, str):
                 args_str = orjson.dumps(args_str, default=str).decode()
             parsed = orjson.loads(args_str)
-            tc_copy["_parsed_arguments"] = parsed if isinstance(parsed, dict) else {}
+            if isinstance(parsed, dict):
+                if tc_copy.get("function", {}).get("name") == "call_tool" and isinstance(parsed.get("arguments"), str):
+                    try:
+                        parsed["arguments"] = orjson.loads(parsed["arguments"])
+                    except (orjson.JSONDecodeError, json.JSONDecodeError, TypeError):
+                        pass
+                tc_copy["_parsed_arguments"] = parsed
+            else:
+                tc_copy["_parsed_arguments"] = {}
         except (orjson.JSONDecodeError, json.JSONDecodeError):
             if "function" in tc_copy:
                 tc_copy["_citrine_error"] = f"[TOOL ERROR] arguments were not valid JSON: {args_str[:200]}"
@@ -77,6 +85,25 @@ def sanitize_json_arguments(tool_calls: List[dict]) -> List[dict]:
             tc_copy["_parsed_arguments"] = {}
         sanitized.append(tc_copy)
     return sanitized
+
+def unwrap_tool_call(tool_name: str, args: dict) -> Tuple[str, dict]:
+    """Unwrap a `call_tool` proxy invocation into its underlying target tool and arguments.
+    
+    If the provided tool_name is not `call_tool`, it returns the original inputs.
+    Gracefully handles string-encoded JSON arguments emitted by some models.
+    """
+    if tool_name == "call_tool" and isinstance(args, dict):
+        inner_name = str(args.get("name", ""))
+        inner_args = args.get("arguments", {})
+        if isinstance(inner_args, str):
+            try:
+                inner_args = json.loads(inner_args)
+            except (json.JSONDecodeError, TypeError):
+                inner_args = {}
+        if inner_name:
+            return inner_name, inner_args
+    return tool_name, args
+
 
 def extract_xml_tools(
     agent_text: str,

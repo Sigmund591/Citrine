@@ -181,3 +181,19 @@ Original author: Siqi Chen ([@blader](https://github.com/blader)). Original repo
 Key insight from Wikipedia: "LLMs use statistical algorithms to guess what should come next. The result tends toward the most statistically likely result that applies to the widest variety of cases."
 
 </attribution>
+
+## Tool Documentation
+
+The tools used by this skill (`read_file`, `write_file`, `multi_edit`) are Citrine base tools and are available directly in your active tool schema. They can also be invoked via `call_tool`:
+
+**`read_file`**
+
+- Description: Read file contents with optional line boundaries.
+- Arguments: `{"path": "string", "start_line": "integer (optional)", "end_line": "integer (optional)"}`
+- Usage: `call_tool(name="read_file", arguments={"path": "docs/guide.md"})`
+
+**`multi_edit`**
+
+- Description: Make surgical find-and-replace edits to a file.
+- Arguments: `{"path": "string", "edits": [{"old_text": "string", "new_text": "string"}]}`
+- Usage: `call_tool(name="multi_edit", arguments={"path": "docs/guide.md", "edits": [{"old_text": "delve", "new_text": "explore"}]})`

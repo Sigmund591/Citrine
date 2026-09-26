@@ -14,12 +14,20 @@ from src.tools.tool_executor import get_executor, toolbox
 @toolbox.tool(
     name="get_project_outline",
     description=(
-        "Return a structural map of all classes and functions across the project "
+        "Return a structural map of classes and functions across the project or a target directory "
         "(Python, JavaScript, TypeScript, Rust, Go, C/C++)."
     ),
 )
-async def get_project_outline() -> str:
-    return await asyncio.to_thread(get_executor().ast_manager.get_project_outline)
+async def get_project_outline(
+    target_dir: Annotated[
+        str,
+        Field(
+            description="Optional workspace-relative directory to scope the outline (default is project root).",
+            default="",
+        ),
+    ] = "",
+) -> str:
+    return await asyncio.to_thread(get_executor().ast_manager.get_project_outline, target_dir)
 
 
 @toolbox.tool(

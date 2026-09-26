@@ -28,7 +28,7 @@ speak() → text_queue → [Worker Thread: KPipeline] → audio_queue → [Playe
 ### Critical Files
 
 | File | Responsibility |
-|:---|:---|
+| :--- | :--- |
 | `src/core/tts_engine.py` | `KokoroTTS` singleton. Queue-based producer/consumer with `speak()`, `flush()`, `interrupt()`, `shutdown()`. |
 | `src/core/tts_parser.py` | 19-stage text normalization pipeline and pronunciation dictionary loader. |
 | `src/agents/streaming.py` | Real-time TTS buffering during streaming agent output. Imports `clean_for_tts` from `tts_parser`. |
@@ -144,7 +144,7 @@ When a word is mispronounced:
 When deciding how to respell a word, think as a phonetician:
 
 | Aspect | Consider |
-|:---|:---|
+| :--- | :--- |
 | **Vowel quality** | Is the vowel long/short? Tense/lax? Kokoro's American English favors clear vowels. |
 | **Stress** | Which syllable carries primary stress? Misaki sometimes guesses wrong on foreign words. |
 | **Consonant clusters** | Does the word have unusual clusters (e.g., "strengths" /strɛŋkθs/)? |
@@ -177,7 +177,7 @@ tts:
 ### Available Voices
 
 | Voice ID | Description |
-|:---|:---|
+| :--- | :--- |
 | `af_heart` | Default female, warm and natural |
 | `af_bella` | Female, clear and articulate |
 | `af_sarah` | Female, soft and expressive |
@@ -200,7 +200,7 @@ The weight ratio controls influence. Higher weight = more of that voice's charac
 ### Speed Tuning
 
 | Speed | Use Case |
-|:---|:---|
+| :--- | :--- |
 | 0.8 | Dictation, careful listening |
 | 1.0 | Default, conversational |
 | 1.2 | Agent responses (Citrine default) — slightly faster than natural |
@@ -288,3 +288,13 @@ device: "cuda"  # Requires: pip install torch with CUDA support
 - [ ] Audio chunks stream incrementally (not concatenated before playback).
 - [ ] CPU thread count balanced with UI responsiveness.
 - [ ] All changes tested: `python -c "from src.audio.tts_parser import sanitize_text; print(sanitize_text('test text'))"`.
+
+## Tool Documentation
+
+To use the tools below, you MUST call the `call_tool` base tool, passing the name of the tool and the expected arguments.
+
+**`run_bash_command`**
+
+- Description: Run TTS tests or benchmark audio synthesis commands.
+- Arguments: `{"command": "string"}`
+- Usage: `call_tool(name="run_bash_command", arguments={"command": "pytest tests/audio/"})`
