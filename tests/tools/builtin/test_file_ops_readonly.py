@@ -4,7 +4,13 @@
 
 import pytest
 
-from src.tools.builtin.file_ops import EditOperation, multi_edit, read_file, write_file
+from src.tools.builtin.file_ops import (
+    EditOperation,
+    check_path_protection,
+    multi_edit,
+    read_file,
+    write_file,
+)
 from src.tools.tool_executor import ToolExecutor
 
 
@@ -143,4 +149,41 @@ async def test_citrine_prompts_write_is_blocked(tmp_path):
     result = await write_file(path=".citrine/prompts/custom.md", content="# Prompt\n")
     assert "read-only" in result
     assert not prompt_file.exists()
+
+
+@pytest.mark.parametrize(
+    "blocked_path, expected_substr",
+    [
+        ("identity.md", "core system prompt/memory"),
+        ("FILE_TREE.md", "core system prompt/memory"),
+        ("MEMORY.md", "core system prompt/memory"),
+        ("USER.md", "core system prompt/memory"),
+        ("workspace.yaml", "core system prompt/memory"),
+        ("AGENTS.md", "read-only"),
+        (".git/config", "read-only"),
+        (".venv/bin/python", "read-only"),
+        ("venv/lib/site.py", "read-only"),
+        (".github/workflows/main.yml", "read-only"),
+        (".citrine/prompts/test.md", "read-only"),
+    ],
+)
+def test_check_path_protection_blocked(blocked_path: str, expected_substr: str):
+    err = check_path_protection(blocked_path)
+    assert err is not None
+    assert expected_substr in err
+
+
+@pytest.mark.parametrize(
+    "allowed_path",
+    [
+        "src/main.py",
+        "README.md",
+        "tests/test_foo.py",
+        "docs/guide.md",
+        ".citrine/memory/domain/doc.md",
+    ],
+)
+def test_check_path_protection_allowed(allowed_path: str):
+    assert check_path_protection(allowed_path) is None
+
 

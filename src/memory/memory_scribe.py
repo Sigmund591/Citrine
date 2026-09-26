@@ -5,7 +5,9 @@
 #
 
 import asyncio
+import logging
 import os
+import subprocess
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -16,6 +18,8 @@ import yaml
 
 from src.memory.database import DatabaseManager
 from src.utils import llm_utils
+
+logger = logging.getLogger("citrine.memory.scribe")
 
 
 class MemoryScribe:
@@ -168,9 +172,71 @@ class MemoryScribe:
         try:
             memory_file.write_text("\n".join(lines), encoding="utf-8")
         except OSError as e:
-            import logging
+            logger.error(f"Failed to rebuild MEMORY.md: {e}")
 
-            logging.getLogger(__name__).error(f"Failed to rebuild MEMORY.md: {e}")
+    @classmethod
+    async def sync_memory_file(
+        cls,
+        workspace_root: Path,
+        resolved_path: Path,
+        action: str = "write",
+    ) -> bool:
+        """If resolved_path is a memory document in .citrine/memory/, rebuild MEMORY.md and optionally commit.
+
+        Rebuilding MEMORY.md ensures live index updates without requiring an application restart.
+        Git commit is opt-in via `memory.git_versioning: true` in config.yaml.
+
+        Returns True if the path was a recognized memory document that was synchronized, False otherwise.
+        """
+        try:
+            memory_dir = workspace_root / ".citrine" / "memory"
+            if not resolved_path.is_relative_to(memory_dir):
+                return False
+
+            parts = resolved_path.relative_to(memory_dir).parts
+            if "sessions" in parts or "turns" in parts:
+                return False
+
+            # Avoid recursive rebuild if the modified file is MEMORY.md itself
+            if resolved_path.name == "MEMORY.md":
+                return False
+
+            # 1. Rebuild MEMORY.md index immediately so changes reflect in real time
+            from src.core import config as citrine_config
+
+            staging_dirs = citrine_config.get(
+                "memory.staging_dirs", ["domain", "tools"]
+            )
+            await asyncio.to_thread(cls.rebuild_memory_index, memory_dir, staging_dirs)
+
+            # 2. Atomic commit if git versioning is enabled
+            if citrine_config.get("memory.git_versioning", False):
+                rel_name = resolved_path.relative_to(memory_dir)
+                await asyncio.to_thread(cls._git_commit_memory, memory_dir, rel_name, action)
+
+            return True
+        except Exception as e:
+            logger.warning("Failed to sync memory file %s: %s", resolved_path, e)
+            return False
+
+    @staticmethod
+    def _git_commit_memory(memory_dir: Path, rel_name: str | Path, action: str) -> None:
+        """Atomically stage and commit memory changes if git is available."""
+        try:
+            subprocess.run(
+                ["git", "add", "."],
+                cwd=str(memory_dir),
+                capture_output=True,
+                check=False,
+            )
+            subprocess.run(
+                ["git", "commit", "-m", f"Auto-memory: {action} {rel_name}"],
+                cwd=str(memory_dir),
+                capture_output=True,
+                check=False,
+            )
+        except (subprocess.SubprocessError, OSError) as e:
+            logger.warning("Failed to auto-commit memory changes in %s: %s", memory_dir, e)
 
     @staticmethod
     def validate_okf_conformance(

@@ -181,7 +181,7 @@ kernel:
 | `repeat_intercept_threshold` | int | `2` | [ReActAgent](src/agents/agent_loop.py#L82) | Identical tool calls before stagnant loop detection fires. |
 | `user_profile_max_chars` | int | `4096` | [memory_ops.py](src/tools/builtin/memory_ops.py#L207) | Hard cap on `USER.md` size. |
 | `session_search_limit` | int | `5` | [memory_ops.py](src/tools/builtin/memory_ops.py#L59) | Max results from `search_past_sessions`. |
-| `git_versioning` | bool | `false` | [file_ops.py](src/tools/builtin/file_ops.py#L37) | Automatically create git commits for memory operations. |
+| `git_versioning` | bool | `false` | [MemoryScribe](src/memory/memory_scribe.py#L213) | Automatically create git commits for memory operations. |
 
 ---
 

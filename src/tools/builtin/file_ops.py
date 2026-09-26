@@ -4,12 +4,12 @@
 
 import asyncio
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any, Sequence
 
 from pydantic import BaseModel, Field
 
 from src.core import config as citrine_config
-from src.tools.subprocess_utils import run_async_subprocess
+from src.memory.memory_scribe import MemoryScribe
 from src.tools.tool_executor import get_executor, toolbox
 from src.utils import llm_utils
 
@@ -53,41 +53,29 @@ def _is_read_only(path: str | Path) -> bool:
     return False
 
 
-async def _maybe_commit_memory(resolved_path: Path, action: str):
-    """If the operation modified files in .citrine/memory/, rebuild MEMORY.md and optionally
-    commit.
+def check_path_protection(path: str | Path, resolved: Path | None = None) -> str | None:
+    """Validate path against system prompt and read-only protections for write/edit operations.
 
-    Rebuilding MEMORY.md ensures live index updates without requiring an application restart.
-    Git commit is opt-in via `memory.git_versioning: true` in config.yaml.
+    Returns error string if blocked, None if permitted.
     """
-    try:
-        memory_dir = get_executor().workspace_root / ".citrine" / "memory"
-        if not resolved_path.is_relative_to(memory_dir):
-            return
+    if _is_system_prompt(path):
+        return (
+            "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed "
+            "by the framework. Manual edits aborted.</error>"
+        )
+    if _is_read_only(path):
+        return READ_ONLY_ERROR
 
-        parts = resolved_path.relative_to(memory_dir).parts
-        if "sessions" in parts or "turns" in parts:
-            return
-
-        # Avoid recursive rebuild if the modified file is MEMORY.md itself
-        if resolved_path.name == "MEMORY.md":
-            return
-
-        # 1. Rebuild MEMORY.md index immediately so changes reflect in real time
-        from src.memory.memory_scribe import MemoryScribe
-        staging_dirs = citrine_config.get("memory.staging_dirs", ["domain", "tools"])
-        await asyncio.to_thread(MemoryScribe.rebuild_memory_index, memory_dir, staging_dirs)
-
-        # 2. Atomic commit if git versioning is enabled
-        if citrine_config.get("memory.git_versioning", False):
-            await run_async_subprocess(["git", "add", "."], cwd=str(memory_dir))
-            rel_name = resolved_path.relative_to(memory_dir)
-            await run_async_subprocess(
-                ["git", "commit", "-m", f"Auto-memory: {action} {rel_name}"],
-                cwd=str(memory_dir),
+    if resolved is not None:
+        if _is_system_prompt(resolved):
+            return (
+                "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed "
+                "by the framework. Manual edits aborted.</error>"
             )
-    except Exception:
-        pass
+        if _is_read_only(resolved):
+            return READ_ONLY_ERROR
+
+    return None
 
 
 @toolbox.tool(
@@ -173,22 +161,15 @@ async def write_file(
     path: Annotated[str, Field(description="Workspace-relative file path to write.")],
     content: Annotated[str, Field(description="Content to write to the file.")],
 ) -> str:
-    if _is_system_prompt(path):
-        return (
-            "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed "
-            "by the framework. Manual edits aborted.</error>"
-        )
-    if _is_read_only(path):
-        return READ_ONLY_ERROR
+    guard_err = check_path_protection(path)
+    if guard_err:
+        return guard_err
+
     try:
         resolved = get_executor().resolve_for_write(path)
-        if _is_system_prompt(resolved):
-            return (
-                "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed "
-                "by the framework. Manual edits aborted.</error>"
-            )
-        if _is_read_only(resolved):
-            return READ_ONLY_ERROR
+        guard_err = check_path_protection(path, resolved)
+        if guard_err:
+            return guard_err
         is_new = not resolved.exists()
 
         def _blocking_io():
@@ -196,7 +177,9 @@ async def write_file(
             resolved.write_text(content, encoding="utf-8")
 
         await asyncio.to_thread(_blocking_io)
-        await _maybe_commit_memory(resolved, "write")
+        executor = get_executor()
+        if hasattr(executor, "workspace_root"):
+            await MemoryScribe.sync_memory_file(executor.workspace_root, resolved, "write")
         if is_new:
             return f"[SYSTEM SUCCESS: NEW FILE {path}]\n\n{content}"
         return f"[SYSTEM SUCCESS] Successfully wrote to {path}"
@@ -229,6 +212,81 @@ class EditOperation(BaseModel):
     )
 
 
+def generate_unified_diff(
+    original_content: str,
+    new_content: str,
+    path_display: str,
+    context_lines: int = 3,
+) -> str:
+    """Generate a standard unified diff between original and new file content."""
+    import difflib
+
+    old_lines = original_content.splitlines(keepends=True)
+    new_lines = new_content.splitlines(keepends=True)
+    diff_lines = list(
+        difflib.unified_diff(
+            old_lines,
+            new_lines,
+            fromfile=f"a/{path_display}",
+            tofile=f"b/{path_display}",
+            n=context_lines,
+        )
+    )
+    return "".join(diff_lines).rstrip()
+
+
+def apply_edits_to_content(
+    content: str,
+    edits: Sequence[EditOperation | dict[str, Any]],
+    path_display: str = "",
+) -> tuple[str | None, str | None]:
+    """Simulate applying a sequence of search-and-replace edits to string content.
+
+    Returns (new_content, None) on success, or (None, error_message) on failure.
+    """
+    current_content = content
+    for i, edit_op in enumerate(edits, start=1):
+        if isinstance(edit_op, dict):
+            old_str = edit_op.get("old_str")
+            new_str = edit_op.get("new_str")
+        else:
+            old_str = getattr(edit_op, "old_str", None)
+            new_str = getattr(edit_op, "new_str", None)
+
+        if old_str is None:
+            return None, f"[ERROR] Edit #{i} is missing 'old_str'. No edits were applied."
+        if new_str is None:
+            return None, f"[ERROR] Edit #{i} is missing 'new_str'. No edits were applied."
+        if not old_str:
+            return (
+                None,
+                f"[ERROR] Edit #{i}: 'old_str' cannot be empty. No edits were applied.",
+            )
+
+        if old_str not in current_content:
+            target_desc = f" in {path_display}" if path_display else ""
+            return (
+                None,
+                f"[ERROR] Edit #{i} failed: Could not find `old_str`{target_desc}. "
+                "Exact match failed — ensure spacing, indentation, and line breaks match "
+                f"perfectly. No edits were applied.\nRequested old_str:\n{old_str}\n",
+            )
+
+        count = current_content.count(old_str)
+        if count > 1:
+            target_desc = f" in {path_display}" if path_display else ""
+            return (
+                None,
+                f"[ERROR] Edit #{i} failed: Ambiguous match. `old_str` appears {count} times"
+                f"{target_desc}. Include more surrounding context to make the match unique. "
+                "No edits were applied.",
+            )
+
+        current_content = current_content.replace(old_str, new_str, 1)
+
+    return current_content, None
+
+
 @toolbox.tool(
     name="multi_edit",
     description=(
@@ -248,24 +306,16 @@ async def multi_edit(
 ) -> str:
     if not edits:
         return "[ERROR] 'edits' list must not be empty."
-    if _is_system_prompt(path):
-        return (
-            "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed "
-            "by the framework. Manual edits aborted.</error>"
-        )
-    if _is_read_only(path):
-        return READ_ONLY_ERROR
+    guard_err = check_path_protection(path)
+    if guard_err:
+        return guard_err
 
     try:
         resolved = get_executor().resolve_file(path)
         get_executor().resolve_for_write(path)
-        if _is_system_prompt(resolved):
-            return (
-                "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is managed "
-                "by the framework. Manual edits aborted.</error>"
-            )
-        if _is_read_only(resolved):
-            return READ_ONLY_ERROR
+        guard_err = check_path_protection(path, resolved)
+        if guard_err:
+            return guard_err
     except (FileNotFoundError, ValueError) as e:
         return str(e)
 
@@ -275,67 +325,24 @@ async def multi_edit(
         except OSError as e:
             return None, f"[ERROR] Could not read {path}: {e}"
 
-        current_content = original_content
+        new_content, err = apply_edits_to_content(original_content, edits, path)
+        if err or new_content is None:
+            return None, err
 
-        # Pass 1: Validation and simulation
-        for i, edit_op in enumerate(edits, start=1):
-            if isinstance(edit_op, dict):
-                old_str = edit_op.get("old_str")
-                new_str = edit_op.get("new_str")
-            else:
-                old_str = getattr(edit_op, "old_str", None)
-                new_str = getattr(edit_op, "new_str", None)
-
-            if old_str is None:
-                return None, f"[ERROR] Edit #{i} is missing 'old_str'. No edits were applied."
-            if new_str is None:
-                return None, f"[ERROR] Edit #{i} is missing 'new_str'. No edits were applied."
-            if not old_str:
-                return (
-                    None,
-                    f"[ERROR] Edit #{i}: 'old_str' cannot be empty. No edits were applied.",
-                )
-
-            if old_str not in current_content:
-                return (
-                    None,
-                    f"[ERROR] Edit #{i} failed: Could not find `old_str` in {path}. "
-                    "Exact match failed — ensure spacing, indentation, and line breaks match "
-                    f"perfectly. No edits were applied.\nRequested old_str:\n{old_str}\n",
-                )
-
-            count = current_content.count(old_str)
-            if count > 1:
-                return (
-                    None,
-                    f"[ERROR] Edit #{i} failed: Ambiguous match. `old_str` appears {count} times "
-                    f"in {path}. Include more surrounding context to make the match unique. "
-                    "No edits were applied.",
-                )
-
-            current_content = current_content.replace(old_str, new_str, 1)
-
-        # Pass 2: Write to disk
         try:
-            resolved.write_text(current_content, encoding="utf-8")
+            resolved.write_text(new_content, encoding="utf-8")
         except OSError as e:
             return None, f"[ERROR] Could not write to {path}: {e}"
 
-        import difflib
-        old_lines = original_content.splitlines(keepends=True)
-        new_lines = current_content.splitlines(keepends=True)
-        diff_lines = list(difflib.unified_diff(
-            old_lines, new_lines,
-            fromfile=f"a/{path}", tofile=f"b/{path}",
-            n=3,
-        ))
-        diff_text = "".join(diff_lines).rstrip()
+        diff_text = generate_unified_diff(original_content, new_content, path)
         return diff_text, None
 
     diff_text, err = await asyncio.to_thread(_blocking_multi_edit)
     if err:
         return err
-    await _maybe_commit_memory(resolved, "multi_edit")
+    executor = get_executor()
+    if hasattr(executor, "workspace_root"):
+        await MemoryScribe.sync_memory_file(executor.workspace_root, resolved, "multi_edit")
     return f"[SYSTEM SUCCESS] Applied {len(edits)} edit(s) to {path}\n\n```diff\n{diff_text}\n```"
 
 
@@ -351,34 +358,22 @@ def preview_file_operation(tool_name: str, args: dict) -> tuple[str | None, str 
     if not path:
         return None, "[ERROR] Missing 'path' parameter."
 
-    if _is_system_prompt(path):
-        return (
-            None,
-            "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is "
-            "managed by the framework. Manual edits aborted.</error>",
-        )
-    if _is_read_only(path):
-        return None, READ_ONLY_ERROR
+    guard_err = check_path_protection(path)
+    if guard_err:
+        return None, guard_err
 
     try:
         executor = get_executor()
     except Exception as e:
         return None, f"[ERROR] Workspace executor not available: {e}"
 
-    import difflib
-
     if tool_name == "write_file":
         new_content = args.get("content", "")
         try:
             resolved = executor.resolve_for_write(path)
-            if _is_system_prompt(resolved):
-                return (
-                    None,
-                    "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is "
-                    "managed by the framework. Manual edits aborted.</error>",
-                )
-            if _is_read_only(resolved):
-                return None, READ_ONLY_ERROR
+            guard_err = check_path_protection(path, resolved)
+            if guard_err:
+                return None, guard_err
         except Exception as e:
             return None, str(e)
 
@@ -389,18 +384,7 @@ def preview_file_operation(tool_name: str, args: dict) -> tuple[str | None, str 
             except OSError as e:
                 return None, f"[ERROR] Could not read {path}: {e}"
 
-        old_lines = original_content.splitlines(keepends=True)
-        new_lines = new_content.splitlines(keepends=True)
-        diff_lines = list(
-            difflib.unified_diff(
-                old_lines,
-                new_lines,
-                fromfile=f"a/{path}",
-                tofile=f"b/{path}",
-                n=3,
-            )
-        )
-        diff_text = "".join(diff_lines).rstrip()
+        diff_text = generate_unified_diff(original_content, new_content, path)
         return (diff_text if diff_text else "(No changes)"), None
 
     elif tool_name == "multi_edit":
@@ -411,14 +395,9 @@ def preview_file_operation(tool_name: str, args: dict) -> tuple[str | None, str 
         try:
             resolved = executor.resolve_file(path)
             executor.resolve_for_write(path)
-            if _is_system_prompt(resolved):
-                return (
-                    None,
-                    "[SYSTEM NOTICE] <error>This file is a core system prompt/memory and is "
-                    "managed by the framework. Manual edits aborted.</error>",
-                )
-            if _is_read_only(resolved):
-                return None, READ_ONLY_ERROR
+            guard_err = check_path_protection(path, resolved)
+            if guard_err:
+                return None, guard_err
         except Exception as e:
             return None, str(e)
 
@@ -427,56 +406,11 @@ def preview_file_operation(tool_name: str, args: dict) -> tuple[str | None, str 
         except OSError as e:
             return None, f"[ERROR] Could not read {path}: {e}"
 
-        current_content = original_content
-        for i, edit_op in enumerate(edits, start=1):
-            if isinstance(edit_op, dict):
-                old_str = edit_op.get("old_str")
-                new_str = edit_op.get("new_str")
-            else:
-                old_str = getattr(edit_op, "old_str", None)
-                new_str = getattr(edit_op, "new_str", None)
+        new_content, err = apply_edits_to_content(original_content, edits, path)
+        if err or new_content is None:
+            return None, err
 
-            if old_str is None:
-                return None, f"[ERROR] Edit #{i} is missing 'old_str'. No edits were applied."
-            if new_str is None:
-                return None, f"[ERROR] Edit #{i} is missing 'new_str'. No edits were applied."
-            if not old_str:
-                return (
-                    None,
-                    f"[ERROR] Edit #{i}: 'old_str' cannot be empty. No edits were applied.",
-                )
-
-            if old_str not in current_content:
-                return (
-                    None,
-                    f"[ERROR] Edit #{i} failed: Could not find `old_str` in {path}. "
-                    "Exact match failed — ensure spacing, indentation, and line breaks match "
-                    f"perfectly. No edits were applied.\nRequested old_str:\n{old_str}\n",
-                )
-
-            count = current_content.count(old_str)
-            if count > 1:
-                return (
-                    None,
-                    f"[ERROR] Edit #{i} failed: Ambiguous match. `old_str` appears {count} times "
-                    f"in {path}. Include more surrounding context to make the match unique. "
-                    "No edits were applied.",
-                )
-
-            current_content = current_content.replace(old_str, new_str, 1)
-
-        old_lines = original_content.splitlines(keepends=True)
-        new_lines = current_content.splitlines(keepends=True)
-        diff_lines = list(
-            difflib.unified_diff(
-                old_lines,
-                new_lines,
-                fromfile=f"a/{path}",
-                tofile=f"b/{path}",
-                n=3,
-            )
-        )
-        diff_text = "".join(diff_lines).rstrip()
+        diff_text = generate_unified_diff(original_content, new_content, path)
         return (diff_text if diff_text else "(No changes)"), None
 
     return None, f"[ERROR] Unsupported preview tool: {tool_name}"
