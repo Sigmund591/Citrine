@@ -2,49 +2,24 @@
 // Collapsible tool execution panel using Radix Collapsible.
 // Unifies standard tool execution and Human-in-the-Loop approval gating into a single dynamic card.
 
-import { useState, useMemo, useEffect, useRef, useCallback } from 'react'
+import { useState, useMemo } from 'react'
 import * as Collapsible from '@radix-ui/react-collapsible'
 import type { ToolApprovalInfo } from '../types'
+import { useAutoScroll } from '../hooks/useAutoScroll'
 import {
   InteractiveApprovalReview,
   DiffViewer,
   computeDiffStats,
 } from './ApprovalGate'
+import {
+  isTruncatedOutput,
+  extractFilePath,
+  matchesTruncatedFile,
+  readStartLine,
+  isSuccessfulRead,
+} from './truncationHistory'
 
-export function isTruncatedOutput(stdout: string): boolean {
-  if (!stdout) return false
-  return (
-    stdout.includes('LINES TRUNCATED') &&
-    (stdout.includes('hidden to save context space') ||
-      stdout.includes('To read the middle') ||
-      stdout.includes('<system_notice>') ||
-      stdout.includes('CHARACTERS TRUNCATED'))
-  )
-}
-
-export function extractFilePath(target: string, stdout: string): string {
-  const headerMatch = stdout.match(/^---\s+(.*?)\s+\(Lines\s+/m)
-  if (headerMatch && headerMatch[1]) return headerMatch[1].trim()
-  const noticeMatch = stdout.match(/path=['"]([^'"]+)['"]/)
-  if (noticeMatch && noticeMatch[1]) return noticeMatch[1].trim()
-  return target
-    .replace(/\s*\((?:Lines.*?|Entire File)\)$/, '')
-    .replace(/\s+new\s*!$/i, '')
-    .trim()
-}
-
-export function matchesTruncatedFile(filePath: string, truncatedFiles?: Set<string>): boolean {
-  if (!filePath || !truncatedFiles || truncatedFiles.size === 0) return false
-  if (truncatedFiles.has(filePath)) return true
-  const norm = filePath.replace(/^\.\//, '')
-  if (truncatedFiles.has(norm)) return true
-  for (const tf of truncatedFiles) {
-    const tfNorm = tf.replace(/^\.\//, '')
-    if (tfNorm === norm) return true
-    if (norm.endsWith('/' + tfNorm) || tfNorm.endsWith('/' + norm)) return true
-  }
-  return false
-}
+export { isTruncatedOutput, extractFilePath, matchesTruncatedFile } from './truncationHistory'
 
 export interface ToolTerminalProps {
   toolCallId?: string
@@ -54,7 +29,7 @@ export interface ToolTerminalProps {
   status: 'running' | 'success' | 'error'
   approval?: ToolApprovalInfo
   onApprovalDecision?: (toolCallId: string, decision: 'approve' | 'reject') => void
-  truncatedFiles?: Set<string>
+  truncatedFiles?: ReadonlySet<string>
 }
 
 export default function ToolTerminal({
@@ -96,30 +71,17 @@ export default function ToolTerminal({
     effectiveDiff ? 'diff' : 'output',
   )
   const [showRejectedDiff, setShowRejectedDiff] = useState(false)
-  const stdoutPreRef = useRef<HTMLPreElement>(null)
-  const userScrolledUpStdoutRef = useRef(false)
-
-  const handleStdoutScroll = useCallback(() => {
-    const el = stdoutPreRef.current
-    if (!el) return
-    const threshold = 35 // px from bottom
-    const isAtBottom = el.scrollHeight - el.scrollTop - el.clientHeight < threshold
-    userScrolledUpStdoutRef.current = !isAtBottom
-  }, [])
-
-  // Auto-scroll terminal results to bottom as stdout streams in or when tab/accordion opens
-  useEffect(() => {
-    if (!open || userScrolledUpStdoutRef.current) return
-    const el = stdoutPreRef.current
-    if (!el) return
-    el.scrollTop = el.scrollHeight
-  }, [stdout, open, activeTab])
+  const { containerRef: stdoutPreRef, handleScroll: handleStdoutScroll } = useAutoScroll<HTMLPreElement>(stdout, {
+    identity: toolCallId,
+    enabled: open && (!effectiveDiff || activeTab === 'output'),
+    threshold: 35,
+  })
 
   // Top-and-bottom truncation check
   const isReadTopBottom = useMemo(() => {
     if (name !== 'read_file') return false
-    return isTruncatedOutput(stdout)
-  }, [name, stdout])
+    return isSuccessfulRead(name, status, stdout, approval?.decision) && isTruncatedOutput(stdout)
+  }, [name, status, stdout, approval?.decision])
 
   // Current file path for read_file
   const currentFilePath = useMemo(() => {
@@ -132,27 +94,14 @@ export default function ToolTerminal({
   // and is now reading non-top lines (start_line > 1), and is not itself an error.
   const isReadMiddle = useMemo(() => {
     if (name !== 'read_file' || isReadTopBottom) return false
-    if (
-      stdout.startsWith('[ERROR]') ||
-      stdout.startsWith('[TOOL ERROR]') ||
-      stdout.startsWith('[SYSTEM NOTICE] <error>')
-    ) {
-      return false
-    }
+    if (!isSuccessfulRead(name, status, stdout, approval?.decision)) return false
     if (!currentFilePath || !matchesTruncatedFile(currentFilePath, truncatedFiles)) {
       return false
     }
-    // Must be reading non-top lines (start_line > 1) — NOT Citrine deciding to read top line itself
-    const targetMatch = target.match(/\(Lines\s+(\d+)→/)
-    if (targetMatch && parseInt(targetMatch[1], 10) > 1) {
-      return true
-    }
-    const headerMatch = stdout.match(/^---\s+.*?\s+\(Lines\s+(\d+)-/m)
-    if (headerMatch && parseInt(headerMatch[1], 10) > 1) {
-      return true
-    }
-    return false
-  }, [name, isReadTopBottom, stdout, currentFilePath, truncatedFiles, target])
+    // Prefer the actual output start line; fall back to the target range.
+    const startLine = readStartLine(target, stdout)
+    return startLine !== undefined && startLine > 1
+  }, [name, isReadTopBottom, status, stdout, approval?.decision, currentFilePath, truncatedFiles, target])
 
   const isRejected =
     approval?.decision === 'rejected' ||

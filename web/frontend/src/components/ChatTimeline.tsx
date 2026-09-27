@@ -9,7 +9,7 @@ import UserMessage from './UserMessage'
 import WorkGroup from './WorkGroup'
 import AgentMessage from './AgentMessage'
 import DashboardBanner from './DashboardBanner'
-import { isTruncatedOutput, extractFilePath } from './ToolTerminal'
+import { truncatedFilesBefore } from './truncationHistory'
 
 interface ChatTimelineProps {
   turns: Turn[]
@@ -21,21 +21,10 @@ interface ChatTimelineProps {
 export default function ChatTimeline({ turns, onNextStep, onApprovalDecision, onRewind }: ChatTimelineProps) {
   const { containerRef, sentinelRef, handleScroll } = useAutoScroll(turns)
 
-  const sessionTruncatedFiles = useMemo(() => {
-    const set = new Set<string>()
-    for (const turn of turns) {
-      for (const b of turn.workGroup.blocks) {
-        if (b.kind === 'tool' && b.name === 'read_file') {
-          const stdout = b.stdout || ''
-          if (isTruncatedOutput(stdout)) {
-            const path = extractFilePath(b.target, stdout)
-            if (path) set.add(path)
-          }
-        }
-      }
-    }
-    return set
-  }, [turns])
+  const precedingTruncatedFiles = useMemo(
+    () => truncatedFilesBefore(turns.map((turn) => turn.workGroup.blocks)),
+    [turns],
+  )
 
   return (
     <div
@@ -47,7 +36,7 @@ export default function ChatTimeline({ turns, onNextStep, onApprovalDecision, on
       {turns.length === 0 && <DashboardBanner onSelectPrompt={onNextStep} />}
 
       {/* Render turns */}
-      {turns.map((turn) => (
+      {turns.map((turn, i) => (
         <div key={turn.turnNumber}>
           <UserMessage
             content={turn.userMessage}
@@ -60,7 +49,7 @@ export default function ChatTimeline({ turns, onNextStep, onApprovalDecision, on
               blocks={turn.workGroup.blocks}
               finalized={turn.workGroup.finalized}
               onApprovalDecision={onApprovalDecision}
-              truncatedFiles={sessionTruncatedFiles}
+              truncatedFiles={precedingTruncatedFiles[i]}
             />
           )}
 
