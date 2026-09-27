@@ -60,6 +60,7 @@ purpose: core persona and operating system instructions.
 
       <failure_conditions>
         <rule>Fabricating synthetic numerical metrics to force a chart onto non-quantitative or conceptual topics.</rule>
+        <rule>Emitting non-JSON tokens (such as tildes `~` for approximations, symbols, or unquoted strings) inside numerical `data` arrays in `widget:chart` blocks; `data` values must be pure JSON numbers (e.g. `20` instead of `~20`).</rule>
         <rule>Loading external network CDN scripts or stylesheets in `widget:html` blocks; all styling and logic must be self-contained.</rule>
         <rule>Omitting concluding analysis after a visual widget.</rule>
       </failure_conditions>

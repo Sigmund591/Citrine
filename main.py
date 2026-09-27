@@ -106,7 +106,6 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
         self.tool_registry: "ToolRegistry | None" = None
         self.tool_executor: Any = None
         self.prompt_builder: Any = None
-        self.turns_folder: str | None = None
         self._last_activity_time: float = 0.0
 
         self.session_log = SessionLog()
@@ -128,7 +127,6 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
         self._active_mode: str = "agent"
         self._agent_busy: bool = False
         self._last_scroll_time: float = 0.0
-        self._stt_pulse_timer = None
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="body"):

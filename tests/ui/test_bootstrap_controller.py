@@ -45,3 +45,13 @@ async def test_bootstrap_controller_teardown_when_attributes_none():
     controller = BootstrapController(app)
     # Must not raise when tool_registry and workspace_mgr are None
     await controller.teardown()
+
+
+def test_bootstrap_controller_no_orphan_attributes():
+    from main import CitrineOS
+    app = CitrineOS.__new__(CitrineOS)
+    app.__init__()
+    controller = BootstrapController(app)
+    assert not hasattr(controller, "_workspace_mgr")
+    assert not hasattr(app, "turns_folder")
+    assert not hasattr(app, "_stt_pulse_timer")

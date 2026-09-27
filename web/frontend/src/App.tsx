@@ -136,7 +136,7 @@ export default function App() {
       if (res.ok) {
         const data = await res.json()
         const newId = data.sessionId
-        setCurrentSessionId(newId)
+        setCurrentSessionId(undefined)
         dispatch({ type: 'LOAD_SESSION', sessionId: newId, turns: [] })
         setInspectorOpen(false)
         const url = new URL(window.location.href)

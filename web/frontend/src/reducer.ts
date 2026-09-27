@@ -45,6 +45,16 @@ function updateCurrentTurn(state: SessionState, updater: (turn: Turn) => Turn): 
 }
 
 function appendBlock(state: SessionState, block: Block): SessionState {
+  if (state.turns.length === 0) {
+    const initialTurn = createEmptyTurn(1, '')
+    return {
+      ...state,
+      turns: [{
+        ...initialTurn,
+        workGroup: { ...initialTurn.workGroup, blocks: [block] },
+      }],
+    }
+  }
   return updateCurrentTurn(state, (turn) => ({
     ...turn,
     workGroup: {
@@ -107,7 +117,7 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
       return {
         ...state,
         turns: [],
-        sessionId: null,
+        agentBusy: false,
       }
 
     case 'turn_rollback': {
@@ -122,8 +132,17 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
     case 'toggle_sidebar':
       return state
 
-    case 'turn_start':
+    case 'turn_start': {
+      const exists = state.turns.some((t) => t.turnNumber === event.turn_number)
+      if (!exists && event.turn_number) {
+        return {
+          ...state,
+          turns: [...state.turns, createEmptyTurn(event.turn_number, '')],
+          agentBusy: true,
+        }
+      }
       return { ...state, agentBusy: true }
+    }
 
     case 'block_start': {
       if (event.kind === 'thinking') {
@@ -171,6 +190,17 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
       const blocks = turn.workGroup.blocks
       const lastBlock = blocks[blocks.length - 1]
       if (!lastBlock) return state
+
+      // If empty block streamed without content, discard it (mirrors TUI stream.remove())
+      if ((lastBlock.kind === 'agent' || lastBlock.kind === 'thinking') && !lastBlock.content.trim()) {
+        return updateCurrentTurn(state, (t) => ({
+          ...t,
+          workGroup: {
+            ...t.workGroup,
+            blocks: t.workGroup.blocks.slice(0, -1),
+          },
+        }))
+      }
 
       if (lastBlock.kind === 'thinking') {
         return updateLastBlock(state, 'thinking', (b) => ({
@@ -242,17 +272,32 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
     }
 
     case 'tool_end': {
-      const updatedRecent = state.recentTools.map((t) =>
-        t.name === event.name && t.status === 'running'
-          ? { ...t, status: (event.status === 'success' ? 'success' : 'error') as 'success' | 'error' }
-          : t,
-      )
+      let matchedRecent = false
+      const updatedRecent = state.recentTools.map((t) => {
+        if (!matchedRecent && t.name === event.name && t.status === 'running') {
+          matchedRecent = true
+          return { ...t, status: (event.status === 'success' ? 'success' : 'error') as 'success' | 'error' }
+        }
+        return t
+      })
       const nextState = updateCurrentTurn(state, (turn) => {
-        const blocks = turn.workGroup.blocks.map((b) =>
-          b.kind === 'tool' && b.toolCallId === event.tool_call_id
-            ? { ...b, status: event.status === 'success' ? ('success' as const) : ('error' as const) }
-            : b,
-        )
+        let toolMatched = false
+        const blocks = turn.workGroup.blocks.map((b) => {
+          if (b.kind === 'tool' && event.tool_call_id && b.toolCallId === event.tool_call_id) {
+            toolMatched = true
+            return { ...b, status: event.status === 'success' ? ('success' as const) : ('error' as const) }
+          }
+          return b
+        })
+        if (!toolMatched) {
+          for (let i = blocks.length - 1; i >= 0; i--) {
+            const b = blocks[i]
+            if (b.kind === 'tool' && b.name === event.name && b.status === 'running') {
+              blocks[i] = { ...b, status: event.status === 'success' ? ('success' as const) : ('error' as const) }
+              break
+            }
+          }
+        }
         return { ...turn, workGroup: { ...turn.workGroup, blocks } }
       })
       return {
@@ -323,8 +368,34 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
         }
       })
 
-    case 'turn_complete':
-      return { ...state, agentBusy: false }
+    case 'turn_complete': {
+      const updatedRecent = state.recentTools.map((t) =>
+        t.status === 'running' ? { ...t, status: 'error' as const } : t,
+      )
+      const nextState = updateCurrentTurn(state, (turn) => {
+        const blocks = turn.workGroup.blocks.map((b) => {
+          if (b.kind === 'tool') {
+            const nextStatus = b.status === 'running' ? ('error' as const) : b.status
+            const nextApproval =
+              b.approval && b.approval.decision === 'pending'
+                ? { ...b.approval, decision: 'rejected' as const }
+                : b.approval
+            return { ...b, status: nextStatus, approval: nextApproval }
+          }
+          if (b.kind === 'agent' || b.kind === 'thinking') {
+            return { ...b, finalized: true }
+          }
+          return b
+        })
+        return { ...turn, workGroup: { ...turn.workGroup, blocks, finalized: true } }
+      })
+      return {
+        ...nextState,
+        recentTools: updatedRecent,
+        agentBusy: false,
+        status: { ...state.status, state: 'Idle' },
+      }
+    }
 
     case 'work_group_end':
       return updateCurrentTurn(state, (turn) => ({
@@ -344,7 +415,11 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
       if (event.state !== undefined) newStatus.state = event.state
       if (event.tps !== undefined) newStatus.tps = event.tps
       if (event.ctx_pct !== undefined) newStatus.ctxPct = event.ctx_pct
-      return { ...state, status: newStatus }
+      return {
+        ...state,
+        status: newStatus,
+        ...(event.state?.toLowerCase() === 'idle' ? { agentBusy: false } : {}),
+      }
     }
 
     case 'tool_budget':
@@ -430,7 +505,6 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
       return {
         ...state,
         turns: [],
-        sessionId: null,
         agentBusy: false,
       }
 

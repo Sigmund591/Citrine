@@ -34,7 +34,6 @@ class SessionController:
         self.app.scribe = MemoryScribe(workspace_root, session_id)
         await self.app.scribe.initialize()
 
-        self.app.turns_folder = str(self.app.scribe.turns_dir)
         if tool_executor:
             tool_executor.bind_session(self.app.session_id, self.app.scribe)
         agent = getattr(self.app, "agent", None)
@@ -70,7 +69,6 @@ class SessionController:
         self.app.scribe = MemoryScribe(workspace_root, session_id)
         await self.app.scribe.initialize()
 
-        self.app.turns_folder = str(self.app.scribe.turns_dir)
         tool_executor.bind_session(self.app.session_id, self.app.scribe)
         agent = getattr(self.app, "agent", None)
         if agent:
@@ -146,6 +144,7 @@ class SessionController:
                         await timeline.mount(tool_msg)
 
             self.app.turn_count = self.app.session_log.events[-1].turn + 1
+            self.app._sync_turn_count()
             if timeline:
                 timeline.scroll_end(animate=False)
             self.app.update_status("Idle")

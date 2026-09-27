@@ -203,8 +203,7 @@ class CommandController:
             e for e in app.session_log.events if getattr(e, "turn", 1) < target
         ]
         app.turn_count = max(1, target - 1)
-        if app._panel:
-            app._panel.turn_count = app.turn_count
+        app._sync_turn_count()
 
         # Prune turn folders on disk
         if app.scribe and app.scribe.turns_dir.exists():

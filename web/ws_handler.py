@@ -89,8 +89,8 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
             "memory": get_memory_metrics(WORKSPACE_ROOT),
             "tools": info.get("tools", []),
             "skills": info.get("skills", []),
-            "disabled_tools": sorted(list(session.disabled_tools)),
-            "disabled_skills": sorted(list(session.disabled_skills)),
+            "disabled_tools": sorted(session.disabled_tools),
+            "disabled_skills": sorted(session.disabled_skills),
         })
 
         # Two concurrent tasks:
@@ -186,8 +186,8 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
                 session.toggle_tool(name, enabled)
                 await ws.send_json({
                     "type": "capabilities_updated",
-                    "disabled_tools": sorted(list(session.disabled_tools)),
-                    "disabled_skills": sorted(list(session.disabled_skills)),
+                    "disabled_tools": sorted(session.disabled_tools),
+                    "disabled_skills": sorted(session.disabled_skills),
                 })
 
             elif msg_type == "toggle_all_tools":
@@ -195,8 +195,8 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
                 session.toggle_all_tools(enabled)
                 await ws.send_json({
                     "type": "capabilities_updated",
-                    "disabled_tools": sorted(list(session.disabled_tools)),
-                    "disabled_skills": sorted(list(session.disabled_skills)),
+                    "disabled_tools": sorted(session.disabled_tools),
+                    "disabled_skills": sorted(session.disabled_skills),
                 })
 
             elif msg_type == "toggle_skill":
@@ -205,8 +205,8 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
                 session.toggle_skill(name, enabled)
                 await ws.send_json({
                     "type": "capabilities_updated",
-                    "disabled_tools": sorted(list(session.disabled_tools)),
-                    "disabled_skills": sorted(list(session.disabled_skills)),
+                    "disabled_tools": sorted(session.disabled_tools),
+                    "disabled_skills": sorted(session.disabled_skills),
                 })
 
             elif msg_type == "toggle_all_skills":
@@ -215,8 +215,8 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
                 session.toggle_all_skills(enabled, skills)
                 await ws.send_json({
                     "type": "capabilities_updated",
-                    "disabled_tools": sorted(list(session.disabled_tools)),
-                    "disabled_skills": sorted(list(session.disabled_skills)),
+                    "disabled_tools": sorted(session.disabled_tools),
+                    "disabled_skills": sorted(session.disabled_skills),
                 })
 
             else:

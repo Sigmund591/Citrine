@@ -143,7 +143,7 @@ class WebSession:
                 active_mode=self._active_mode,
             )
         except asyncio.CancelledError:
-            self.bridge.warn("Turn aborted by user.")
+            self.bridge.warn("Action aborted by user.")
             raise
         except Exception as e:
             logger.error("Agent turn failed: %s", e, exc_info=True)
@@ -185,8 +185,6 @@ class WebSession:
         if self._active_task and not self._active_task.done():
             self._active_task.cancel()
             self._active_task = None
-            self.bridge.warn("Action aborted by user.")
-            self.bridge.update_status(state="Idle")
 
     def handle_command(self, command: str) -> bool:
         """Handle slash commands server-side. Returns True if handled."""

@@ -109,3 +109,22 @@ def test_command_controller_get_matches():
     matches = cmd.get_matches("/he")
     commands = [c for c, _ in matches]
     assert "/help" in commands
+
+
+def test_command_controller_undo_syncs_turn_count(tmp_path):
+    from unittest.mock import patch
+    app = MagicMock()
+    app.session_id = "test_undo_session"
+    app.turn_count = 3
+    app.session_log.events = []
+    app.tool_executor.workspace_root = tmp_path
+    app.scribe = None
+
+    cmd = CommandController(app)
+
+    with patch("src.ui.controllers.command_controller.checkpoint_mgr.rollback_to_checkpoint", return_value=["file1.py"]):
+        cmd._cmd_undo("2")
+
+    assert app.turn_count == 1
+    app._sync_turn_count.assert_called_once()
+    app.info.assert_called_with("Rolled back turn 2 (1 files reverted).")

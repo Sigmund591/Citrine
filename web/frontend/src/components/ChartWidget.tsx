@@ -34,7 +34,7 @@ const PALETTE = [
 function parseFlexibleNumber(val: any): number {
   if (typeof val === 'number') return isNaN(val) ? 0 : val
   if (!val) return 0
-  const str = String(val).trim().replace(/[$%]/g, '').replace(/,/g, '')
+  const str = String(val).trim().replace(/[~*$%]/g, '').replace(/,/g, '')
   const match = /^([-+]?[0-9]*\.?[0-9]+)\s*([kmb])?$/i.exec(str)
   if (match) {
     let num = parseFloat(match[1])
@@ -47,6 +47,22 @@ function parseFlexibleNumber(val: any): number {
   }
   const parsed = parseFloat(str)
   return isNaN(parsed) ? 0 : parsed
+}
+
+/**
+ * Strips common LLM syntax anomalies before JSON parsing:
+ * - Unquoted tilde approximation marks on numbers: e.g. [~20, 44, ~20] -> [20, 44, 20]
+ * - Inner markdown code fences
+ * - Single-line comments (// ...)
+ * - Trailing commas before } or ]
+ */
+function cleanLooseJson(raw: string): string {
+  let s = raw.trim()
+  s = s.replace(/^```(?:json|chart|widget:chart)?\s*/i, '').replace(/```\s*$/i, '')
+  s = s.replace(/\/\/.*$/gm, '')
+  s = s.replace(/~([0-9.]+)/g, '$1')
+  s = s.replace(/,\s*([}\]])/g, '$1')
+  return s
 }
 
 /**
@@ -68,7 +84,12 @@ function formatNumberDisplay(num: number): string {
 function normalizeChartSpec(rawJson: string): NormalizedChartData | null {
   try {
     if (!rawJson || !rawJson.trim()) return null
-    const parsed = JSON.parse(rawJson)
+    let parsed: any = null
+    try {
+      parsed = JSON.parse(rawJson)
+    } catch {
+      parsed = JSON.parse(cleanLooseJson(rawJson))
+    }
     if (!parsed || typeof parsed !== 'object') return null
 
     // Format A: Chart.js format ({ type, data: { labels, datasets: [{ label, data }] } })

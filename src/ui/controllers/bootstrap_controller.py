@@ -27,7 +27,6 @@ class BootstrapController:
 
     def __init__(self, app: CitrineOS):
         self.app = app
-        self._workspace_mgr: WorkspaceManager | None = None
 
     async def bootstrap(self) -> None:
         """Run the full startup sequence. Call once from on_mount."""
@@ -78,7 +77,6 @@ class BootstrapController:
             app.session_id = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
             app.scribe = MemoryScribe(WORKSPACE_ROOT, app.session_id)
             await app.scribe.initialize()
-            app.turns_folder = str(app.scribe.turns_dir)
             app.tool_executor.bind_session(app.session_id, app.scribe)
 
         # ── Agent ──────────────────────────────────────────────────────────────
