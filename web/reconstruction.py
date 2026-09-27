@@ -7,6 +7,8 @@ import json
 import re
 from typing import Any
 
+from src.agents.tool_target import resolve_target
+
 
 def reconstruct_turns_from_events(events: list[Any]) -> list[dict[str, Any]]:
     """Convert raw session events (TurnEvent or dict) into the Turn structure expected by the Web UI.
@@ -82,7 +84,7 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict[str, Any]]:
                 args_str = fn.get("arguments", "{}")
                 try:
                     args = json.loads(args_str) if isinstance(args_str, str) else args_str
-                except Exception:
+                except (json.JSONDecodeError, TypeError, ValueError):
                     args = {}
                 if name == "final_answer":
                     has_final_answer = True
@@ -92,13 +94,7 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict[str, Any]]:
                         "nextSteps": args.get("next_steps", []),
                     }
                 else:
-                    target = (
-                        args.get("path")
-                        or args.get("command")
-                        or args.get("query")
-                        or args.get("action")
-                        or ""
-                    )
+                    target = resolve_target(args, tool_name=name)
                     tc_id = tc.get("id", "")
                     if tc_id:
                         tool_args[tc_id] = args if isinstance(args, dict) else {}
@@ -144,7 +140,15 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict[str, Any]]:
                 for b in turn["workGroup"]["blocks"]:
                     if b.get("kind") == "tool" and b.get("toolCallId") == tc_id:
                         b["stdout"] = content
-                        is_err = "[TOOL ERROR]" in content or "<error>" in content or "[TOOL SKIPPED]" in content
+                        stripped_content = content.strip()
+                        is_err = (
+                            stripped_content.startswith((
+                                "[TOOL ERROR]",
+                                "[ERROR]",
+                                "[SYSTEM NOTICE] <error>",
+                            ))
+                            or "[TOOL SKIPPED]" in content
+                        )
                         b["status"] = "error" if is_err else "success"
 
                         tool_name = b.get("name") or t_name
@@ -175,12 +179,20 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict[str, Any]]:
                         matched = True
                         break
                 if not matched and t_name:
-                    is_err = "[TOOL ERROR]" in content or "<error>" in content or "[TOOL SKIPPED]" in content
+                    stripped_content = content.strip()
+                    is_err = (
+                        stripped_content.startswith((
+                            "[TOOL ERROR]",
+                            "[ERROR]",
+                            "[SYSTEM NOTICE] <error>",
+                        ))
+                        or "[TOOL SKIPPED]" in content
+                    )
                     tool_block: dict[str, Any] = {
                         "kind": "tool",
                         "toolCallId": tc_id,
                         "name": t_name,
-                        "target": "",
+                        "target": resolve_target(tool_args.get(tc_id, {}), tool_name=t_name),
                         "stdout": content,
                         "status": "error" if is_err else "success",
                     }

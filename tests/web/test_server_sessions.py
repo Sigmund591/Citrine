@@ -457,6 +457,61 @@ class TestTurnReconstruction:
         assert len(turns) == 1
         assert turns[0]["userMessage"] == "Hello"
 
+    def test_reconstruct_tool_error_detection_preserves_non_error_content(self):
+        """Verify that tool outputs containing '<error>' inside code are not false-flagged as errors,
+        while actual tool errors and target line annotations are properly handled."""
+        events = [
+            {"kind": "user", "content": "Inspect file_ops.py", "turn": 1},
+            {
+                "kind": "assistant",
+                "content": "",
+                "turn": 1,
+                "tool_calls": [
+                    {
+                        "id": "call_1",
+                        "function": {
+                            "name": "read_file",
+                            "arguments": json.dumps({"path": "src/tools/builtin/file_ops.py", "start_line": 120, "end_line": 270}),
+                        },
+                    },
+                    {
+                        "id": "call_2",
+                        "function": {
+                            "name": "read_file",
+                            "arguments": json.dumps({"path": "missing.py"}),
+                        },
+                    },
+                ],
+            },
+            {
+                "kind": "tool",
+                "tool_call_id": "call_1",
+                "name": "read_file",
+                "content": "--- src/tools/builtin/file_ops.py (Lines 120-270 of 628) ---\nREAD_ONLY_ERROR = '<error>read only</error>'",
+                "turn": 1,
+            },
+            {
+                "kind": "tool",
+                "tool_call_id": "call_2",
+                "name": "read_file",
+                "content": "[ERROR] Could not read file: missing.py not found",
+                "turn": 1,
+            },
+        ]
+        turns = reconstruct_turns_from_events(events)
+        assert len(turns) == 1
+        blocks = turns[0]["workGroup"]["blocks"]
+        assert len(blocks) == 2
+
+        # Block 1: read_file with line slice and <error> in code body
+        b1 = blocks[0]
+        assert b1["status"] == "success"
+        assert "(Lines 120→270)" in b1["target"]
+
+        # Block 2: real error
+        b2 = blocks[1]
+        assert b2["status"] == "error"
+
 
 class TestSessionFilesystem:
     def test_list_and_delete_session(self, tmp_path: Path):

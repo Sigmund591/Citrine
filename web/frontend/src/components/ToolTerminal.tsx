@@ -11,6 +11,41 @@ import {
   computeDiffStats,
 } from './ApprovalGate'
 
+export function isTruncatedOutput(stdout: string): boolean {
+  if (!stdout) return false
+  return (
+    stdout.includes('LINES TRUNCATED') &&
+    (stdout.includes('hidden to save context space') ||
+      stdout.includes('To read the middle') ||
+      stdout.includes('<system_notice>') ||
+      stdout.includes('CHARACTERS TRUNCATED'))
+  )
+}
+
+export function extractFilePath(target: string, stdout: string): string {
+  const headerMatch = stdout.match(/^---\s+(.*?)\s+\(Lines\s+/m)
+  if (headerMatch && headerMatch[1]) return headerMatch[1].trim()
+  const noticeMatch = stdout.match(/path=['"]([^'"]+)['"]/)
+  if (noticeMatch && noticeMatch[1]) return noticeMatch[1].trim()
+  return target
+    .replace(/\s*\((?:Lines.*?|Entire File)\)$/, '')
+    .replace(/\s+new\s*!$/i, '')
+    .trim()
+}
+
+export function matchesTruncatedFile(filePath: string, truncatedFiles?: Set<string>): boolean {
+  if (!filePath || !truncatedFiles || truncatedFiles.size === 0) return false
+  if (truncatedFiles.has(filePath)) return true
+  const norm = filePath.replace(/^\.\//, '')
+  if (truncatedFiles.has(norm)) return true
+  for (const tf of truncatedFiles) {
+    const tfNorm = tf.replace(/^\.\//, '')
+    if (tfNorm === norm) return true
+    if (norm.endsWith('/' + tfNorm) || tfNorm.endsWith('/' + norm)) return true
+  }
+  return false
+}
+
 export interface ToolTerminalProps {
   toolCallId?: string
   name: string
@@ -19,6 +54,7 @@ export interface ToolTerminalProps {
   status: 'running' | 'success' | 'error'
   approval?: ToolApprovalInfo
   onApprovalDecision?: (toolCallId: string, decision: 'approve' | 'reject') => void
+  truncatedFiles?: Set<string>
 }
 
 export default function ToolTerminal({
@@ -29,6 +65,7 @@ export default function ToolTerminal({
   status,
   approval,
   onApprovalDecision,
+  truncatedFiles,
 }: ToolTerminalProps) {
   // If an approval is pending, directly show the interactive review card
   if (approval?.decision === 'pending') {
@@ -60,12 +97,59 @@ export default function ToolTerminal({
   )
   const [showRejectedDiff, setShowRejectedDiff] = useState(false)
 
+  // Top-and-bottom truncation check
+  const isReadTopBottom = useMemo(() => {
+    if (name !== 'read_file') return false
+    return isTruncatedOutput(stdout)
+  }, [name, stdout])
+
+  // Current file path for read_file
+  const currentFilePath = useMemo(() => {
+    if (name !== 'read_file') return ''
+    return extractFilePath(target, stdout)
+  }, [name, target, stdout])
+
+  // "Read the Middle" check:
+  // Must ONLY appear when Citrine read the truncated output previously (matchesTruncatedFile),
+  // and is now reading non-top lines (start_line > 1), and is not itself an error.
+  const isReadMiddle = useMemo(() => {
+    if (name !== 'read_file' || isReadTopBottom) return false
+    if (
+      stdout.startsWith('[ERROR]') ||
+      stdout.startsWith('[TOOL ERROR]') ||
+      stdout.startsWith('[SYSTEM NOTICE] <error>')
+    ) {
+      return false
+    }
+    if (!currentFilePath || !matchesTruncatedFile(currentFilePath, truncatedFiles)) {
+      return false
+    }
+    // Must be reading non-top lines (start_line > 1) — NOT Citrine deciding to read top line itself
+    const targetMatch = target.match(/\(Lines\s+(\d+)→/)
+    if (targetMatch && parseInt(targetMatch[1], 10) > 1) {
+      return true
+    }
+    const headerMatch = stdout.match(/^---\s+.*?\s+\(Lines\s+(\d+)-/m)
+    if (headerMatch && parseInt(headerMatch[1], 10) > 1) {
+      return true
+    }
+    return false
+  }, [name, isReadTopBottom, stdout, currentFilePath, truncatedFiles, target])
+
   const isRejected =
     approval?.decision === 'rejected' ||
     (status === 'error' && stdout.includes('[TOOL SKIPPED]'))
-  const isSuccess = status === 'success' && !isRejected
-  const isFailed = status === 'error' && !isRejected
   const isRunning = status === 'running' && !isRejected
+  const isSuccess =
+    !isRunning &&
+    (status === 'success' || isReadTopBottom || isReadMiddle) &&
+    !isRejected
+  const isFailed =
+    !isRunning &&
+    status === 'error' &&
+    !isRejected &&
+    !isReadTopBottom &&
+    !isReadMiddle
 
   const isNewFile =
     (name === 'write_file' && target.toLowerCase().includes('new !')) ||
@@ -140,6 +224,18 @@ export default function ToolTerminal({
         Executing…
       </span>
     )
+  } else if (isReadTopBottom) {
+    statusBadge = (
+      <span className="font-mono text-[10px] font-medium px-1.5 py-0.5 rounded bg-success/15 text-success border border-success/30">
+        Read Top and Bottom
+      </span>
+    )
+  } else if (isReadMiddle) {
+    statusBadge = (
+      <span className="font-mono text-[10px] font-medium px-1.5 py-0.5 rounded bg-success/15 text-success border border-success/30">
+        Read the Middle
+      </span>
+    )
   } else if (isNewFile) {
     statusBadge = (
       <span className="flex items-center gap-1.5">
@@ -160,6 +256,7 @@ export default function ToolTerminal({
       </span>
     )
   }
+
 
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen} className="animate-fade-in my-0.5">

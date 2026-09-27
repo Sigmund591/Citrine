@@ -7,7 +7,7 @@ import { useState, useEffect, useMemo } from 'react'
 import * as Collapsible from '@radix-ui/react-collapsible'
 import type { Block } from '../types'
 import ThinkingBlock from './ThinkingBlock'
-import ToolTerminal from './ToolTerminal'
+import ToolTerminal, { isTruncatedOutput, extractFilePath } from './ToolTerminal'
 import SystemNotice from './SystemNotice'
 import StreamingAgentBlock from './StreamingAgentBlock'
 
@@ -15,10 +15,30 @@ interface WorkGroupProps {
   blocks: Block[]
   finalized: boolean
   onApprovalDecision?: (toolCallId: string, decision: 'approve' | 'reject') => void
+  truncatedFiles?: Set<string>
 }
 
-export default function WorkGroup({ blocks, finalized, onApprovalDecision }: WorkGroupProps) {
+export default function WorkGroup({
+  blocks,
+  finalized,
+  onApprovalDecision,
+  truncatedFiles,
+}: WorkGroupProps) {
   const [open, setOpen] = useState(true)
+
+  const effectiveTruncatedFiles = useMemo(() => {
+    const merged = new Set<string>(truncatedFiles || [])
+    for (const b of blocks) {
+      if (b.kind === 'tool' && b.name === 'read_file') {
+        const stdout = b.stdout || ''
+        if (isTruncatedOutput(stdout)) {
+          const path = extractFilePath(b.target, stdout)
+          if (path) merged.add(path)
+        }
+      }
+    }
+    return merged
+  }, [blocks, truncatedFiles])
 
   const hasPendingApproval = useMemo(
     () => blocks.some((b) => b.kind === 'tool' && b.approval?.decision === 'pending'),
@@ -108,6 +128,7 @@ export default function WorkGroup({ blocks, finalized, onApprovalDecision }: Wor
                     status={block.status}
                     approval={block.approval}
                     onApprovalDecision={onApprovalDecision}
+                    truncatedFiles={effectiveTruncatedFiles}
                   />
                 )
               case 'notice':
