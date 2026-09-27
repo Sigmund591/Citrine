@@ -192,7 +192,13 @@ export default function SessionSidebar({
                     </div>
 
                     <div className="flex items-center space-x-2 text-[10px] text-dim font-mono">
-                      <span>{session.relative_time}</span>
+                      {session.is_busy ? (
+                        <span className="text-accent flex items-center gap-1 font-semibold animate-pulse">
+                          <span>⧫</span> Working…
+                        </span>
+                      ) : (
+                        <span>{session.relative_time}</span>
+                      )}
                       <span>·</span>
                       <span>{session.turn_count} {session.turn_count === 1 ? 'turn' : 'turns'}</span>
                     </div>

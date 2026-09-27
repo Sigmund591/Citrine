@@ -26,16 +26,29 @@ class WebUIBridge:
 
     def __init__(self) -> None:
         self._queue: asyncio.Queue[dict] = asyncio.Queue()
+        self._subscribers: set[asyncio.Queue[dict]] = set()
         self._prev_status: str = "Idle"
         self._pending_approvals: dict[str, asyncio.Event] = {}
         self._approval_decisions: dict[str, str] = {}
 
+    def subscribe(self) -> asyncio.Queue[dict]:
+        """Subscribe a new WebSocket connection to receive events in real-time."""
+        q: asyncio.Queue[dict] = asyncio.Queue()
+        self._subscribers.add(q)
+        return q
+
+    def unsubscribe(self, q: asyncio.Queue[dict]) -> None:
+        """Unsubscribe a WebSocket connection when it disconnects."""
+        self._subscribers.discard(q)
+
     # ── Internal helpers ─────────────────────────────────────────────────
 
     def _put(self, event: dict) -> None:
-        """Non-blocking enqueue.  Safe from both sync and async callers
-        because asyncio.Queue.put_nowait never blocks."""
+        """Non-blocking enqueue to main queue and all active subscribers.
+        Safe from both sync and async callers because put_nowait never blocks."""
         self._queue.put_nowait(event)
+        for q in list(self._subscribers):
+            q.put_nowait(event)
 
     async def drain(self) -> dict:
         """Block until the next event is available (called by server.py)."""

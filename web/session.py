@@ -63,6 +63,11 @@ class WebSession:
         self.disabled_tools: set[str] = set(_global_registry.disabled_tools)
         self.disabled_skills: set[str] = set(_global_registry.disabled_skills)
 
+    @property
+    def is_busy(self) -> bool:
+        """True if an agent turn is currently executing."""
+        return bool(self._active_task and not self._active_task.done())
+
     async def initialize(self) -> None:
         """Async initialisation — must be called after __init__."""
         from src.tools.tool_executor import ToolExecutor, get_executor, registry
@@ -126,6 +131,22 @@ class WebSession:
 
         timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         self.session_log.append("user", user_input, timestamp, self.turn_count)
+
+        # Eagerly cache title for immediate sidebar discovery from first user prompt
+        prompt_text = " ".join(user_input.strip().split())
+        if prompt_text and prompt_text.lower() != "chat":
+            clean_title = prompt_text[:60] + ("…" if len(prompt_text) > 60 else "")
+            from web.session_store import _SESSION_TITLE_CACHE
+            if self.session_id not in _SESSION_TITLE_CACHE or _SESSION_TITLE_CACHE[self.session_id] == self.session_id:
+                _SESSION_TITLE_CACHE[self.session_id] = clean_title
+
+        # Ensure session and turns directories exist on disk immediately
+        if self.scribe:
+            try:
+                self.scribe.session_dir.mkdir(parents=True, exist_ok=True)
+                self.scribe.turns_dir.mkdir(parents=True, exist_ok=True)
+            except Exception as e:
+                logger.debug("Could not eagerly create session dirs: %s", e)
 
         self.bridge.update_status(state="Working")
         self.tool_registry.disabled_tools = set(self.disabled_tools)

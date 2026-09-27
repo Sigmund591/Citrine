@@ -63,7 +63,12 @@ export default function App() {
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
           if (data && data.turns) {
-            dispatch({ type: 'LOAD_SESSION', sessionId: initialSessionId, turns: data.turns })
+            dispatch({
+              type: 'LOAD_SESSION',
+              sessionId: initialSessionId,
+              turns: data.turns,
+              isBusy: data.isBusy,
+            })
           }
         })
         .catch((err) => console.error('[Citrine] Failed to load initial session:', err))
@@ -98,7 +103,12 @@ export default function App() {
       const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/history`)
       if (res.ok) {
         const data = await res.json()
-        dispatch({ type: 'LOAD_SESSION', sessionId, turns: data.turns || [] })
+        dispatch({
+          type: 'LOAD_SESSION',
+          sessionId,
+          turns: data.turns || [],
+          isBusy: data.isBusy,
+        })
       }
     } catch (err) {
       console.error('[Citrine] Failed to load session history:', err)
@@ -189,8 +199,12 @@ export default function App() {
       // Optimistically add the user message to the timeline
       dispatch({ type: 'USER_MESSAGE', content })
       send({ type: 'user_message', content })
+
+      // Immediately refresh sidebar so the new session with its title appears at once
+      refreshSidebar()
+      setTimeout(refreshSidebar, 350)
     },
-    [send, currentSessionId, state.sessionId],
+    [send, currentSessionId, state.sessionId, refreshSidebar],
   )
 
   const handleAbort = useCallback(() => {
@@ -238,8 +252,10 @@ export default function App() {
       }
       dispatch({ type: 'USER_MESSAGE', content: step })
       send({ type: 'user_message', content: step })
+      refreshSidebar()
+      setTimeout(refreshSidebar, 350)
     },
-    [send, currentSessionId, state.sessionId],
+    [send, currentSessionId, state.sessionId, refreshSidebar],
   )
 
   const handleSelectModel = useCallback(

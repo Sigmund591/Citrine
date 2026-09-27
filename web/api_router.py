@@ -71,10 +71,12 @@ async def api_list_sessions():
 
 @router.get("/api/sessions/{session_id}/history")
 async def api_get_session_history(session_id: str):
-    """Retrieve reconstructed turn history for a past session."""
+    """Retrieve reconstructed turn history for a past or active session."""
     try:
         turns = load_session_history(WORKSPACE_ROOT, session_id)
-        return {"sessionId": session_id, "turns": turns}
+        active = ACTIVE_SESSIONS.get(session_id)
+        is_busy = bool(active and active._active_task and not active._active_task.done())
+        return {"sessionId": session_id, "turns": turns, "isBusy": is_busy}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -88,10 +90,13 @@ async def api_create_session():
 
 @router.delete("/api/sessions/{session_id}")
 async def api_delete_session(session_id: str):
-    """Delete a past session folder from disk."""
+    """Delete a past session from disk and memory."""
     try:
+        active = ACTIVE_SESSIONS.pop(session_id, None)
+        if active:
+            await active.shutdown()
         deleted = delete_session(WORKSPACE_ROOT, session_id)
-        if not deleted:
+        if not deleted and not active:
             raise HTTPException(status_code=404, detail="Session not found")
         return {"success": True, "sessionId": session_id}
     except ValueError as e:

@@ -83,7 +83,8 @@ function updateLastBlock<K extends Block['kind']>(
 
 function handleServerEvent(state: SessionState, event: ServerEvent): SessionState {
   switch (event.type) {
-    case 'session_init':
+    case 'session_init': {
+      const isBusy = event.is_busy ?? state.agentBusy
       return {
         ...state,
         sessionId: event.session_id,
@@ -96,8 +97,10 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
         disabledTools: event.disabled_tools || state.disabledTools,
         disabledSkills: event.disabled_skills || state.disabledSkills,
         connected: true,
-        status: { ...state.status, state: 'Idle' },
+        agentBusy: isBusy,
+        status: isBusy ? { ...state.status, state: 'Working' } : { ...state.status, state: 'Idle' },
       }
+    }
 
     case 'model_changed':
       return {
@@ -493,13 +496,16 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
       }
     }
 
-    case 'LOAD_SESSION':
+    case 'LOAD_SESSION': {
+      const isBusy = action.isBusy ?? (action.turns.length > 0 && !action.turns[action.turns.length - 1].response)
       return {
         ...state,
         sessionId: action.sessionId,
         turns: action.turns,
-        agentBusy: false,
+        agentBusy: isBusy,
+        status: isBusy ? { ...state.status, state: 'Working' } : state.status,
       }
+    }
 
     case 'CLEAR_TIMELINE':
       return {

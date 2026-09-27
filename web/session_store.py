@@ -69,26 +69,76 @@ def clear_session_title_cache() -> None:
 
 def list_sessions(workspace_root: Path) -> list[dict]:
     """List all available sessions with metadata, sorted newest first."""
-    sessions_dir = workspace_root / ".citrine" / "sessions"
-    if not sessions_dir.exists():
-        return []
+    from web.state import ACTIVE_SESSIONS
 
-    result = []
-    session_dirs = sorted(
-        [d for d in sessions_dir.iterdir() if d.is_dir()],
-        key=lambda x: x.name,
-        reverse=True,
-    )
+    sessions_dir = (workspace_root / ".citrine" / "sessions").resolve()
+    session_dirs = []
+    if sessions_dir.exists():
+        session_dirs = sorted(
+            [d for d in sessions_dir.iterdir() if d.is_dir()],
+            key=lambda x: x.name,
+            reverse=True,
+        )
+
+    seen_ids: set[str] = set()
+    result: list[dict] = []
+
+    # First, collect any active sessions in memory that have user prompt events and belong to this workspace
+    for s_id, active in list(ACTIVE_SESSIONS.items()):
+        active_dir = getattr(active, "session_dir", None)
+        if active_dir is not None:
+            try:
+                if not Path(active_dir).resolve().is_relative_to(sessions_dir):
+                    continue
+            except (ValueError, AttributeError):
+                continue
+        elif not sessions_dir.exists():
+            continue
+
+        if active.session_log and active.session_log.events:
+            has_user_prompt = any(
+                ev.kind == "user" and ev.content and not ev.content.strip().startswith("<system_notice>")
+                for ev in active.session_log.events
+            )
+            if has_user_prompt:
+                seen_ids.add(s_id)
+                if s_id not in _SESSION_TITLE_CACHE or _SESSION_TITLE_CACHE[s_id] == s_id:
+                    for ev in active.session_log.events:
+                        if ev.kind == "user" and ev.content and not ev.content.strip().startswith("<system_notice>"):
+                            prompt_text = " ".join(ev.content.strip().split())
+                            if prompt_text and prompt_text.lower() != "chat":
+                                _SESSION_TITLE_CACHE[s_id] = prompt_text[:60] + ("…" if len(prompt_text) > 60 else "")
+                                break
+                title = _SESSION_TITLE_CACHE.get(s_id, s_id)
+                created_at = s_id
+                try:
+                    dt = datetime.strptime(s_id, "%Y%m%d_%H%M%S")
+                    created_at = dt.isoformat()
+                except ValueError:
+                    pass
+                is_busy = bool(active._active_task and not active._active_task.done())
+                result.append({
+                    "id": s_id,
+                    "title": title,
+                    "relative_time": _relative_time(s_id),
+                    "turn_count": max(1, active.turn_count),
+                    "created_at": created_at,
+                    "is_busy": is_busy,
+                })
 
     for s in session_dirs:
+        s_id = s.name
+        if s_id in seen_ids:
+            continue
+        seen_ids.add(s_id)
         turns_dir = s / "turns"
         turn_count = 0
-        if s.name in _SESSION_TITLE_CACHE:
-            title = _SESSION_TITLE_CACHE[s.name]
+        if s_id in _SESSION_TITLE_CACHE:
+            title = _SESSION_TITLE_CACHE[s_id]
             if turns_dir.exists():
                 turn_count = sum(1 for e in turns_dir.iterdir() if e.name.startswith("turn_"))
         else:
-            title = s.name
+            title = s_id
             if turns_dir.exists():
                 turns = sorted(list(turns_dir.glob("turn_*")))
                 turn_count = len(turns)
@@ -105,13 +155,13 @@ def list_sessions(workspace_root: Path) -> list[dict]:
                                         if prompt_text and prompt_text.lower() != "chat":
                                             title = prompt_text[:60] + ("…" if len(prompt_text) > 60 else "")
                                             break
-                                if title != s.name:
+                                if title != s_id:
                                     break
                             except Exception:
                                 pass
 
                     # 2. Fallback: parse turn.md User Goal if chat_history didn't yield a title
-                    if title == s.name:
+                    if title == s_id:
                         for t in turns:
                             first_turn_md = t / "turn.md"
                             if first_turn_md.exists():
@@ -126,24 +176,28 @@ def list_sessions(workspace_root: Path) -> list[dict]:
                                 except Exception:
                                     pass
 
-            if title != s.name:
-                _SESSION_TITLE_CACHE[s.name] = title
+            if title != s_id:
+                _SESSION_TITLE_CACHE[s_id] = title
 
-        created_at = s.name
+        created_at = s_id
         try:
-            dt = datetime.strptime(s.name, "%Y%m%d_%H%M%S")
+            dt = datetime.strptime(s_id, "%Y%m%d_%H%M%S")
             created_at = dt.isoformat()
         except ValueError:
             pass
 
+        active = ACTIVE_SESSIONS.get(s_id)
+        is_busy = bool(active and active._active_task and not active._active_task.done())
         result.append({
-            "id": s.name,
+            "id": s_id,
             "title": title,
-            "relative_time": _relative_time(s.name),
+            "relative_time": _relative_time(s_id),
             "turn_count": turn_count,
             "created_at": created_at,
+            "is_busy": is_busy,
         })
 
+    result.sort(key=lambda x: x["id"], reverse=True)
     return result
 
 
@@ -187,7 +241,7 @@ def load_session_log(workspace_root: Path, session_id: str) -> SessionLog | None
 
 
 def load_session_history(workspace_root: Path, session_id: str) -> list[dict]:
-    """Load and reconstruct turns for a session from disk.
+    """Load and reconstruct turns for a session from memory or disk.
 
     Returns a list of reconstructed turn view-models (same as WebSession uses).
     """
@@ -195,6 +249,20 @@ def load_session_history(workspace_root: Path, session_id: str) -> list[dict]:
         raise ValueError("Invalid session ID format")
 
     sessions_dir = (workspace_root / ".citrine" / "sessions").resolve()
+    from web.state import ACTIVE_SESSIONS
+    active = ACTIVE_SESSIONS.get(session_id)
+    if active and active.session_log and active.session_log.events:
+        active_dir = getattr(active, "session_dir", None)
+        belongs_to_ws = True
+        if active_dir is not None:
+            try:
+                belongs_to_ws = Path(active_dir).resolve().is_relative_to(sessions_dir)
+            except (ValueError, AttributeError):
+                belongs_to_ws = False
+        if belongs_to_ws:
+            from web.reconstruction import reconstruct_turns_from_events
+            return reconstruct_turns_from_events(active.session_log.events)
+
     session_dir = (sessions_dir / session_id).resolve()
 
     if not session_dir.is_relative_to(sessions_dir) or not session_dir.exists():

@@ -2,9 +2,12 @@
 # tests/web/test_server_sessions.py
 # Purpose: Verify session listing, history reconstruction, deletion, and command endpoints.
 
+import asyncio
 import json
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import cast
+from unittest.mock import MagicMock, patch
 
 import pytest
 from starlette.testclient import TestClient
@@ -612,6 +615,42 @@ class TestSessionFilesystem:
         assert session_id not in _SESSION_TITLE_CACHE
         clear_session_title_cache()
 
+    def test_list_sessions_immediate_active_session(self, tmp_path: Path):
+        """Active session in memory appears immediately in list_sessions with prompt title before disk writes."""
+        from web.session_store import clear_session_title_cache
+        from web.state import ACTIVE_SESSIONS
+
+        clear_session_title_cache()
+        s_id = "20260926_immediate_test"
+        mock_active = MagicMock()
+        mock_active.session_id = s_id
+        mock_active.session_dir = (tmp_path / ".citrine" / "sessions" / s_id)
+        mock_active.turn_count = 1
+        mock_active._active_task = MagicMock()
+        mock_active._active_task.done.return_value = False
+
+        from src.agents.session_log import SessionLog
+        log = SessionLog()
+        log.append("user", "Build a neural network from scratch in C", "2026-09-26 12:00:00", 1)
+        mock_active.session_log = log
+
+        try:
+            ACTIVE_SESSIONS[s_id] = mock_active
+
+            sessions = list_sessions(tmp_path)
+            assert len(sessions) == 1
+            assert sessions[0]["id"] == s_id
+            assert sessions[0]["title"] == "Build a neural network from scratch in C"
+            assert sessions[0]["is_busy"] is True
+
+            history = load_session_history(tmp_path, s_id)
+            assert len(history) == 1
+            assert history[0]["userMessage"] == "Build a neural network from scratch in C"
+            assert history[0]["workGroup"]["finalized"] is False
+        finally:
+            ACTIVE_SESSIONS.pop(s_id, None)
+            clear_session_title_cache()
+
 
 class TestRestEndpoints:
     def test_get_commands(self, client: TestClient):
@@ -691,6 +730,91 @@ class TestRestEndpoints:
             init_msg = ws.receive_json()
             assert init_msg["type"] == "session_init"
             assert init_msg["session_id"] == custom_id
+
+    @pytest.mark.asyncio
+    async def test_websocket_persists_active_task_across_disconnect(self):
+        """Disconnecting a WebSocket does not cancel an active agent task; reconnecting reuses it."""
+        from starlette.websockets import WebSocket, WebSocketDisconnect
+
+        from web.state import ACTIVE_SESSIONS
+        from web.ws_handler import websocket_endpoint
+
+        session_id = "test_ws_persistence"
+        turn_event = asyncio.Event()
+
+        async def controlled_turn(*args, **kwargs):
+            await turn_event.wait()
+
+        class MockWebSocket:
+            def __init__(self):
+                self.headers = {"origin": "http://localhost:8000"}
+                self.incoming: asyncio.Queue[dict | None] = asyncio.Queue()
+                self.outgoing: asyncio.Queue[dict] = asyncio.Queue()
+
+            async def accept(self):
+                pass
+
+            async def send_json(self, data):
+                await self.outgoing.put(data)
+
+            async def receive_json(self):
+                item = await self.incoming.get()
+                if item is None:
+                    raise WebSocketDisconnect(code=1000)
+                return item
+
+            def disconnect(self):
+                self.incoming.put_nowait(None)
+
+        with (
+            patch("web.session.checkpoint_mgr.create_checkpoint", return_value="dummy_sha"),
+            patch("src.agents.agent_loop.ReActAgent.execute_turn", side_effect=controlled_turn),
+        ):
+            # 1. Connect and start a turn
+            ws1 = MockWebSocket()
+            task1 = asyncio.create_task(websocket_endpoint(cast(WebSocket, ws1), session_id=session_id))
+            init_msg = await ws1.outgoing.get()
+            assert init_msg["type"] == "session_init"
+            assert init_msg["session_id"] == session_id
+
+            await ws1.incoming.put({"type": "user_message", "content": "long task"})
+            status_msg = await ws1.outgoing.get()
+            assert status_msg.get("type") == "status"
+            assert status_msg.get("state") == "Working"
+
+            # 2. Client disconnects (went Home). Active session must persist in ACTIVE_SESSIONS!
+            ws1.disconnect()
+            await task1
+            assert session_id in ACTIVE_SESSIONS
+            active_session = ACTIVE_SESSIONS[session_id]
+            assert active_session.is_busy is True
+
+            # 3. Client reconnects to the session
+            ws2 = MockWebSocket()
+            task2 = asyncio.create_task(websocket_endpoint(cast(WebSocket, ws2), session_id=session_id))
+            reconnect_init = await ws2.outgoing.get()
+            assert reconnect_init["type"] == "session_init"
+            assert reconnect_init["session_id"] == session_id
+            assert reconnect_init.get("is_busy") is True
+
+            reconnect_status = await ws2.outgoing.get()
+            assert reconnect_status.get("type") == "status"
+            assert reconnect_status.get("state") == "Working"
+
+            # 4. Turn finishes in background
+            turn_event.set()
+            received = []
+            for _ in range(10):
+                msg = await ws2.outgoing.get()
+                received.append(msg.get("type"))
+                if msg.get("type") == "turn_complete":
+                    break
+            assert "turn_complete" in received
+
+            # 5. Client disconnects after turn completion
+            ws2.disconnect()
+            await task2
+            assert session_id not in ACTIVE_SESSIONS
 
 
 class TestMemoryAndSystemInfoDirect:

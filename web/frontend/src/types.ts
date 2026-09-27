@@ -15,6 +15,7 @@ export interface SessionItemInfo {
   relative_time: string
   turn_count: number
   created_at: string
+  is_busy?: boolean
 }
 
 export interface MemoryMetrics {
@@ -62,6 +63,7 @@ export type ServerEvent =
       skills?: string[]
       disabled_tools?: string[]
       disabled_skills?: string[]
+      is_busy?: boolean
     }
   | { type: 'model_changed'; model: string; backend?: string }
   | { type: 'capabilities_updated'; disabled_tools: string[]; disabled_skills: string[] }
@@ -234,7 +236,7 @@ export type SessionAction =
   | { type: 'DISCONNECTED' }
   | { type: 'USER_MESSAGE'; content: string }
   | { type: 'SERVER_EVENT'; event: ServerEvent }
-  | { type: 'LOAD_SESSION'; sessionId: string; turns: Turn[] }
+  | { type: 'LOAD_SESSION'; sessionId: string; turns: Turn[]; isBusy?: boolean }
   | { type: 'CLEAR_TIMELINE' }
   | { type: 'SET_COMMANDS'; commands: SlashCommandDef[] }
   | { type: 'SET_MODE'; mode: 'agent' | 'chat' | 'plan' }

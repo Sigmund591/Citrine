@@ -53,10 +53,11 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
     await ws.accept()
     logger.info("WebSocket connected (session_id=%s)", session_id or "<new>")
 
-    session = WebSession(session_id=session_id or None)
-    drainer: asyncio.Task | None = None
-
-    try:
+    if session_id and session_id in ACTIVE_SESSIONS:
+        session = ACTIVE_SESSIONS[session_id]
+        logger.info("WebSocket reconnected to existing active session: %s", session_id)
+    else:
+        session = WebSession(session_id=session_id or None)
         try:
             await session.initialize()
             ACTIVE_SESSIONS[session.session_id] = session
@@ -71,8 +72,13 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
                 pass
             return
 
+    sub_queue = session.bridge.subscribe()
+    drainer: asyncio.Task | None = None
+
+    try:
         # Send the session ID, command list, memory state, and capability states back
         info = get_system_info(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
+        is_busy = bool(session._active_task and not session._active_task.done())
         await ws.send_json({
             "type": "session_init",
             "session_id": session.session_id,
@@ -91,30 +97,24 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
             "skills": info.get("skills", []),
             "disabled_tools": sorted(session.disabled_tools),
             "disabled_skills": sorted(session.disabled_skills),
+            "is_busy": is_busy,
         })
+        if is_busy:
+            await ws.send_json({"type": "status", "state": "Working"})
 
         # Two concurrent tasks:
         # 1. _reader: reads JSON messages from the browser
         # 2. _drainer: forwards bridge events to the browser
         async def drain_events():
-            """Continuously drain the bridge queue and send events to the client."""
+            """Continuously drain the bridge subscriber queue and send events to the client."""
             while True:
                 try:
-                    event = await session.bridge.drain()
+                    event = await sub_queue.get()
                     await ws.send_json(event)
-                except asyncio.CancelledError:
-                    # Flush remaining events before exit
-                    while True:
-                        remaining = session.bridge.drain_nowait()
-                        if remaining is None:
-                            break
-                        try:
-                            await ws.send_json(remaining)
-                        except Exception:
-                            break
-                    raise
                 except (WebSocketDisconnect, ClientDisconnected, ConnectionClosed, InvalidState):
                     raise
+                except asyncio.CancelledError:
+                    break
                 except Exception as e:
                     logger.error("Error draining event: %s", e)
                     break
@@ -139,7 +139,6 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
                     session.bridge.warn("Agent is already running a turn.")
                     continue
 
-                # Run the agent turn as a task so we can cancel it on abort and receive concurrent messages
                 async def _run_agent_turn(msg: str) -> None:
                     try:
                         await session.submit_message(msg)
@@ -149,6 +148,9 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
                         logger.error("Agent turn failed: %s", e, exc_info=True)
                     finally:
                         session._active_task = None
+                        if not session.bridge._subscribers:
+                            ACTIVE_SESSIONS.pop(session.session_id, None)
+                            logger.info("Active task finished with no subscribers; popped session %s", session.session_id)
 
                 session._active_task = asyncio.create_task(_run_agent_turn(content))
 
@@ -227,12 +229,17 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
     except Exception as e:
         logger.error("WebSocket error: %s", e, exc_info=True)
     finally:
-        ACTIVE_SESSIONS.pop(session.session_id, None)
         if drainer is not None:
             drainer.cancel()
             try:
                 await drainer
             except asyncio.CancelledError:
                 pass
-        await session.shutdown()
-        logger.info("Session %s cleaned up", session.session_id)
+        if sub_queue is not None:
+            session.bridge.unsubscribe(sub_queue)
+
+        if not session.is_busy and not session.bridge._subscribers:
+            ACTIVE_SESSIONS.pop(session.session_id, None)
+            logger.info("Session %s idle with no subscribers; popped from ACTIVE_SESSIONS", session.session_id)
+        else:
+            logger.info("WebSocket detached from session %s (session retained in memory, is_busy=%s)", session.session_id, session.is_busy)

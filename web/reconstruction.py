@@ -98,14 +98,20 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict[str, Any]]:
                     tc_id = tc.get("id", "")
                     if tc_id:
                         tool_args[tc_id] = args if isinstance(args, dict) else {}
-                    turn["workGroup"]["blocks"].append({
+                    tool_block: dict[str, Any] = {
                         "kind": "tool",
                         "toolCallId": tc_id,
                         "name": name,
-                        "target": str(target),
+                        "target": target,
                         "stdout": "",
-                        "status": "success",
-                    })
+                        "status": "running",
+                    }
+                    if name in ("write_file", "multi_edit", "run_bash_command", "run_python_snippet"):
+                        tool_block["approval"] = {
+                            "arguments": tool_args.get(tc_id, {}),
+                            "decision": "pending",
+                        }
+                    turn["workGroup"]["blocks"].append(tool_block)
 
             if content.strip() and not has_final_answer:
                 if not tool_calls:
@@ -225,5 +231,9 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict[str, Any]]:
                 "text": clean_text,
                 "level": level,
             })
+
+    for turn in turns.values():
+        if turn.get("response") is None:
+            turn["workGroup"]["finalized"] = False
 
     return list(turns.values())
