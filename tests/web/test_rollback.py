@@ -19,6 +19,7 @@ def client():
 
 def test_websession_rollback_turn(tmp_path: Path):
     session = WebSession(session_id="test_roll_01")
+    queue = session.bridge.subscribe()
     session.turn_count = 3
 
     # Populate session log with turns 1, 2, 3
@@ -42,7 +43,8 @@ def test_websession_rollback_turn(tmp_path: Path):
     assert all(e.turn == 1 for e in session.session_log.events)
 
     # Verify bridge event was emitted
-    event = session.bridge.drain_nowait()
+    event = queue.get_nowait()
+    session.bridge.unsubscribe(queue)
     assert event is not None
     assert event["type"] == "turn_rollback"
     assert event["target_turn"] == 2

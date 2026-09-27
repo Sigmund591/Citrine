@@ -51,7 +51,7 @@ export interface ToolExecutionLog {
   timestamp?: string
 }
 
-export type ServerEvent =
+export type ServerEvent = ({ seq?: number } & (
   | {
       type: 'session_init'
       session_id: string
@@ -64,7 +64,15 @@ export type ServerEvent =
       disabled_tools?: string[]
       disabled_skills?: string[]
       is_busy?: boolean
+      seq?: number
+      turns?: Turn[]
+      status?: StatusState
+      tool_budget?: ToolBudgetState
+      skill?: string
     }
+  | { type: 'user_message'; turn_number: number; content: string }
+  | { type: 'approval_resolved'; tool_call_id: string; decision: 'approved' | 'rejected' }
+  | { type: 'session_closing' }
   | { type: 'model_changed'; model: string; backend?: string }
   | { type: 'capabilities_updated'; disabled_tools: string[]; disabled_skills: string[] }
   | { type: 'block_start'; title: string; kind: string; style: string }
@@ -100,6 +108,7 @@ export type ServerEvent =
       turns?: Turn[]
       reverted_files?: string[]
     }
+))
 
 // ── Client → Server Messages ────────────────────────────────────────────
 
@@ -138,7 +147,8 @@ export interface AgentBlock {
 
 export interface ToolApprovalInfo {
   arguments: Record<string, unknown>
-  decision: 'pending' | 'approved' | 'rejected'
+  // Legacy canonical history proves execution, not whether approval was granted.
+  decision: 'pending' | 'approved' | 'rejected' | 'unknown'
   diff?: string
 }
 
@@ -200,6 +210,7 @@ export interface ToolBudgetState {
 
 export interface SessionState {
   sessionId: string | null
+  lastEventSeq: number
   model: string
   backend?: string
   turns: Turn[]

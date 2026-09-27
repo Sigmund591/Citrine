@@ -7,10 +7,13 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
+import os
 import re
 import shutil
+import tempfile
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -62,6 +65,77 @@ _SESSION_TITLE_CACHE: dict[str, str] = {}
 def clear_session_title_cache() -> None:
     """Clear the in-memory cache of session titles."""
     _SESSION_TITLE_CACHE.clear()
+
+
+# ── Derived presentation cache (never an LLM history source) ──────────────────
+
+
+def _presentation_path(workspace_root: Path, session_id: str) -> Path:
+    if not re.fullmatch(r"[a-zA-Z0-9_\-]+", session_id):
+        raise ValueError("Invalid session ID format")
+    sessions = (workspace_root / ".citrine" / "sessions").resolve()
+    directory = (sessions / session_id).resolve()
+    if not directory.is_relative_to(sessions):
+        raise ValueError("Path traversal attempt detected")
+    return directory / "presentation.json"
+
+
+def _history_digest(session_log: SessionLog) -> str:
+    canonical = json.dumps(session_log.to_disk(), sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def save_presentation_snapshot(
+    workspace_root: Path, session_id: str, session_log: SessionLog, snapshot: dict,
+) -> None:
+    """Atomically replace the derived view, without creating deleted sessions.
+
+    A history fingerprint prevents stale views overriding externally edited or
+    rolled-back canonical history. No presentation data enters SessionLog.
+    """
+    path = _presentation_path(workspace_root, session_id)
+    payload = {"version": 1, "history_digest": _history_digest(session_log), "snapshot": snapshot}
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
+            temporary = Path(stream.name)
+            json.dump(payload, stream, ensure_ascii=False)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+def load_presentation_snapshot(
+    workspace_root: Path, session_id: str, session_log: SessionLog,
+) -> dict | None:
+    """Return a matching cache, or fall back to canonical reconstruction."""
+    path = _presentation_path(workspace_root, session_id)
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        if payload["version"] != 1 or payload["history_digest"] != _history_digest(session_log):
+            return None
+        snapshot = payload["snapshot"]
+        if (not isinstance(snapshot["seq"], int) or snapshot["seq"] < 0
+                or not isinstance(snapshot["turns"], list)
+                or not isinstance(snapshot["skill"], str)):
+            return None
+        for key in ("state", "tps", "ctxPct"):
+            snapshot["status"][key]
+        for key in ("used", "total"):
+            snapshot["tool_budget"][key]
+        for turn in snapshot["turns"]:
+            turn["turnNumber"], turn["userMessage"], turn["response"]
+            if not isinstance(turn["workGroup"]["blocks"], list):
+                return None
+        return snapshot
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, KeyError, TypeError):
+        logger.warning("Ignoring invalid presentation cache for %s", session_id)
+        return None
 
 
 # ── Disk-level session queries ─────────────────────────────────────────────────
@@ -251,7 +325,7 @@ def load_session_history(workspace_root: Path, session_id: str) -> list[dict]:
     sessions_dir = (workspace_root / ".citrine" / "sessions").resolve()
     from web.state import ACTIVE_SESSIONS
     active = ACTIVE_SESSIONS.get(session_id)
-    if active and active.session_log and active.session_log.events:
+    if active and active.session_log is not None:
         active_dir = getattr(active, "session_dir", None)
         belongs_to_ws = True
         if active_dir is not None:
@@ -261,39 +335,18 @@ def load_session_history(workspace_root: Path, session_id: str) -> list[dict]:
                 belongs_to_ws = False
         if belongs_to_ws:
             from web.reconstruction import reconstruct_turns_from_events
+            if active.bridge._seeded or active.bridge._seq:
+                return active.bridge.snapshot()["turns"]
             return reconstruct_turns_from_events(active.session_log.events)
 
-    session_dir = (sessions_dir / session_id).resolve()
+    session_log = load_session_log(workspace_root, session_id) or SessionLog()
+    snapshot = load_presentation_snapshot(workspace_root, session_id, session_log)
+    if snapshot is not None:
+        return snapshot["turns"]
 
-    if not session_dir.is_relative_to(sessions_dir) or not session_dir.exists():
-        return []
+    from web.reconstruction import reconstruct_turns_from_events
 
-    turns_dir = session_dir / "turns"
-    if not turns_dir.exists():
-        return []
-
-    turns = sorted(turns_dir.glob("turn_*"))
-    if not turns:
-        return []
-
-    history_file = None
-    for turn_dir in reversed(turns):
-        candidate = turn_dir / "chat_history.json"
-        if candidate.exists():
-            history_file = candidate
-            break
-
-    if not history_file:
-        return []
-
-    try:
-        session_log = SessionLog.from_disk(history_file)
-        from web.reconstruction import reconstruct_turns_from_events
-
-        return reconstruct_turns_from_events(session_log.events)
-    except Exception as e:
-        logger.error("Failed to load session history for %s: %s", session_id, e)
-        return []
+    return reconstruct_turns_from_events(session_log.events)
 
 
 def delete_session(workspace_root: Path, session_id: str) -> bool:
@@ -334,6 +387,11 @@ def rollback_session(
     Returns a standardised result dict with keys:
       success, target_turn, turns, reverted_files
     """
+    # Capture the matching view before canonical rollback invalidates its hash.
+    prior_log = active_session.session_log if active_session else load_session_log(workspace_root, session_id)
+    prior_snapshot = (load_presentation_snapshot(workspace_root, session_id, prior_log)
+                      if prior_log is not None else None)
+
     # 1. Revert workspace files via git checkpoint manager
     reverted_files = checkpoint_mgr.rollback_to_checkpoint(
         workspace_root, session_id, target_turn
@@ -406,6 +464,12 @@ def rollback_session(
             new_turns = _reconstruct_turns(session_log)
         else:
             new_turns = []
+        if prior_snapshot is not None:
+            prior_snapshot["turns"] = [t for t in prior_snapshot["turns"] if t["turnNumber"] < target_turn]
+            prior_snapshot["seq"] += 1
+            prior_snapshot["status"]["state"] = "Idle"
+            save_presentation_snapshot(workspace_root, session_id, session_log or SessionLog(), prior_snapshot)
+            new_turns = prior_snapshot["turns"]
 
     return {
         "success": True,

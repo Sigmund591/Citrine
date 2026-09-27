@@ -3,11 +3,11 @@
 # Purpose: Reconstructs high-level Web UI turns from raw SessionLog/TurnEvent streams.
 #
 
-import json
 import re
 from typing import Any
 
 from src.agents.tool_target import resolve_target
+from src.kernel.tool_parser import sanitize_json_arguments, unwrap_tool_call
 
 
 def reconstruct_turns_from_events(events: list[Any]) -> list[dict[str, Any]]:
@@ -78,13 +78,10 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict[str, Any]]:
 
             tool_calls = event.get("tool_calls", []) or []
             has_final_answer = False
-            for tc in tool_calls:
+            for tc in sanitize_json_arguments(tool_calls):
                 fn = tc.get("function", {})
-                name = fn.get("name", "")
-                args_str = fn.get("arguments", "{}")
-                try:
-                    args = json.loads(args_str) if isinstance(args_str, str) else args_str
-                except (json.JSONDecodeError, TypeError, ValueError):
+                name, args = unwrap_tool_call(fn.get("name", ""), tc["_parsed_arguments"])
+                if not isinstance(args, dict):
                     args = {}
                 if name == "final_answer":
                     has_final_answer = True
@@ -106,11 +103,8 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict[str, Any]]:
                         "stdout": "",
                         "status": "running",
                     }
-                    if name in ("write_file", "multi_edit", "run_bash_command", "run_python_snippet"):
-                        tool_block["approval"] = {
-                            "arguments": tool_args.get(tc_id, {}),
-                            "decision": "pending",
-                        }
+                    # A recorded call is not evidence of an approval request.
+                    # Only the live ToolApprovalGate supplies pending payloads.
                     turn["workGroup"]["blocks"].append(tool_block)
 
             if content.strip() and not has_final_answer:
@@ -147,19 +141,17 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict[str, Any]]:
                     if b.get("kind") == "tool" and b.get("toolCallId") == tc_id:
                         b["stdout"] = content
                         stripped_content = content.strip()
-                        is_err = (
-                            stripped_content.startswith((
-                                "[TOOL ERROR]",
-                                "[ERROR]",
-                                "[SYSTEM NOTICE] <error>",
-                            ))
-                            or "[TOOL SKIPPED]" in content
-                        )
+                        is_err = stripped_content.startswith((
+                            "[TOOL ERROR]",
+                            "[ERROR]",
+                            "[SYSTEM NOTICE] <error>",
+                            "[TOOL SKIPPED]",
+                        ))
                         b["status"] = "error" if is_err else "success"
 
                         tool_name = b.get("name") or t_name
                         if tool_name in ("write_file", "multi_edit", "run_bash_command", "run_python_snippet"):
-                            is_rejected = "[TOOL SKIPPED]" in content
+                            is_rejected = stripped_content.startswith("[TOOL SKIPPED]")
                             diff = None
                             diff_match = re.search(r"```diff\n([\s\S]*?)\n```", content)
                             if diff_match:
@@ -175,10 +167,12 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict[str, Any]]:
                                 )
                                 diff = "".join(f"+{line}\n" for line in file_body.splitlines())
 
+                            # Execution does not prove approval: file gating can
+                            # be disabled. Preserve the diff without inventing a decision.
                             b["approval"] = {
                                 "arguments": tool_args.pop(tc_id, {}),
-                                "decision": "rejected" if is_rejected else "approved",
-                                "diff": diff,
+                                "decision": "rejected" if is_rejected else "unknown",
+                                **({"diff": diff} if diff is not None else {}),
                             }
                         else:
                             tool_args.pop(tc_id, None)
@@ -186,14 +180,12 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict[str, Any]]:
                         break
                 if not matched and t_name:
                     stripped_content = content.strip()
-                    is_err = (
-                        stripped_content.startswith((
-                            "[TOOL ERROR]",
-                            "[ERROR]",
-                            "[SYSTEM NOTICE] <error>",
-                        ))
-                        or "[TOOL SKIPPED]" in content
-                    )
+                    is_err = stripped_content.startswith((
+                        "[TOOL ERROR]",
+                        "[ERROR]",
+                        "[SYSTEM NOTICE] <error>",
+                        "[TOOL SKIPPED]",
+                    ))
                     tool_block: dict[str, Any] = {
                         "kind": "tool",
                         "toolCallId": tc_id,
@@ -203,15 +195,15 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict[str, Any]]:
                         "status": "error" if is_err else "success",
                     }
                     if t_name in ("write_file", "multi_edit", "run_bash_command", "run_python_snippet"):
-                        is_rejected = "[TOOL SKIPPED]" in content
+                        is_rejected = stripped_content.startswith("[TOOL SKIPPED]")
                         diff = None
                         diff_match = re.search(r"```diff\n([\s\S]*?)\n```", content)
                         if diff_match:
                             diff = diff_match.group(1)
                         tool_block["approval"] = {
                             "arguments": tool_args.pop(tc_id, {}),
-                            "decision": "rejected" if is_rejected else "approved",
-                            "diff": diff,
+                            "decision": "rejected" if is_rejected else "unknown",
+                            **({"diff": diff} if diff is not None else {}),
                         }
                     turn["workGroup"]["blocks"].append(tool_block)
 
@@ -237,3 +229,124 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict[str, Any]]:
             turn["workGroup"]["finalized"] = False
 
     return list(turns.values())
+
+
+class PresentationSnapshot:
+    """Session-local, compact projection of UI events, never a persistence log.
+
+    One block per rendered block (not per chunk). Only initialization reads the
+    canonical SessionLog. Snapshot capture and projection run synchronously on
+    the same event loop as bridge publication.
+    """
+
+    def __init__(self) -> None:
+        self.turns: list[dict[str, Any]] = []
+        self.status = {"state": "Idle", "tps": 0, "ctxPct": 0}
+        self.tool_budget = {"used": 0, "total": 15}
+        self.skill = "—"
+
+    def _turn(self) -> dict[str, Any]:
+        if not self.turns:
+            self.turns.append(self.empty_turn(1))
+        return self.turns[-1]
+
+    @staticmethod
+    def empty_turn(number: int, content: str = "") -> dict[str, Any]:
+        return {"turnNumber": number, "userMessage": content,
+                "workGroup": {"blocks": [], "finalized": False}, "response": None}
+
+    def apply(self, event: dict[str, Any]) -> None:
+        kind = event["type"]
+        if kind == "clear_timeline":
+            self.turns = []
+        elif kind == "turn_rollback":
+            # Retain live stdout for surviving turns; reconstructed turns are a
+            # fallback only for callers that populated SessionLog directly.
+            surviving = {t["turnNumber"]: t for t in self.turns if t["turnNumber"] < event["target_turn"]}
+            self.turns = [surviving.get(t["turnNumber"], t) for t in event.get("turns", list(surviving.values()))]
+            event["turns"] = self.turns
+        elif kind in ("user_message", "turn_start"):
+            number = event["turn_number"]
+            turn = next((t for t in self.turns if t["turnNumber"] == number), None)
+            if turn is None and number:
+                turn = self.empty_turn(number)
+                self.turns.append(turn)
+            if kind == "user_message" and turn is not None:
+                turn["userMessage"] = event["content"]
+        elif kind == "block_start":
+            block = {"kind": "thinking" if event["kind"] == "thinking" else "agent",
+                     "title": event["title"], "content": "", "finalized": False}
+            if block["kind"] == "agent":
+                block["style"] = event["style"]
+            self._turn()["workGroup"]["blocks"].append(block)
+        elif kind in ("chunk", "block_end"):
+            blocks = self.turns[-1]["workGroup"]["blocks"] if self.turns else []
+            if blocks and blocks[-1]["kind"] in ("agent", "thinking"):
+                block = blocks[-1]
+                if kind == "chunk":
+                    block["content"] += event["text"]
+                elif not block["content"].strip():
+                    blocks.pop()
+                else:
+                    block["finalized"] = True
+        elif kind in ("tool_start", "approval_request"):
+            blocks = self._turn()["workGroup"]["blocks"]
+            tool = next((b for b in blocks if b["kind"] == "tool" and b["toolCallId"] == event["tool_call_id"]), None)
+            if tool is None:
+                tool = {"kind": "tool", "toolCallId": event["tool_call_id"],
+                        "name": event["name"], "target": event["target"], "stdout": "", "status": "running"}
+                blocks.append(tool)
+            tool["name"] = event["name"]
+            tool["target"] = event["target"] or tool["target"]
+            if kind == "approval_request":
+                tool["approval"] = {"arguments": event["arguments"], "decision": "pending"}
+                if "diff" in event:
+                    tool["approval"]["diff"] = event["diff"]
+        elif kind in ("tool_stdout", "tool_end", "approval_resolved"):
+            blocks = self.turns[-1]["workGroup"]["blocks"] if self.turns else []
+            tools = [b for b in blocks if b["kind"] == "tool"]
+            matches = [b for b in tools if event.get("tool_call_id") and b["toolCallId"] == event["tool_call_id"]]
+            if not matches and kind == "tool_end":
+                matches = [b for b in reversed(tools) if b["name"] == event["name"] and b["status"] == "running"][:1]
+            for tool in matches:
+                if kind == "tool_stdout":
+                    tool["stdout"] += event["text"]
+                elif kind == "tool_end":
+                    tool["status"] = "success" if event["status"] == "success" else "error"
+                elif tool.get("approval"):
+                    tool["approval"]["decision"] = event["decision"]
+        elif kind == "turn_response" and self.turns:
+            turn = self.turns[-1]
+            turn["workGroup"]["blocks"] = [b for b in turn["workGroup"]["blocks"] if
+                b["kind"] != "agent" or (b["content"].strip() != event["content"].strip() and "final_answer" not in b["content"].strip())]
+            turn["workGroup"]["finalized"] = True
+            turn["response"] = {"content": event["content"], "title": event["title"], "nextSteps": event.get("next_steps", [])}
+        elif kind in ("work_group_end", "turn_complete"):
+            if kind == "turn_complete":
+                self.status["state"] = "Idle"
+            if self.turns:
+                turn = self.turns[-1]
+                turn["workGroup"]["finalized"] = True
+                if kind == "turn_complete":
+                    for block in turn["workGroup"]["blocks"]:
+                        if block["kind"] in ("thinking", "agent"):
+                            block["finalized"] = True
+                        elif block["kind"] == "tool":
+                            if block["status"] == "running":
+                                block["status"] = "error"
+                            if block.get("approval", {}).get("decision") == "pending":
+                                block["approval"]["decision"] = "rejected"
+        elif kind in ("notice", "error"):
+            self._turn()["workGroup"]["blocks"].append({"kind": "notice", "text": event["text"], "level": event.get("level", "error")})
+        elif kind == "directory_tree":
+            self._turn()["workGroup"]["blocks"].append({"kind": kind, "path": event["path"], "content": event["content"]})
+        elif kind == "status":
+            for source, target in (("state", "state"), ("tps", "tps"), ("ctx_pct", "ctxPct")):
+                if source in event:
+                    self.status[target] = event[source]
+        elif kind == "telemetry" and isinstance(event["telemetry"].get("tps"), (float, int)):
+            self.status["tps"] = event["telemetry"]["tps"]
+        elif kind == "tool_budget":
+            self.tool_budget = {"used": event["used"], "total": event["total"]}
+        elif kind == "set_turn" and event.get("skill"):
+            self.skill = event["skill"]

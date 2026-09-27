@@ -14,7 +14,12 @@ from web.session import WebSession
 
 @pytest.fixture
 def client():
-    return TestClient(app)
+    from web.state import ACTIVE_SESSIONS
+
+    with patch("web.state.SERVER_CLOSING", False), patch("web.server._prewarm_tts"):
+        with TestClient(app) as client:
+            yield client
+        assert not ACTIVE_SESSIONS
 
 
 @pytest.mark.asyncio
@@ -22,6 +27,7 @@ async def test_web_session_abort_active_task_emits_single_warning(tmp_path):
     """Empirically verify that aborting an in-flight turn produces exactly one warning notice,
     followed by status Idle and turn_complete, with zero duplicate notices."""
     session = WebSession(session_id="test_abort_single")
+    queue = session.bridge.subscribe()
     session.agent = AsyncMock()
 
     # Simulate an agent turn that waits until cancelled
@@ -48,11 +54,9 @@ async def test_web_session_abort_active_task_emits_single_warning(tmp_path):
 
     # Collect all emitted bridge events
     events = []
-    while True:
-        ev = session.bridge.drain_nowait()
-        if ev is None:
-            break
-        events.append(ev)
+    while not queue.empty():
+        events.append(queue.get_nowait())
+    session.bridge.unsubscribe(queue)
 
     # Filter notices
     notices = [e for e in events if e.get("type") == "notice"]
@@ -74,10 +78,11 @@ async def test_web_session_abort_active_task_emits_single_warning(tmp_path):
 async def test_web_session_abort_idle_is_noop():
     """Verify that calling abort() when no task is active does not push spurious events."""
     session = WebSession(session_id="test_abort_idle")
+    queue = session.bridge.subscribe()
     session.abort()
 
-    event = session.bridge.drain_nowait()
-    assert event is None
+    assert queue.empty()
+    session.bridge.unsubscribe(queue)
 
 
 def test_websocket_abort_mid_turn(client):

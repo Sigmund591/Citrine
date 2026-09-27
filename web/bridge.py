@@ -1,12 +1,15 @@
 # Citrine v0.5.0
 # web/bridge.py
-# Purpose: WebSocket UI Bridge — implements AgentUIBridge by pushing JSON
-#          events into an asyncio.Queue for the WebSocket endpoint to drain.
+# Purpose: Session-local presentation projection and sequenced socket fan-out.
+# Does NOT own: canonical persisted history, approval policy, session retention.
 #
 
 import asyncio
 import logging
+from copy import deepcopy
 from typing import List, Optional
+
+from web.reconstruction import PresentationSnapshot, reconstruct_turns_from_events
 
 logger = logging.getLogger("citrine.web.bridge")
 
@@ -15,9 +18,9 @@ logger = logging.getLogger("citrine.web.bridge")
 class WebUIBridge:
     """Implements the AgentUIBridge protocol for a WebSocket-based frontend.
 
-    Every semantic call from the agent layer is translated into a JSON-
-    serialisable dict and placed onto an asyncio.Queue.  The WebSocket
-    handler drains this queue and forwards each event to the browser.
+    Every semantic call updates the compact derived presentation and is sent
+    to current socket subscribers. Detached sessions retain no event backlog.
+    Approval policy and actual request payloads come from ToolApprovalGate.
 
     Thread-safety: the agent's ``run_loop`` executes in an asyncio task
     (not a separate OS thread like Textual's ``@work(thread=True)``), so
@@ -25,11 +28,47 @@ class WebUIBridge:
     """
 
     def __init__(self) -> None:
-        self._queue: asyncio.Queue[dict] = asyncio.Queue()
         self._subscribers: set[asyncio.Queue[dict]] = set()
         self._prev_status: str = "Idle"
         self._pending_approvals: dict[str, asyncio.Event] = {}
         self._approval_decisions: dict[str, str] = {}
+        self._presentation = PresentationSnapshot()
+        self._seq = 0
+        self._seeded = False
+
+    def seed(self, events: list, snapshot: dict | None = None) -> None:
+        """Restore a validated derived snapshot, or project legacy history once."""
+        if self._seeded or self._seq:
+            raise RuntimeError("Presentation already initialized")
+        if snapshot is None:
+            self._presentation.turns = reconstruct_turns_from_events(events)
+        else:
+            snapshot = deepcopy(snapshot)
+            self._presentation.turns = snapshot["turns"]
+            self._presentation.status = snapshot["status"]
+            self._presentation.tool_budget = snapshot["tool_budget"]
+            self._presentation.skill = snapshot["skill"]
+            self._seq = snapshot["seq"]
+        self._seeded = True
+
+    def snapshot(self) -> dict:
+        """An isolated presentation value, not a replay queue or SessionLog."""
+        return deepcopy({
+            "seq": self._seq,
+            "turns": self._presentation.turns,
+            "status": self._presentation.status,
+            "tool_budget": self._presentation.tool_budget,
+            "skill": self._presentation.skill,
+        })
+
+    def subscribe_with_snapshot(self) -> tuple[asyncio.Queue[dict], dict]:
+        """No await: subscription and capture share one event-loop boundary.
+
+        Every event subsequently queued has seq > snapshot.seq. No event
+        history is buffered when there are no subscribers.
+        """
+        snapshot = self.snapshot()
+        return self.subscribe(), snapshot
 
     def subscribe(self) -> asyncio.Queue[dict]:
         """Subscribe a new WebSocket connection to receive events in real-time."""
@@ -44,22 +83,13 @@ class WebUIBridge:
     # ── Internal helpers ─────────────────────────────────────────────────
 
     def _put(self, event: dict) -> None:
-        """Non-blocking enqueue to main queue and all active subscribers.
-        Safe from both sync and async callers because put_nowait never blocks."""
-        self._queue.put_nowait(event)
-        for q in list(self._subscribers):
-            q.put_nowait(event)
-
-    async def drain(self) -> dict:
-        """Block until the next event is available (called by server.py)."""
-        return await self._queue.get()
-
-    def drain_nowait(self) -> dict | None:
-        """Return the next event or None (non-blocking)."""
-        try:
-            return self._queue.get_nowait()
-        except asyncio.QueueEmpty:
-            return None
+        """Project then publish synchronously; only sockets own event queues."""
+        event = deepcopy(event)
+        self._presentation.apply(event)
+        self._seq += 1
+        event["seq"] = self._seq
+        for q in tuple(self._subscribers):
+            q.put_nowait(deepcopy(event))
 
     # ── Notifications ────────────────────────────────────────────────────
 
@@ -226,13 +256,15 @@ class WebUIBridge:
             await event.wait()
             return self._approval_decisions.get(tool_call_id, "reject")
         finally:
+            if not event.is_set():
+                self.resolve_approval(tool_call_id, "reject")
             self._pending_approvals.pop(tool_call_id, None)
             self._approval_decisions.pop(tool_call_id, None)
 
     def resolve_approval(self, tool_call_id: str, decision: str = "reject") -> bool:
         """Resolve a pending approval request with 'approve' or 'reject'."""
         event = self._pending_approvals.get(tool_call_id)
-        if not event:
+        if not event or event.is_set():
             logger.warning(
                 "Attempted to resolve approval for non-pending tool_call_id: %s",
                 tool_call_id,
@@ -245,4 +277,8 @@ class WebUIBridge:
 
         self._approval_decisions[tool_call_id] = norm_decision
         event.set()
+        self._put({
+            "type": "approval_resolved", "tool_call_id": tool_call_id,
+            "decision": "approved" if norm_decision == "approve" else "rejected",
+        })
         return True

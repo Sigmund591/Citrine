@@ -10,61 +10,85 @@ import pytest
 from web.bridge import WebUIBridge
 
 
+class SubscribedBridge(WebUIBridge):
+    """Test-owned subscriber; production deliberately has no drain API."""
+
+    def __init__(self):
+        super().__init__()
+        self.events = self.subscribe()
+        self.last_seq = 0
+
+    def checked_event(self, event):
+        assert event["seq"] == self.last_seq + 1
+        self.last_seq = event.pop("seq")
+        return event
+
+    def drain_nowait(self):
+        if self.events.empty():
+            return None
+        return self.checked_event(self.events.get_nowait())
+
+    async def drain(self):
+        return self.checked_event(await self.events.get())
+
+
 @pytest.fixture
 def bridge():
-    return WebUIBridge()
+    bridge = SubscribedBridge()
+    yield bridge
+    bridge.unsubscribe(bridge.events)
 
 
 class TestNotifications:
-    def test_info(self, bridge: WebUIBridge):
+    def test_info(self, bridge: SubscribedBridge):
         bridge.info("hello")
         event = bridge.drain_nowait()
         assert event == {"type": "notice", "text": "hello", "level": "info"}
 
-    def test_warn(self, bridge: WebUIBridge):
+    def test_warn(self, bridge: SubscribedBridge):
         bridge.warn("careful")
         event = bridge.drain_nowait()
         assert event == {"type": "notice", "text": "careful", "level": "warning"}
 
-    def test_error(self, bridge: WebUIBridge):
+    def test_error(self, bridge: SubscribedBridge):
         bridge.error("oops")
         event = bridge.drain_nowait()
         assert event == {"type": "notice", "text": "oops", "level": "error"}
 
 
 class TestStatusUpdates:
-    def test_update_status_state(self, bridge: WebUIBridge):
+    def test_update_status_state(self, bridge: SubscribedBridge):
         bridge.update_status(state="Thinking")
         event = bridge.drain_nowait()
         assert event is not None
         assert event["type"] == "status"
         assert event["state"] == "Thinking"
 
-    def test_update_status_tps(self, bridge: WebUIBridge):
+    def test_update_status_tps(self, bridge: SubscribedBridge):
         bridge.update_status(tps=42.678)
         event = bridge.drain_nowait()
         assert event is not None
         assert event["type"] == "status"
         assert event["tps"] == 42.7
 
-    def test_set_turn(self, bridge: WebUIBridge):
+    def test_set_turn(self, bridge: SubscribedBridge):
         bridge.set_turn("turn_001", "code-review")
         event = bridge.drain_nowait()
         assert event == {"type": "set_turn", "turn_id": "turn_001", "skill": "code-review"}
 
-    def test_update_tool_budget(self, bridge: WebUIBridge):
+    def test_update_tool_budget(self, bridge: SubscribedBridge):
         bridge.update_tool_budget(5, 15)
         event = bridge.drain_nowait()
         assert event == {"type": "tool_budget", "used": 5, "total": 15}
 
 
 class TestTurnLifecycle:
-    def test_prepare_turn(self, bridge: WebUIBridge):
+    def test_prepare_turn(self, bridge: SubscribedBridge):
         bridge.prepare_turn(turn_number=3)
         event = bridge.drain_nowait()
         assert event == {"type": "turn_start", "turn_number": 3}
 
-    def test_present_turn_response(self, bridge: WebUIBridge):
+    def test_present_turn_response(self, bridge: SubscribedBridge):
         bridge.present_turn_response("Here's the answer.", title="model-x", next_steps=["Do X", "Do Y"])
         event = bridge.drain_nowait()
         assert event is not None
@@ -73,7 +97,7 @@ class TestTurnLifecycle:
         assert event["title"] == "model-x"
         assert event["next_steps"] == ["Do X", "Do Y"]
 
-    def test_present_turn_response_defaults(self, bridge: WebUIBridge):
+    def test_present_turn_response_defaults(self, bridge: SubscribedBridge):
         bridge.present_turn_response("Answer")
         event = bridge.drain_nowait()
         assert event is not None
@@ -82,7 +106,7 @@ class TestTurnLifecycle:
 
 
 class TestToolTerminals:
-    def test_create_streaming_terminal(self, bridge: WebUIBridge):
+    def test_create_streaming_terminal(self, bridge: SubscribedBridge):
         bridge.create_streaming_terminal("call_abc", "read_file", "src/main.py")
         event = bridge.drain_nowait()
         assert event == {
@@ -92,7 +116,7 @@ class TestToolTerminals:
             "target": "src/main.py",
         }
 
-    def test_stream_to_terminal(self, bridge: WebUIBridge):
+    def test_stream_to_terminal(self, bridge: SubscribedBridge):
         bridge.stream_to_terminal("call_abc", "file contents here")
         event = bridge.drain_nowait()
         assert event == {
@@ -101,7 +125,7 @@ class TestToolTerminals:
             "text": "file contents here",
         }
 
-    def test_print_tool_call(self, bridge: WebUIBridge):
+    def test_print_tool_call(self, bridge: SubscribedBridge):
         bridge.print_tool_call("read_file", "src/main.py", "success", "call_abc")
         event = bridge.drain_nowait()
         assert event == {
@@ -114,29 +138,29 @@ class TestToolTerminals:
 
 
 class TestStreamingPanels:
-    def test_stream_begin(self, bridge: WebUIBridge):
+    def test_stream_begin(self, bridge: SubscribedBridge):
         bridge.stream_begin("Thinking", kind="thinking", style="dim")
         event = bridge.drain_nowait()
         assert event == {"type": "block_start", "title": "Thinking", "kind": "thinking", "style": "dim"}
 
-    def test_stream_chunk(self, bridge: WebUIBridge):
+    def test_stream_chunk(self, bridge: SubscribedBridge):
         bridge.stream_chunk("Hello ")
         event = bridge.drain_nowait()
         assert event == {"type": "chunk", "text": "Hello "}
 
-    def test_stream_finalize(self, bridge: WebUIBridge):
+    def test_stream_finalize(self, bridge: SubscribedBridge):
         bridge.stream_finalize()
         event = bridge.drain_nowait()
         assert event == {"type": "block_end"}
 
 
 class TestMiscellaneous:
-    def test_end_work_group(self, bridge: WebUIBridge):
+    def test_end_work_group(self, bridge: SubscribedBridge):
         bridge.end_work_group()
         event = bridge.drain_nowait()
         assert event == {"type": "work_group_end"}
 
-    def test_print_directory_tree(self, bridge: WebUIBridge):
+    def test_print_directory_tree(self, bridge: SubscribedBridge):
         bridge.print_directory_tree("/home/user/project", "src/\n  main.py\n  utils.py")
         event = bridge.drain_nowait()
         assert event is not None
@@ -144,19 +168,19 @@ class TestMiscellaneous:
         assert event["path"] == "/home/user/project"
         assert "main.py" in event["content"]
 
-    def test_print_simple_telemetry(self, bridge: WebUIBridge):
+    def test_print_simple_telemetry(self, bridge: SubscribedBridge):
         bridge.print_simple_telemetry({"tps": 12.5, "duration": 3.2})
         event = bridge.drain_nowait()
         assert event is not None
         assert event["type"] == "telemetry"
         assert event["telemetry"]["tps"] == 12.5
 
-    def test_queue_empty_returns_none(self, bridge: WebUIBridge):
+    def test_queue_empty_returns_none(self, bridge: SubscribedBridge):
         assert bridge.drain_nowait() is None
 
 
 class TestStatusContextManager:
-    def test_status_pushes_and_pops(self, bridge: WebUIBridge):
+    def test_status_pushes_and_pops(self, bridge: SubscribedBridge):
         bridge.update_status(state="Idle")
         bridge.drain_nowait()  # consume the Idle event
 
@@ -172,7 +196,7 @@ class TestStatusContextManager:
 
 class TestAsyncDrain:
     @pytest.mark.asyncio
-    async def test_drain_blocks_until_event(self, bridge: WebUIBridge):
+    async def test_drain_blocks_until_event(self, bridge: SubscribedBridge):
         async def _put_later():
             await asyncio.sleep(0.05)
             bridge.info("delayed")
@@ -184,7 +208,7 @@ class TestAsyncDrain:
 
 
 class TestApprovalGate:
-    def test_request_tool_approval_event(self, bridge: WebUIBridge):
+    def test_request_tool_approval_event(self, bridge: SubscribedBridge):
         bridge.request_tool_approval(
             "call_123", "run_bash_command", "ls -la", {"command": "ls -la"}
         )
@@ -197,7 +221,7 @@ class TestApprovalGate:
             "arguments": {"command": "ls -la"},
         }
 
-    def test_request_tool_approval_event_with_diff(self, bridge: WebUIBridge):
+    def test_request_tool_approval_event_with_diff(self, bridge: SubscribedBridge):
         fake_diff = "--- a/test.py\n+++ b/test.py\n@@ -1 +1 @@\n-old\n+new"
         bridge.request_tool_approval(
             "call_diff_1", "multi_edit", "test.py", {"path": "test.py"}, diff=fake_diff
@@ -213,7 +237,7 @@ class TestApprovalGate:
         }
 
     @pytest.mark.asyncio
-    async def test_wait_and_resolve_approval_approve(self, bridge: WebUIBridge):
+    async def test_wait_and_resolve_approval_approve(self, bridge: SubscribedBridge):
         bridge.request_tool_approval("call_123", "run_bash_command", "ls", {})
         
         async def _resolve_later():
@@ -225,7 +249,7 @@ class TestApprovalGate:
         assert decision == "approve"
 
     @pytest.mark.asyncio
-    async def test_wait_and_resolve_approval_reject(self, bridge: WebUIBridge):
+    async def test_wait_and_resolve_approval_reject(self, bridge: SubscribedBridge):
         bridge.request_tool_approval("call_456", "run_bash_command", "rm -rf", {})
 
         async def _resolve_later():
@@ -237,6 +261,6 @@ class TestApprovalGate:
         assert decision == "reject"
 
     @pytest.mark.asyncio
-    async def test_wait_for_approval_unknown_id(self, bridge: WebUIBridge):
+    async def test_wait_for_approval_unknown_id(self, bridge: SubscribedBridge):
         decision = await bridge.wait_for_approval("unknown_id")
         assert decision == "reject"

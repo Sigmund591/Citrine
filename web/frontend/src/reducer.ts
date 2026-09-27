@@ -6,6 +6,7 @@ import type { SessionState, SessionAction, ServerEvent, Turn, Block } from './ty
 
 export const initialState: SessionState = {
   sessionId: null,
+  lastEventSeq: -1,
   model: 'Citrine',
   backend: 'ollama',
   turns: [],
@@ -84,10 +85,17 @@ function updateLastBlock<K extends Block['kind']>(
 function handleServerEvent(state: SessionState, event: ServerEvent): SessionState {
   switch (event.type) {
     case 'session_init': {
-      const isBusy = event.is_busy ?? state.agentBusy
+      const isBusy = event.is_busy ?? false
       return {
         ...state,
         sessionId: event.session_id,
+        turns: event.turns ?? [],
+        lastEventSeq: event.seq ?? -1,
+        toolBudget: event.tool_budget ?? initialState.toolBudget,
+        skill: event.skill ?? initialState.skill,
+        recentTools: (event.turns ?? []).flatMap(t => t.workGroup.blocks.flatMap(b =>
+          b.kind === 'tool' ? [{ name: b.name, target: b.target, status: b.status }] : [],
+        )).reverse().slice(0, 15),
         model: event.model,
         backend: event.backend || state.backend || 'ollama',
         commands: event.commands || state.commands,
@@ -98,9 +106,32 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
         disabledSkills: event.disabled_skills || state.disabledSkills,
         connected: true,
         agentBusy: isBusy,
-        status: isBusy ? { ...state.status, state: 'Working' } : { ...state.status, state: 'Idle' },
+        status: event.status ?? { ...initialState.status, state: isBusy ? 'Working' : 'Idle' },
       }
     }
+
+    case 'user_message': {
+      const existing = state.turns.some(t => t.turnNumber === event.turn_number)
+      return {
+        ...state,
+        agentBusy: true,
+        turns: existing
+          ? state.turns.map(t => t.turnNumber === event.turn_number ? { ...t, userMessage: event.content } : t)
+          : [...state.turns, createEmptyTurn(event.turn_number, event.content)],
+      }
+    }
+
+    case 'approval_resolved':
+      return updateCurrentTurn(state, turn => ({
+        ...turn,
+        workGroup: { ...turn.workGroup, blocks: turn.workGroup.blocks.map(b =>
+          b.kind === 'tool' && b.toolCallId === event.tool_call_id && b.approval
+            ? { ...b, approval: { ...b.approval, decision: event.decision } } : b,
+        ) },
+      }))
+
+    case 'session_closing':
+      return { ...state, connected: false, agentBusy: false, status: { ...state.status, state: 'Disconnected' } }
 
     case 'model_changed':
       return {
@@ -321,7 +352,8 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
             b.kind === 'tool' && b.toolCallId === event.tool_call_id
               ? {
                   ...b,
-                  target: b.target || event.target,
+                  name: event.name,
+                  target: event.target || b.target,
                   approval: {
                     arguments: event.arguments,
                     decision: 'pending' as const,
@@ -487,7 +519,7 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
       }
 
     case 'USER_MESSAGE': {
-      const turnNumber = state.turns.length + 1
+      const turnNumber = Math.max(0, ...state.turns.map(t => t.turnNumber)) + 1
       const newTurn = createEmptyTurn(turnNumber, action.content)
       return {
         ...state,
@@ -613,8 +645,12 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
         return { ...turn, workGroup: { ...turn.workGroup, blocks } }
       })
 
-    case 'SERVER_EVENT':
-      return handleServerEvent(state, action.event)
+    case 'SERVER_EVENT': {
+      const event = action.event
+      if (event.type !== 'session_init' && event.seq !== undefined && event.seq <= state.lastEventSeq) return state
+      const next = handleServerEvent(state, event)
+      return event.seq !== undefined ? { ...next, lastEventSeq: event.seq } : next
+    }
 
     default:
       return state

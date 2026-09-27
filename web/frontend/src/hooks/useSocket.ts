@@ -70,44 +70,50 @@ export function useSocket({ sessionId, dispatch, onSessionInit }: UseSocketOptio
       console.log('[Citrine] WebSocket connected (session: %s)', targetSession || '<new>')
     }
 
+    let initialized = false
+    let lastSeq = -1
+    let closing = false
+    const isCurrent = () => wsRef.current === ws && (
+      sessionIdRef.current === targetSession ||
+      (initialized && sessionIdRef.current === connectedSessionIdRef.current)
+    )
+
     ws.onmessage = (evt) => {
-      if (wsRef.current !== ws) return
+      if (!isCurrent()) return
       try {
         const event: ServerEvent = JSON.parse(evt.data)
 
-        // session_init is special — we use it to confirm the connection
         if (event.type === 'session_init') {
+          if (initialized || (targetSession && event.session_id !== targetSession)) return
+          initialized = true
+          lastSeq = event.seq ?? -1
           connectedSessionIdRef.current = event.session_id
-          if (onSessionInit) {
-            onSessionInit(event.session_id)
+          // Remember the assigned ID even before React commits the callback.
+          sessionIdRef.current = event.session_id
+          onSessionInit?.(event.session_id)
+        } else {
+          if (!initialized && event.type !== 'error' && event.type !== 'session_closing') return
+          if (event.seq !== undefined) {
+            if (event.seq <= lastSeq) return
+            lastSeq = event.seq
           }
-          dispatch({
-            type: 'CONNECTED',
-            sessionId: event.session_id,
-            model: event.model,
-            commands: event.commands,
-            memory: event.memory,
-            tools: event.tools,
-            skills: event.skills,
-            disabledTools: event.disabled_tools,
-            disabledSkills: event.disabled_skills,
-          })
         }
-
+        if (event.type === 'session_closing') closing = true
         dispatch({ type: 'SERVER_EVENT', event })
       } catch (err) {
         console.error('[Citrine] Failed to parse event:', err)
       }
     }
 
-    ws.onclose = () => {
-      if (wsRef.current !== ws) return
+    ws.onclose = (event) => {
+      if (!isCurrent()) return
       console.log('[Citrine] WebSocket disconnected')
       dispatch({ type: 'DISCONNECTED' })
       wsRef.current = null
       connectedSessionIdRef.current = null
 
-      // Auto-reconnect after 3 seconds
+      // Closing/deleted sessions are fenced by the server; never recreate them.
+      if (closing || event.code === 1008) return
       reconnectTimerRef.current = setTimeout(() => {
         connect()
       }, 3000)

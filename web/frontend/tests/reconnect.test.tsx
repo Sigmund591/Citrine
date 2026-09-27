@@ -1,0 +1,125 @@
+import { execFileSync } from 'node:child_process'
+import { resolve } from 'node:path'
+import { act, renderHook } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { initialState, sessionReducer } from '../src/reducer'
+import { useSocket } from '../src/hooks/useSocket'
+import type { ServerEvent, SessionAction, Turn } from '../src/types'
+
+const turn: Turn = {
+  turnNumber: 4, userMessage: 'server prompt',
+  workGroup: { finalized: false, blocks: [{ kind: 'thinking', title: 'Thinking', content: 'partial', finalized: false }] },
+  response: null,
+}
+const init = { type: 'session_init', session_id: 'a', model: 'model', turns: [turn], seq: 10, is_busy: true } as ServerEvent
+const reduce = (state = initialState, event: ServerEvent) => sessionReducer(state, { type: 'SERVER_EVENT', event })
+
+it('hydrates authoritative turns and ignores duplicate / old sequence numbers', () => {
+  const optimistic = sessionReducer(initialState, { type: 'USER_MESSAGE', content: 'stale' })
+  const hydrated = reduce(optimistic, init)
+  expect(hydrated.turns).toEqual([turn])
+  const chunk = { type: 'chunk', text: ' suffix', seq: 11 } as ServerEvent
+  const next = reduce(hydrated, chunk)
+  expect(reduce(next, chunk)).toBe(next)
+  expect(reduce(next, { ...chunk, seq: 9 } as ServerEvent)).toBe(next)
+  expect(reduce(next, { ...init, session_id: 'b', seq: 0, turns: [] } as ServerEvent).turns).toEqual([])
+})
+
+it('acknowledges optimistic messages without duplicates and supports other tabs', () => {
+  let state = reduce(initialState, { ...init, turns: [], seq: 0 } as ServerEvent)
+  state = sessionReducer(state, { type: 'USER_MESSAGE', content: 'hello' })
+  state = reduce(state, { type: 'user_message', turn_number: 1, content: 'hello', seq: 1 } as ServerEvent)
+  expect(state.turns).toHaveLength(1)
+  expect(state.turns[0].userMessage).toBe('hello')
+  state = reduce(state, { type: 'user_message', turn_number: 2, content: 'other tab', seq: 2 } as ServerEvent)
+  expect(state.turns).toHaveLength(2)
+  expect(state.turns[1].userMessage).toBe('other tab')
+})
+
+it('matches the backend projection for live replay and reconnect hydration', () => {
+  const root = resolve(process.cwd(), '../..')
+  const fixture = JSON.parse(execFileSync(resolve(root, '.venv/bin/python'), ['-m', 'tests.web.test_reconnect_snapshot'], { cwd: root, encoding: 'utf8' }))
+  let live = initialState
+  for (const event of fixture.events) live = reduce(live, event)
+  expect(live.turns).toEqual(fixture.snapshot.turns)
+  let reconnected = reduce(initialState, { ...init, ...fixture.partial } as ServerEvent)
+  for (const event of fixture.events.filter((e: { seq: number }) => e.seq > fixture.partial.seq)) reconnected = reduce(reconnected, event)
+  expect(reconnected.turns).toEqual(live.turns)
+  expect(reconnected.toolBudget).toEqual(live.toolBudget)
+  expect(reconnected.status).toEqual(live.status)
+  expect(reconnected.skill).toEqual(live.skill)
+})
+
+class FakeSocket {
+  static OPEN = 1
+  static CONNECTING = 0
+  static instances: FakeSocket[] = []
+  readyState = 1
+  onopen: (() => void) | null = null
+  onmessage: ((e: { data: string }) => void) | null = null
+  onclose: ((e?: { code: number }) => void) | null = null
+  onerror: (() => void) | null = null
+  close = vi.fn(() => { this.readyState = 3 })
+  send = vi.fn()
+  constructor(public url: string) { FakeSocket.instances.push(this) }
+  emit(event: ServerEvent) { this.onmessage?.({ data: JSON.stringify(event) }) }
+}
+
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); FakeSocket.instances = [] })
+
+describe('socket generation boundary', () => {
+  it('rejects old socket callbacks, mismatched handshakes, and duplicate events', () => {
+    vi.stubGlobal('WebSocket', FakeSocket)
+    const dispatch = vi.fn<(action: SessionAction) => void>()
+    const onSessionInit = vi.fn()
+    const { rerender, unmount } = renderHook(({ id }) => useSocket({ sessionId: id, dispatch, onSessionInit }), { initialProps: { id: 'a' } })
+    const old = FakeSocket.instances.at(-1)!
+    const stale = old.onmessage!
+    rerender({ id: 'b' })
+    const current = FakeSocket.instances.at(-1)!
+    act(() => stale({ data: JSON.stringify(init) }))
+    act(() => current.emit(init))
+    expect(dispatch).not.toHaveBeenCalled()
+    act(() => current.emit({ ...init, session_id: 'b' } as ServerEvent))
+    expect(dispatch).toHaveBeenCalledTimes(1)
+    const event = { type: 'chunk', text: 'one', seq: 11 } as ServerEvent
+    act(() => { current.emit(event); current.emit(event) })
+    expect(dispatch).toHaveBeenCalledTimes(2)
+    expect(onSessionInit).toHaveBeenCalledExactlyOnceWith('b')
+    unmount()
+  })
+
+  it('reconnects the same session using a fresh snapshot sequence boundary', () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('WebSocket', FakeSocket)
+    const dispatch = vi.fn<(action: SessionAction) => void>()
+    const { unmount } = renderHook(() => useSocket({ sessionId: 'a', dispatch }))
+    const first = FakeSocket.instances.at(-1)!
+    act(() => first.emit(init))
+    act(() => first.onclose?.({ code: 1006 }))
+    act(() => vi.advanceTimersByTime(3000))
+    const second = FakeSocket.instances.at(-1)!
+    expect(second).not.toBe(first)
+    act(() => second.emit({ ...init, seq: 2, is_busy: false } as ServerEvent))
+    act(() => second.emit({ type: 'notice', text: 'fresh', level: 'info', seq: 3 }))
+    const events = dispatch.mock.calls.map(([action]) => action)
+    expect(events.at(-1)).toEqual({ type: 'SERVER_EVENT', event: { type: 'notice', text: 'fresh', level: 'info', seq: 3 } })
+    let state = initialState
+    for (const action of events) state = sessionReducer(state, action)
+    expect(state.agentBusy).toBe(false)
+    expect(state.lastEventSeq).toBe(3)
+    unmount()
+  })
+
+  it('does not auto-reconnect a closing or deleted session', () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('WebSocket', FakeSocket)
+    const dispatch = vi.fn()
+    const { unmount } = renderHook(() => useSocket({ sessionId: 'a', dispatch }))
+    const socket = FakeSocket.instances.at(-1)!
+    act(() => socket.onclose?.({ code: 1008 }))
+    act(() => vi.advanceTimersByTime(4000))
+    expect(FakeSocket.instances).toHaveLength(1)
+    unmount()
+  })
+})
