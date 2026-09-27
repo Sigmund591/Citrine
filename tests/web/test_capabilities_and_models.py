@@ -378,6 +378,7 @@ def test_rest_websocket_defaults_target_and_close_lifecycle(client, monkeypatch)
 
             # DELETE awaits actual shutdown; the socket must receive its close fence.
             assert client.delete(f"/api/sessions/{first_id}").status_code == 200
+            assert first.receive_json()["type"] == "session_closing"
             assert a.is_closing
             assert first_id not in state.ACTIVE_SESSIONS
             assert registry.disabled_tools == {"write_file"}

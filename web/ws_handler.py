@@ -243,10 +243,13 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
         ]
         done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
         for task in done:
-            task.result()
+            if not task.cancelled():
+                task.result()
 
     except (WebSocketDisconnect, ClientDisconnected, ConnectionClosed, InvalidState):
         logger.info("WebSocket disconnected (session=%s)", session.session_id)
+    except asyncio.CancelledError:
+        logger.info("WebSocket connection cancelled (session=%s)", session.session_id)
     except Exception as e:
         logger.error("WebSocket error: %s", e, exc_info=True)
     finally:
