@@ -21,19 +21,41 @@ export function useAutoScroll(dependency: unknown) {
     userScrolledUpRef.current = !isAtBottom
   }, [])
 
-  // Scroll to bottom when new content arrives (throttled)
+  // Scroll to bottom when new content arrives (throttled with trailing execution)
   useEffect(() => {
     if (userScrolledUpRef.current) return
 
-    const now = Date.now()
-    if (now - lastScrollRef.current < 100) return // 100ms throttle
-    lastScrollRef.current = now
+    const scrollToBottom = () => {
+      const container = containerRef.current
+      if (container && !userScrolledUpRef.current) {
+        container.scrollTop = container.scrollHeight
+      }
+      sentinelRef.current?.scrollIntoView({ behavior: 'instant' })
+    }
 
-    sentinelRef.current?.scrollIntoView({ behavior: 'instant' })
+    const now = Date.now()
+    const elapsed = now - lastScrollRef.current
+
+    if (elapsed >= 80) {
+      lastScrollRef.current = now
+      scrollToBottom()
+    } else {
+      const timer = setTimeout(() => {
+        if (!userScrolledUpRef.current) {
+          lastScrollRef.current = Date.now()
+          scrollToBottom()
+        }
+      }, 80 - elapsed)
+      return () => clearTimeout(timer)
+    }
   }, [dependency])
 
   const jumpToBottom = useCallback(() => {
     userScrolledUpRef.current = false
+    const container = containerRef.current
+    if (container) {
+      container.scrollTop = container.scrollHeight
+    }
     sentinelRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [])
 

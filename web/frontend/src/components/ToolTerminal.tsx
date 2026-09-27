@@ -2,7 +2,7 @@
 // Collapsible tool execution panel using Radix Collapsible.
 // Unifies standard tool execution and Human-in-the-Loop approval gating into a single dynamic card.
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import * as Collapsible from '@radix-ui/react-collapsible'
 import type { ToolApprovalInfo } from '../types'
 import {
@@ -96,6 +96,24 @@ export default function ToolTerminal({
     effectiveDiff ? 'diff' : 'output',
   )
   const [showRejectedDiff, setShowRejectedDiff] = useState(false)
+  const stdoutPreRef = useRef<HTMLPreElement>(null)
+  const userScrolledUpStdoutRef = useRef(false)
+
+  const handleStdoutScroll = useCallback(() => {
+    const el = stdoutPreRef.current
+    if (!el) return
+    const threshold = 35 // px from bottom
+    const isAtBottom = el.scrollHeight - el.scrollTop - el.clientHeight < threshold
+    userScrolledUpStdoutRef.current = !isAtBottom
+  }, [])
+
+  // Auto-scroll terminal results to bottom as stdout streams in or when tab/accordion opens
+  useEffect(() => {
+    if (!open || userScrolledUpStdoutRef.current) return
+    const el = stdoutPreRef.current
+    if (!el) return
+    el.scrollTop = el.scrollHeight
+  }, [stdout, open, activeTab])
 
   // Top-and-bottom truncation check
   const isReadTopBottom = useMemo(() => {
@@ -373,7 +391,11 @@ export default function ToolTerminal({
               {activeTab === 'diff' ? (
                 <DiffViewer diff={effectiveDiff} />
               ) : (
-                <pre className="text-xs font-mono text-dim leading-relaxed whitespace-pre-wrap break-words p-2 max-h-[380px] overflow-y-auto">
+                <pre
+                  ref={stdoutPreRef}
+                  onScroll={handleStdoutScroll}
+                  className="text-xs font-mono text-dim leading-relaxed whitespace-pre-wrap break-words p-2 max-h-[380px] overflow-y-auto"
+                >
                   {stdout || '(no output)'}
                 </pre>
               )}
@@ -381,7 +403,11 @@ export default function ToolTerminal({
           </div>
         ) : (
           <div className={`mx-3 my-1.5 rounded bg-surface border-l-2 ${borderClass} overflow-hidden`}>
-            <pre className="text-xs font-mono text-dim leading-relaxed whitespace-pre-wrap break-words p-3 max-h-[400px] overflow-y-auto">
+            <pre
+              ref={stdoutPreRef}
+              onScroll={handleStdoutScroll}
+              className="text-xs font-mono text-dim leading-relaxed whitespace-pre-wrap break-words p-3 max-h-[400px] overflow-y-auto"
+            >
               {stdout || (isRunning ? '…' : '(no output)')}
             </pre>
           </div>
