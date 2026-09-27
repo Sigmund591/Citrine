@@ -292,13 +292,13 @@ class TestTurnReconstruction:
         assert blocks[0]["name"] == "write_file"
         assert blocks[0]["target"] == "test.py new !"
         assert blocks[0]["status"] == "success"
-        assert blocks[0]["approval"]["decision"] == "approved"
+        assert blocks[0]["approval"]["decision"] == "unknown"
         assert "+print('hi')" in blocks[0]["approval"]["diff"]
 
         # 2. Multi edit with diff
         assert blocks[1]["name"] == "multi_edit"
         assert blocks[1]["status"] == "success"
-        assert blocks[1]["approval"]["decision"] == "approved"
+        assert blocks[1]["approval"]["decision"] == "unknown"
         assert "-print('hi')" in blocks[1]["approval"]["diff"]
         assert "+print('hello')" in blocks[1]["approval"]["diff"]
 
@@ -515,6 +515,37 @@ class TestTurnReconstruction:
         b2 = blocks[1]
         assert b2["status"] == "error"
 
+    @pytest.mark.parametrize("matched", [True, False])
+    @pytest.mark.parametrize("tool_name", ["read_file", "run_bash_command"])
+    @pytest.mark.parametrize("content, skipped", [
+        ('Source code\nmarker = "[TOOL SKIPPED]"\n', False),
+        ('  \n[TOOL SKIPPED] User rejected execution.', True),
+    ])
+    def test_reconstruct_skipped_marker_requires_prefix(self, matched, tool_name, content, skipped):
+        events = []
+        if matched:
+            events.append({
+                "kind": "assistant",
+                "content": "",
+                "turn": 1,
+                "tool_calls": [{
+                    "id": "call_marker",
+                    "function": {"name": tool_name, "arguments": "{}"},
+                }],
+            })
+        events.append({
+            "kind": "tool",
+            "tool_call_id": "call_marker",
+            "name": tool_name,
+            "content": content,
+            "turn": 1,
+        })
+
+        block = reconstruct_turns_from_events(events)[0]["workGroup"]["blocks"][0]
+        assert block["status"] == ("error" if skipped else "success")
+        if tool_name == "run_bash_command":
+            assert block["approval"]["decision"] == ("rejected" if skipped else "unknown")
+
 
 class TestSessionFilesystem:
     def test_list_and_delete_session(self, tmp_path: Path):
@@ -633,6 +664,9 @@ class TestSessionFilesystem:
         log = SessionLog()
         log.append("user", "Build a neural network from scratch in C", "2026-09-26 12:00:00", 1)
         mock_active.session_log = log
+        from web.bridge import WebUIBridge
+        mock_active.bridge = WebUIBridge()
+        mock_active.bridge.seed(log.events)
 
         try:
             ACTIVE_SESSIONS[s_id] = mock_active
@@ -797,9 +831,8 @@ class TestRestEndpoints:
             assert reconnect_init["session_id"] == session_id
             assert reconnect_init.get("is_busy") is True
 
-            reconnect_status = await ws2.outgoing.get()
-            assert reconnect_status.get("type") == "status"
-            assert reconnect_status.get("state") == "Working"
+            assert reconnect_init["status"]["state"] == "Working"
+            assert reconnect_init["turns"][-1]["userMessage"] == "long task"
 
             # 4. Turn finishes in background
             turn_event.set()
@@ -811,10 +844,17 @@ class TestRestEndpoints:
                     break
             assert "turn_complete" in received
 
-            # 5. Client disconnects after turn completion
+            # 5. Completed detached runtimes leave the registry immediately.
             ws2.disconnect()
             await task2
             assert session_id not in ACTIVE_SESSIONS
+            assert active_session.scribe is not None
+            from web.session_store import load_presentation_snapshot
+            snapshot = load_presentation_snapshot(
+                active_session.scribe.session_dir.parent.parent.parent,
+                session_id, active_session.session_log,
+            )
+            assert snapshot == active_session.bridge.snapshot()
 
 
 class TestMemoryAndSystemInfoDirect:

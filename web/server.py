@@ -3,6 +3,8 @@
 # Purpose: FastAPI application orchestrator — mounts routes, security middleware,
 #          and the WebSocket channel bridging the ReActAgent to the browser frontend.
 
+import asyncio
+import logging
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -17,6 +19,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from src.core import config as citrine_config
+from web import state
 from web.api_router import router as api_router
 from web.audio_service import (
     _TTS_CACHE,
@@ -52,8 +55,43 @@ __all__ = [
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    state.SERVER_CLOSING = False
     threading.Thread(target=_prewarm_tts, daemon=True, name="TTS_Prewarm").start()
-    yield
+    try:
+        from src.tools.tool_executor import registry
+        from web.session_store import WORKSPACE_ROOT
+
+        registry.discover_builtin_tools()
+        await registry.initialize(workspace_root=WORKSPACE_ROOT)
+        yield
+    finally:
+        state.SERVER_CLOSING = True
+        sessions = list(ACTIVE_SESSIONS.values())
+        for session in sessions:
+            session.begin_close()
+
+        async def cleanup():
+            from src.tools.tool_executor import registry
+
+            try:
+                results = await asyncio.gather(
+                    *(session.shutdown() for session in sessions),
+                    *list(state.DELETION_TASKS.values()),
+                    return_exceptions=True,
+                )
+                for result in results:
+                    if isinstance(result, BaseException):
+                        logging.getLogger(__name__).error("Web shutdown cleanup failed: %s", result)
+            finally:
+                ACTIVE_SESSIONS.clear()
+                await registry.shutdown()
+
+        task = asyncio.create_task(cleanup())
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            await task
+            raise
 
 
 app = FastAPI(title="Citrine Web UI", version="0.5.0", lifespan=lifespan)

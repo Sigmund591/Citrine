@@ -22,7 +22,7 @@ from src.core.commands import COMMAND_REGISTRY
 from web.security import is_allowed_origin
 from web.session import WebSession
 from web.session_store import CITRINE_INSTALL_DIR, WORKSPACE_ROOT
-from web.state import ACTIVE_SESSIONS
+from web.state import ACTIVE_SESSIONS, session_unavailable
 from web.system_telemetry import get_memory_metrics, get_system_info
 
 logger = logging.getLogger("citrine.web.ws_handler")
@@ -53,29 +53,40 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
     await ws.accept()
     logger.info("WebSocket connected (session_id=%s)", session_id or "<new>")
 
+    if session_unavailable(session_id):
+        await ws.close(code=1008)
+        return
     if session_id and session_id in ACTIVE_SESSIONS:
         session = ACTIVE_SESSIONS[session_id]
         logger.info("WebSocket reconnected to existing active session: %s", session_id)
     else:
         session = WebSession(session_id=session_id or None)
-        try:
-            await session.initialize()
-            ACTIVE_SESSIONS[session.session_id] = session
-        except (WebSocketDisconnect, ClientDisconnected, ConnectionClosed, InvalidState):
-            raise
-        except Exception as e:
-            logger.error("Failed to initialize session: %s", e, exc_info=True)
-            try:
-                await ws.send_json({"type": "error", "text": f"Session init failed: {e}"})
-                await ws.close()
-            except Exception:
-                pass
+        if session_unavailable(session.session_id):
+            await ws.close(code=1008)
             return
+        # Reserve before initialize yields: DELETE must see and await this writer.
+        ACTIVE_SESSIONS[session.session_id] = session
+        session._initialization_task = asyncio.create_task(session.initialize())
 
-    sub_queue = session.bridge.subscribe()
-    drainer: asyncio.Task | None = None
-
+    sub_queue = None
+    tasks: list[asyncio.Task] = []
     try:
+        if session._initialization_task is not None:
+            try:
+                await asyncio.shield(session._initialization_task)
+            except (WebSocketDisconnect, ClientDisconnected, ConnectionClosed, InvalidState):
+                raise
+            except Exception as e:
+                logger.exception("Failed to initialize session")
+                try:
+                    await ws.send_json({"type": "error", "text": f"Session init failed: {e}"})
+                finally:
+                    await ws.close()
+                return
+        if session_unavailable(session.session_id):
+            return
+        sub_queue, snapshot = session.bridge.subscribe_with_snapshot()
+        # No await between capture, busy state, and handshake construction.
         # Send the session ID, command list, memory state, and capability states back
         info = get_system_info(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
         is_busy = bool(session._active_task and not session._active_task.done())
@@ -98,9 +109,8 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
             "disabled_tools": sorted(session.disabled_tools),
             "disabled_skills": sorted(session.disabled_skills),
             "is_busy": is_busy,
+            **snapshot,
         })
-        if is_busy:
-            await ws.send_json({"type": "status", "state": "Working"})
 
         # Two concurrent tasks:
         # 1. _reader: reads JSON messages from the browser
@@ -110,7 +120,8 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
             while True:
                 try:
                     event = await sub_queue.get()
-                    await ws.send_json(event)
+                    if event["seq"] > snapshot["seq"]:
+                        await ws.send_json(event)
                 except (WebSocketDisconnect, ClientDisconnected, ConnectionClosed, InvalidState):
                     raise
                 except asyncio.CancelledError:
@@ -119,127 +130,141 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
                     logger.error("Error draining event: %s", e)
                     break
 
-        drainer = asyncio.create_task(drain_events())
+        async def read_messages():
+            while True:
+                data = await ws.receive_json()
+                if session_unavailable(session.session_id):
+                    return
+                msg_type = data.get("type", "")
 
-        while True:
-            data = await ws.receive_json()
-            msg_type = data.get("type", "")
+                if msg_type == "user_message":
+                    content = data.get("content", "").strip()
+                    if not content:
+                        continue
 
-            if msg_type == "user_message":
-                content = data.get("content", "").strip()
-                if not content:
-                    continue
+                    # Check for slash commands first
+                    if content.startswith("/") and session.handle_command(content):
+                        continue
 
-                # Check for slash commands first
-                if content.startswith("/") and session.handle_command(content):
-                    # Command handled — drain any resulting events
-                    continue
+                    if session.is_busy:
+                        session.bridge.warn("Agent is already running a turn.")
+                        continue
 
-                if session._active_task and not session._active_task.done():
-                    session.bridge.warn("Agent is already running a turn.")
-                    continue
+                    async def _run_agent_turn(msg: str) -> None:
+                        try:
+                            await session.submit_message(msg)
+                        except asyncio.CancelledError:
+                            logger.info("Agent turn cancelled")
+                        except Exception:
+                            logger.exception("Agent turn failed")
 
-                async def _run_agent_turn(msg: str) -> None:
-                    try:
-                        await session.submit_message(msg)
-                    except asyncio.CancelledError:
-                        logger.info("Agent turn cancelled")
-                    except Exception as e:
-                        logger.error("Agent turn failed: %s", e, exc_info=True)
-                    finally:
-                        session._active_task = None
-                        if not session.bridge._subscribers:
-                            ACTIVE_SESSIONS.pop(session.session_id, None)
-                            logger.info("Active task finished with no subscribers; popped session %s", session.session_id)
+                    def turn_finished(task: asyncio.Task) -> None:
+                        if session._active_task is task:
+                            session._active_task = None
+                        session.release_if_idle()
 
-                session._active_task = asyncio.create_task(_run_agent_turn(content))
+                    session._active_task = asyncio.create_task(_run_agent_turn(content))
+                    session._active_task.add_done_callback(turn_finished)
 
-            elif msg_type == "approval_response":
-                tool_call_id = data.get("tool_call_id", "")
-                decision = data.get("decision", "reject")
-                session.bridge.resolve_approval(tool_call_id, decision)
+                elif msg_type == "approval_response":
+                    tool_call_id = data.get("tool_call_id", "")
+                    decision = data.get("decision", "reject")
+                    session.bridge.resolve_approval(tool_call_id, decision)
 
-            elif msg_type == "abort":
-                session.abort()
+                elif msg_type == "abort":
+                    session.abort()
 
-            elif msg_type == "rollback_turn":
-                turn_number = int(data.get("turn_number", 1))
-                session.rollback_turn(turn_number)
+                elif msg_type == "rollback_turn":
+                    turn_number = int(data.get("turn_number", 1))
+                    session.rollback_turn(turn_number)
 
-            elif msg_type == "command":
-                command = data.get("command", "")
-                if not session.handle_command(command):
-                    session.bridge.warn(f"Unknown command: {command}")
+                elif msg_type == "command":
+                    command = data.get("command", "")
+                    if not session.handle_command(command):
+                        session.bridge.warn(f"Unknown command: {command}")
 
-            elif msg_type == "select_model":
-                model_name = data.get("model", "").strip()
-                backend_name = data.get("backend", "").strip() or None
-                if model_name:
-                    session.set_model(model_name, backend=backend_name)
+                elif msg_type == "select_model":
+                    model_name = data.get("model", "").strip()
+                    backend_name = data.get("backend", "").strip() or None
+                    if model_name:
+                        session.set_model(model_name, backend=backend_name)
+                        await ws.send_json({
+                            "type": "model_changed",
+                            "model": model_name,
+                            "backend": session.kernel.backend,
+                        })
+
+                elif msg_type == "toggle_tool":
+                    name = data.get("name", "")
+                    enabled = data.get("enabled", True)
+                    session.toggle_tool(name, enabled)
                     await ws.send_json({
-                        "type": "model_changed",
-                        "model": model_name,
-                        "backend": session.kernel.backend,
+                        "type": "capabilities_updated",
+                        "disabled_tools": sorted(session.disabled_tools),
+                        "disabled_skills": sorted(session.disabled_skills),
                     })
 
-            elif msg_type == "toggle_tool":
-                name = data.get("name", "")
-                enabled = data.get("enabled", True)
-                session.toggle_tool(name, enabled)
-                await ws.send_json({
-                    "type": "capabilities_updated",
-                    "disabled_tools": sorted(session.disabled_tools),
-                    "disabled_skills": sorted(session.disabled_skills),
-                })
+                elif msg_type == "toggle_all_tools":
+                    enabled = data.get("enabled", True)
+                    session.toggle_all_tools(enabled)
+                    await ws.send_json({
+                        "type": "capabilities_updated",
+                        "disabled_tools": sorted(session.disabled_tools),
+                        "disabled_skills": sorted(session.disabled_skills),
+                    })
 
-            elif msg_type == "toggle_all_tools":
-                enabled = data.get("enabled", True)
-                session.toggle_all_tools(enabled)
-                await ws.send_json({
-                    "type": "capabilities_updated",
-                    "disabled_tools": sorted(session.disabled_tools),
-                    "disabled_skills": sorted(session.disabled_skills),
-                })
+                elif msg_type == "toggle_skill":
+                    name = data.get("name", "")
+                    enabled = data.get("enabled", True)
+                    session.toggle_skill(name, enabled)
+                    await ws.send_json({
+                        "type": "capabilities_updated",
+                        "disabled_tools": sorted(session.disabled_tools),
+                        "disabled_skills": sorted(session.disabled_skills),
+                    })
 
-            elif msg_type == "toggle_skill":
-                name = data.get("name", "")
-                enabled = data.get("enabled", True)
-                session.toggle_skill(name, enabled)
-                await ws.send_json({
-                    "type": "capabilities_updated",
-                    "disabled_tools": sorted(session.disabled_tools),
-                    "disabled_skills": sorted(session.disabled_skills),
-                })
+                elif msg_type == "toggle_all_skills":
+                    enabled = data.get("enabled", True)
+                    skills = data.get("skills", [])
+                    session.toggle_all_skills(enabled, skills)
+                    await ws.send_json({
+                        "type": "capabilities_updated",
+                        "disabled_tools": sorted(session.disabled_tools),
+                        "disabled_skills": sorted(session.disabled_skills),
+                    })
 
-            elif msg_type == "toggle_all_skills":
-                enabled = data.get("enabled", True)
-                skills = data.get("skills", [])
-                session.toggle_all_skills(enabled, skills)
-                await ws.send_json({
-                    "type": "capabilities_updated",
-                    "disabled_tools": sorted(session.disabled_tools),
-                    "disabled_skills": sorted(session.disabled_skills),
-                })
+                else:
+                    logger.warning("Unknown message type: %s", msg_type)
 
-            else:
-                logger.warning("Unknown message type: %s", msg_type)
+        tasks = [
+            asyncio.create_task(read_messages()),
+            asyncio.create_task(drain_events()),
+            asyncio.create_task(session.closing_event.wait()),
+        ]
+        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for task in done:
+            task.result()
 
     except (WebSocketDisconnect, ClientDisconnected, ConnectionClosed, InvalidState):
         logger.info("WebSocket disconnected (session=%s)", session.session_id)
     except Exception as e:
         logger.error("WebSocket error: %s", e, exc_info=True)
     finally:
-        if drainer is not None:
-            drainer.cancel()
-            try:
-                await drainer
-            except asyncio.CancelledError:
-                pass
-        if sub_queue is not None:
-            session.bridge.unsubscribe(sub_queue)
-
-        if not session.is_busy and not session.bridge._subscribers:
-            ACTIVE_SESSIONS.pop(session.session_id, None)
-            logger.info("Session %s idle with no subscribers; popped from ACTIVE_SESSIONS", session.session_id)
-        else:
-            logger.info("WebSocket detached from session %s (session retained in memory, is_busy=%s)", session.session_id, session.is_busy)
+        try:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            if session.is_closing:
+                try:
+                    await ws.send_json({"type": "session_closing"})
+                finally:
+                    await ws.close(code=1000)
+        finally:
+            # Transport failure must never strand a subscription or idle session.
+            if sub_queue is not None:
+                session.bridge.unsubscribe(sub_queue)
+            initialization = session._initialization_task
+            if initialization is not None and not initialization.done():
+                initialization.add_done_callback(lambda _: session.release_if_idle())
+            else:
+                session.release_if_idle()

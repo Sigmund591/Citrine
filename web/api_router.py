@@ -2,14 +2,18 @@
 # web/api_router.py
 # Purpose: REST API endpoints for sessions, commands, models, and capabilities.
 
+import asyncio
 import logging
+import re
 from datetime import datetime
+from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from src.core import config as citrine_config
 from src.core.commands import COMMAND_REGISTRY
+from web import state
 from web.session_store import (
     CITRINE_INSTALL_DIR,
     WORKSPACE_ROOT,
@@ -18,7 +22,7 @@ from web.session_store import (
     load_session_history,
     rollback_session,
 )
-from web.state import ACTIVE_SESSIONS, get_active_session
+from web.state import ACTIVE_SESSIONS
 from web.system_telemetry import (
     get_memory_metrics,
     get_pulled_models,
@@ -38,6 +42,17 @@ __all__ = [
 router = APIRouter()
 
 
+def _require_open(session_id: str | None = None) -> None:
+    if state.SERVER_CLOSING:
+        raise HTTPException(status_code=503, detail="Server is closing")
+    if session_id is not None:
+        closing = state.session_unavailable(session_id)
+    else:
+        closing = any(sess.is_closing for sess in ACTIVE_SESSIONS.values())
+    if closing:
+        raise HTTPException(status_code=409, detail="Session is closing or deleted")
+
+
 # ── Request Models ────────────────────────────────────────────────────────
 
 class RollbackSessionRequest(BaseModel):
@@ -47,18 +62,21 @@ class RollbackSessionRequest(BaseModel):
 class SelectModelRequest(BaseModel):
     model: str
     backend: str | None = None
+    session_id: str | None = None
 
 
 class ToggleCapabilityRequest(BaseModel):
     kind: str  # "tool" or "skill"
     name: str
     enabled: bool
+    session_id: str | None = None
 
 
 class ToggleAllCapabilitiesRequest(BaseModel):
     kind: str  # "tools" or "skills"
     enabled: bool
     items: list[str] = []
+    session_id: str | None = None
 
 
 # ── REST API: Sessions & Commands ─────────────────────────────────────────
@@ -84,28 +102,56 @@ async def api_get_session_history(session_id: str):
 @router.post("/api/sessions")
 async def api_create_session():
     """Generate a new session ID for a fresh conversation."""
+    _require_open()
     new_id = datetime.now().strftime("%Y%m%d_%H%M%S")
+    if new_id in ACTIVE_SESSIONS or new_id in state.DELETED_SESSION_IDS:
+        new_id = f"{new_id}_{uuid4().hex}"
     return {"sessionId": new_id}
 
 
 @router.delete("/api/sessions/{session_id}")
 async def api_delete_session(session_id: str):
-    """Delete a past session from disk and memory."""
-    try:
-        active = ACTIVE_SESSIONS.pop(session_id, None)
+    """Fence reconnects, await writers, then delete; survive request cancellation."""
+    if state.SERVER_CLOSING:
+        raise HTTPException(status_code=503, detail="Server is closing")
+    if not re.fullmatch(r"[a-zA-Z0-9_\-]+", session_id):
+        raise HTTPException(status_code=400, detail="Invalid session ID format")
+    task = state.DELETION_TASKS.get(session_id)
+    if task is None:
+        active = ACTIVE_SESSIONS.get(session_id)
+        state.DELETED_SESSION_IDS.add(session_id)
         if active:
-            await active.shutdown()
-        deleted = delete_session(WORKSPACE_ROOT, session_id)
-        if not deleted and not active:
-            raise HTTPException(status_code=404, detail="Session not found")
-        return {"success": True, "sessionId": session_id}
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+            active.begin_close()
+
+        async def finish_delete():
+            try:
+                if active:
+                    await active.shutdown()
+                deleted = delete_session(WORKSPACE_ROOT, session_id)
+                if not deleted and not active:
+                    raise HTTPException(status_code=404, detail="Session not found")
+                if ACTIVE_SESSIONS.get(session_id) is active:
+                    ACTIVE_SESSIONS.pop(session_id, None)
+                return {"success": True, "sessionId": session_id}
+            except ValueError as e:
+                raise HTTPException(status_code=400, detail=str(e)) from e
+
+        task = asyncio.create_task(finish_delete())
+        state.DELETION_TASKS[session_id] = task
+
+        def delete_finished(done: asyncio.Task) -> None:
+            state.DELETION_TASKS.pop(session_id, None)
+            if not done.cancelled():
+                done.exception()  # Retrieve errors even if the HTTP waiter left.
+
+        task.add_done_callback(delete_finished)
+    return await asyncio.shield(task)
 
 
 @router.post("/api/sessions/{session_id}/rollback")
 async def api_rollback_session(session_id: str, req: RollbackSessionRequest):
     """Rollback a session to a specific turn number, reverting workspace changes."""
+    _require_open(session_id)
     if session_id in ACTIVE_SESSIONS:
         sess = ACTIVE_SESSIONS[session_id]
         res = sess.rollback_turn(req.turn_number)
@@ -148,14 +194,24 @@ async def api_get_system_state():
     }
 
 
+def _target_session(session_id: str | None):
+    """An omitted ID means defaults; an unknown ID must never fall back."""
+    if session_id is None:
+        return None
+    _require_open(session_id)
+    session = ACTIVE_SESSIONS.get(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Active session not found")
+    return session
+
+
 @router.get("/api/models")
-async def api_get_models():
-    """List available models across backends and current active model."""
-    citrine_config.reload()
+async def api_get_models(session_id: str | None = None):
+    """List models with either runtime defaults or the explicitly targeted model."""
+    active_sess = _target_session(session_id)
     models = await get_pulled_models()
     current = citrine_config.get("kernel.citrine_model") or citrine_config.get("citrine_model", "qwen3.5_9b_citrine:latest")
     active_backend = citrine_config.get("kernel.active_backend") or citrine_config.get("kernel.backend", "ollama")
-    active_sess = get_active_session()
     if active_sess:
         current = active_sess.kernel.config.get("citrine_model", current)
         active_backend = active_sess.kernel.backend
@@ -164,18 +220,18 @@ async def api_get_models():
 
 @router.post("/api/models/select")
 async def api_select_model(req: SelectModelRequest):
-    """Switch active model across active sessions and update runtime config."""
+    """Switch one session, or update Home defaults for future sessions only."""
+    _require_open(req.session_id)
     new_model = req.model.strip()
     if not new_model:
         raise HTTPException(status_code=400, detail="Model name cannot be empty")
 
     new_backend = req.backend.strip() if req.backend else None
-
-    for sess in ACTIVE_SESSIONS.values():
-        sess.set_model(new_model, backend=new_backend)
-
-    kernel_cfg = citrine_config.raw().get("kernel")
-    if isinstance(kernel_cfg, dict):
+    session = _target_session(req.session_id)
+    if session is not None:
+        session.set_model(new_model, backend=new_backend)
+    else:
+        kernel_cfg = citrine_config.raw().setdefault("kernel", {})
         kernel_cfg["citrine_model"] = new_model
         if new_backend:
             kernel_cfg["backend"] = new_backend
@@ -185,12 +241,12 @@ async def api_select_model(req: SelectModelRequest):
 
 
 @router.get("/api/system/capabilities")
-async def api_get_capabilities():
-    """Return current tools, skills, and disabled states."""
-    active_sess = get_active_session()
+async def api_get_capabilities(session_id: str | None = None):
+    """Return Home defaults, or the explicitly targeted session's capabilities."""
+    active_sess = _target_session(session_id)
     info = get_system_info(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
-    disabled_tools = sorted(list(active_sess.disabled_tools)) if active_sess else info.get("disabled_tools", [])
-    disabled_skills = sorted(list(active_sess.disabled_skills)) if active_sess else info.get("disabled_skills", [])
+    disabled_tools = sorted(active_sess.disabled_tools) if active_sess else info.get("disabled_tools", [])
+    disabled_skills = sorted(active_sess.disabled_skills) if active_sess else info.get("disabled_skills", [])
     return {
         "tools": info.get("tools", []),
         "skills": info.get("skills", []),
@@ -202,17 +258,18 @@ async def api_get_capabilities():
 
 @router.post("/api/system/capabilities/toggle")
 async def api_toggle_capability(req: ToggleCapabilityRequest):
-    """Toggle an individual tool or skill on/off."""
+    """Toggle one session, or only the defaults inherited by future sessions."""
+    _require_open(req.session_id)
     if req.kind not in ("tool", "skill"):
         raise HTTPException(status_code=400, detail="Kind must be 'tool' or 'skill'")
 
-    for sess in ACTIVE_SESSIONS.values():
+    session = _target_session(req.session_id)
+    if session is not None:
         if req.kind == "tool":
-            sess.toggle_tool(req.name, req.enabled)
+            session.toggle_tool(req.name, req.enabled)
         elif req.kind == "skill":
-            sess.toggle_skill(req.name, req.enabled)
-
-    if not ACTIVE_SESSIONS:
+            session.toggle_skill(req.name, req.enabled)
+    else:
         from src.tools.tool_executor import registry
         if req.kind == "tool":
             registry.set_tool_state(req.name, req.enabled)
@@ -224,18 +281,19 @@ async def api_toggle_capability(req: ToggleCapabilityRequest):
 
 @router.post("/api/system/capabilities/toggle-all")
 async def api_toggle_all_capabilities(req: ToggleAllCapabilitiesRequest):
-    """Enable or disable all tools or skills in bulk."""
+    """Bulk-toggle one session or future-session defaults, without broadcasting."""
+    _require_open(req.session_id)
     kind = req.kind.rstrip("s")
     if kind not in ("tool", "skill"):
         raise HTTPException(status_code=400, detail="Kind must be 'tool'/'tools' or 'skill'/'skills'")
 
-    for sess in ACTIVE_SESSIONS.values():
+    session = _target_session(req.session_id)
+    if session is not None:
         if kind == "tool":
-            sess.toggle_all_tools(req.enabled)
+            session.toggle_all_tools(req.enabled)
         elif kind == "skill":
-            sess.toggle_all_skills(req.enabled, req.items)
-
-    if not ACTIVE_SESSIONS:
+            session.toggle_all_skills(req.enabled, req.items)
+    else:
         from src.tools.tool_executor import registry
         if kind == "tool":
             if req.enabled:
@@ -246,6 +304,7 @@ async def api_toggle_all_capabilities(req: ToggleAllCapabilitiesRequest):
             if req.enabled:
                 registry.enable_all_skills()
             else:
-                registry.disable_all_skills(req.items)
+                skills = req.items or get_system_info(WORKSPACE_ROOT, CITRINE_INSTALL_DIR).get("skills", [])
+                registry.disable_all_skills(skills)
 
     return {"status": "ok", "kind": req.kind, "enabled": req.enabled}

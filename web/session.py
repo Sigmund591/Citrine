@@ -9,6 +9,7 @@
 
 import asyncio
 import logging
+from copy import deepcopy
 from datetime import datetime
 from typing import Any
 
@@ -45,6 +46,10 @@ class WebSession:
         self.bridge = WebUIBridge()
 
         self.kernel = KernelAdapter()
+        # KernelAdapter aliases the singleton for TUI compatibility. Web sessions
+        # snapshot the entire tree so backend options cannot leak across tabs.
+        self.kernel.full_config = deepcopy(citrine_config.raw())
+        self.kernel.config = self.kernel.full_config.setdefault("kernel", {})
         self.prompt_builder = PromptBuilder()
         self.session_log = SessionLog()
         self.turn_count = 1
@@ -53,15 +58,44 @@ class WebSession:
         self.agent: ReActAgent | None = None
 
         self._active_task: asyncio.Task | None = None
+        self._initialization_task: asyncio.Task | None = None
+        self._shutdown_task: asyncio.Task | None = None
+        self.closing_event = asyncio.Event()
         self._active_mode: str = "agent"
 
-        # Session capability overrides — seed from global registry state so that
-        # toggles survive page reloads / WebSocket reconnections.
+        # Home controls seed new sessions; existing runtimes own their toggles.
+        # Definitions/providers are shared, but discoveries and toggles are not.
         from src.tools.tool_executor import registry as _global_registry
         _global_registry.discover_builtin_tools()
-        self.tool_registry = _global_registry
-        self.disabled_tools: set[str] = set(_global_registry.disabled_tools)
-        self.disabled_skills: set[str] = set(_global_registry.disabled_skills)
+        self.tool_registry = _global_registry.fork_session()
+        self.disabled_tools: set[str] = set(self.tool_registry.disabled_tools)
+        self.disabled_skills: set[str] = set(self.tool_registry.disabled_skills)
+
+    def persist_presentation(self) -> None:
+        """Checkpoint derived UI state; SessionLog remains the canonical history."""
+        from web.session_store import save_presentation_snapshot
+
+        if self.scribe and self.scribe.session_dir.exists():
+            save_presentation_snapshot(
+                self.scribe.session_dir.parent.parent.parent, self.session_id,
+                self.session_log, self.bridge.snapshot(),
+            )
+
+    def release_if_idle(self) -> None:
+        """Persist before releasing a detached runtime, never an active writer."""
+        from web.state import ACTIVE_SESSIONS, discard_idle_session
+
+        if self.is_closing or self.is_busy or self.bridge._subscribers:
+            return
+        if ACTIVE_SESSIONS.get(self.session_id) is not self:
+            return
+        self.persist_presentation()
+        discard_idle_session(self)
+
+    @property
+    def session_dir(self):
+        """Workspace identity used by SessionStore for registry-backed queries."""
+        return self.scribe.session_dir if self.scribe else WORKSPACE_ROOT / ".citrine" / "sessions" / self.session_id
 
     @property
     def is_busy(self) -> bool:
@@ -70,14 +104,12 @@ class WebSession:
 
     async def initialize(self) -> None:
         """Async initialisation — must be called after __init__."""
-        from src.tools.tool_executor import ToolExecutor, get_executor, registry
+        from src.tools.tool_executor import ToolExecutor, get_executor
 
         try:
             self.tool_executor = get_executor()
         except RuntimeError:
             self.tool_executor = ToolExecutor(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
-        self.tool_registry = registry
-        self.tool_registry.discover_builtin_tools()
 
         self.scribe = MemoryScribe(WORKSPACE_ROOT, self.session_id)
         await self.scribe.initialize()
@@ -102,7 +134,12 @@ class WebSession:
                     except Exception as e:
                         logger.error("Failed to load chat_history.json for session %s: %s", self.session_id, e)
 
-        self.tool_executor.bind_session(self.session_id, self.scribe)
+        from web.session_store import load_presentation_snapshot
+
+        self.bridge.seed(
+            self.session_log.events,
+            load_presentation_snapshot(WORKSPACE_ROOT, self.session_id, self.session_log),
+        )
 
         self.agent = ReActAgent(
             self.kernel,
@@ -119,11 +156,19 @@ class WebSession:
         workspace_mgr.generate_local_index()
         workspace_mgr.update_master_index()
 
-        await self.tool_registry.initialize(workspace_root=WORKSPACE_ROOT)
         logger.info("WebSession %s initialized", self.session_id)
 
     async def submit_message(self, user_input: str) -> None:
-        """Submit a user message and run the agent turn."""
+        """Scope the entire turn, including setup, workers, and finalization."""
+        from src.tools.tool_executor import registry_scope, session_scope
+
+        with registry_scope(self.tool_registry), session_scope(self.session_id, self.scribe):
+            await self._submit_message_scoped(user_input)
+
+    async def _submit_message_scoped(self, user_input: str) -> None:
+        """Submit a user message and run the agent turn within session context."""
+        if self.is_closing:
+            raise RuntimeError("Session is closing")
         assert self.agent is not None, "Session not initialized"
 
         if self.session_log.events:
@@ -149,6 +194,7 @@ class WebSession:
                 logger.debug("Could not eagerly create session dirs: %s", e)
 
         self.bridge.update_status(state="Working")
+        self.bridge._put({"type": "user_message", "turn_number": self.turn_count, "content": user_input})
         self.tool_registry.disabled_tools = set(self.disabled_tools)
 
         # Capture working-tree snapshot before agent turn execution
@@ -172,6 +218,7 @@ class WebSession:
         finally:
             self.bridge.update_status(state="Idle")
             self.bridge._put({"type": "turn_complete"})
+            self.persist_presentation()
 
     def rollback_turn(self, target_turn: int) -> dict[str, Any]:
         """Rollback workspace modifications made during and after target_turn.
@@ -190,6 +237,7 @@ class WebSession:
             "turns": result["turns"],
             "reverted_files": result["reverted_files"],
         })
+        self.persist_presentation()
 
         logger.info(
             "WebSession %s rolled back to turn %d (%d files reverted, %d turns remain)",
@@ -202,10 +250,18 @@ class WebSession:
         return result
 
     def abort(self) -> None:
-        """Cancel the active agent task if one is running."""
-        if self._active_task and not self._active_task.done():
-            self._active_task.cancel()
-            self._active_task = None
+        """Request cancellation once; retain ownership through finalization."""
+        task = self._active_task
+        if task and not task.done() and not task.cancelling():
+            task.cancel()
+
+    @property
+    def is_closing(self) -> bool:
+        return self.closing_event.is_set()
+
+    def begin_close(self) -> None:
+        """Synchronously fence submissions before any cleanup can yield."""
+        self.closing_event.set()
 
     def handle_command(self, command: str) -> bool:
         """Handle slash commands server-side. Returns True if handled."""
@@ -287,9 +343,9 @@ class WebSession:
         return False
 
     def set_model(self, model_name: str, backend: str | None = None) -> None:
-        """Switch active model and optionally backend for this session and update kernel configuration."""
+        """Switch model/backend in this session's private kernel configuration."""
         if not backend:
-            backends_cfg = citrine_config.get("kernel.backends", {})
+            backends_cfg = self.kernel.config.get("backends", {})
             if isinstance(backends_cfg, dict):
                 for b_name, b_info in backends_cfg.items():
                     if isinstance(b_info, dict) and model_name in b_info.get("models", []):
@@ -304,12 +360,6 @@ class WebSession:
             self.agent.citrine_model = model_name
             if hasattr(self.agent, "stream_handler"):
                 self.agent.stream_handler.citrine_model = model_name
-        kernel_cfg = citrine_config.raw().get("kernel")
-        if isinstance(kernel_cfg, dict):
-            kernel_cfg["citrine_model"] = model_name
-            if backend:
-                kernel_cfg["backend"] = backend
-                kernel_cfg["active_backend"] = backend
         logger.info(
             "WebSession %s switched model to %s (backend: %s)",
             self.session_id,
@@ -386,15 +436,31 @@ class WebSession:
             logger.debug("Could not auto-unlock tools for skill %s: %s", skill_name, e)
 
     async def shutdown(self) -> None:
-        """Clean up session resources."""
+        """Await shared cleanup without letting a cancelled waiter interrupt it."""
+        self.begin_close()
+        if self._shutdown_task is None:
+            self._shutdown_task = asyncio.create_task(self._finalize_shutdown())
+        await asyncio.shield(self._shutdown_task)
+
+    async def _finalize_shutdown(self) -> None:
+        # Initialization can create session files too. Finish it before deletion.
+        initialization = self._initialization_task
+        if initialization is not None:
+            await asyncio.gather(initialization, return_exceptions=True)
+        task = self._active_task
         self.abort()
+        if task is not None:
+            await asyncio.gather(task, return_exceptions=True)
+            if self._active_task is task:
+                self._active_task = None
+        try:
+            self.persist_presentation()
+        except Exception:
+            logger.exception("Failed to persist presentation for %s", self.session_id)
         try:
             if self.scribe and self.session_log.events:
                 self.scribe.consolidate()
-        except Exception as e:
-            logger.error("Failed to consolidate session %s: %s", self.session_id, e)
-        try:
-            await self.tool_registry.shutdown()
-        except Exception as e:
-            logger.error("Failed to shutdown tool registry for %s: %s", self.session_id, e)
+        except Exception:
+            logger.exception("Failed to consolidate session %s", self.session_id)
+        # Shared tool/MCP providers belong to the server lifespan, not a tab.
         logger.info("WebSession %s shut down", self.session_id)

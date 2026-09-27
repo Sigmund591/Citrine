@@ -2,14 +2,33 @@
 # tests/web/test_capabilities_and_models.py
 # Purpose: Verify model selection and interactive capability endpoints and logic.
 
+from copy import deepcopy
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 from starlette.testclient import TestClient
 
 import web.system_telemetry as telemetry
+from src.core import config
+from src.tools.tool_executor import registry
+from web import api_router, state
 from web.server import app
 from web.session import WebSession
+
+
+@pytest.fixture(autouse=True)
+def isolated_defaults(monkeypatch):
+    monkeypatch.setattr(config, "_cache", deepcopy(config.raw()))
+    monkeypatch.setattr(registry, "disabled_tools", set())
+    monkeypatch.setattr(registry, "disabled_skills", set())
+    monkeypatch.setattr(registry, "unlocked_tools", set(registry._base_unlocked))
+    monkeypatch.setattr(registry, "_unlock_events", [])
+    monkeypatch.setattr(state, "ACTIVE_SESSIONS", {})
+    monkeypatch.setattr(api_router, "ACTIVE_SESSIONS", state.ACTIVE_SESSIONS)
+    monkeypatch.setattr(state, "SERVER_CLOSING", False)
+    monkeypatch.setattr(state, "DELETED_SESSION_IDS", set())
+    monkeypatch.setattr(api_router, "get_pulled_models", AsyncMock(return_value=[]))
 
 
 @pytest.fixture
@@ -184,37 +203,191 @@ async def test_session_capability_and_model_methods():
     assert len(session.disabled_skills) == 0
 
 
-@pytest.mark.asyncio
-async def test_skill_and_tool_persistence_across_sessions():
-    from src.tools.tool_executor import registry
-    from web.system_telemetry import get_system_info
-
-    # Clean starting slate
-    session1 = WebSession()
-    session1.toggle_all_tools(True)
-    session1.toggle_all_skills(True)
-
-    # Disable a tool and a skill in session1
+def test_skill_and_tool_defaults_are_copied_not_shared_across_sessions():
+    registry.disable_tool("write_file")
+    registry.disable_skill("default-disabled")
+    session1 = WebSession("test_capability_A")
     session1.toggle_tool("read_file", False)
     session1.toggle_skill("terminal-ops", False)
 
-    # Verify global registry was updated
-    assert "read_file" in registry.disabled_tools
-    assert "terminal-ops" in registry.disabled_skills
+    assert registry.disabled_tools == {"write_file"}
+    assert registry.disabled_skills == {"default-disabled"}
+    info = telemetry.get_system_info()
+    assert info["disabled_tools"] == ["write_file"]
+    assert info["disabled_skills"] == ["default-disabled"]
 
-    # get_system_info must reflect both disabled states
-    info = get_system_info()
-    assert "read_file" in info["disabled_tools"]
-    assert "terminal-ops" in info["disabled_skills"]
-
-    # Create a new session (simulating page reload / new websocket)
-    session2 = WebSession()
-    assert "read_file" in session2.disabled_tools
-    assert "terminal-ops" in session2.disabled_skills
-
-    # Clean up
+    session2 = WebSession("test_capability_B")
+    assert session2.disabled_tools == {"write_file"}
+    assert session2.disabled_skills == {"default-disabled"}
     session2.toggle_all_tools(True)
     session2.toggle_all_skills(True)
-    assert len(registry.disabled_tools) == 0
-    assert len(registry.disabled_skills) == 0
+    assert session1.disabled_tools == {"write_file", "read_file"}
+    assert session1.disabled_skills == {"default-disabled", "terminal-ops"}
+    assert registry.disabled_tools == {"write_file"}
+    assert registry.disabled_skills == {"default-disabled"}
+
+
+@pytest.fixture
+def live_sessions():
+    a, b = WebSession("test_rest_A"), WebSession("test_rest_B")
+    state.ACTIVE_SESSIONS.update({a.session_id: a, b.session_id: b})
+    return a, b
+
+
+def test_rest_model_target_and_home_defaults_do_not_broadcast(client, live_sessions):
+    a, b = live_sessions
+    before = deepcopy(config.raw())
+    b_config = deepcopy(b.kernel.config)
+    result = client.post("/api/models/select", json={
+        "session_id": a.session_id, "model": "session-model", "backend": "openai",
+    })
+    assert result.status_code == 200
+    assert a.kernel.config["citrine_model"] == "session-model"
+    assert a.kernel.backend == "openai"
+    assert b.kernel.config == b_config
+    assert config.raw() == before
+    assert client.get("/api/models", params={"session_id": a.session_id}).json()["current_model"] == "session-model"
+
+    assert client.post("/api/models/select", json={
+        "model": "home-model", "backend": "ollama",
+    }).status_code == 200
+    # GET must not reload disk config and silently discard the Home selection.
+    home = client.get("/api/models").json()
+    assert home["current_model"] == "home-model"
+    assert home["active_backend"] == "ollama"
+    assert a.kernel.config["citrine_model"] == "session-model"
+    assert b.kernel.config == b_config
+    fresh = WebSession("test_rest_C")
+    assert fresh.kernel.config["citrine_model"] == "home-model"
+    assert fresh.kernel.backend == "ollama"
+
+
+@pytest.mark.parametrize("kind,name", [("tool", "read_file"), ("skill", "terminal-ops")])
+def test_rest_capability_target_and_home_defaults_do_not_broadcast(client, live_sessions, kind, name):
+    a, b = live_sessions
+    field = "disabled_tools" if kind == "tool" else "disabled_skills"
+    endpoint = "/api/system/capabilities"
+    assert client.post(endpoint + "/toggle", json={
+        "session_id": a.session_id, "kind": kind, "name": name, "enabled": False,
+    }).status_code == 200
+    assert name in getattr(a, field)
+    assert name not in getattr(b, field)
+    assert name not in getattr(registry, field)
+    assert name in client.get(endpoint, params={"session_id": a.session_id}).json()[field]
+    assert name not in client.get(endpoint).json()[field]
+
+    assert client.post(endpoint + "/toggle", json={
+        "kind": kind, "name": name, "enabled": False,
+    }).status_code == 200
+    assert name in getattr(registry, field)
+    assert name not in getattr(b, field)
+    assert name in client.get(endpoint).json()[field]
+    fresh = WebSession("test_rest_C")
+    assert name in getattr(fresh, field)
+
+    assert client.post(endpoint + "/toggle", json={
+        "session_id": a.session_id, "kind": kind, "name": name, "enabled": True,
+    }).status_code == 200
+    assert name not in getattr(a, field)
+    assert name in getattr(registry, field)
+    assert name in getattr(fresh, field)
+
+
+@pytest.mark.parametrize("kind", ["tools", "skills"])
+def test_rest_bulk_capabilities_are_scoped(client, live_sessions, kind):
+    a, b = live_sessions
+    field = "disabled_" + kind
+    payload = {"kind": kind, "enabled": False, "items": ["probe"]}
+    endpoint = "/api/system/capabilities/toggle-all"
+    assert client.post(endpoint, json={**payload, "session_id": a.session_id}).status_code == 200
+    disabled = set(getattr(a, field))
+    assert disabled
+    assert "final_answer" not in disabled
+    assert not getattr(b, field)
+    assert not getattr(registry, field)
+    assert client.post(endpoint, json=payload).status_code == 200
+    assert getattr(registry, field) == disabled
+    assert not getattr(b, field)
+    assert client.post(endpoint, json={**payload, "enabled": True, "session_id": a.session_id}).status_code == 200
+    assert not getattr(a, field)
+    assert getattr(registry, field) == disabled
+    fresh = WebSession("test_rest_C")
+    assert getattr(fresh, field) == disabled
+    assert client.post(endpoint, json={**payload, "enabled": True}).status_code == 200
+    assert not getattr(registry, field)
+    assert getattr(fresh, field) == disabled
+
+
+@pytest.mark.parametrize("method,path,payload", [
+    ("get", "/api/models", {}),
+    ("get", "/api/system/capabilities", {}),
+    ("post", "/api/models/select", {"model": "no-leak"}),
+    ("post", "/api/system/capabilities/toggle", {"kind": "tool", "name": "read_file", "enabled": False}),
+    ("post", "/api/system/capabilities/toggle-all", {"kind": "skills", "items": ["probe"], "enabled": False}),
+])
+@pytest.mark.parametrize("target,status", [("missing", 404), ("", 404), ("deleted", 409), ("closing", 409)])
+def test_rest_explicit_unavailable_target_never_falls_back(client, live_sessions, method, path, payload, target, status):
+    a, b = live_sessions
+    before = deepcopy(config.raw())
+    state.DELETED_SESSION_IDS.add("deleted")
+    if target == "closing":
+        a.begin_close()
+        target = a.session_id
+    if method == "get":
+        result = client.get(path, params={"session_id": target})
+    else:
+        result = client.post(path, json={**payload, "session_id": target})
+    assert result.status_code == status
+    assert config.raw() == before
+    assert not a.disabled_tools and not b.disabled_tools
+    assert not a.disabled_skills and not b.disabled_skills
+    assert not registry.disabled_tools and not registry.disabled_skills
+
+
+def test_rest_websocket_defaults_target_and_close_lifecycle(client, monkeypatch):
+    from web import ws_handler
+
+    # Keep boot/persistence mocked; exercise the real constructor, socket
+    # ownership, REST routing, toggles, and shutdown implementation.
+    monkeypatch.setattr(ws_handler, "ACTIVE_SESSIONS", state.ACTIVE_SESSIONS)
+    monkeypatch.setattr(WebSession, "initialize", AsyncMock())
+    monkeypatch.setattr(WebSession, "persist_presentation", lambda self: None)
+    path = "/api/system/capabilities"
+    first_id = client.post("/api/sessions").json()["sessionId"]
+    with client.websocket_connect("/ws", params={"session_id": first_id}) as first:
+        assert first.receive_json()["type"] == "session_init"
+        a = state.ACTIVE_SESSIONS[first_id]
+        second_id = client.post("/api/sessions").json()["sessionId"]
+        with client.websocket_connect("/ws", params={"session_id": second_id}) as second:
+            assert second.receive_json()["type"] == "session_init"
+            b = state.ACTIVE_SESSIONS[second_id]
+            assert client.post(path + "/toggle", json={
+                "kind": "tool", "name": "write_file", "enabled": False,
+            }).status_code == 200
+            assert registry.disabled_tools == {"write_file"}
+            assert a.disabled_tools == b.disabled_tools == set()
+
+            assert client.post(path + "/toggle", json={
+                "session_id": first_id, "kind": "tool", "name": "read_file", "enabled": False,
+            }).status_code == 200
+            assert a.disabled_tools == {"read_file"}
+            assert not b.disabled_tools
+            assert registry.disabled_tools == {"write_file"}
+            assert client.get(path, params={"session_id": first_id}).json()["disabled_tools"] == ["read_file"]
+            assert client.get(path).json()["disabled_tools"] == ["write_file"]
+
+            # DELETE awaits actual shutdown; the socket must receive its close fence.
+            assert client.delete(f"/api/sessions/{first_id}").status_code == 200
+            assert a.is_closing
+            assert first_id not in state.ACTIVE_SESSIONS
+            assert registry.disabled_tools == {"write_file"}
+            assert not b.disabled_tools
+
+    third_id = client.post("/api/sessions").json()["sessionId"]
+    with client.websocket_connect("/ws", params={"session_id": third_id}) as third:
+        assert third.receive_json()["type"] == "session_init"
+        fresh = state.ACTIVE_SESSIONS[third_id]
+        assert fresh.disabled_tools == {"write_file"}
+        assert "read_file" not in fresh.disabled_tools
+        assert client.get(path).json()["disabled_tools"] == ["write_file"]
 
