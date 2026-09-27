@@ -6,9 +6,12 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Any, Callable, Iterator, Mapping
 
 from pydantic import create_model
 
@@ -24,19 +27,53 @@ if TYPE_CHECKING:
 # ---------------------------------------------------------------------------
 
 
-@dataclass
+def _freeze_schema(value: Any) -> Any:
+    """Freeze shared native schemas; emitted request schemas remain fresh copies."""
+    if isinstance(value, Mapping):
+        return MappingProxyType({k: _freeze_schema(v) for k, v in value.items()})
+    if isinstance(value, (list, tuple)):
+        return tuple(_freeze_schema(v) for v in value)
+    return value
+
+
+@dataclass(frozen=True)
 class _ToolDef:
-    """A registered tool: callable + pydantic argument model + metadata."""
+    """An immutable registered callable, argument model, and schema."""
 
     name: str
     description: str
     fn: Callable
     args_model: Any  # pydantic model class built from the function signature
-    parameters: dict | None = None  # JSON schema, computed once at registration time
+    parameters: Mapping[str, Any] | None = None
 
     def __post_init__(self):
-        if self.parameters is None:
-            self.parameters = self.args_model.model_json_schema()
+        schema = self.parameters
+        if schema is None:
+            schema = self.args_model.model_json_schema()
+        object.__setattr__(self, "parameters", _freeze_schema(schema))
+
+
+_active_registry: ContextVar[ToolRegistry | None] = ContextVar("active_tool_registry", default=None)
+
+
+def get_registry() -> ToolRegistry:
+    """Return the task/thread-scoped registry, or the global TUI registry."""
+    scoped = _active_registry.get()
+    return registry if scoped is None else scoped
+
+
+@contextmanager
+def registry_scope(active: ToolRegistry) -> Iterator[None]:
+    """Bind an entire session turn, independently of executor session_scope.
+
+    asyncio.to_thread propagates this context automatically. Raw executor/thread
+    callers must explicitly propagate contextvars.copy_context().
+    """
+    token = _active_registry.set(active)
+    try:
+        yield
+    finally:
+        _active_registry.reset(token)
 
 
 class ToolRegistry:
@@ -50,6 +87,8 @@ class ToolRegistry:
         self.title = title
         self._native_tools: dict[str, _ToolDef] = {}
         self._mcp_providers: list[MCPProvider] = []
+        self._owner = self
+        self._initialized = False
 
         # _base_unlocked is the effective starting set after applying workspace
         # tool policy. It is computed once in initialize() and used by
@@ -63,10 +102,43 @@ class ToolRegistry:
         self.disabled_skills: set[str] = set()
         # Newly unlocked tool names since the last drain_unlock_events() call.
         self._unlock_events: list[str] = []
-        self._initialized = False
+
+    # ── Session views ─────────────────────────────────────────────────
+    # fork_session() returns a lightweight view sharing immutable definitions
+    # and provider lifecycle with the owner, while owning independent mutable
+    # capability state (unlocks, toggles, unlock events). Views are created
+    # per web session; the TUI keeps using the global registry directly.
+
+    @property
+    def is_session_view(self) -> bool:
+        return self._owner is not self
+
+    def fork_session(self) -> ToolRegistry:
+        """Create a per-session view of this registry.
+
+        Shares native tool definitions and MCP providers (single initialize /
+        shutdown lifecycle on the owner), but copies mutable capability state so
+        concurrent sessions cannot observe each other's unlocks or toggles.
+        """
+        if self.is_session_view:
+            raise RuntimeError("Cannot fork a session view; fork the owner registry.")
+        view = ToolRegistry.__new__(ToolRegistry)
+        view.title = self.title
+        view._native_tools = self._native_tools
+        view._mcp_providers = self._mcp_providers
+        view._owner = self
+        view._initialized = False
+        view._base_unlocked = set(self._base_unlocked)
+        view.unlocked_tools = set(self._base_unlocked)
+        view.disabled_tools = set(self.disabled_tools)
+        view.disabled_skills = set(self.disabled_skills)
+        view._unlock_events = []
+        return view
 
     def tool(self, name: str, description: str = ""):
         """Decorator: register a (sync or async) function as a native tool."""
+        if self.is_session_view:
+            raise RuntimeError("Tool registration is owned by the root registry.")
 
         def decorator(fn: Callable) -> Callable:
             fields: dict[str, Any] = {}
@@ -101,21 +173,24 @@ class ToolRegistry:
             raise ValueError(f"Unknown tool: {name}")
         validated = tool.args_model(**(args or {}))
         kwargs = {k: getattr(validated, k) for k in tool.args_model.model_fields}
-        result = tool.fn(**kwargs)
-        if inspect.isawaitable(result):
-            result = await result
-        return str(result)
+        with registry_scope(self):
+            result = tool.fn(**kwargs)
+            if inspect.isawaitable(result):
+                result = await result
+            return str(result)
 
     def register_mcp_provider(self, provider: MCPProvider) -> None:
-        """Register an external MCP tool provider."""
+        """Register an external MCP tool provider on the lifecycle owner only."""
+        if self.is_session_view:
+            raise RuntimeError("Provider registration belongs to the owner registry.")
         self._mcp_providers.append(provider)
 
     # Backward-compatible alias
     register_provider = register_mcp_provider
 
     async def initialize(self, workspace_root: Path | None = None) -> None:
-        """Initialize all MCP providers and load workspace manifest."""
-        if self._initialized:
+        """Initialize providers on the owner before forking; views never own I/O."""
+        if self.is_session_view or self._initialized:
             return
 
         from src.core import config as citrine_config
@@ -166,8 +241,8 @@ class ToolRegistry:
         self.unlocked_tools = set(base)
 
     async def shutdown(self) -> None:
-        """Shutdown all MCP providers."""
-        if not self._initialized:
+        """Only the owner shuts down shared providers, after all sessions stop."""
+        if self.is_session_view or not self._initialized:
             return
         if self._mcp_providers:
             await asyncio.gather(*(p.shutdown() for p in self._mcp_providers))
@@ -240,8 +315,8 @@ class ToolRegistry:
             self.disabled_skills = set(all_skills)
 
     def get_litellm_tools(self) -> list[dict]:
-        def _clean_schema(schema: Any, is_root: bool = False, defs: dict | None = None) -> Any:
-            if not isinstance(schema, dict):
+        def _clean_schema(schema: Any, is_root: bool = False, defs: Mapping | None = None) -> Any:
+            if not isinstance(schema, Mapping):
                 return schema
             if is_root:
                 defs = schema.get("$defs", {})
@@ -255,15 +330,15 @@ class ToolRegistry:
                     ref_name = v.split("/")[-1]
                     if ref_name in defs:
                         return _clean_schema(defs[ref_name], is_root=False, defs=defs)
-                if k == "anyOf" and isinstance(v, list):
-                    non_null = [t for t in v if isinstance(t, dict) and t.get("type") != "null"]
+                if k == "anyOf" and isinstance(v, (list, tuple)):
+                    non_null = [t for t in v if isinstance(t, Mapping) and t.get("type") != "null"]
                     if len(non_null) == 1:
                         cleaned.update(_clean_schema(non_null[0], is_root=False, defs=defs))
                         continue
-                if isinstance(v, dict):
+                if isinstance(v, Mapping):
                     cleaned[k] = _clean_schema(v, is_root=False, defs=defs)
-                elif isinstance(v, list):
-                    cleaned[k] = [_clean_schema(i, is_root=False, defs=defs) if isinstance(i, dict) else i for i in v]
+                elif isinstance(v, (list, tuple)):
+                    cleaned[k] = [_clean_schema(i, is_root=False, defs=defs) if isinstance(i, Mapping) else i for i in v]
                 else:
                     cleaned[k] = v
             return cleaned
@@ -344,8 +419,11 @@ class ToolRegistry:
         # 2. Fall back to MCP providers
         for provider in self._mcp_providers:
             if name in provider.tool_names:
+                if name in self.disabled_tools:
+                    return f"[TOOL ERROR] '{name}' is currently disabled."
                 try:
-                    return await provider.execute(name, args)
+                    with registry_scope(self):
+                        return await provider.execute(name, args)
                 except Exception as e:
                     return f"[ERROR] Execution failed: {e}"
 

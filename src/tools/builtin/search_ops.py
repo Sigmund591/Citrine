@@ -3,10 +3,12 @@
 # Purpose: Built-in tools for skill discovery and loading.
 # Primary: list_skills, load_skill.
 
-from src.tools.tool_executor import toolbox, get_executor
-from pydantic import Field
-from typing import Annotated
 import asyncio
+from typing import Annotated
+
+from pydantic import Field
+
+from src.tools.tool_executor import get_executor, toolbox
 
 
 def _read_skills_manifest() -> list[dict] | str:
@@ -87,7 +89,8 @@ async def load_skill(
                 f"Registered skills: {known}"
             )
 
-        from src.tools.tool_executor import registry as _registry
+        from src.tools.tool_executor import get_registry
+        _registry = get_registry()
         if name.lower() in {s.lower() for s in _registry.disabled_skills}:
             return f"[ERROR] Skill '{name}' is currently disabled in system settings."
 
@@ -113,7 +116,6 @@ async def load_skill(
             # loop drains and attaches to the tool's history entry as structured data;
             # session replay reads that field. The [UNLOCKED_TOOLS: ...] text marker
             # below is DISPLAY-ONLY (model awareness) — nothing parses it.
-            from src.tools.tool_executor import registry as _registry
             for tool_name in tools_list:
                 _registry.unlock_tool(tool_name.strip())
 

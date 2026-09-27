@@ -5,7 +5,7 @@
 
 import sys
 from pathlib import Path
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -53,7 +53,8 @@ skills:
     # Mock the registry so unlock_tool is available
     mock_registry = MagicMock()
     with patch("src.tools.builtin.search_ops.get_executor", return_value=executor), \
-         patch("src.tools.tool_executor.registry", mock_registry):
+         patch("src.tools.tool_executor.registry", mock_registry), \
+         patch("src.tools.tool_executor.get_registry", return_value=mock_registry):
         from src.tools.builtin.search_ops import load_skill
         result = await load_skill(name="version-control")
 
@@ -103,7 +104,8 @@ skills:
 
     mock_registry = MagicMock()
     with patch("src.tools.builtin.search_ops.get_executor", return_value=executor), \
-         patch("src.tools.tool_executor.registry", mock_registry):
+         patch("src.tools.tool_executor.registry", mock_registry), \
+         patch("src.tools.tool_executor.get_registry", return_value=mock_registry):
         from src.tools.builtin.search_ops import load_skill
         result = await load_skill(name="code-intelligence")
 

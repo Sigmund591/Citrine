@@ -5,16 +5,18 @@
 from __future__ import annotations
 
 from src.tools.registry import (
-    ToolRegistry,
     CitrineToolBox,
+    ToolRegistry,
     _ToolDef,
-    registry,
-    toolbox,
     discover_builtin_tools,
+    get_registry,
+    registry,
+    registry_scope,
+    toolbox,
 )
 from src.tools.workspace_context import (
-    WorkspaceContext,
     ToolExecutor,
+    WorkspaceContext,
     get_executor,
     get_workspace_context,
     session_scope,
@@ -27,6 +29,8 @@ __all__ = [
     "registry",
     "toolbox",
     "discover_builtin_tools",
+    "get_registry",
+    "registry_scope",
     "WorkspaceContext",
     "ToolExecutor",
     "get_executor",

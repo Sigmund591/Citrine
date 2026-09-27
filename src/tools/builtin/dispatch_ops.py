@@ -32,7 +32,9 @@ async def call_tool(
     ],
 ) -> str:
     """Execute an unlocked skill tool dynamically."""
-    from src.tools.tool_executor import registry
+    from src.tools.tool_executor import get_registry
+
+    registry = get_registry()
 
     # Prevent recursive call_tool loops
     if name == "call_tool":
