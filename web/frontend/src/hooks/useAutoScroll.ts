@@ -2,62 +2,114 @@
 // Mirrors the _throttled_scroll logic from message_handlers_mixin.py
 // Pins the chat to the bottom unless the user scrolls up.
 
-import { useEffect, useRef, useCallback } from 'react'
+import { useLayoutEffect, useRef, useCallback } from 'react'
 
-export function useAutoScroll(dependency: unknown) {
-  const containerRef = useRef<HTMLDivElement>(null)
+export interface AutoScrollOptions {
+  /** Session, tool call, or reasoning-block identity; changes reset follow. */
+  identity?: unknown
+  /** False while collapsed or while a different output tab is selected. */
+  enabled?: boolean
+  threshold?: number
+}
+
+export function useAutoScroll<T extends HTMLElement = HTMLDivElement>(
+  dependency: unknown,
+  { identity, enabled = true, threshold = 80 }: AutoScrollOptions = {},
+) {
+  const containerRef = useRef<T>(null)
+  // Kept for existing callers; never scrollIntoView (it scrolls ancestors too).
   const sentinelRef = useRef<HTMLDivElement>(null)
   const userScrolledUpRef = useRef(false)
-  const lastScrollRef = useRef(0)
+  const savedTopRef = useRef(0)
+  const lastScrollRef = useRef(-Infinity)
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const enabledRef = useRef(enabled)
+  enabledRef.current = enabled
 
-  // Track whether the user has scrolled away from the bottom
-  const handleScroll = useCallback(() => {
-    const container = containerRef.current
-    if (!container) return
-
-    const threshold = 80 // px from bottom
-    const isAtBottom =
-      container.scrollHeight - container.scrollTop - container.clientHeight < threshold
-    userScrolledUpRef.current = !isAtBottom
+  const cancel = useCallback(() => {
+    if (timerRef.current !== null) clearTimeout(timerRef.current)
+    timerRef.current = null
   }, [])
 
-  // Scroll to bottom when new content arrives (throttled with trailing execution)
-  useEffect(() => {
-    if (userScrolledUpRef.current) return
+  const scrollToBottom = useCallback(() => {
+    const el = containerRef.current
+    if (!enabledRef.current || userScrolledUpRef.current || !el || !el.clientHeight) return
+    el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight)
+    savedTopRef.current = el.scrollTop
+    lastScrollRef.current = Date.now()
+  }, [])
 
-    const scrollToBottom = () => {
-      const container = containerRef.current
-      if (container && !userScrolledUpRef.current) {
-        container.scrollTop = container.scrollHeight
-      }
-      sentinelRef.current?.scrollIntoView({ behavior: 'instant' })
-    }
-
-    const now = Date.now()
-    const elapsed = now - lastScrollRef.current
-
-    if (elapsed >= 80) {
-      lastScrollRef.current = now
+  const schedule = useCallback(() => {
+    if (!enabledRef.current || userScrolledUpRef.current || timerRef.current !== null) return
+    const remaining = 80 - (Date.now() - lastScrollRef.current)
+    if (remaining <= 0) scrollToBottom()
+    else timerRef.current = setTimeout(() => {
+      timerRef.current = null
       scrollToBottom()
-    } else {
-      const timer = setTimeout(() => {
-        if (!userScrolledUpRef.current) {
-          lastScrollRef.current = Date.now()
-          scrollToBottom()
-        }
-      }, 80 - elapsed)
-      return () => clearTimeout(timer)
-    }
-  }, [dependency])
+    }, remaining)
+  }, [scrollToBottom])
+
+  const handleScroll = useCallback(() => {
+    const el = containerRef.current
+    // Collapsing content can emit scroll events with zero geometry.
+    if (!enabledRef.current || !el || !el.clientHeight) return
+    userScrolledUpRef.current = el.scrollHeight - el.scrollTop - el.clientHeight >= threshold
+    savedTopRef.current = el.scrollTop
+    if (userScrolledUpRef.current) cancel()
+  }, [cancel, threshold])
 
   const jumpToBottom = useCallback(() => {
+    cancel()
     userScrolledUpRef.current = false
-    const container = containerRef.current
-    if (container) {
-      container.scrollTop = container.scrollHeight
+    scrollToBottom()
+  }, [cancel, scrollToBottom])
+
+  useLayoutEffect(() => {
+    cancel()
+    userScrolledUpRef.current = false
+    savedTopRef.current = 0
+    lastScrollRef.current = -Infinity
+    schedule()
+  }, [identity, cancel, schedule])
+
+  // Run after each commit so conditionally mounted pre/output nodes are detected
+  // without requiring callers to replace their existing object refs.
+  const observedRef = useRef<T | null>(null)
+  useLayoutEffect(() => {
+    const el = containerRef.current
+    if (!enabled || !el) {
+      cancel()
+      observedRef.current = null
+      return
     }
-    sentinelRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [])
+    if (observedRef.current !== el) {
+      observedRef.current = el
+      if (userScrolledUpRef.current) el.scrollTop = savedTopRef.current
+    }
+    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule)
+    const observeContent = () => {
+      resize?.disconnect()
+      resize?.observe(el)
+      // Fixed-height scrollers do not resize when their contents grow. Observe
+      // descendants too, including markdown images and collapsible work groups.
+      el.querySelectorAll('*').forEach(child => resize?.observe(child))
+    }
+    observeContent()
+    const mutation = new MutationObserver(() => { observeContent(); schedule() })
+    mutation.observe(el, { childList: true, subtree: true, characterData: true, attributes: true })
+    el.addEventListener('load', schedule, true)
+    window.addEventListener('resize', schedule)
+    schedule()
+    return () => {
+      resize?.disconnect()
+      mutation.disconnect()
+      el.removeEventListener('load', schedule, true)
+      window.removeEventListener('resize', schedule)
+      cancel()
+    }
+  })
+
+  useLayoutEffect(schedule, [dependency, enabled, schedule])
 
   return { containerRef, sentinelRef, handleScroll, jumpToBottom, userScrolledUpRef }
 }

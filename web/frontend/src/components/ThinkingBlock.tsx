@@ -2,43 +2,28 @@
 // Collapsible thinking/reasoning panel using Radix Collapsible.
 // Mirrors the TUI's ThinkingMessage widget.
 
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect } from 'react'
 import * as Collapsible from '@radix-ui/react-collapsible'
+import { useAutoScroll } from '../hooks/useAutoScroll'
 
 interface ThinkingBlockProps {
   title: string
   content: string
   finalized: boolean
+  identity?: string
 }
 
-export default function ThinkingBlock({ title, content, finalized }: ThinkingBlockProps) {
-  const [open, setOpen] = useState(true)
-  const preRef = useRef<HTMLPreElement>(null)
-  const userScrolledUpRef = useRef(false)
+export default function ThinkingBlock({ title, content, finalized, identity }: ThinkingBlockProps) {
+  const [open, setOpen] = useState(!finalized)
+  const { containerRef: preRef, handleScroll } = useAutoScroll<HTMLPreElement>(content, {
+    identity,
+    enabled: open && Boolean(content.trim()),
+    threshold: 35,
+  })
 
-  // Auto-collapse when finalized (matches WorkGroup.finalize behavior)
   useEffect(() => {
-    if (finalized) {
-      setOpen(false)
-    }
-  }, [finalized])
-
-  // Track if user manually scrolled away from the bottom of thinking
-  const handleScroll = useCallback(() => {
-    const el = preRef.current
-    if (!el) return
-    const threshold = 35 // px from bottom
-    const isAtBottom = el.scrollHeight - el.scrollTop - el.clientHeight < threshold
-    userScrolledUpRef.current = !isAtBottom
-  }, [])
-
-  // Auto-scroll thinking container to bottom as thoughts stream in
-  useEffect(() => {
-    if (!open || userScrolledUpRef.current) return
-    const el = preRef.current
-    if (!el) return
-    el.scrollTop = el.scrollHeight
-  }, [content, open])
+    setOpen(!finalized)
+  }, [identity, finalized])
 
   if (!content.trim()) return null
 

@@ -12,6 +12,7 @@ import CommandPalette from './components/CommandPalette'
 import AgentStatePanel from './components/AgentStatePanel'
 import ThemeSelector from './components/ThemeSelector'
 import { stopAllTTS } from './components/AgentMessage'
+import type { SessionAction } from './types'
 
 export default function App() {
   const [state, dispatch] = useReducer(sessionReducer, initialState)
@@ -26,9 +27,11 @@ export default function App() {
   const [currentSessionId, setCurrentSessionId] = useState<string | undefined>(
     initialSessionIdRef.current,
   )
+  // Home is a view state, not a hidden extra session.
+  const [homeView, setHomeView] = useState(!initialSessionIdRef.current)
 
   // Whether the user is actively in a session (has a session_id in the URL)
-  const inSession = Boolean(currentSessionId)
+  const inSession = Boolean(currentSessionId) && !homeView
 
   // Sidebar refresh trigger
   const [sidebarRefreshKey, setSidebarRefreshKey] = useState(0)
@@ -36,44 +39,36 @@ export default function App() {
     setSidebarRefreshKey((k) => k + 1)
   }, [])
 
-  // Auto-refresh sidebar when an agent turn completes
-  const prevAgentBusy = useRef(state.agentBusy)
-  useEffect(() => {
-    if (prevAgentBusy.current && !state.agentBusy) {
-      refreshSidebar()
-    }
-    prevAgentBusy.current = state.agentBusy
-  }, [state.agentBusy, refreshSidebar])
+  // Socket events, not optimistic edits or token chunks, invalidate metadata.
+  // This local state signal needs no reducer/type API changes.
+  const socketDispatch = useCallback((action: SessionAction) => {
+    dispatch(action)
+    if (action.type === 'SERVER_EVENT' && [
+      'session_init', 'user_message', 'turn_complete', 'capabilities_updated', 'model_changed',
+    ].includes(action.event.type)) refreshSidebar()
+  }, [refreshSidebar])
 
   const handleSessionInit = useCallback((sessionId: string) => {
-    setCurrentSessionId((prev) => prev || sessionId)
+    // Adopt the implicit home session without changing the home view or URL.
+    setCurrentSessionId(previous => previous || sessionId)
   }, [])
 
   const { send } = useSocket({
     sessionId: currentSessionId,
-    dispatch,
+    dispatch: socketDispatch,
     onSessionInit: handleSessionInit,
   })
 
-  // Load history if launched with an existing session_id on initial mount
-  useEffect(() => {
-    const initialSessionId = initialSessionIdRef.current
-    if (initialSessionId) {
-      fetch(`/api/sessions/${encodeURIComponent(initialSessionId)}/history`)
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (data && data.turns) {
-            dispatch({
-              type: 'LOAD_SESSION',
-              sessionId: initialSessionId,
-              turns: data.turns,
-              isBusy: data.isBusy,
-            })
-          }
-        })
-        .catch((err) => console.error('[Citrine] Failed to load initial session:', err))
-    }
+  const navigationRef = useRef(0)
+  const createRequestRef = useRef<AbortController | null>(null)
+  const invalidateNavigation = useCallback(() => {
+    navigationRef.current += 1
+    createRequestRef.current?.abort()
+    createRequestRef.current = null
+    return navigationRef.current
   }, [])
+
+  useEffect(() => () => { invalidateNavigation() }, [invalidateNavigation])
 
   // Global keyboard shortcuts (Ctrl+B, Ctrl+K, Ctrl+P, Ctrl+I)
   useEffect(() => {
@@ -97,75 +92,52 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [inSession])
 
-  const handleSelectSession = useCallback(async (sessionId: string) => {
+  const handleSelectSession = useCallback((sessionId: string) => {
     stopAllTTS()
-    try {
-      const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/history`)
-      if (res.ok) {
-        const data = await res.json()
-        dispatch({
-          type: 'LOAD_SESSION',
-          sessionId,
-          turns: data.turns || [],
-          isBusy: data.isBusy,
-        })
-      }
-    } catch (err) {
-      console.error('[Citrine] Failed to load session history:', err)
+    invalidateNavigation()
+    if (sessionId !== currentSessionId) {
+      dispatch({ type: 'DISCONNECTED' })
+      dispatch({ type: 'CLEAR_TIMELINE' })
     }
     setCurrentSessionId(sessionId)
+    setHomeView(false)
     const url = new URL(window.location.href)
     url.searchParams.set('session_id', sessionId)
     window.history.replaceState(null, '', url.toString())
-    refreshSidebar()
-  }, [refreshSidebar])
+  }, [currentSessionId, invalidateNavigation])
 
-  const handleNewSession = useCallback(async () => {
+  const createSession = useCallback(async (home: boolean) => {
     stopAllTTS()
+    const generation = invalidateNavigation()
+    const controller = new AbortController()
+    createRequestRef.current = controller
     try {
-      const res = await fetch('/api/sessions', { method: 'POST' })
-      if (res.ok) {
-        const data = await res.json()
-        const newId = data.sessionId
-        setCurrentSessionId(newId)
-        dispatch({ type: 'LOAD_SESSION', sessionId: newId, turns: [] })
-        const url = new URL(window.location.href)
-        url.searchParams.set('session_id', newId)
-        window.history.replaceState(null, '', url.toString())
-        refreshSidebar()
-      }
+      const res = await fetch('/api/sessions', { method: 'POST', signal: controller.signal })
+      if (!res.ok) throw new Error(`Session creation failed: ${res.status}`)
+      const data = await res.json()
+      if (generation !== navigationRef.current) return
+      if (typeof data.sessionId !== 'string' || !data.sessionId) throw new Error('Missing session ID')
+      dispatch({ type: 'DISCONNECTED' })
+      dispatch({ type: 'CLEAR_TIMELINE' })
+      // Even home connects to the created ID; never create a second implicit session.
+      setCurrentSessionId(data.sessionId)
+      setHomeView(home)
+      setInspectorOpen(false)
+      const url = new URL(window.location.href)
+      if (home) url.searchParams.delete('session_id')
+      else url.searchParams.set('session_id', data.sessionId)
+      window.history.replaceState(null, '', url.toString())
     } catch (err) {
-      console.error('[Citrine] Failed to create new session:', err)
+      if (!controller.signal.aborted && generation === navigationRef.current) {
+        console.error('[Citrine] Failed to create session:', err)
+      }
+    } finally {
+      if (generation === navigationRef.current) createRequestRef.current = null
     }
-  }, [refreshSidebar])
+  }, [invalidateNavigation])
 
-  const handleGoHome = useCallback(async () => {
-    stopAllTTS()
-    try {
-      const res = await fetch('/api/sessions', { method: 'POST' })
-      if (res.ok) {
-        const data = await res.json()
-        const newId = data.sessionId
-        setCurrentSessionId(undefined)
-        dispatch({ type: 'LOAD_SESSION', sessionId: newId, turns: [] })
-        setInspectorOpen(false)
-        const url = new URL(window.location.href)
-        url.searchParams.delete('session_id')
-        window.history.replaceState(null, '', url.toString())
-        refreshSidebar()
-        return
-      }
-    } catch (err) {
-      console.error('[Citrine] Failed to reset session on home:', err)
-    }
-    setCurrentSessionId(undefined)
-    dispatch({ type: 'CLEAR_TIMELINE' })
-    setInspectorOpen(false)
-    const url = new URL(window.location.href)
-    url.searchParams.delete('session_id')
-    window.history.replaceState(null, '', url.toString())
-    refreshSidebar()
-  }, [refreshSidebar])
+  const handleNewSession = useCallback(() => { void createSession(false) }, [createSession])
+  const handleGoHome = useCallback(() => { void createSession(true) }, [createSession])
 
   const handleSubmit = useCallback(
     (content: string) => {
@@ -188,23 +160,16 @@ export default function App() {
         return
       }
 
-      // Transition from home into active session upon submitting a message
-      if (!currentSessionId && state.sessionId) {
-        setCurrentSessionId(state.sessionId)
-        const url = new URL(window.location.href)
-        url.searchParams.set('session_id', state.sessionId)
-        window.history.replaceState(null, '', url.toString())
-      }
+      // The handshake already adopted the implicit session; only the view
+      // and URL change when Home submits an actual message.
+      const sessionId = currentSessionId || state.sessionId
+      if (homeView && sessionId) handleSelectSession(sessionId)
 
-      // Optimistically add the user message to the timeline
+      // Optimistically add the user message, but refresh metadata only on ack.
       dispatch({ type: 'USER_MESSAGE', content })
       send({ type: 'user_message', content })
-
-      // Immediately refresh sidebar so the new session with its title appears at once
-      refreshSidebar()
-      setTimeout(refreshSidebar, 350)
     },
-    [send, currentSessionId, state.sessionId, refreshSidebar],
+    [send, currentSessionId, state.sessionId, homeView, handleSelectSession],
   )
 
   const handleAbort = useCallback(() => {
@@ -244,35 +209,22 @@ export default function App() {
 
   const handleNextStep = useCallback(
     (step: string) => {
-      if (!currentSessionId && state.sessionId) {
-        setCurrentSessionId(state.sessionId)
-        const url = new URL(window.location.href)
-        url.searchParams.set('session_id', state.sessionId)
-        window.history.replaceState(null, '', url.toString())
-      }
+      stopAllTTS()
+      const sessionId = currentSessionId || state.sessionId
+      if (homeView && sessionId) handleSelectSession(sessionId)
       dispatch({ type: 'USER_MESSAGE', content: step })
       send({ type: 'user_message', content: step })
-      refreshSidebar()
-      setTimeout(refreshSidebar, 350)
     },
-    [send, currentSessionId, state.sessionId, refreshSidebar],
+    [send, currentSessionId, state.sessionId, homeView, handleSelectSession],
   )
 
   const handleSelectModel = useCallback(
-    async (modelName: string, backend?: string) => {
-      dispatch({ type: 'SET_MODEL', model: modelName, backend })
+    (modelName: string, backend?: string) => {
+      // Home also owns an implicit session. Never mutate global defaults here;
+      // model_changed confirms the selection for this socket's session.
       send({ type: 'select_model', model: modelName, backend })
-      try {
-        await fetch('/api/models/select', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: modelName, backend, session_id: state.sessionId }),
-        })
-      } catch (err) {
-        console.error('[Citrine] Failed to select model via API:', err)
-      }
     },
-    [send, state.sessionId],
+    [send],
   )
 
   const handleToggleTool = useCallback(

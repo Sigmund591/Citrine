@@ -31,56 +31,43 @@ export default function AgentStatePanel({
   const [systemInfo, setSystemInfo] = useState<SystemInfo | null>(null)
   const [activeTab, setActiveTab] = useState<'state' | 'capabilities'>('state')
 
-  // Fetch capabilities from REST endpoint
-  const fetchCapabilities = useCallback(async () => {
-    try {
-      const res = await fetch('/api/system/capabilities')
-      if (res.ok) {
-        const data = await res.json()
-        dispatch({
-          type: 'SET_CAPABILITIES',
-          tools: data.tools || [],
-          skills: data.skills || [],
-          disabledTools: data.disabled_tools || [],
-          disabledSkills: data.disabled_skills || [],
-        })
-      }
-    } catch (err) {
-      console.error('[Citrine] Failed to fetch capabilities:', err)
-    }
-  }, [dispatch])
-
-  // Fetch system info and capabilities on mount
+  // Global info is static display metadata, never session capabilities.
   useEffect(() => {
-    let mounted = true
-    fetch('/api/system/info')
+    const controller = new AbortController()
+    fetch('/api/system/info', { signal: controller.signal })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: SystemInfo | null) => {
-        if (mounted && data) {
-          setSystemInfo(data)
-          if (data.tools || data.skills || data.disabled_tools || data.disabled_skills) {
-            dispatch({
-              type: 'SET_CAPABILITIES',
-              tools: data.tools || [],
-              skills: data.skills || [],
-              disabledTools: data.disabled_tools || [],
-              disabledSkills: data.disabled_skills || [],
-            })
-          }
+        if (!controller.signal.aborted && data) setSystemInfo(data)
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) console.error('[Citrine] Failed to fetch system info in inspector:', err)
+      })
+    return () => controller.abort()
+  }, [])
+
+  // Session capabilities come exclusively from the handshake and WS acks.
+  // Abort and fence Home requests when a session arrives or the panel closes.
+  useEffect(() => {
+    if (state.sessionId || !isOpen || activeTab !== 'capabilities') return
+    const controller = new AbortController()
+    fetch('/api/system/capabilities', { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!controller.signal.aborted && data) {
+          dispatch({
+            type: 'SET_CAPABILITIES',
+            tools: data.tools || [],
+            skills: data.skills || [],
+            disabledTools: data.disabled_tools || [],
+            disabledSkills: data.disabled_skills || [],
+          })
         }
       })
-      .catch((err) => console.error('[Citrine] Failed to fetch system info in inspector:', err))
-    return () => {
-      mounted = false
-    }
-  }, [dispatch])
-
-  // Refresh capabilities when opening the capabilities tab
-  useEffect(() => {
-    if (isOpen && activeTab === 'capabilities') {
-      fetchCapabilities()
-    }
-  }, [isOpen, activeTab, fetchCapabilities])
+      .catch((err) => {
+        if (!controller.signal.aborted) console.error('[Citrine] Failed to fetch capabilities:', err)
+      })
+    return () => controller.abort()
+  }, [state.sessionId, isOpen, activeTab, dispatch])
 
   // Poll memory metrics every 5 seconds when inspector is open
   const pollMemory = useCallback(async () => {
@@ -132,18 +119,16 @@ export default function AgentStatePanel({
     currentTurn?.workGroup.blocks.filter((b) => b.kind === 'tool') || []
   const currentTurnToolErrors = currentTurnTools.filter((b) => b.status === 'error').length
 
-  // Capabilities lists (filter out final_answer completely)
-  const toolsList = (state.tools && state.tools.length > 0 ? state.tools : systemInfo?.tools || []).filter(
-    (t) => t !== 'final_answer',
-  )
-  const skillsList = state.skills && state.skills.length > 0 ? state.skills : systemInfo?.skills || []
+  // Empty session lists are authoritative too; never fall back to global info.
+  const toolsList = state.tools.filter((t) => t !== 'final_answer')
+  const skillsList = state.skills
 
   const handleToggleTool = async (tool: string) => {
     const willEnable = state.disabledTools.includes(tool)
-    dispatch({ type: 'TOGGLE_TOOL', name: tool, enabled: willEnable })
     if (onToggleTool) {
       onToggleTool(tool, willEnable)
-    } else {
+    } else if (!state.sessionId) {
+      dispatch({ type: 'TOGGLE_TOOL', name: tool, enabled: willEnable })
       try {
         await fetch('/api/system/capabilities/toggle', {
           method: 'POST',
@@ -157,10 +142,10 @@ export default function AgentStatePanel({
   }
 
   const handleToggleAllTools = async (enabled: boolean) => {
-    dispatch({ type: 'TOGGLE_ALL_TOOLS', enabled })
     if (onToggleAllTools) {
       onToggleAllTools(enabled)
-    } else {
+    } else if (!state.sessionId) {
+      dispatch({ type: 'TOGGLE_ALL_TOOLS', enabled })
       try {
         await fetch('/api/system/capabilities/toggle-all', {
           method: 'POST',
@@ -175,10 +160,10 @@ export default function AgentStatePanel({
 
   const handleToggleSkill = async (skill: string) => {
     const willEnable = state.disabledSkills.includes(skill)
-    dispatch({ type: 'TOGGLE_SKILL', name: skill, enabled: willEnable })
     if (onToggleSkill) {
       onToggleSkill(skill, willEnable)
-    } else {
+    } else if (!state.sessionId) {
+      dispatch({ type: 'TOGGLE_SKILL', name: skill, enabled: willEnable })
       try {
         await fetch('/api/system/capabilities/toggle', {
           method: 'POST',
@@ -192,10 +177,10 @@ export default function AgentStatePanel({
   }
 
   const handleToggleAllSkills = async (enabled: boolean) => {
-    dispatch({ type: 'TOGGLE_ALL_SKILLS', enabled })
     if (onToggleAllSkills) {
       onToggleAllSkills(enabled)
-    } else {
+    } else if (!state.sessionId) {
+      dispatch({ type: 'TOGGLE_ALL_SKILLS', enabled })
       try {
         await fetch('/api/system/capabilities/toggle-all', {
           method: 'POST',
@@ -574,8 +559,9 @@ export default function AgentStatePanel({
           )}
         </div>
 
-        {/* Footer info */}
+        {/* Global workspace metadata is display-only; model stays session-owned. */}
         <div className="p-2.5 border-t border-rule bg-bg/40 text-[10px] text-dim flex items-center justify-between">
+          <span className="truncate" title={systemInfo?.workspace}>{systemInfo?.workspace_name}</span>
           <span className="truncate">{state.model}</span>
           <kbd className="px-1 py-0.5 rounded bg-surface border border-rule font-mono">
             Ctrl+I

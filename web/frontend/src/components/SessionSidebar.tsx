@@ -1,7 +1,7 @@
 // Citrine Web UI — Session Management Sidebar
 // Mirrors src/ui/widgets/session_panel.py in the Textual TUI.
 
-import { useState, useEffect, useCallback, type MouseEvent } from 'react'
+import { useState, useEffect, useCallback, useRef, type MouseEvent } from 'react'
 import type { SessionItemInfo } from '../types'
 
 interface SessionSidebarProps {
@@ -26,46 +26,66 @@ export default function SessionSidebar({
   const [loading, setLoading] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
-  const fetchSessions = useCallback(async () => {
-    try {
-      setLoading(true)
-      const res = await fetch('/api/sessions')
-      if (res.ok) {
-        const data = await res.json()
-        setSessions(data.sessions || [])
-      }
-    } catch (err) {
-      console.error('[Citrine] Failed to fetch sessions:', err)
-    } finally {
-      setLoading(false)
-    }
+  const requestRef = useRef<AbortController | null>(null)
+  const generationRef = useRef(0)
+  const activeSessionRef = useRef(activeSessionId)
+  activeSessionRef.current = activeSessionId
+
+  const invalidate = useCallback(() => {
+    generationRef.current += 1
+    requestRef.current?.abort()
+    requestRef.current = null
   }, [])
 
-  useEffect(() => {
-    if (isOpen) {
-      fetchSessions()
+  const fetchSessions = useCallback(async (background = false) => {
+    // Slow polls must finish rather than being repeatedly aborted by the timer.
+    if (background && requestRef.current) return
+    invalidate()
+    const generation = generationRef.current
+    const controller = new AbortController()
+    requestRef.current = controller
+    try {
+      setLoading(true)
+      const res = await fetch('/api/sessions', { signal: controller.signal })
+      if (res.ok) {
+        const data = await res.json()
+        if (generation === generationRef.current) setSessions(data.sessions || [])
+      }
+    } catch (err) {
+      if (!controller.signal.aborted) console.error('[Citrine] Failed to fetch sessions:', err)
+    } finally {
+      if (generation === generationRef.current) {
+        requestRef.current = null
+        setLoading(false)
+      }
     }
-  }, [isOpen, fetchSessions, refreshTrigger])
+  }, [invalidate])
 
-  // Periodic background refresh while sidebar is visible
+  useEffect(() => {
+    if (isOpen) void fetchSessions()
+    return invalidate
+  }, [isOpen, activeSessionId, fetchSessions, refreshTrigger, invalidate])
+
+  // Bounded, consistent cadence also catches busy sessions in other tabs.
   useEffect(() => {
     if (!isOpen) return
-    const interval = setInterval(() => {
-      fetchSessions()
-    }, 20000)
+    const interval = setInterval(() => { void fetchSessions(true) }, 3000)
     return () => clearInterval(interval)
   }, [isOpen, fetchSessions])
 
   const handleDelete = async (e: MouseEvent, id: string) => {
     e.stopPropagation()
+    const generation = generationRef.current
     try {
-      const res = await fetch(`/api/sessions/${id}`, { method: 'DELETE' })
-      if (res.ok) {
+      const res = await fetch(`/api/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' })
+      if (res.ok && generation === generationRef.current) {
+        invalidate()
         setSessions((prev) => prev.filter((s) => s.id !== id))
         setDeletingId(null)
-        if (activeSessionId === id) {
+        if (activeSessionRef.current === id) {
           onNewSession()
         }
+        if (isOpen) void fetchSessions()
       }
     } catch (err) {
       console.error('[Citrine] Failed to delete session:', err)
