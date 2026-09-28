@@ -1,17 +1,17 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import type { ToolBlock, Turn, ServerEvent } from '../src/types'
-import { initialState, sessionReducer } from '../src/reducer'
-import ChatTimeline from '../src/components/ChatTimeline'
-import WorkGroup from '../src/components/WorkGroup'
+import type { ToolBlock, Turn, ServerEvent } from '@src/types'
+import { initialState, sessionReducer } from '@src/reducer'
+import ChatTimeline from '@src/components/ChatTimeline'
+import WorkGroup from '@src/components/WorkGroup'
 
 // Scrolling is owned/tested separately; these tests exercise the real badge components.
-vi.mock('../src/hooks/useAutoScroll', () => ({
+vi.mock('@src/hooks/useAutoScroll', () => ({
   useAutoScroll: () => ({ containerRef: null, sentinelRef: null, handleScroll: undefined }),
 }))
-vi.mock('../src/components/DashboardBanner', () => ({ default: () => null }))
-vi.mock('../src/components/AgentMessage', () => ({ default: () => null }))
+vi.mock('@src/components/DashboardBanner', () => ({ default: () => null }))
+vi.mock('@src/components/AgentMessage', () => ({ default: () => null }))
 
 afterEach(cleanup)
 

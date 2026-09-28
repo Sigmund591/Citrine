@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { useAutoScroll } from '../src/hooks/useAutoScroll'
+import { useAutoScroll } from '@src/hooks/useAutoScroll'
 
 const observers: { callback: ResizeObserverCallback; disconnect: ReturnType<typeof vi.fn> }[] = []
 let height = 600

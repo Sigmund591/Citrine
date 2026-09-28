@@ -2,11 +2,11 @@
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
-import ThinkingBlock from '../../src/components/ThinkingBlock'
-import ToolTerminal from '../../src/components/ToolTerminal'
-import ChatTimeline from '../../src/components/ChatTimeline'
-import type { Turn } from '../../src/types'
-import '../../src/index.css'
+import ThinkingBlock from '@src/components/ThinkingBlock'
+import ToolTerminal from '@src/components/ToolTerminal'
+import ChatTimeline from '@src/components/ChatTimeline'
+import type { Turn } from '@src/types'
+import '@src/index.css'
 
 const lines = (label: string, count = 100) => Array.from({ length: count }, (_, i) => `${label} ${i}: ${'wrapping content '.repeat(8)}`).join('\n')
 const seed = (session = 'a'): Turn[] => [{ turnNumber: 1, userMessage: `Session ${session}`, workGroup: { blocks: [], finalized: false }, response: { title: 'Response', content: lines(session).replaceAll('\n', '\n\n'), nextSteps: [] } }]

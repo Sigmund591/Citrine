@@ -19,5 +19,11 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
+    rollupOptions: {
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        geometry: fileURLToPath(new URL('./tests/browser/geometry.html', import.meta.url)),
+      },
+    },
   },
 })

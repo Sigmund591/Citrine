@@ -1,29 +1,29 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { useSocket } from '../src/hooks/useSocket'
+import { useSocket } from '@src/hooks/useSocket'
 import { expect, it, vi } from 'vitest'
-import App from '../src/App'
+import App from '@src/App'
 
-vi.mock('../src/components/ChatTimeline', () => ({
+vi.mock('@src/components/ChatTimeline', () => ({
   default: ({ onNextStep }: { onNextStep: (step: string) => void }) =>
     <button onClick={() => onNextStep('next step')}>Next step</button>,
 }))
-vi.mock('../src/components/PromptBar', () => ({
+vi.mock('@src/components/PromptBar', () => ({
   default: ({ onSubmit }: { onSubmit: (content: string) => void }) => <>
     <button onClick={() => onSubmit('hello')}>Submit prompt</button>
     <button onClick={() => onSubmit('/chat')}>Chat command</button>
   </>,
 }))
-vi.mock('../src/components/AgentStatePanel', () => ({ default: () => <div data-testid="inspector" /> }))
-vi.mock('../src/components/CommandPalette', () => ({ default: () => <div data-testid="palette" /> }))
-vi.mock('../src/components/StatusBar', () => ({
+vi.mock('@src/components/AgentStatePanel', () => ({ default: () => <div data-testid="inspector" /> }))
+vi.mock('@src/components/CommandPalette', () => ({ default: () => <div data-testid="palette" /> }))
+vi.mock('@src/components/StatusBar', () => ({
   default: ({ model, onSelectModel }: { model: string; onSelectModel: (model: string, backend: string) => void }) =>
     <button onClick={() => onSelectModel('selected-model', 'openai')}>Model: {model}</button>,
 }))
-vi.mock('../src/components/ThemeSelector', () => ({ default: () => <div data-testid="theme" /> }))
-vi.mock('../src/components/AgentMessage', () => ({ stopAllTTS: vi.fn() }))
+vi.mock('@src/components/ThemeSelector', () => ({ default: () => <div data-testid="theme" /> }))
+vi.mock('@src/components/AgentMessage', () => ({ stopAllTTS: vi.fn() }))
 
 const socket = { send: vi.fn() }
-vi.mock('../src/hooks/useSocket', () => ({
+vi.mock('@src/hooks/useSocket', () => ({
   useSocket: vi.fn(() => socket),
 }))
 

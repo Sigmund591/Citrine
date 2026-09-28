@@ -2,9 +2,9 @@ import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { initialState, sessionReducer } from '../src/reducer'
-import { useSocket } from '../src/hooks/useSocket'
-import type { ServerEvent, SessionAction, Turn } from '../src/types'
+import { initialState, sessionReducer } from '@src/reducer'
+import { useSocket } from '@src/hooks/useSocket'
+import type { ServerEvent, SessionAction, Turn } from '@src/types'
 
 const turn: Turn = {
   turnNumber: 4, userMessage: 'server prompt',

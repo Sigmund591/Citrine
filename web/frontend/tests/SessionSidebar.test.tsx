@@ -1,6 +1,6 @@
 import { act, render, screen } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import SessionSidebar from '../src/components/SessionSidebar'
+import SessionSidebar from '@src/components/SessionSidebar'
 
 function deferred() {
   let resolve!: (value: Response) => void

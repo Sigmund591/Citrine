@@ -1,8 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import AgentStatePanel from '../src/components/AgentStatePanel'
-import { initialState } from '../src/reducer'
-import type { SessionState } from '../src/types'
+import AgentStatePanel from '@src/components/AgentStatePanel'
+import { initialState } from '@src/reducer'
+import type { SessionState } from '@src/types'
 
 const ok = (body: unknown) => ({ ok: true, json: async () => body }) as Response
 const globals = { tools: ['global-tool'], skills: ['global-skill'], disabled_tools: [], disabled_skills: [], workspace_name: 'Workspace' }
