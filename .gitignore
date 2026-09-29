@@ -44,8 +44,8 @@ Plan.md
 /evals/traces/*
 
 # Web Frontend
-web/frontend/node_modules/
-web/frontend/dist/
+src/web/frontend/node_modules/
+src/web/frontend/dist/
 *.tsbuildinfo
 
 # Legacy Docs

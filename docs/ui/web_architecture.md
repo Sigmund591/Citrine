@@ -1,6 +1,6 @@
 # Web Architecture
 
-Architecture and operational design of the Citrine browser interface (`web/` and `web/frontend/`).
+Architecture and operational design of the Citrine browser interface (`src/web/` and `src/web/frontend/`).
 
 ---
 
@@ -20,7 +20,7 @@ graph TD
         UI -->|fetch /api/tts/stream| Audio
     end
 
-    subgraph Backend ["FastAPI Web Layer (web/)"]
+    subgraph Backend ["FastAPI Web Layer (src/web/)"]
         WS_Handler[ws_handler.py]
         REST[api_router.py]
         State[state.py: ACTIVE_SESSIONS]
@@ -51,7 +51,7 @@ graph TD
 
 ---
 
-## 2. Backend Domain Modules (`web/`)
+## 2. Backend Domain Modules (`src/web/`)
 
 The web backend is decomposed into domain-specific modules:
 
@@ -93,7 +93,7 @@ All communication over `/ws` uses structured JSON frames.
 
 ---
 
-## 4. Frontend Architecture (`web/frontend/`)
+## 4. Frontend Architecture (`src/web/frontend/`)
 
 Built with React 19, TypeScript, and Tailwind CSS.
 
@@ -117,11 +117,11 @@ When clicking "Read" on an agent response:
 
 ### Production Mode
 
-FastAPI serves the precompiled SPA directly from `web/frontend/dist`:
+FastAPI serves the precompiled SPA directly from `src/web/frontend/dist`:
 
 ```bash
 # Build frontend bundle
-cd web/frontend
+cd src/web/frontend
 npm install && npm run build
 cd ../..
 
@@ -138,7 +138,7 @@ Open **`http://127.0.0.1:8000`**.
 python3 -m web
 
 # Terminal 2: Frontend dev server
-cd web/frontend
+cd src/web/frontend
 npm run dev
 ```
 

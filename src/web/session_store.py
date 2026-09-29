@@ -1,7 +1,7 @@
 # Citrine v0.5.0
-# web/session_store.py
+# src/src/web/session_store.py
 # Purpose: Single source of truth for all session disk persistence.
-#          Moved from web/session.py to eliminate duplicated rollback logic
+#          Moved from src/web/session.py to eliminate duplicated rollback logic
 #          and scattered disk queries.
 #
 
@@ -20,14 +20,15 @@ from typing import TYPE_CHECKING, Any
 
 from src.agents.session_log import SessionLog
 from src.core.checkpoint import checkpoint_mgr
+from src.core.paths import INSTALL_DIR
 
 if TYPE_CHECKING:
-    from web.session import WebSession  # noqa: F401
+    from src.web.session import WebSession  # noqa: F401
 
 logger = logging.getLogger("citrine.web.session_store")
 
 # Resolved once at import time — same as main.py's module-level constants.
-CITRINE_INSTALL_DIR = Path(__file__).resolve().parent.parent
+CITRINE_INSTALL_DIR = INSTALL_DIR
 WORKSPACE_ROOT = Path.cwd().resolve()
 
 # ── Relative time ──────────────────────────────────────────────────────────────
@@ -143,7 +144,7 @@ def load_presentation_snapshot(
 
 def list_sessions(workspace_root: Path) -> list[dict]:
     """List all available sessions with metadata, sorted newest first."""
-    from web.state import ACTIVE_SESSIONS
+    from src.web.state import ACTIVE_SESSIONS
 
     sessions_dir = (workspace_root / ".citrine" / "sessions").resolve()
     session_dirs = []
@@ -323,7 +324,7 @@ def load_session_history(workspace_root: Path, session_id: str) -> list[dict]:
         raise ValueError("Invalid session ID format")
 
     sessions_dir = (workspace_root / ".citrine" / "sessions").resolve()
-    from web.state import ACTIVE_SESSIONS
+    from src.web.state import ACTIVE_SESSIONS
     active = ACTIVE_SESSIONS.get(session_id)
     if active and active.session_log is not None:
         active_dir = getattr(active, "session_dir", None)
@@ -334,7 +335,7 @@ def load_session_history(workspace_root: Path, session_id: str) -> list[dict]:
             except (ValueError, AttributeError):
                 belongs_to_ws = False
         if belongs_to_ws:
-            from web.reconstruction import reconstruct_turns_from_events
+            from src.web.reconstruction import reconstruct_turns_from_events
             if active.bridge._seeded or active.bridge._seq:
                 return active.bridge.snapshot()["turns"]
             return reconstruct_turns_from_events(active.session_log.events)
@@ -344,7 +345,7 @@ def load_session_history(workspace_root: Path, session_id: str) -> list[dict]:
     if snapshot is not None:
         return snapshot["turns"]
 
-    from web.reconstruction import reconstruct_turns_from_events
+    from src.web.reconstruction import reconstruct_turns_from_events
 
     return reconstruct_turns_from_events(session_log.events)
 
@@ -482,7 +483,7 @@ def rollback_session(
 def _reconstruct_turns(session_log: SessionLog) -> list[dict]:
     """Reconstruct turn view-models from a SessionLog (avoids circular import)."""
     try:
-        from web.reconstruction import reconstruct_turns_from_events
+        from src.web.reconstruction import reconstruct_turns_from_events
 
         return reconstruct_turns_from_events(session_log.events)
     except Exception:

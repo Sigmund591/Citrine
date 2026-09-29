@@ -1,13 +1,13 @@
 # Citrine v0.5.0
-# web/server.py
+# src/src/web/server.py
 # Purpose: FastAPI application orchestrator — mounts routes, security middleware,
 #          and the WebSocket channel bridging the ReActAgent to the browser frontend.
 
 import asyncio
 import logging
+import os
 import threading
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 from dotenv import load_dotenv
 
@@ -19,23 +19,24 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from src.core import config as citrine_config
-from web import state
-from web.api_router import router as api_router
-from web.audio_service import (
+from src.core.paths import INSTALL_DIR
+from src.web import state
+from src.web.api_router import router as api_router
+from src.web.audio_service import (
     _TTS_CACHE,
     _tts_cache_get,
     _tts_cache_key,
     _tts_cache_put,
 )
-from web.audio_service import (
+from src.web.audio_service import (
     prewarm_tts as _prewarm_tts,
 )
-from web.audio_service import (
+from src.web.audio_service import (
     router as audio_router,
 )
-from web.security import is_allowed_origin, validate_origin_middleware
-from web.state import ACTIVE_SESSIONS, get_active_session
-from web.ws_handler import websocket_endpoint
+from src.web.security import is_allowed_origin, validate_origin_middleware
+from src.web.state import ACTIVE_SESSIONS, get_active_session
+from src.web.ws_handler import websocket_endpoint
 
 __all__ = [
     "app",
@@ -53,13 +54,22 @@ __all__ = [
 ]
 
 
+# Native audio threads (Kokoro / sounddevice) can ignore async cancellation and
+# wedge `uvicorn --reload`; past this deadline the process is terminated outright.
+SHUTDOWN_TIMEOUT_S = 5.0
+
+
+def _force_exit() -> None:
+    os._exit(0)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     state.SERVER_CLOSING = False
     threading.Thread(target=_prewarm_tts, daemon=True, name="TTS_Prewarm").start()
     try:
         from src.tools.tool_executor import registry
-        from web.session_store import WORKSPACE_ROOT
+        from src.web.session_store import WORKSPACE_ROOT
 
         registry.discover_builtin_tools()
         await registry.initialize(workspace_root=WORKSPACE_ROOT)
@@ -73,6 +83,7 @@ async def lifespan(app: FastAPI):
         async def cleanup():
             from src.tools.tool_executor import registry
 
+            log = logging.getLogger(__name__)
             try:
                 results = await asyncio.gather(
                     *(session.shutdown() for session in sessions),
@@ -81,12 +92,22 @@ async def lifespan(app: FastAPI):
                 )
                 for result in results:
                     if isinstance(result, BaseException):
-                        logging.getLogger(__name__).error("Web shutdown cleanup failed: %s", result)
+                        log.error("Web shutdown cleanup failed: %s", result)
             finally:
                 ACTIVE_SESSIONS.clear()
                 await registry.shutdown()
 
-        task = asyncio.create_task(cleanup())
+        async def bounded_cleanup():
+            try:
+                await asyncio.wait_for(cleanup(), timeout=SHUTDOWN_TIMEOUT_S)
+            except asyncio.TimeoutError:
+                logging.getLogger(__name__).error(
+                    "Web shutdown exceeded %.1fs; forcing exit to release native threads",
+                    SHUTDOWN_TIMEOUT_S,
+                )
+                _force_exit()
+
+        task = asyncio.create_task(bounded_cleanup())
         try:
             await asyncio.shield(task)
         except asyncio.CancelledError:
@@ -115,7 +136,7 @@ async def ws_route(ws: WebSocket, session_id: str = ""):
 
 # ── Static file serving ──────────────────────────────────────────────────
 
-FRONTEND_DIST = Path(__file__).resolve().parent / "frontend" / "dist"
+FRONTEND_DIST = INSTALL_DIR / "src" / "web" / "frontend" / "dist"
 
 
 @app.get("/")
@@ -123,7 +144,7 @@ async def serve_spa():
     index = FRONTEND_DIST / "index.html"
     if index.exists():
         return FileResponse(index)
-    return {"error": "Frontend not built. Run: cd web/frontend && npm run build"}
+    return {"error": "Frontend not built. Run: cd src/web/frontend && npm run build"}
 
 
 if FRONTEND_DIST.exists():
@@ -133,9 +154,9 @@ if FRONTEND_DIST.exists():
 # ── Entry point ──────────────────────────────────────────────────────────
 
 def main():
-    """Run the web server. Usage: PYTHONPATH=. python -m web.server"""
+    """Run the web server. Usage: PYTHONPATH=. python -m src.web.server"""
     uvicorn.run(
-        "web.server:app",
+        "src.web.server:app",
         host="127.0.0.1",
         port=8000,
         reload=False,

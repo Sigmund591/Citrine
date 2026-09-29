@@ -8,15 +8,15 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from starlette.testclient import TestClient
 
-from web.server import app
-from web.session import WebSession
+from src.web.server import app
+from src.web.session import WebSession
 
 
 @pytest.fixture
 def client():
-    from web.state import ACTIVE_SESSIONS
+    from src.web.state import ACTIVE_SESSIONS
 
-    with patch("web.state.SERVER_CLOSING", False), patch("web.server._prewarm_tts"):
+    with patch("src.web.state.SERVER_CLOSING", False), patch("src.web.server._prewarm_tts"):
         with TestClient(app) as client:
             yield client
         assert not ACTIVE_SESSIONS
@@ -37,8 +37,8 @@ async def test_web_session_abort_active_task_emits_single_warning(tmp_path):
     session.agent.execute_turn.side_effect = slow_turn
 
     with (
-        patch("web.session.checkpoint_mgr.create_checkpoint", return_value="sha1"),
-        patch("web.session.WORKSPACE_ROOT", tmp_path),
+        patch("src.web.session.checkpoint_mgr.create_checkpoint", return_value="sha1"),
+        patch("src.web.session.WORKSPACE_ROOT", tmp_path),
     ):
         task = asyncio.create_task(session.submit_message("hello"))
         session._active_task = task
@@ -93,7 +93,7 @@ def test_websocket_abort_mid_turn(client):
         await asyncio.sleep(5)
 
     with (
-        patch("web.session.checkpoint_mgr.create_checkpoint", return_value="dummy_sha"),
+        patch("src.web.session.checkpoint_mgr.create_checkpoint", return_value="dummy_sha"),
         patch("src.agents.agent_loop.ReActAgent.execute_turn", side_effect=hanging_turn),
         client.websocket_connect(f"/ws?session_id={session_id}") as ws,
     ):

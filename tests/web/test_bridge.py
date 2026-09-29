@@ -7,7 +7,7 @@ import asyncio
 
 import pytest
 
-from web.bridge import WebUIBridge
+from src.web.bridge import WebUIBridge
 
 
 class SubscribedBridge(WebUIBridge):

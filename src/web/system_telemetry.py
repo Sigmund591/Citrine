@@ -1,5 +1,5 @@
 # Citrine v0.5.0
-# web/system_telemetry.py
+# src/web/system_telemetry.py
 # Purpose: Hardware, OS, memory, and model discovery probes for the Web UI.
 #
 

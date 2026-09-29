@@ -13,9 +13,9 @@ from websockets.asyncio.client import connect
 
 from src.agents.hitl import ToolApprovalGate
 from src.agents.session_log import SessionLog
-from web import session_store, state, ws_handler
-from web.bridge import WebUIBridge
-from web.session import WebSession
+from src.web import session_store, state, ws_handler
+from src.web.bridge import WebUIBridge
+from src.web.session import WebSession
 
 
 @pytest.mark.asyncio
@@ -24,7 +24,7 @@ from web.session import WebSession
 async def test_raw_websocket_busy_approval_diff_and_disk_reconnect(
     tmp_path, monkeypatch, decision, detach_before_completion,
 ):
-    from web import session as session_module
+    from src.web import session as session_module
 
     monkeypatch.setattr(state, "ACTIVE_SESSIONS", {})
     monkeypatch.setattr(ws_handler, "ACTIVE_SESSIONS", state.ACTIVE_SESSIONS)

@@ -5,12 +5,13 @@
 import base64
 import json
 from unittest.mock import MagicMock, patch
+
 import pytest
 from starlette.testclient import TestClient
 
-from web.server import app
 from src.agents.agent_loop import ReActAgent
 from src.agents.session_log import SessionLog
+from src.web.server import app
 
 
 @pytest.fixture
@@ -132,7 +133,7 @@ def test_react_agent_enable_tts_false():
 @pytest.mark.asyncio
 async def test_web_session_initializes_agent_with_tts_false(tmp_path):
     """WebSession must initialize ReActAgent with enable_tts=False."""
-    from web.session import WebSession
+    from src.web.session import WebSession
 
     sess = WebSession(session_id="20260905_120000")
     sess.kernel = MagicMock()

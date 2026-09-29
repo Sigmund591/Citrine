@@ -9,12 +9,12 @@ from unittest.mock import AsyncMock
 import pytest
 from starlette.testclient import TestClient
 
-import web.system_telemetry as telemetry
+import src.web.system_telemetry as telemetry
 from src.core import config
 from src.tools.tool_executor import registry
-from web import api_router, state
-from web.server import app
-from web.session import WebSession
+from src.web import api_router, state
+from src.web.server import app
+from src.web.session import WebSession
 
 
 @pytest.fixture(autouse=True)
@@ -38,7 +38,7 @@ def client():
 
 def test_system_telemetry_direct_imports():
     """Verify system telemetry functions can be imported and executed directly."""
-    import web.system_telemetry as telemetry_module
+    import src.web.system_telemetry as telemetry_module
 
     # Direct call to system_telemetry module
     info = telemetry_module.get_system_info()
@@ -345,7 +345,7 @@ def test_rest_explicit_unavailable_target_never_falls_back(client, live_sessions
 
 
 def test_rest_websocket_defaults_target_and_close_lifecycle(client, monkeypatch):
-    from web import ws_handler
+    from src.web import ws_handler
 
     # Keep boot/persistence mocked; exercise the real constructor, socket
     # ownership, REST routing, toggles, and shutdown implementation.

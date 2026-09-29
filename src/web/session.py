@@ -1,9 +1,9 @@
 # Citrine v0.5.0
-# web/session.py
+# src/src/web/session.py
 # Purpose: Per-WebSocket session state — mirrors the runtime objects that
 #          CitrineOS.__init__ + on_mount create, without any Textual dependency.
 #
-# Disk-level session persistence lives in web/session_store.py.
+# Disk-level session persistence lives in src/web/session_store.py.
 # This file contains only the stateful WebSession class.
 #
 
@@ -24,9 +24,9 @@ from src.core.checkpoint import checkpoint_mgr
 from src.kernel.kernel_adapter import KernelAdapter
 from src.kernel.prompt_builder import PromptBuilder
 from src.memory.memory_scribe import MemoryScribe
-from web.bridge import WebUIBridge
-from web.session_store import CITRINE_INSTALL_DIR, WORKSPACE_ROOT, rollback_session
-from web.system_telemetry import get_system_info
+from src.web.bridge import WebUIBridge
+from src.web.session_store import CITRINE_INSTALL_DIR, WORKSPACE_ROOT, rollback_session
+from src.web.system_telemetry import get_system_info
 
 logger = logging.getLogger("citrine.web.session")
 
@@ -73,7 +73,7 @@ class WebSession:
 
     def persist_presentation(self) -> None:
         """Checkpoint derived UI state; SessionLog remains the canonical history."""
-        from web.session_store import save_presentation_snapshot
+        from src.web.session_store import save_presentation_snapshot
 
         if self.scribe and self.scribe.session_dir.exists():
             save_presentation_snapshot(
@@ -83,7 +83,7 @@ class WebSession:
 
     def release_if_idle(self) -> None:
         """Persist before releasing a detached runtime, never an active writer."""
-        from web.state import ACTIVE_SESSIONS, discard_idle_session
+        from src.web.state import ACTIVE_SESSIONS, discard_idle_session
 
         if self.is_closing or self.is_busy or self.bridge._subscribers:
             return
@@ -134,7 +134,7 @@ class WebSession:
                     except Exception as e:
                         logger.error("Failed to load chat_history.json for session %s: %s", self.session_id, e)
 
-        from web.session_store import load_presentation_snapshot
+        from src.web.session_store import load_presentation_snapshot
 
         self.bridge.seed(
             self.session_log.events,
@@ -181,7 +181,7 @@ class WebSession:
         prompt_text = " ".join(user_input.strip().split())
         if prompt_text and prompt_text.lower() != "chat":
             clean_title = prompt_text[:60] + ("…" if len(prompt_text) > 60 else "")
-            from web.session_store import _SESSION_TITLE_CACHE
+            from src.web.session_store import _SESSION_TITLE_CACHE
             if self.session_id not in _SESSION_TITLE_CACHE or _SESSION_TITLE_CACHE[self.session_id] == self.session_id:
                 _SESSION_TITLE_CACHE[self.session_id] = clean_title
 

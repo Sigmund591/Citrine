@@ -23,7 +23,7 @@ Instead of stuffing long prompt guidelines into the context window, Citrine enfo
 
 ## Architecture & Project Structure
 
-The project separates core runtime logic (`src/`), browser web interface (`web/`), and documentation (`docs/`).
+The project separates core runtime logic (`src/`), browser web interface (`src/web/`), and documentation (`docs/`).
 
 ### `src/` — Agent Core & Terminal UI
 
@@ -117,10 +117,10 @@ src/
     └── llm_utils.py             # C-level str.translate token estimation (SSOT)
 ```
 
-### `web/` — Browser Interface (FastAPI + React 19)
+### `src/web/` — Browser Interface (FastAPI + React 19)
 
 ```text
-web/
+src/web/
 ├── __init__.py
 ├── __main__.py                  # CLI entrypoint for running the web server
 ├── api_router.py                # REST endpoints (sessions, models, telemetry, capabilities)
@@ -203,7 +203,7 @@ python3 main.py --mode plan
 python3 -m web
 
 # Or run frontend dev server with hot reload:
-cd web/frontend && npm run dev
+cd src/web/frontend && npm run dev
 ```
 
 ---

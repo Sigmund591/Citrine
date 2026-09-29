@@ -8,8 +8,8 @@ from unittest.mock import patch
 import pytest
 from starlette.testclient import TestClient
 
-from web.server import ACTIVE_SESSIONS, app
-from web.session import WebSession
+from src.web.server import ACTIVE_SESSIONS, app
+from src.web.session import WebSession
 
 
 @pytest.fixture
@@ -30,7 +30,7 @@ def test_websession_rollback_turn(tmp_path: Path):
     session.session_log.append("user", "prompt 3", "2026-09-23 10:02:00", 3)
     session.session_log.append("assistant", "answer 3", "2026-09-23 10:02:05", 3)
 
-    with patch("web.session.checkpoint_mgr.rollback_to_checkpoint", return_value=["test.py"]):
+    with patch("src.web.session.checkpoint_mgr.rollback_to_checkpoint", return_value=["test.py"]):
         res = session.rollback_turn(target_turn=2)
 
     assert res["success"] is True
@@ -56,7 +56,7 @@ def test_websession_undo_command():
     session.session_log.append("user", "prompt 1", "2026-09-23 10:00:00", 1)
     session.session_log.append("user", "prompt 2", "2026-09-23 10:01:00", 2)
 
-    with patch("web.session.checkpoint_mgr.rollback_to_checkpoint", return_value=["file.txt"]):
+    with patch("src.web.session.checkpoint_mgr.rollback_to_checkpoint", return_value=["file.txt"]):
         handled = session.handle_command("/undo")
 
     assert handled is True
@@ -74,7 +74,7 @@ def test_rest_rollback_active_session(client):
 
     ACTIVE_SESSIONS[session_id] = sess
     try:
-        with patch("web.session.checkpoint_mgr.rollback_to_checkpoint", return_value=["a.txt"]):
+        with patch("src.web.session.checkpoint_mgr.rollback_to_checkpoint", return_value=["a.txt"]):
             response = client.post(
                 f"/api/sessions/{session_id}/rollback",
                 json={"turn_number": 2},
@@ -91,8 +91,8 @@ def test_rest_rollback_active_session(client):
 def test_websocket_rollback_turn(client):
     session_id = "test_roll_ws"
     with (
-        patch("web.session.checkpoint_mgr.create_checkpoint", return_value="dummy_sha"),
-        patch("web.session.checkpoint_mgr.rollback_to_checkpoint", return_value=["reverted.py"]),
+        patch("src.web.session.checkpoint_mgr.create_checkpoint", return_value="dummy_sha"),
+        patch("src.web.session.checkpoint_mgr.rollback_to_checkpoint", return_value=["reverted.py"]),
         client.websocket_connect(f"/ws?session_id={session_id}") as ws,
     ):
         init_msg = ws.receive_json()

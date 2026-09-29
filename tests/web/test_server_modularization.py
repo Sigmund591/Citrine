@@ -7,42 +7,42 @@ from unittest.mock import MagicMock
 
 from starlette.testclient import TestClient
 
-import web.server as server_module
-from web.api_router import (
+import src.web.server as server_module
+from src.web.api_router import (
     RollbackSessionRequest,
     SelectModelRequest,
     ToggleAllCapabilitiesRequest,
     ToggleCapabilityRequest,
 )
-from web.api_router import (
+from src.web.api_router import (
     router as api_router,
 )
-from web.audio_service import (
+from src.web.audio_service import (
     _TTS_CACHE,
     _tts_cache_get,
     _tts_cache_key,
     _tts_cache_put,
     prewarm_tts,
 )
-from web.audio_service import (
+from src.web.audio_service import (
     router as audio_router,
 )
-from web.security import is_allowed_origin, validate_origin_middleware
-from web.server import (
+from src.web.security import is_allowed_origin, validate_origin_middleware
+from src.web.server import (
     ACTIVE_SESSIONS,
     app,
     get_active_session,
 )
-from web.server import (
+from src.web.server import (
     is_allowed_origin as server_is_allowed_origin,
 )
-from web.state import (
+from src.web.state import (
     ACTIVE_SESSIONS as STATE_ACTIVE_SESSIONS,
 )
-from web.state import (
+from src.web.state import (
     get_active_session as state_get_active_session,
 )
-from web.ws_handler import websocket_endpoint
+from src.web.ws_handler import websocket_endpoint
 
 
 def test_reexports_identity_and_backward_compatibility():

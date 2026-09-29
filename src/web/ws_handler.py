@@ -1,5 +1,5 @@
 # Citrine v0.5.0
-# web/ws_handler.py
+# src/web/ws_handler.py
 # Purpose: WebSocket endpoint and event loop bridging ReActAgent to the browser frontend.
 
 import asyncio
@@ -19,11 +19,11 @@ except ImportError:
     InvalidState = WebSocketDisconnect
 
 from src.core.commands import COMMAND_REGISTRY
-from web.security import is_allowed_origin
-from web.session import WebSession
-from web.session_store import CITRINE_INSTALL_DIR, WORKSPACE_ROOT
-from web.state import ACTIVE_SESSIONS, session_unavailable
-from web.system_telemetry import get_memory_metrics, get_system_info
+from src.web.security import is_allowed_origin
+from src.web.session import WebSession
+from src.web.session_store import CITRINE_INSTALL_DIR, WORKSPACE_ROOT
+from src.web.state import ACTIVE_SESSIONS, session_unavailable
+from src.web.system_telemetry import get_memory_metrics, get_system_info
 
 logger = logging.getLogger("citrine.web.ws_handler")
 
@@ -40,7 +40,7 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
         {"type": "abort"}
 
       Server → Client (JSON):
-        All events defined in WebUIBridge (see web/bridge.py)
+        All events defined in WebUIBridge (see src/web/bridge.py)
         Plus: {"type": "turn_complete"} when a turn finishes
               {"type": "error", "text": "..."} for protocol errors
     """

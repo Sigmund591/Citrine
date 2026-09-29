@@ -6,7 +6,7 @@
 import pytest
 from starlette.testclient import TestClient
 
-from web.server import ACTIVE_SESSIONS, app
+from src.web.server import ACTIVE_SESSIONS, app
 
 
 @pytest.fixture
@@ -125,7 +125,7 @@ def test_websocket_approval_invalid_decision_defaults_to_reject(client: TestClie
 
 
 def test_bridge_prevents_preseeded_approvals():
-    from web.bridge import WebUIBridge
+    from src.web.bridge import WebUIBridge
 
     bridge = WebUIBridge()
     # Resolve approval before request_tool_approval was ever called
@@ -136,7 +136,7 @@ def test_bridge_prevents_preseeded_approvals():
 
 @pytest.mark.asyncio
 async def test_bridge_wait_for_approval_missing_event_returns_reject():
-    from web.bridge import WebUIBridge
+    from src.web.bridge import WebUIBridge
 
     bridge = WebUIBridge()
     decision = await bridge.wait_for_approval("nonexistent_call_id")

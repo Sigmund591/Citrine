@@ -1,5 +1,5 @@
 # Citrine v0.5.0
-# web/api_router.py
+# src/web/api_router.py
 # Purpose: REST API endpoints for sessions, commands, models, and capabilities.
 
 import asyncio
@@ -13,8 +13,8 @@ from pydantic import BaseModel
 
 from src.core import config as citrine_config
 from src.core.commands import COMMAND_REGISTRY
-from web import state
-from web.session_store import (
+from src.web import state
+from src.web.session_store import (
     CITRINE_INSTALL_DIR,
     WORKSPACE_ROOT,
     delete_session,
@@ -22,8 +22,8 @@ from web.session_store import (
     load_session_history,
     rollback_session,
 )
-from web.state import ACTIVE_SESSIONS
-from web.system_telemetry import (
+from src.web.state import ACTIVE_SESSIONS
+from src.web.system_telemetry import (
     get_memory_metrics,
     get_pulled_models,
     get_system_info,
