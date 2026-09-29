@@ -12,15 +12,15 @@ from unittest.mock import MagicMock, patch
 import pytest
 from starlette.testclient import TestClient
 
-from web.reconstruction import reconstruct_turns_from_events
-from web.server import app
-from web.session_store import (
+from src.web.reconstruction import reconstruct_turns_from_events
+from src.web.server import app
+from src.web.session_store import (
     _relative_time,
     delete_session,
     list_sessions,
     load_session_history,
 )
-from web.system_telemetry import (
+from src.web.system_telemetry import (
     get_memory_metrics,
     get_system_info,
 )
@@ -453,7 +453,7 @@ class TestTurnReconstruction:
 
     def test_direct_import_from_web_reconstruction(self):
         """Verify that reconstruct_turns_from_events is directly importable from web.reconstruction."""
-        from web.reconstruction import reconstruct_turns_from_events as direct_fn
+        from src.web.reconstruction import reconstruct_turns_from_events as direct_fn
 
         events = [{"kind": "user", "content": "Hello", "turn": 1}]
         turns = direct_fn(events)
@@ -622,7 +622,10 @@ class TestSessionFilesystem:
             load_session_history(tmp_path, "../hack")
 
     def test_list_sessions_caching(self, tmp_path: Path):
-        from web.session_store import _SESSION_TITLE_CACHE, clear_session_title_cache
+        from src.web.session_store import (
+            _SESSION_TITLE_CACHE,
+            clear_session_title_cache,
+        )
         clear_session_title_cache()
 
         citrine_dir = tmp_path / ".citrine" / "sessions"
@@ -648,8 +651,8 @@ class TestSessionFilesystem:
 
     def test_list_sessions_immediate_active_session(self, tmp_path: Path):
         """Active session in memory appears immediately in list_sessions with prompt title before disk writes."""
-        from web.session_store import clear_session_title_cache
-        from web.state import ACTIVE_SESSIONS
+        from src.web.session_store import clear_session_title_cache
+        from src.web.state import ACTIVE_SESSIONS
 
         clear_session_title_cache()
         s_id = "20260926_immediate_test"
@@ -664,7 +667,7 @@ class TestSessionFilesystem:
         log = SessionLog()
         log.append("user", "Build a neural network from scratch in C", "2026-09-26 12:00:00", 1)
         mock_active.session_log = log
-        from web.bridge import WebUIBridge
+        from src.web.bridge import WebUIBridge
         mock_active.bridge = WebUIBridge()
         mock_active.bridge.seed(log.events)
 
@@ -770,8 +773,8 @@ class TestRestEndpoints:
         """Disconnecting a WebSocket does not cancel an active agent task; reconnecting reuses it."""
         from starlette.websockets import WebSocket, WebSocketDisconnect
 
-        from web.state import ACTIVE_SESSIONS
-        from web.ws_handler import websocket_endpoint
+        from src.web.state import ACTIVE_SESSIONS
+        from src.web.ws_handler import websocket_endpoint
 
         session_id = "test_ws_persistence"
         turn_event = asyncio.Event()
@@ -801,7 +804,7 @@ class TestRestEndpoints:
                 self.incoming.put_nowait(None)
 
         with (
-            patch("web.session.checkpoint_mgr.create_checkpoint", return_value="dummy_sha"),
+            patch("src.web.session.checkpoint_mgr.create_checkpoint", return_value="dummy_sha"),
             patch("src.agents.agent_loop.ReActAgent.execute_turn", side_effect=controlled_turn),
         ):
             # 1. Connect and start a turn
@@ -849,7 +852,7 @@ class TestRestEndpoints:
             await task2
             assert session_id not in ACTIVE_SESSIONS
             assert active_session.scribe is not None
-            from web.session_store import load_presentation_snapshot
+            from src.web.session_store import load_presentation_snapshot
             snapshot = load_presentation_snapshot(
                 active_session.scribe.session_dir.parent.parent.parent,
                 session_id, active_session.session_log,
@@ -892,7 +895,7 @@ class TestWebSessionCommands:
     def test_handle_command_consolidate(self):
         from unittest.mock import MagicMock
 
-        from web.session import WebSession
+        from src.web.session import WebSession
 
         sess = WebSession("test_session")
         sess.scribe = MagicMock()
@@ -907,7 +910,7 @@ class TestWebSessionCommands:
     def test_handle_command_consolidate_alias(self):
         from unittest.mock import MagicMock
 
-        from web.session import WebSession
+        from src.web.session import WebSession
 
         sess = WebSession("test_session")
         sess.scribe = MagicMock()

@@ -13,8 +13,8 @@ from src.tools import tool_executor as facade
 from src.tools.builtin.dispatch_ops import call_tool
 from src.tools.builtin.search_ops import load_skill
 from src.tools.tool_executor import ToolRegistry, get_executor, get_registry
-from web import session as session_module
-from web.session import WebSession
+from src.web import session as session_module
+from src.web.session import WebSession
 
 
 @pytest.fixture
@@ -41,7 +41,7 @@ def isolated_runtime(monkeypatch, tmp_path):
     monkeypatch.setattr(session_module, "CITRINE_INSTALL_DIR", tmp_path)
     monkeypatch.setattr(session_module.checkpoint_mgr, "create_checkpoint", Mock())
     monkeypatch.setattr(WebSession, "persist_presentation", Mock())
-    monkeypatch.setattr("web.session_store._SESSION_TITLE_CACHE", {})
+    monkeypatch.setattr("src.web.session_store._SESSION_TITLE_CACHE", {})
     skill = tmp_path / "skills" / "probe" / "SKILL.md"
     skill.parent.mkdir(parents=True)
     skill.write_text("---\nallowed-tools: isolation_probe\n---\nProbe", encoding="utf-8")
@@ -209,7 +209,7 @@ async def test_initialize_preserves_fork_and_does_not_bind_shared_executor(isola
     monkeypatch.setattr(session_module, "MemoryScribe", Mock(return_value=scribe))
     mock_react_agent = Mock()
     monkeypatch.setattr(session_module, "ReActAgent", mock_react_agent)
-    monkeypatch.setattr("web.session_store.load_presentation_snapshot", lambda *args: None)
+    monkeypatch.setattr("src.web.session_store.load_presentation_snapshot", lambda *args: None)
     monkeypatch.setattr(owner, "initialize", AsyncMock())
     sess = WebSession("test_init")
     fork = sess.tool_registry
@@ -226,7 +226,7 @@ async def test_initialize_preserves_fork_and_does_not_bind_shared_executor(isola
 @pytest.mark.asyncio
 async def test_server_lifespan_initializes_policy_and_providers_before_forks(isolated_runtime, monkeypatch):
     from src.core.workspace_manifest import ToolPolicy
-    from web import server, state
+    from src.web import server, state
 
     owner, _, _ = isolated_runtime
     monkeypatch.setattr(state, "SERVER_CLOSING", False)

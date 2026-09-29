@@ -9,9 +9,9 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from fastapi import HTTPException, WebSocketDisconnect
 
-from web import api_router, server, state, ws_handler
-from web.bridge import WebUIBridge
-from web.session import WebSession
+from src.web import api_router, server, state, ws_handler
+from src.web.bridge import WebUIBridge
+from src.web.session import WebSession
 
 
 @pytest.fixture(autouse=True)
@@ -419,3 +419,23 @@ async def test_lifespan_awaits_turn_before_shared_registry_shutdown(session, mon
         release.set()
         await settle(task)
         await settle(exiting)
+
+
+@pytest.mark.asyncio
+async def test_lifespan_forces_exit_when_shutdown_hangs(session, monkeypatch):
+    state.ACTIVE_SESSIONS[session.session_id] = session
+    monkeypatch.setattr(server.threading, "Thread", Mock())
+    monkeypatch.setattr(server, "SHUTDOWN_TIMEOUT_S", 0.05)
+    forced = Mock()
+    monkeypatch.setattr(server, "_force_exit", forced)
+
+    async def hang():
+        await asyncio.sleep(5)
+
+    session.shutdown = hang
+    from src.tools.tool_executor import registry
+
+    monkeypatch.setattr(registry, "shutdown", AsyncMock())
+    async with server.lifespan(server.app):
+        pass
+    forced.assert_called_once()

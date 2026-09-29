@@ -97,7 +97,7 @@ class WorkspaceContext:
 
         All callers that need to (re)point this executor at a session —
         `main.py` (mount / home reset), `SessionController.load_session`,
-        and `web/session.py` — go through this method instead of assigning
+        and `src/web/session.py` — go through this method instead of assigning
         `session_id`/`_scribe` directly, so `grep bind_session` is a
         complete inventory of who changes session state.
 

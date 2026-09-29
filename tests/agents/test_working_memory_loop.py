@@ -242,7 +242,7 @@ async def test_lifecycle_clear_wipes_working_memory(tmp_path: Path):
     assert wm_file.read_text(encoding="utf-8") == "Active hypotheses to clear"
 
     # Test web session clear
-    from web.session import WebSession
+    from src.web.session import WebSession
 
     ws = WebSession("test-ws-session")
     ws.scribe = scribe

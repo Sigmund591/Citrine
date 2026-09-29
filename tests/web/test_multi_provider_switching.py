@@ -5,12 +5,13 @@
 
 import json
 import uuid
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
+
 import pytest
 from starlette.testclient import TestClient
 
-from web.server import app, ACTIVE_SESSIONS
-from web.session import WebSession
+from src.web.server import ACTIVE_SESSIONS, app
+from src.web.session import WebSession
 
 
 class MockDelta:
@@ -202,10 +203,10 @@ def test_rest_api_and_websocket_model_switching(mock_config):
     with patch("src.kernel.kernel_adapter.citrine_config.raw", return_value=mock_config), \
          patch("src.core.config.raw", return_value=mock_config), \
          patch("src.core.config._cache", mock_config), \
-         patch("web.server.citrine_config.raw", return_value=mock_config), \
-         patch("web.server.citrine_config._cache", mock_config), \
-         patch("web.session.citrine_config.raw", return_value=mock_config), \
-         patch("web.session.citrine_config._cache", mock_config):
+         patch("src.web.server.citrine_config.raw", return_value=mock_config), \
+         patch("src.web.server.citrine_config._cache", mock_config), \
+         patch("src.web.session.citrine_config.raw", return_value=mock_config), \
+         patch("src.web.session.citrine_config._cache", mock_config):
 
         # 1. Test /api/models returns backends
         res = client.get("/api/models")

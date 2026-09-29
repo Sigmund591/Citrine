@@ -1,5 +1,5 @@
 # Citrine v0.5.0
-# web/state.py
+# src/src/web/state.py
 # Purpose: Shared in-memory active session registry for Web UI.
 
 from __future__ import annotations
@@ -8,7 +8,7 @@ import asyncio
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from web.session import WebSession
+    from src.web.session import WebSession
 
 __all__ = ["ACTIVE_SESSIONS", "get_active_session"]
 

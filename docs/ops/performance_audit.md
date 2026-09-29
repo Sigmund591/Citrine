@@ -1,6 +1,6 @@
 # Performance Audit & Engineering Benchmarks
 
-Performance profile, memory constraints, and automated regression guards across Citrine (`src/` and `web/`).
+Performance profile, memory constraints, and automated regression guards across Citrine (`src/` and `src/web/`).
 
 ---
 

@@ -6,8 +6,8 @@ from typing import Any, cast
 
 import pytest
 
-from web.bridge import WebUIBridge
-from web.reconstruction import reconstruct_turns_from_events
+from src.web.bridge import WebUIBridge
+from src.web.reconstruction import reconstruct_turns_from_events
 
 
 def scenario():
@@ -97,9 +97,9 @@ def test_reconstruction_unwraps_dispatch_without_inventing_approval(encoded):
 
 @pytest.mark.asyncio
 async def test_handshake_captures_before_send_and_queues_only_new_events(monkeypatch):
+    from src.web import state, ws_handler
+    from src.web.session import WebSession
     from tests.web.test_shutdown_barrier import Socket
-    from web import state, ws_handler
-    from web.session import WebSession
 
     bridge, _ = scenario()
     session = WebSession.__new__(WebSession)

@@ -2,7 +2,7 @@
 """
 Circular Import Detector
 ========================
-Scans every Python file under src/ and web/ and tries to import each one
+Scans every Python file under src/ and tries to import each one
 in a fresh interpreter process. If an import fails with an ImportError,
 the traceback is saved so you can see exactly which module caused the cycle.
 
@@ -14,7 +14,6 @@ What the output means:
     FAIL -> module could not be imported; the saved traceback shows why
 """
 
-import ast
 import subprocess
 import sys
 from pathlib import Path
@@ -79,7 +78,7 @@ def check_module(module: str) -> tuple[str, str]:
 
 
 def main():
-    modules = discover_modules(ROOT / "src", "src") + discover_modules(ROOT / "web", "web")
+    modules = discover_modules(ROOT / "src", "src")
 
     failed = []
     print(f"Checking {len(modules)} modules for circular import issues...\n")

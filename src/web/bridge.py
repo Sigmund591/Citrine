@@ -1,5 +1,5 @@
 # Citrine v0.5.0
-# web/bridge.py
+# src/src/web/bridge.py
 # Purpose: Session-local presentation projection and sequenced socket fan-out.
 # Does NOT own: canonical persisted history, approval policy, session retention.
 #
@@ -9,7 +9,7 @@ import logging
 from copy import deepcopy
 from typing import List, Optional
 
-from web.reconstruction import PresentationSnapshot, reconstruct_turns_from_events
+from src.web.reconstruction import PresentationSnapshot, reconstruct_turns_from_events
 
 logger = logging.getLogger("citrine.web.bridge")
 

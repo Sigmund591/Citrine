@@ -12,7 +12,7 @@ src/audio/
 ├── tts_parser.py    ← 19-stage deterministic text normalization pipeline
 └── tts_filter.py    ← Code-block filter preventing raw markdown from being spoken
 
-web/
+src/web/
 └── audio_service.py ← Server-side TTS synthesis with LRU caching and NDJSON streaming
 ```
 

@@ -89,5 +89,5 @@ Read these before modifying subsystems:
 - **Audio State (`d0962ce`):** `STTController.is_recording` owns voice recording state; `boot.is_stt_available()` owns dependency detection; `stt_engine.py` is purely an IPC pipe bridge.
 - **Turn Quotas (`4072d96`):** `src/agents/turn_budget.TurnBudget` is the sole state machine for tool limits, iteration ceilings, and stuck detection.
 - **Approval Gating (`4072d96`):** `src.agents.hitl.ToolApprovalGate` and `is_gated_tool()` govern HITL gating.
-- **Active Web Sessions (`6b72290`, `web/state.py`):** `web.state.ACTIVE_SESSIONS` owns live web connections; `web.security` owns origin validation and CSRF defenses.
+- **Active Web Sessions (`6b72290`, `src/web/state.py`):** `src.web.state.ACTIVE_SESSIONS` owns live web connections; `src.web.security` owns origin validation and CSRF defenses.
 </single_sources_of_truth>
