@@ -21,14 +21,32 @@ from src.agents.agent_loop import ReActAgent
 from src.agents.session_log import SessionLog
 from src.core import config as citrine_config
 from src.core.checkpoint import checkpoint_mgr
+from src.core.commands import (
+    ClearHistoryIntent,
+    ConsolidateMemoryIntent,
+    SetModeIntent,
+    ShowHelpIntent,
+    ToggleSidebarIntent,
+    UndoTurnIntent,
+    format_help,
+    parse_command,
+)
 from src.kernel.kernel_adapter import KernelAdapter
 from src.kernel.prompt_builder import PromptBuilder
 from src.memory.memory_scribe import MemoryScribe
+from src.tools.system_info import get_system_info
 from src.web.bridge import WebUIBridge
 from src.web.session_store import CITRINE_INSTALL_DIR, WORKSPACE_ROOT, rollback_session
-from src.web.system_telemetry import get_system_info
 
 logger = logging.getLogger("citrine.web.session")
+
+# Commands the web surface can execute (the rest are Textual-only gestures).
+_WEB_COMMANDS = {"agent", "chat", "plan", "undo", "clear", "sidebar", "consolidate", "help"}
+_MODE_NOTICES = {
+    "agent": "Mode: Agent — full agentic execution with tools.",
+    "chat": "Mode: Conversational — direct response, no tools.",
+    "plan": "Mode: Planning — produce a structured plan before acting.",
+}
 
 __all__ = ["WebSession"]
 
@@ -264,10 +282,9 @@ class WebSession:
         self.closing_event.set()
 
     def handle_command(self, command: str) -> bool:
-        """Handle slash commands server-side. Returns True if handled."""
-        cmd = command.strip().lower().split(maxsplit=1)[0]
-
-        if cmd in ("/clear", "/c", "/cls"):
+        """Execute a slash command server-side. Returns True if handled."""
+        intent = parse_command(command)
+        if isinstance(intent, ClearHistoryIntent):
             self.session_log = SessionLog()
             self.turn_count = 1
             if self.scribe:
@@ -279,41 +296,21 @@ class WebSession:
                     pass
             self.bridge.clear_timeline()
             self.bridge.info("Cognitive timeline cleared.")
-            return True
-
-        if cmd in ("/undo", "/u"):
-            parts = command.strip().split()
-            if len(parts) > 1 and parts[1].isdigit():
-                target = int(parts[1])
-            else:
+        elif isinstance(intent, UndoTurnIntent):
+            target = intent.turn
+            if target is None:
                 target = self.turn_count
                 if self.session_log.events:
                     target = max((e.turn for e in self.session_log.events), default=1)
             res = self.rollback_turn(target)
             rev_count = len(res.get("reverted_files", []))
             self.bridge.info(f"Rolled back turn {target} ({rev_count} files reverted).")
-            return True
-
-        if cmd in ("/agent", "/a"):
-            self._active_mode = "agent"
-            self.bridge.info("Mode: Agent — full agentic execution with tools.")
-            return True
-
-        if cmd in ("/chat",):
-            self._active_mode = "chat"
-            self.bridge.info("Mode: Conversational — direct response, no tools.")
-            return True
-
-        if cmd in ("/plan", "/p"):
-            self._active_mode = "plan"
-            self.bridge.info("Mode: Planning — produce a structured plan before acting.")
-            return True
-
-        if cmd in ("/sidebar", "/sb"):
+        elif isinstance(intent, SetModeIntent):
+            self._active_mode = intent.mode
+            self.bridge.info(_MODE_NOTICES[intent.mode])
+        elif isinstance(intent, ToggleSidebarIntent):
             self.bridge.toggle_sidebar()
-            return True
-
-        if cmd in ("/consolidate", "/cons"):
+        elif isinstance(intent, ConsolidateMemoryIntent):
             try:
                 if self.scribe is not None:
                     self.scribe.rebuild_index()
@@ -323,24 +320,12 @@ class WebSession:
             except Exception as e:
                 logger.error("Failed to consolidate memory index: %s", e)
                 self.bridge.error(f"Consolidation failed: {e}")
-            return True
-
-        if cmd in ("/help", "/h", "/?"):
-            help_text = (
-                "Available Slash Commands:\n"
-                "  /agent (or /a) - Switch to full agentic mode with tools\n"
-                "  /chat - Switch to conversational mode without tools\n"
-                "  /plan (or /p) - Switch to planning mode\n"
-                "  /undo (or /u) [turn] - Rollback turn and restore workspace\n"
-                "  /clear (or /c) - Clear timeline & turn counter\n"
-                "  /sidebar (or /sb) - Toggle sessions sidebar\n"
-                "  /consolidate (or /cons) - Rebuild MEMORY.md index from memory folders\n"
-                "  /help (or /h, /?) - Show this command reference"
-            )
-            self.bridge.info(help_text)
-            return True
-
-        return False
+        elif isinstance(intent, ShowHelpIntent):
+            self.bridge.info(format_help(_WEB_COMMANDS))
+        else:
+            # Unknown, or a TUI-only intent (copy/skill/exit/home) with no web surface.
+            return False
+        return True
 
     def set_model(self, model_name: str, backend: str | None = None) -> None:
         """Switch model/backend in this session's private kernel configuration."""

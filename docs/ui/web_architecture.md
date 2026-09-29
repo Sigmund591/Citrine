@@ -64,8 +64,7 @@ The web backend is decomposed into domain-specific modules:
 | `session.py` | Manages live `WebSession` lifecycle, owning runtime instances of `ReActAgent`, `MemoryScribe`, and `ToolExecutor`. |
 | `ws_handler.py` | WebSocket lifecycle: validates origin headers, emits `session_init` handshakes, runs the background event drainer, and routes client actions. |
 | `api_router.py` | REST endpoints for session CRUD, capabilities management, model discovery, and system telemetry. |
-| `audio_service.py` | Server-side TTS synthesis. Features an LRU cache keyed by SHA-256 text hashes and streams chunked base64 WAV frames via NDJSON. |
-| `system_telemetry.py` | Telemetry probes for system metrics, disk-backed memory files (`MEMORY.md`, `USER.md`), and pulled Ollama models. |
+| `audio_service.py` | TTS HTTP endpoints (the SHA-256 keyed cache lives in `src/audio/tts_engine.py`); streams chunked base64 WAV frames via NDJSON. |
 | `reconstruction.py` | Pure-function ViewModel projection: transforms raw `SessionLog` events into the nested turn JSON expected by the React frontend. |
 
 ---

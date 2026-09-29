@@ -124,7 +124,7 @@ src/web/
 ├── __init__.py
 ├── __main__.py                  # CLI entrypoint for running the web server
 ├── api_router.py                # REST endpoints (sessions, models, telemetry, capabilities)
-├── audio_service.py             # TTS LRU audio cache and NDJSON streaming WAV endpoint
+├── audio_service.py             # TTS HTTP endpoints (cache lives in src/audio/tts_engine.py)
 ├── bridge.py                    # WebUIBridge translating agent calls to async event queues
 ├── frontend/                    # React 19 + TypeScript + Tailwind SPA
 │   ├── dist/                    # Production bundle served directly by FastAPI
@@ -148,7 +148,6 @@ src/web/
 ├── session.py                   # WebSession lifecycle owning agent, scribe, and executor instances
 ├── session_store.py             # SSOT for session disk persistence, title caching, and rollbacks
 ├── state.py                     # ACTIVE_SESSIONS registry (SSOT for live connections)
-├── system_telemetry.py          # Probes for hardware, memory metrics, and pulled Ollama models
 └── ws_handler.py                # WebSocket protocol handler, handshake, and async event drainer
 ```
 

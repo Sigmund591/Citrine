@@ -13,7 +13,7 @@ src/audio/
 └── tts_filter.py    ← Code-block filter preventing raw markdown from being spoken
 
 src/web/
-└── audio_service.py ← Server-side TTS synthesis with LRU caching and NDJSON streaming
+└── audio_service.py ← TTS HTTP endpoints and NDJSON streaming (cache lives in tts_engine.py)
 ```
 
 ### Data Pipeline

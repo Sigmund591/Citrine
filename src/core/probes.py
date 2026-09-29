@@ -1,6 +1,7 @@
 # Citrine v0.5.0
-# src/web/system_telemetry.py
-# Purpose: Hardware, OS, memory, and model discovery probes for the Web UI.
+# src/core/probes.py
+# Purpose: Interface-agnostic workspace, memory, and model discovery probes shared
+#          by the TUI and web gateway. Capability state is injected, never imported.
 #
 
 import logging
@@ -12,7 +13,7 @@ import yaml
 
 from src.core import config as citrine_config
 
-logger = logging.getLogger("citrine.web.system_telemetry")
+logger = logging.getLogger("citrine.core.probes")
 
 __all__ = [
     "get_memory_metrics",
@@ -59,8 +60,16 @@ def get_memory_metrics(workspace_root: Path) -> dict[str, int]:
     }
 
 
-def get_system_info(workspace_root: Path | None = None, install_dir: Path | None = None) -> dict[str, Any]:
-    """Retrieve system identity, murmurs, skills, and tools for dashboard/inspector."""
+def get_system_info(
+    workspace_root: Path | None = None,
+    install_dir: Path | None = None,
+    registry: Any = None,
+) -> dict[str, Any]:
+    """Retrieve system identity, murmurs, skills, and tools for dashboard/inspector.
+
+    `registry` is any object exposing `unlocked_tools`, `disabled_tools` and
+    `disabled_skills`; core must not import the tools layer, so callers inject it.
+    """
     if workspace_root is None:
         workspace_root = Path.cwd()
     if install_dir is None:
@@ -95,11 +104,13 @@ def get_system_info(workspace_root: Path | None = None, install_dir: Path | None
             skills = sorted([p.name for p in skills_dir.iterdir() if p.is_dir()])
 
     # Tools (omit final_answer from user capabilities display)
-    from src.tools.tool_executor import registry
-    registry.discover_builtin_tools()
-    tools = sorted([t for t in registry.unlocked_tools if t != "final_answer"])
-    disabled_tools = sorted([t for t in registry.disabled_tools if t != "final_answer"])
-    disabled_skills = sorted(list(registry.disabled_skills))
+    tools: list[str] = []
+    disabled_tools: list[str] = []
+    disabled_skills: list[str] = []
+    if registry is not None:
+        tools = sorted(t for t in registry.unlocked_tools if t != "final_answer")
+        disabled_tools = sorted(t for t in registry.disabled_tools if t != "final_answer")
+        disabled_skills = sorted(registry.disabled_skills)
 
     # Model
     model = citrine_config.get("kernel.citrine_model") or citrine_config.get("citrine_model", "Citrine")

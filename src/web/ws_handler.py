@@ -19,11 +19,12 @@ except ImportError:
     InvalidState = WebSocketDisconnect
 
 from src.core.commands import COMMAND_REGISTRY
+from src.core.probes import get_memory_metrics
+from src.tools.system_info import get_system_info
 from src.web.security import is_allowed_origin
 from src.web.session import WebSession
 from src.web.session_store import CITRINE_INSTALL_DIR, WORKSPACE_ROOT
 from src.web.state import ACTIVE_SESSIONS, session_unavailable
-from src.web.system_telemetry import get_memory_metrics, get_system_info
 
 logger = logging.getLogger("citrine.web.ws_handler")
 

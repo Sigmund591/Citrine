@@ -4,11 +4,12 @@
 #          interrupt/flush support, incremental audio streaming, and robust
 #          lifecycle management.
 
+import hashlib
+import logging
 import queue
 import re
-import logging
 import threading
-from typing import Any, Optional, Iterator
+from typing import Any, Iterator, Optional
 
 logger = logging.getLogger("citrine.tts")
 
@@ -205,6 +206,7 @@ class KokoroTTS:
         try:
             import io
             import wave
+
             import numpy as np
 
             if hasattr(chunk, "cpu"):
@@ -288,6 +290,7 @@ class KokoroTTS:
         try:
             import io
             import wave
+
             import numpy as np
 
             generator = self.pipeline(
@@ -332,8 +335,8 @@ class KokoroTTS:
         """Worker thread: consume text, generate audio via KPipeline, queue for playback."""
         # Import heavy libraries here in the background thread to avoid blocking the UI
         global torch, sd, KPipeline
-        import torch
         import sounddevice as sd
+        import torch
         from kokoro import KPipeline
 
         self._ensure_pipeline()
@@ -426,3 +429,38 @@ class KokoroTTS:
 
 # Global Singleton
 tts = KokoroTTS()
+
+
+# ── Synthesis cache (shared by every interface) ─────────────────────────────
+# FIFO-evicting dict keyed on SHA-256 of the input text; avoids re-synthesizing
+# the same response when a user asks to hear it again.
+_TTS_CACHE: dict[str, bytes] = {}
+_TTS_CACHE_MAX = 32
+_tts_cache_lock = threading.Lock()
+
+
+def _tts_cache_key(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _tts_cache_get(key: str) -> bytes | None:
+    with _tts_cache_lock:
+        return _TTS_CACHE.get(key)
+
+
+def _tts_cache_put(key: str, wav: bytes) -> None:
+    with _tts_cache_lock:
+        if len(_TTS_CACHE) >= _TTS_CACHE_MAX:
+            oldest = next(iter(_TTS_CACHE))
+            del _TTS_CACHE[oldest]
+        _TTS_CACHE[key] = wav
+
+
+def prewarm_tts() -> None:
+    """Load the Kokoro pipeline so the first synthesis request skips cold start."""
+    try:
+        if tts.enabled:
+            tts._ensure_pipeline()
+            logger.info("TTS pipeline pre-warmed")
+    except Exception as e:
+        logger.debug("TTS pre-warm skipped: %s", e)

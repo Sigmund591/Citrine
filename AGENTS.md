@@ -91,3 +91,6 @@ Read these before modifying subsystems:
 - **Approval Gating (`4072d96`):** `src.agents.hitl.ToolApprovalGate` and `is_gated_tool()` govern HITL gating.
 - **Active Web Sessions (`6b72290`, `src/web/state.py`):** `src.web.state.ACTIVE_SESSIONS` owns live web connections; `src.web.security` owns origin validation and CSRF defenses.
 </single_sources_of_truth>
+
+- **Slash Commands (`src/core/commands.py`):** `COMMAND_REGISTRY` plus `parse_command()` is the only command vocabulary. It yields interface-neutral intents (`ClearHistoryIntent`, `SetModeIntent`, ...); the Textual `CommandController` and `WebSession.handle_command()` each execute intents on their own surface. Never put widget or WebSocket calls in `src/core/commands.py`.
+- **Probes & TTS cache:** workspace/memory/model probes live in `src/core/probes.py` (capability state is injected; `src/tools/system_info.py` binds the live registry). The TTS synthesis cache and `prewarm_tts()` live in `src/audio/tts_engine.py`.

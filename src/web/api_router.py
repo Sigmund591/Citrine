@@ -13,6 +13,8 @@ from pydantic import BaseModel
 
 from src.core import config as citrine_config
 from src.core.commands import COMMAND_REGISTRY
+from src.core.probes import get_memory_metrics, get_pulled_models
+from src.tools.system_info import get_system_info
 from src.web import state
 from src.web.session_store import (
     CITRINE_INSTALL_DIR,
@@ -23,11 +25,6 @@ from src.web.session_store import (
     rollback_session,
 )
 from src.web.state import ACTIVE_SESSIONS
-from src.web.system_telemetry import (
-    get_memory_metrics,
-    get_pulled_models,
-    get_system_info,
-)
 
 logger = logging.getLogger("citrine.web.api_router")
 

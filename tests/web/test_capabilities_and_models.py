@@ -9,7 +9,8 @@ from unittest.mock import AsyncMock
 import pytest
 from starlette.testclient import TestClient
 
-import src.web.system_telemetry as telemetry
+import src.core.probes as probes
+import src.tools.system_info as system_info
 from src.core import config
 from src.tools.tool_executor import registry
 from src.web import api_router, state
@@ -38,15 +39,12 @@ def client():
 
 def test_system_telemetry_direct_imports():
     """Verify system telemetry functions can be imported and executed directly."""
-    import src.web.system_telemetry as telemetry_module
-
-    # Direct call to system_telemetry module
-    info = telemetry_module.get_system_info()
+    info = system_info.get_system_info()
     assert "tools" in info
     assert "final_answer" not in info["tools"]
 
     # Direct call to memory metrics
-    metrics = telemetry_module.get_memory_metrics(Path.cwd())
+    metrics = probes.get_memory_metrics(Path.cwd())
     assert isinstance(metrics, dict)
     assert "index_lines" in metrics
     assert "user_lines" in metrics
@@ -55,7 +53,7 @@ def test_system_telemetry_direct_imports():
 
 def test_get_system_info_excludes_final_answer():
     """Verify final_answer never appears in system tools list."""
-    info = telemetry.get_system_info()
+    info = system_info.get_system_info()
     assert "tools" in info
     assert "final_answer" not in info["tools"]
 
@@ -63,7 +61,7 @@ def test_get_system_info_excludes_final_answer():
 @pytest.mark.asyncio
 async def test_get_pulled_models():
     """Verify get_pulled_models returns a list of dictionaries with model metadata."""
-    models = await telemetry.get_pulled_models()
+    models = await probes.get_pulled_models()
     assert isinstance(models, list)
     for m in models:
         assert "name" in m
@@ -212,7 +210,7 @@ def test_skill_and_tool_defaults_are_copied_not_shared_across_sessions():
 
     assert registry.disabled_tools == {"write_file"}
     assert registry.disabled_skills == {"default-disabled"}
-    info = telemetry.get_system_info()
+    info = system_info.get_system_info()
     assert info["disabled_tools"] == ["write_file"]
     assert info["disabled_skills"] == ["default-disabled"]
 
