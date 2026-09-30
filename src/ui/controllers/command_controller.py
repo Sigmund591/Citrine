@@ -18,7 +18,14 @@ from rich.table import Table
 
 from src.core import workspace_manifest
 from src.core.checkpoint import checkpoint_mgr
-from src.core.commands import COMMAND_REGISTRY
+from src.core.commands import (
+    COMMAND_REGISTRY,
+    CommandAction,
+    CommandScope,
+    ResolvedCommand,
+    get_command_matches,
+    resolve_command,
+)
 from src.ui import theme
 
 if TYPE_CHECKING:
@@ -28,17 +35,31 @@ logger = logging.getLogger("citrine.commands")
 
 
 class CommandController:
-    """Handles all slash-command routing. Lives on CitrineOS so the
-    COMMAND_REGISTRY handler_method strings can point here."""
+    """Handles all slash-command routing across TUI via canonical action dispatch."""
 
     def __init__(self, app: CitrineOS):
         self.app = app
         self._commands: dict[str, tuple[str, Any]] = {}
         for cmd in COMMAND_REGISTRY:
+            if not cmd.applies_to(CommandScope.TUI):
+                continue
             handler = getattr(self, cmd.handler_method, None)
             self._commands[f"/{cmd.name}"] = (cmd.description, handler)
             for alias in cmd.aliases:
                 self._commands[f"/{alias}"] = (f"Alias for /{cmd.name}", handler)
+
+        self._action_handlers: dict[CommandAction, Any] = {
+            CommandAction.HELP: lambda r: self._cmd_help(r.args),
+            CommandAction.CLEAR: lambda r: self._cmd_clear(r.args),
+            CommandAction.COPY: lambda r: self._cmd_copy(r.args),
+            CommandAction.SIDEBAR_TOGGLE: lambda r: self._cmd_sidebar(r.args),
+            CommandAction.SKILL_SWITCH: lambda r: self._cmd_skill(r.args),
+            CommandAction.EXIT: lambda r: self._cmd_exit(r.args),
+            CommandAction.HOME: lambda r: self._cmd_home(r.args),
+            CommandAction.MODE_SWITCH: self._handle_mode_switch,
+            CommandAction.CONSOLIDATE: lambda r: self._cmd_consolidate(r.args),
+            CommandAction.UNDO: lambda r: self._cmd_undo(r.args),
+        }
 
     @property
     def commands(self) -> dict[str, tuple[str, Any]]:
@@ -48,30 +69,35 @@ class CommandController:
         """Returns True if `raw` was handled as a slash command."""
         if not raw.startswith("/"):
             return False
-        parts = raw.split(maxsplit=1)
-        cmd = parts[0].lower()
-        arg = parts[1] if len(parts) > 1 else ""
 
-        meta = self._commands.get(cmd)
-        if not meta:
+        resolved = resolve_command(raw, scope=CommandScope.TUI)
+        if not resolved:
+            cmd = raw.split(maxsplit=1)[0].lower() if raw.split() else "/"
             self.app.warn(f"Unknown command: {cmd}. Type /help to see available commands.")
             return True
-        _desc, handler = meta
+
+        handler = self._action_handlers.get(resolved.action)
         if handler:
             try:
-                handler(arg)
+                handler(resolved)
             except Exception as e:
                 self.app.error(f"Command failed: {e}")
         return True
 
     def get_matches(self, prefix: str) -> list[tuple[str, str]]:
         """Return [(command, description)] for commands matching prefix."""
-        p = prefix.lower()
-        return [
-            (cmd, desc)
-            for cmd, (desc, _) in self._commands.items()
-            if cmd.startswith(p)
-        ]
+        return get_command_matches(prefix, scope=CommandScope.TUI)
+
+    def _handle_mode_switch(self, resolved: ResolvedCommand) -> None:
+        target = (resolved.action_arg or resolved.args).strip().lower()
+        if target == "agent":
+            self._cmd_agent("")
+        elif target == "plan":
+            self._cmd_plan("")
+        elif target == "chat":
+            self._cmd_chat("")
+        else:
+            self.app.warn(f"Unknown mode: {target}. Available modes: agent, plan, chat.")
 
     # ── Info commands ───────────────────────────────────────────────────────────
 
@@ -84,6 +110,8 @@ class CommandController:
         table.add_column("Aliases", style=theme.TEXT_DIM)
         table.add_column("Description", style=theme.TEXT)
         for cmd in COMMAND_REGISTRY:
+            if not cmd.applies_to(CommandScope.TUI):
+                continue
             aliases = ", ".join(f"/{a}" for a in cmd.aliases) if cmd.aliases else "\u2014"
             table.add_row(f"/{cmd.name}", aliases, cmd.description)
         app.print_static_message(table)

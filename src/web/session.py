@@ -21,6 +21,12 @@ from src.agents.agent_loop import ReActAgent
 from src.agents.session_log import SessionLog
 from src.core import config as citrine_config
 from src.core.checkpoint import checkpoint_mgr
+from src.core.commands import (
+    CommandAction,
+    CommandScope,
+    get_help_text,
+    resolve_command,
+)
 from src.core.probes import get_system_info
 from src.kernel.kernel_adapter import KernelAdapter
 from src.kernel.prompt_builder import PromptBuilder
@@ -264,10 +270,12 @@ class WebSession:
         self.closing_event.set()
 
     def handle_command(self, command: str) -> bool:
-        """Handle slash commands server-side. Returns True if handled."""
-        cmd = command.strip().lower().split(maxsplit=1)[0]
+        """Handle slash commands server-side via canonical action dispatch. Returns True if handled."""
+        resolved = resolve_command(command, scope=CommandScope.WEB)
+        if not resolved:
+            return False
 
-        if cmd in ("/clear", "/c", "/cls"):
+        if resolved.action == CommandAction.CLEAR:
             self.session_log = SessionLog()
             self.turn_count = 1
             if self.scribe:
@@ -281,10 +289,10 @@ class WebSession:
             self.bridge.info("Cognitive timeline cleared.")
             return True
 
-        if cmd in ("/undo", "/u"):
-            parts = command.strip().split()
-            if len(parts) > 1 and parts[1].isdigit():
-                target = int(parts[1])
+        if resolved.action == CommandAction.UNDO:
+            parts = resolved.args.split()
+            if parts and parts[0].isdigit():
+                target = int(parts[0])
             else:
                 target = self.turn_count
                 if self.session_log.events:
@@ -294,26 +302,28 @@ class WebSession:
             self.bridge.info(f"Rolled back turn {target} ({rev_count} files reverted).")
             return True
 
-        if cmd in ("/agent", "/a"):
-            self._active_mode = "agent"
-            self.bridge.info("Mode: Agent — full agentic execution with tools.")
+        if resolved.action == CommandAction.MODE_SWITCH:
+            mode = (resolved.action_arg or resolved.args).strip().lower()
+            if mode == "agent":
+                self._active_mode = "agent"
+                self.bridge.info("Mode: Agent — full agentic execution with tools.")
+                return True
+            if mode == "chat":
+                self._active_mode = "chat"
+                self.bridge.info("Mode: Conversational — direct response, no tools.")
+                return True
+            if mode == "plan":
+                self._active_mode = "plan"
+                self.bridge.info("Mode: Planning — produce a structured plan before acting.")
+                return True
+            self.bridge.warn(f"Unknown mode: {mode}. Supported modes: agent, chat, plan.")
             return True
 
-        if cmd in ("/chat",):
-            self._active_mode = "chat"
-            self.bridge.info("Mode: Conversational — direct response, no tools.")
-            return True
-
-        if cmd in ("/plan", "/p"):
-            self._active_mode = "plan"
-            self.bridge.info("Mode: Planning — produce a structured plan before acting.")
-            return True
-
-        if cmd in ("/sidebar", "/sb"):
+        if resolved.action == CommandAction.SIDEBAR_TOGGLE:
             self.bridge.toggle_sidebar()
             return True
 
-        if cmd in ("/consolidate", "/cons"):
+        if resolved.action == CommandAction.CONSOLIDATE:
             try:
                 if self.scribe is not None:
                     self.scribe.rebuild_index()
@@ -325,19 +335,8 @@ class WebSession:
                 self.bridge.error(f"Consolidation failed: {e}")
             return True
 
-        if cmd in ("/help", "/h", "/?"):
-            help_text = (
-                "Available Slash Commands:\n"
-                "  /agent (or /a) - Switch to full agentic mode with tools\n"
-                "  /chat - Switch to conversational mode without tools\n"
-                "  /plan (or /p) - Switch to planning mode\n"
-                "  /undo (or /u) [turn] - Rollback turn and restore workspace\n"
-                "  /clear (or /c) - Clear timeline & turn counter\n"
-                "  /sidebar (or /sb) - Toggle sessions sidebar\n"
-                "  /consolidate (or /cons) - Rebuild MEMORY.md index from memory folders\n"
-                "  /help (or /h, /?) - Show this command reference"
-            )
-            self.bridge.info(help_text)
+        if resolved.action == CommandAction.HELP:
+            self.bridge.info(get_help_text(scope=CommandScope.WEB))
             return True
 
         return False

@@ -86,7 +86,7 @@ All communication over `/ws` uses structured JSON frames.
 ### Client $\to$ Server
 
 - `user_message`: Submits a prompt to initiate a turn.
-- `command`: Dispatches slash commands (`/chat`, `/plan`, `/clear`).
+- `command`: Dispatches slash commands (`/chat`, `/plan`, `/clear`, `/undo`) via canonical action dispatch.
 - `approval_response`: Resolves a gated tool request with `approve` or `reject`.
 - `rollback_turn`: Rolls back workspace files and session logs to a specified historical turn.
 - `abort`: Halts an ongoing turn immediately.

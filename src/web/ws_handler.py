@@ -18,7 +18,7 @@ except ImportError:
     ConnectionClosed = WebSocketDisconnect
     InvalidState = WebSocketDisconnect
 
-from src.core.commands import COMMAND_REGISTRY
+from src.core.commands import COMMAND_REGISTRY, CommandScope
 from src.core.probes import get_memory_metrics, get_system_info
 from src.web.security import is_allowed_origin
 from src.web.session import WebSession
@@ -100,8 +100,10 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
                     "name": cmd.name,
                     "description": cmd.description,
                     "aliases": list(cmd.aliases),
+                    "arg_spec": cmd.arg_spec,
                 }
                 for cmd in COMMAND_REGISTRY
+                if cmd.applies_to(CommandScope.WEB)
             ],
             "memory": get_memory_metrics(WORKSPACE_ROOT),
             "tools": info.get("tools", []),
