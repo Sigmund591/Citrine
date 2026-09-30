@@ -23,9 +23,9 @@ Instead of stuffing long prompt guidelines into the context window, Citrine enfo
 
 ## Architecture & Project Structure
 
-The project separates core runtime logic (`src/`), browser web interface (`src/web/`), and documentation (`docs/`).
+The project separates core runtime subsystems (`src/`), the terminal interface (`src/tui/`), the browser web interface (`src/web/`), and documentation (`docs/`).
 
-### `src/` — Agent Core & Terminal UI
+### `src/` — Core System Architecture
 
 ```text
 src/
@@ -87,36 +87,41 @@ src/
 │   ├── tool_allowlist.py        # SSOT for DEFAULT_UNLOCKED_TOOLS (11 baseline tools)
 │   ├── tool_executor.py         # Unified executor facade re-exporting registry and context
 │   └── workspace_context.py     # Per-process workspace sandbox and path traversal blocker
-├── ui/                          # Textual Terminal User Interface (TUI)
-│   ├── controllers/
-│   │   ├── __init__.py
-│   │   ├── bootstrap_controller.py # Workspace setup, scribe wiring, and highlighter prewarming
-│   │   ├── command_controller.py   # Slash command registry, fuzzy matching, and dispatch
-│   │   ├── memory_status_controller.py # Real-time memory badge updates
-│   │   ├── murmur_controller.py    # Idle timers and ambient background thoughts
-│   │   ├── session_controller.py   # Session loading, creation, deletion, and rollback
-│   │   └── stt_controller.py       # SSOT for voice recording state and mic animations
-│   ├── mixins/
-│   │   ├── __init__.py
-│   │   └── message_handlers_mixin.py # Centralized TUI event handling logic
-│   ├── widgets/
-│   │   ├── agent_panel.py       # Right sidebar displaying tool budget and active memory
-│   │   ├── banner.py            # Welcome hero ASCII banner with dynamic width scaling
-│   │   ├── history_input.py     # Up/down arrow command history prompt input
-│   │   ├── messages.py          # UserMessage, AgentMessage, and ThinkingMessage widgets
-│   │   ├── session_panel.py     # Left sidebar listing past sessions
-│   │   ├── slash_hints.py       # Autocomplete popup for slash commands
-│   │   ├── status_bar.py        # Model indicator, spinner, context bar, and TPS telemetry
-│   │   └── work_group.py        # Collapsible container grouping turn reasoning and tool runs
-│   ├── bridge.py                # Textual TUI implementation of AgentUIBridge
-│   ├── command_provider.py      # Textual Command Palette integration
-│   ├── messages.py              # Internal Textual message definitions
-│   └── theme.py                 # WCAG AA compliant palette tokens across 11 themes
 └── utils/                       # Shared low-level utilities
     ├── __init__.py
     ├── file_utils.py            # Safe atomic writes and path sanity helpers
     ├── lang_parse.py            # Tree-sitter multi-language syntax support
     └── llm_utils.py             # C-level str.translate token estimation (SSOT)
+```
+
+### `src/tui/` — Terminal User Interface (Textual TUI)
+
+```text
+src/tui/
+├── bridge.py                    # Textual TUI implementation of AgentUIBridge
+├── command_provider.py          # Textual Command Palette integration (ctrl+p)
+├── controllers/
+│   ├── __init__.py
+│   ├── bootstrap_controller.py  # Startup setup, scribe wiring, and highlighter prewarming
+│   ├── command_controller.py    # Slash-command action dispatch via src.core.commands
+│   ├── memory_status_controller.py # Real-time memory badge updates
+│   ├── murmur_controller.py     # Idle timers and ambient background thoughts
+│   ├── session_controller.py    # Session loading, creation, and timeline reconstruction
+│   └── stt_controller.py        # SSOT for voice recording state and mic animations
+├── messages.py                  # Internal Textual message definitions
+├── mixins/
+│   ├── __init__.py
+│   └── message_handlers_mixin.py # Centralized TUI event handling logic
+├── theme.py                     # WCAG AA compliant palette tokens across 11 themes
+└── widgets/
+    ├── agent_panel.py           # Right sidebar displaying tool budget and active memory
+    ├── banner.py                # Welcome hero ASCII banner with dynamic width scaling
+    ├── history_input.py         # Up/down arrow command history prompt input
+    ├── messages.py              # UserMessage, AgentMessage, and ThinkingMessage widgets
+    ├── session_panel.py         # Left sidebar listing past sessions
+    ├── slash_hints.py           # Autocomplete popup for slash commands
+    ├── status_bar.py            # Model indicator, spinner, context bar, and TPS telemetry
+    └── work_group.py            # Collapsible container grouping turn reasoning and tool runs
 ```
 
 ### `src/web/` — Browser Interface (FastAPI + React 19)

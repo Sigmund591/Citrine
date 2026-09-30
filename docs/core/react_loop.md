@@ -82,6 +82,7 @@ The core loop runs up to 20 iterations per turn, executing the following steps e
 #### 1. Context Budgeting & Compaction (`history.py`)
 
 Before calling the model, `manage_context_budget()` ensures the payload fits within `kernel.context_window`:
+
 - **Tier 1 (Tool Hollowing):** Clears historical tool responses, leaving compact tombstones (`[Cleared | read_file | 50 lines | OK]`).
 - **Tier 2 (Atomic Eviction):** Drops the oldest message pairs, replacing them with a single-line summary inside `<evicted_history>`. Evictions drop the assistant call and its sibling tool results together to prevent orphaned tool responses that cause API rejections.
 - **Large Tool Result Archiving:** Outputs exceeding 12,000 characters are saved to disk under `turns/.../tool_results/`. The prompt receives a truncated excerpt with a path pointer.
@@ -89,6 +90,7 @@ Before calling the model, `manage_context_budget()` ensures the payload fits wit
 #### 2. Streaming & Tool Interception
 
 The engine calls `KernelAdapter.generate_stream()`:
+
 - Tokens are streamed live to UI widgets via `StreamHandler`.
 - Reasoning models emit `<think>` blocks into dedicated UI thought containers.
 - If a model outputs tool calls wrapped in XML instead of native JSON, `tool_parser.extract_xml_tools()` catches and parses them as fallback.
@@ -99,11 +101,12 @@ When the model invokes `call_tool(name="run_bash_command", arguments={...})`, `r
 
 #### 4. Human-in-the-Loop Gating (`hitl.py`)
 
-Destructive tools (`run_bash_command`, `write_file`, `multi_edit`, MCP tools) pass through `ToolApprovalGate`:
+Tools that mutate state or run code (`run_bash_command`, `run_python_snippet`, `write_file`, `multi_edit`, MCP tools) pass through `ToolApprovalGate`:
+
 - Generates a unified diff preview for file modifications via `generate_unified_diff()`.
-- Pauses the loop and awaits operator confirmation via the UI bridge.
-- If rejected by the user, returns `[TOOL SKIPPED]` directly to the model context.
-- Pending decisions clean up safely inside `try/finally` blocks to prevent stranded locks.
+- Suspends the loop and awaits user confirmation via the UI bridge.
+- If rejected, returns `[TOOL SKIPPED]` directly to context.
+- Pending decisions clean up inside `try/finally` blocks to prevent stranded locks.
 
 #### 5. Tool Dispatch & Off-Ramp
 

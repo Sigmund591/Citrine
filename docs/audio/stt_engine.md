@@ -1,20 +1,20 @@
 # Speech-to-Text (STT) Engine
 
-How Citrine isolates local push-to-talk voice transcription without blocking the main process.
+Local push-to-talk voice transcription in Citrine runs outside the main Python process.
 
 ## Process Isolation
 
-Audio capture and Whisper transcription run in a dedicated child daemon process. Running live microphone capture and heavy ML inference in the main Python runtime would trigger Global Interpreter Lock (GIL) contention, freezing the Textual TUI and dropping WebSocket frames.
+Live microphone sampling and Whisper inference run in a dedicated daemon (`src/audio/stt_server.py`). Running PyTorch or audio capture in the main process locks the GIL, stutters Textual frame rendering, and drops WebSocket connections.
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────┐
 │ UI Controller (src/tui/controllers/stt_controller.py)                  │
-│ Single source of truth for `is_recording`. Manages mic button state.    │
+│ Single source of truth for `is_recording`. Drives mic button state.    │
 └───────────────────────────────────┬────────────────────────────────────┘
                                     │ Method calls
 ┌───────────────────────────────────▼────────────────────────────────────┐
 │ IPC Bridge (src/audio/stt_engine.py)                                   │
-│ Manages process supervision and synchronized non-blocking pipe writes. │
+│ Supervises daemon lifecycle and non-blocking pipe writes.              │
 └───────────────────────────────────┬────────────────────────────────────┘
                                     │ JSON over stdin/stdout pipes
 ┌───────────────────────────────────▼────────────────────────────────────┐
@@ -27,47 +27,47 @@ Audio capture and Whisper transcription run in a dedicated child daemon process.
 
 ## Single Sources of Truth
 
-- **Recording State:** `STTController.is_recording` is the sole authority for recording status. UI components query this controller to render recording badges and button pulse animations.
-- **Dependency Detection:** `src/core/boot.is_stt_available()` checks for optional voice dependencies using `importlib.util.find_spec` rather than importing heavy modules at boot. If `RealtimeSTT` is absent, microphone buttons disable gracefully with zero import overhead.
-- **IPC Protocol:** `src/audio/stt_engine.py` functions strictly as a pipe bridge. Ephemeral thread spawning has been eliminated in favor of synchronized, non-blocking pipe writes.
+- **Recording State:** `STTController.is_recording` owns recording state. TUI widgets read this flag to render badges and trigger button pulse animations.
+- **Dependency Detection:** `src/core/boot.is_stt_available()` uses `importlib.util.find_spec` to detect voice libraries. If `RealtimeSTT` is missing, the mic button disables immediately with zero import overhead.
+- **IPC Protocol:** `src/audio/stt_engine.py` is strictly a pipe bridge. It uses synchronized pipe writes instead of ad-hoc worker threads.
 
 ---
 
 ## IPC Protocol
 
-The parent process and Whisper daemon communicate over standard I/O pipes using line-delimited commands and JSON payloads:
+The parent process and Whisper daemon communicate across standard I/O pipes using line-delimited commands and JSON payloads:
 
 ### Commands (`stdin`)
 
-- `START\n`: Activates microphone input and begins buffering audio.
-- `STOP\n`: Halts recording, runs Whisper inference on the buffered audio, and emits transcription text.
-- `QUIT\n`: Initiates graceful daemon shutdown.
+- `START\n`: Opens the mic stream and buffers audio chunks.
+- `STOP\n`: Halts recording, runs Whisper inference on the buffer, and returns transcribed text.
+- `QUIT\n`: Shuts down the daemon process.
 
 ### Events (`stdout`)
 
-- `{"type": "status", "status": "ready"}`: Whisper model loaded; microphone ready.
-- `{"type": "status", "status": "listening"}`: Microphone actively capturing audio.
-- `{"type": "transcription", "text": "..."}`: Transcribed text returned to the UI.
-- `{"type": "error", "message": "..."}`: Runtime failure encountered.
+- `{"type": "status", "status": "ready"}`: Whisper model is loaded; microphone is open.
+- `{"type": "status", "status": "listening"}`: Audio capture is active.
+- `{"type": "transcription", "text": "..."}`: Emits completed transcription.
+- `{"type": "error", "message": "..."}`: Emits fatal runtime errors.
 
 ---
 
 ## Operational Lifecycle
 
-1. **Pre-Warming:** During application boot, `STTController` spawns the daemon in the background. By the time the user presses the microphone button, Whisper is already resident in memory.
+1. **Lazy Initialization:** Citrine does not pre-warm Whisper on boot. `get_stt()` is a lazy singleton that launches the daemon on the first microphone toggle, keeping cold boot times under 1.5 seconds.
 2. **Push-to-Talk Execution:**
-   - User clicks the mic button or triggers the shortcut.
-   - `STTController` sets `is_recording = True` and dispatches `engine.start()`.
-   - Clicking again toggles `engine.stop()`.
-   - The daemon emits the transcribed text over stdout, which `STTController` injects directly into the prompt bar.
-3. **Clean Teardown:** On application exit, the manager sends `QUIT` and allows 5 seconds for clean exit before issuing `SIGTERM`, preventing orphaned processes from locking microphone devices.
+   - The user clicks the mic button or hits the shortcut.
+   - `STTController` sets `is_recording = True` and calls `engine.start()`.
+   - Clicking again triggers `engine.stop()`.
+   - The daemon emits transcription text over stdout, which `STTController` writes into the prompt input.
+3. **Clean Teardown:** At shutdown, the manager sends `QUIT` and waits 5 seconds for a clean exit before sending `SIGTERM`.
 
 ---
 
 ## Log Isolation
 
-Because communication relies on stdout pipes, third-party libraries writing to stdout would corrupt JSON parsing. The daemon sets `REALTIME_STT_NO_LOGS="1"` and redirects internal logging to disk:
+Because the IPC bridge parses stdout for JSON frames, library stdout chatter breaks parsing. The daemon sets `REALTIME_STT_NO_LOGS="1"` and redirects logging to disk:
 
 - `.citrine/logs/realtimesst.log`: Upstream library debug logs.
-- `.citrine/logs/stt_server.log`: Daemon stderr and crash traces.
-- `.citrine/logs/stt_init_error.txt`: Diagnostic artifact written if the daemon fails during initialization.
+- `.citrine/logs/stt_server.log`: Daemon stderr and crash tracebacks.
+- `.citrine/logs/stt_init_error.txt`: Diagnostic artifact written if daemon setup fails.

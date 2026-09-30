@@ -60,13 +60,13 @@ The web backend is decomposed into domain-specific modules:
 | `server.py` | Thin FastAPI application orchestrator. Configures security middleware, mounts routers, and serves compiled SPA static assets. |
 | `state.py` | Single authority for active sessions (`ACTIVE_SESSIONS: dict[str, WebSession]`). Shared across REST routers and WebSocket handlers without circular imports. |
 | `security.py` | Origin verification (`is_allowed_origin`) and CSRF/CSWSH mitigation via `validate_origin_middleware` inspecting `Sec-Fetch-Site: cross-site`. |
-| `session_store.py` | Single source of truth for disk persistence. Handles session queries (`list_sessions`), metadata extraction, title caching, and unified turn rollbacks. |
+| `session_store.py` | Disk persistence authority. Handles session queries (`list_sessions`), metadata extraction, and title caching; delegates turn rollback to `src.memory.rollback.rollback_turn_state`. |
 | `session.py` | Manages live `WebSession` lifecycle, owning runtime instances of `ReActAgent`, `MemoryScribe`, and `ToolExecutor`. |
 | `ws_handler.py` | WebSocket lifecycle: validates origin headers, emits `session_init` handshakes, runs the background event drainer, and routes client actions. |
 | `api_router.py` | REST endpoints for session CRUD, capabilities management, model discovery, and system telemetry. |
 | `audio_service.py` | Server-side TTS endpoint streaming chunked base64 WAV frames via NDJSON, backed by `src.audio.tts_engine` LRU cache. |
-| `system_telemetry.py` | Backward-compatibility shim forwarding telemetry queries to canonical `src.core.probes`. |
-| `reconstruction.py` | Pure-function ViewModel projection: transforms raw `SessionLog` events into the nested turn JSON expected by the React frontend. |
+| `system_telemetry.py` | Telemetry forwarder querying canonical `src.core.probes`. |
+| `reconstruction.py` | Pure-function ViewModel projection: transforms raw `SessionLog` events into nested turn JSON for React. |
 
 ---
 
@@ -99,9 +99,9 @@ Built with React 19, TypeScript, and Tailwind CSS.
 
 ### State Machine (`reducer.ts`)
 
-State is managed by a single deterministic reducer (`sessionReducer`):
+State runs through a deterministic reducer (`sessionReducer`):
 
-- **Approval Gate:** Approval cards render inline within tool blocks. Clicking approve or reject resolves the action without creating duplicate UI elements.
+- **Approval Gate:** Approval cards render inline within tool blocks. Clicking approve or reject resolves the action without duplicate UI elements.
 - **Turn Rollback:** Triggering a rollback prunes downstream turns from local state and populates the prompt bar with the targeted turn's input.
 
 ### Low-Latency Audio Streaming
@@ -111,7 +111,7 @@ When clicking "Read" on an agent response:
 1. Active audio playback cancels immediately.
 2. The browser initiates a streaming request to `POST /api/tts/stream`.
 3. The server synthesizes sentences incrementally and streams base64 WAV frames over NDJSON.
-4. The frontend feeds chunks into the browser's `AudioContext` queue, achieving initial playback in ~350ms.
+4. The frontend feeds chunks into the browser's `AudioContext` queue, starting playback in ~350ms.
 
 ---
 
@@ -128,7 +128,7 @@ npm install && npm run build
 cd ../..
 
 # Run FastAPI production server
-python3 -m web
+uv run python -m src.web
 ```
 
 Open **`http://127.0.0.1:8000`**.
@@ -137,7 +137,7 @@ Open **`http://127.0.0.1:8000`**.
 
 ```bash
 # Terminal 1: Backend
-python3 -m web
+uv run python -m src.web
 
 # Terminal 2: Frontend dev server
 cd src/web/frontend

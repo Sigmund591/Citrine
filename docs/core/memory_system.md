@@ -105,8 +105,9 @@ Multi-step engineering tasks write their execution plan to `plan.md`. Writing th
 
 ## Persistence Authorities & Single Sources of Truth
 
-1. **Memory Indexing & Git Sync:** `MemoryScribe.sync_memory_file()` is the sole authority for `.citrine/memory/` layout, `MEMORY.md` generation, and Git commits. File operation tools (`write_file`, `multi_edit`) delegate to `MemoryScribe` directly with zero subprocess coupling in `file_ops.py`.
-2. **Web Session Persistence:** `src.web.session_store` owns session file queries, title caching, and unified turn rollbacks across active WebSockets and offline REST requests.
-3. **Path Resolution:**
-   - **System & Workspace Roots:** `src/core/paths.py` owns canonical system roots: `INSTALL_DIR` (project root) and `WORKSPACE_ROOT` (active working directory or `CITRINE_WORKSPACE_ROOT` override).
+1. **Memory Indexing & Git Sync:** `MemoryScribe.sync_memory_file()` is the sole authority for `.citrine/memory/` layout, `MEMORY.md` index generation, and Git commits. File tools (`write_file`, `multi_edit`) delegate to `MemoryScribe` directly with zero subprocess coupling in `file_ops.py`.
+2. **Turn Rollback & State Pruning:** `src/memory/rollback.py:rollback_turn_state` is the canonical engine for reverting git checkpoints, pruning turn folders, reserializing chat history, and clearing working memory across both TUI (`CommandController._cmd_undo`) and Web (`SessionStore.rollback_session`).
+3. **Session Queries & Disk Cache:** `src.web.session_store.SessionStore` owns session file queries, metadata parsing, and title caching, delegating turn state rollbacks to `src.memory.rollback`.
+4. **Path Resolution:**
+   - **System & Workspace Roots:** `src/core/paths.py` owns canonical roots: `INSTALL_DIR` (project root) and `WORKSPACE_ROOT` (active working directory or `CITRINE_WORKSPACE_ROOT` override).
    - **Working Memory & Sessions:** `src/memory/paths.py` owns session artifact paths. `get_working_memory_path()` resolves `working_memory.md` across scribes and test fixtures, and `get_session_dir()` maps `.citrine/sessions/<id>/`. Active runtime sessions remain anchored to `MemoryScribe.session_dir`.
