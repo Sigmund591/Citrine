@@ -53,6 +53,9 @@ dev = [
     "import-linter>=2.0,<3",     # Architectural boundary enforcement (run: lint-imports)
 ]
 
+[tool.setuptools.package-data]
+"src.web.frontend" = ["dist/**"]
+
 [tool.pyright]
 venvPath = "."
 venv = ".venv"

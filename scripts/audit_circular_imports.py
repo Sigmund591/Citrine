@@ -65,6 +65,7 @@ def check_module(module: str) -> tuple[str, str]:
             capture_output=True,
             text=True,
             timeout=15,
+            check=False,
         )
     except subprocess.TimeoutExpired:
         return "TIMEOUT", "Import took longer than 15s (may start a server or wait for hardware)"
@@ -85,6 +86,9 @@ def main():
 
     for module in modules:
         status, detail = check_module(module)
+        if status == "SKIP":
+            print(f"⊘ {module} (skipped: {detail})")
+            continue
         marker = "✓" if status == "OK" else "✗"
         print(f"{marker} {module}")
         if status != "OK":
