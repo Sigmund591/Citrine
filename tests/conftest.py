@@ -20,6 +20,30 @@ def _list_test_session_dirs() -> set[Path]:
     return {p for p in SESSIONS_DIR.iterdir() if p.is_dir() and p.name.startswith("test_")}
 
 
+@pytest.fixture(autouse=True)
+def restore_global_registry():
+    """Snapshot and restore the global ToolRegistry's mutable capability state.
+
+    The registry is a process-wide singleton. Tests that disable or unlock tools
+    on it must not leak that state into later tests (order-dependent failures).
+    """
+    from src.tools.registry import registry
+
+    saved = (
+        set(registry.unlocked_tools),
+        set(registry._base_unlocked),
+        set(registry.disabled_tools),
+        set(registry.disabled_skills),
+        list(registry._unlock_events),
+    )
+    yield
+    registry.unlocked_tools = saved[0]
+    registry._base_unlocked = saved[1]
+    registry.disabled_tools = saved[2]
+    registry.disabled_skills = saved[3]
+    registry._unlock_events = saved[4]
+
+
 @pytest.fixture(autouse=True, scope="session")
 def cleanup_test_sessions():
     """Remove session directories created by tests from the real workspace.
