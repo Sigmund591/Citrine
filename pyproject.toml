@@ -104,7 +104,8 @@ name = "kernel-must-not-import-agents-tools-or-memory"
 type = "forbidden"
 source_modules = ["src.kernel"]
 forbidden_modules = [
-    "src.ui | src.web",
+    "src.ui",
+    "src.web",
     "src.agents",
     "src.tools",
     "src.memory",

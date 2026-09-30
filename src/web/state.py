@@ -17,6 +17,7 @@ ACTIVE_SESSIONS: dict[str, WebSession] = {}
 DELETED_SESSION_IDS: set[str] = set()
 DELETION_TASKS: dict[str, asyncio.Task] = {}
 SERVER_CLOSING: bool = False
+WORKSPACE_INDEXED: bool = False
 
 
 def session_unavailable(session_id: str) -> bool:

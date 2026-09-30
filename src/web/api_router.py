@@ -32,11 +32,11 @@ from src.web.state import ACTIVE_SESSIONS
 logger = logging.getLogger("citrine.web.api_router")
 
 __all__ = [
-    "router",
     "RollbackSessionRequest",
     "SelectModelRequest",
-    "ToggleCapabilityRequest",
     "ToggleAllCapabilitiesRequest",
+    "ToggleCapabilityRequest",
+    "router",
 ]
 
 router = APIRouter()
@@ -70,6 +70,7 @@ class ToggleCapabilityRequest(BaseModel):
     name: str
     enabled: bool
     session_id: str | None = None
+    fanout: bool = False
 
 
 class ToggleAllCapabilitiesRequest(BaseModel):
@@ -77,6 +78,7 @@ class ToggleAllCapabilitiesRequest(BaseModel):
     enabled: bool
     items: list[str] = []
     session_id: str | None = None
+    fanout: bool = False
 
 
 # ── REST API: Sessions & Commands ─────────────────────────────────────────
@@ -277,13 +279,19 @@ async def api_toggle_capability(req: ToggleCapabilityRequest):
             registry.set_tool_state(req.name, req.enabled)
         elif req.kind == "skill":
             registry.set_skill_state(req.name, req.enabled)
+        if req.fanout:
+            for active_sess in ACTIVE_SESSIONS.values():
+                if req.kind == "tool":
+                    active_sess.toggle_tool(req.name, req.enabled)
+                elif req.kind == "skill":
+                    active_sess.toggle_skill(req.name, req.enabled)
 
     return {"status": "ok", "kind": req.kind, "name": req.name, "enabled": req.enabled}
 
 
 @router.post("/api/system/capabilities/toggle-all")
 async def api_toggle_all_capabilities(req: ToggleAllCapabilitiesRequest):
-    """Bulk-toggle one session or future-session defaults, without broadcasting."""
+    """Bulk-toggle one session or future-session defaults, without broadcasting unless fanout=True."""
     _require_open(req.session_id)
     kind = req.kind.rstrip("s")
     if kind not in ("tool", "skill"):
@@ -308,5 +316,11 @@ async def api_toggle_all_capabilities(req: ToggleAllCapabilitiesRequest):
             else:
                 skills = req.items or get_system_info(WORKSPACE_ROOT, CITRINE_INSTALL_DIR).get("skills", [])
                 registry.disable_all_skills(skills)
+        if req.fanout:
+            for active_sess in ACTIVE_SESSIONS.values():
+                if kind == "tool":
+                    active_sess.toggle_all_tools(req.enabled)
+                elif kind == "skill":
+                    active_sess.toggle_all_skills(req.enabled, req.items)
 
     return {"status": "ok", "kind": req.kind, "enabled": req.enabled}

@@ -156,12 +156,16 @@ class WebSession:
             enable_tts=False,
         )
 
-        from src.core.workspace import WorkspaceManager
+        from src.web import state
 
-        workspace_mgr = WorkspaceManager(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
-        workspace_mgr.ensure_critical_system_files()
-        workspace_mgr.generate_local_index()
-        workspace_mgr.update_master_index()
+        if not getattr(state, "WORKSPACE_INDEXED", False):
+            from src.core.workspace import WorkspaceManager
+
+            workspace_mgr = WorkspaceManager(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
+            workspace_mgr.ensure_critical_system_files()
+            workspace_mgr.generate_local_index()
+            workspace_mgr.update_master_index()
+            state.WORKSPACE_INDEXED = True
 
         logger.info("WebSession %s initialized", self.session_id)
 

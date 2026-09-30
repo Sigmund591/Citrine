@@ -384,11 +384,71 @@ def test_rest_websocket_defaults_target_and_close_lifecycle(client, monkeypatch)
             assert registry.disabled_tools == {"write_file"}
             assert not b.disabled_tools
 
-    third_id = client.post("/api/sessions").json()["sessionId"]
-    with client.websocket_connect("/ws", params={"session_id": third_id}) as third:
-        assert third.receive_json()["type"] == "session_init"
-        fresh = state.ACTIVE_SESSIONS[third_id]
-        assert fresh.disabled_tools == {"write_file"}
-        assert "read_file" not in fresh.disabled_tools
-        assert client.get(path).json()["disabled_tools"] == ["write_file"]
+        third_id = client.post("/api/sessions").json()["sessionId"]
+        with client.websocket_connect("/ws", params={"session_id": third_id}) as third:
+            assert third.receive_json()["type"] == "session_init"
+            fresh = state.ACTIVE_SESSIONS[third_id]
+            assert fresh.disabled_tools == {"write_file"}
+            assert "read_file" not in fresh.disabled_tools
+            assert client.get(path).json()["disabled_tools"] == ["write_file"]
+
+
+def test_rest_capability_toggle_with_fanout(client, live_sessions):
+    a, b = live_sessions
+    endpoint = "/api/system/capabilities/toggle"
+
+    # Toggle with fanout=True propagates to registry AND all ACTIVE_SESSIONS
+    res = client.post(endpoint, json={
+        "kind": "tool",
+        "name": "bash",
+        "enabled": False,
+        "fanout": True,
+    })
+    assert res.status_code == 200
+    assert "bash" in registry.disabled_tools
+    assert "bash" in a.disabled_tools
+    assert "bash" in b.disabled_tools
+
+    # Re-enable with fanout=True
+    res = client.post(endpoint, json={
+        "kind": "tool",
+        "name": "bash",
+        "enabled": True,
+        "fanout": True,
+    })
+    assert res.status_code == 200
+    assert "bash" not in registry.disabled_tools
+    assert "bash" not in a.disabled_tools
+    assert "bash" not in b.disabled_tools
+
+
+def test_rest_bulk_capabilities_with_fanout(client, live_sessions):
+    a, b = live_sessions
+    endpoint = "/api/system/capabilities/toggle-all"
+
+    # Bulk disable tools with fanout=True
+    res = client.post(endpoint, json={
+        "kind": "tools",
+        "enabled": False,
+        "fanout": True,
+    })
+    assert res.status_code == 200
+    assert registry.disabled_tools
+    assert a.disabled_tools
+    assert b.disabled_tools
+
+
+@pytest.mark.asyncio
+async def test_workspace_manager_lifespan_scoping(monkeypatch):
+    """Verify that when state.WORKSPACE_INDEXED is True, session initialize skips re-indexing."""
+    from unittest.mock import Mock
+
+    mock_mgr = Mock()
+    monkeypatch.setattr("src.core.workspace.WorkspaceManager", mock_mgr)
+    monkeypatch.setattr(state, "WORKSPACE_INDEXED", True)
+
+    sess = WebSession("test_lifespan_skip")
+    await sess.initialize()
+    # WorkspaceManager should NOT be called when already indexed
+    assert mock_mgr.call_count == 0
 
