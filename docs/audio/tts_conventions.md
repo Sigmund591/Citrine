@@ -8,12 +8,12 @@ The text-to-speech system runs across three separate threads: the main UI thread
 
 ```text
 src/audio/
-├── tts_engine.py    ← KokoroTTS singleton and thread worker manager
+├── tts_engine.py    ← KokoroTTS singleton, LRU synthesis cache, prewarming, and worker manager
 ├── tts_parser.py    ← 19-stage deterministic text normalization pipeline
 └── tts_filter.py    ← Code-block filter preventing raw markdown from being spoken
 
 src/web/
-└── audio_service.py ← Server-side TTS synthesis with LRU caching and NDJSON streaming
+└── audio_service.py ← Server-side TTS endpoint and NDJSON streaming adapter
 ```
 
 ### Data Pipeline
@@ -28,9 +28,9 @@ src/web/
 
 A single `KokoroTTS` instance is initialized at module scope (`tts = KokoroTTS()`).
 
-### Core Methods
+### Core Methods & Caching
 
-| Method | Behavior |
+| Method / Symbol | Behavior |
 | --- | --- |
 | `speak(text)` | Normalizes text, splits into paragraphs, and queues for playback. |
 | `speak_raw(text)` | Queues text directly without running regex normalization (used when text is pre-sanitized). |
@@ -39,6 +39,8 @@ A single `KokoroTTS` instance is initialized at module scope (`tts = KokoroTTS()
 | `shutdown()` | Gracefully joins worker threads during application shutdown. |
 | `synthesize_wav(text)` | Generates complete WAV bytes in memory. |
 | `iter_synthesize_wav(text)` | Yields sentence-by-sentence WAV frames (used by the Web API). |
+| `prewarm_tts()` | Eagerly initializes Kokoro pipeline on a background thread to eliminate first-request cold starts. |
+| `_TTS_CACHE` | Thread-safe 32-entry LRU cache keyed by SHA-256 hash of input text (`_tts_cache_get`, `_tts_cache_put`). |
 
 ### Lazy Model Loading
 

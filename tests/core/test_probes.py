@@ -1,0 +1,102 @@
+# Citrine v0.5.0
+# tests/core/test_probes.py
+# Purpose: Unit tests for hardware, OS, memory, and model discovery probes in src.core.probes.
+
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import pytest
+import yaml
+
+from src.core.probes import (
+    get_memory_metrics,
+    get_pulled_models,
+    get_system_info,
+    load_murmurs,
+)
+
+
+def test_get_memory_metrics(tmp_path: Path):
+    """Verify get_memory_metrics computes line and document counts correctly."""
+    mem_dir = tmp_path / ".citrine" / "memory"
+    mem_dir.mkdir(parents=True)
+    (mem_dir / "MEMORY.md").write_text("line 1\nline 2\nline 3\n", encoding="utf-8")
+    (mem_dir / "USER.md").write_text("user line 1\nuser line 2\n", encoding="utf-8")
+
+    domain_dir = mem_dir / "domain"
+    domain_dir.mkdir()
+    (domain_dir / "doc1.md").write_text("content", encoding="utf-8")
+    (domain_dir / "doc2.md").write_text("content", encoding="utf-8")
+
+    tools_dir = mem_dir / "tools"
+    tools_dir.mkdir()
+    (tools_dir / "tool1.md").write_text("content", encoding="utf-8")
+
+    metrics = get_memory_metrics(tmp_path)
+    assert metrics["index_lines"] == 3
+    assert metrics["user_lines"] == 2
+    assert metrics["docs_count"] == 3
+
+
+def test_load_murmurs_custom_and_fallback(tmp_path: Path):
+    """Verify load_murmurs parses murmurs.yaml or provides fallback message."""
+    fake_inst = tmp_path / "install"
+    fallback = load_murmurs(tmp_path, install_dir=fake_inst)
+    assert len(fallback) == 1
+    assert "Citrine is ready" in fallback[0]
+
+    citrine_dir = tmp_path / ".citrine"
+    citrine_dir.mkdir(parents=True, exist_ok=True)
+    murmurs_file = citrine_dir / "murmurs.yaml"
+    murmurs_file.write_text(yaml.dump({"murmurs": ["[dim]✦ Thinking...[/dim]"]}), encoding="utf-8")
+
+    loaded = load_murmurs(tmp_path, install_dir=fake_inst)
+    assert loaded == ["Thinking..."]
+
+
+def test_get_system_info(tmp_path: Path):
+    """Verify get_system_info constructs aggregate diagnostic dictionary."""
+    mock_reg = MagicMock()
+    mock_reg.unlocked_tools = {"read_file", "final_answer"}
+    mock_reg.disabled_tools = {"bash"}
+    mock_reg.disabled_skills = {"git"}
+
+    info = get_system_info(workspace_root=tmp_path, tool_registry=mock_reg)
+    assert info["workspace"] == str(tmp_path)
+    assert info["workspace_name"] == tmp_path.name
+    assert "read_file" in info["tools"]
+    assert "final_answer" not in info["tools"]
+    assert info["disabled_tools"] == ["bash"]
+    assert info["disabled_skills"] == ["git"]
+    assert "memory" in info
+    assert "murmurs" in info
+
+
+@pytest.mark.asyncio
+async def test_get_pulled_models_with_config():
+    """Verify get_pulled_models extracts configured models and current model."""
+    with patch("src.core.config.get") as mock_get, \
+         patch("httpx.AsyncClient.get", side_effect=Exception("network down")):
+        mock_get.side_effect = lambda k, d=None: {
+            "kernel.citrine_model": "test-qwen",
+            "kernel.active_backend": "ollama",
+            "kernel.backends": {
+                "ollama": {"models": ["model-a", "model-b"]},
+            },
+        }.get(k, d)
+
+        models = await get_pulled_models()
+        model_names = [m["name"] for m in models]
+        assert "model-a" in model_names
+        assert "model-b" in model_names
+        assert "test-qwen" in model_names
+
+
+def test_web_system_telemetry_shim():
+    """Verify src.web.system_telemetry backward-compatibility re-exports match src.core.probes."""
+    import src.web.system_telemetry as shim
+
+    assert shim.get_memory_metrics is get_memory_metrics
+    assert shim.get_system_info is get_system_info
+    assert shim.get_pulled_models is get_pulled_models
+    assert shim.load_murmurs is load_murmurs

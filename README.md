@@ -54,6 +54,7 @@ src/
 │   ├── commands.py              # Slash command registry and execution handlers
 │   ├── config.py                # Dot-notation YAML config loader with disk fallback
 │   ├── paths.py                 # Canonical install and configuration directory paths
+│   ├── probes.py                # Telemetry probes for hardware, memory metrics, and models
 │   ├── schemas.py               # Core Pydantic contracts (KernelRequest, TurnEvent, metrics)
 │   ├── telemetry.py             # Session performance metrics and latency tracking
 │   ├── workspace.py             # Workspace root detection and FILE_TREE.md generator
@@ -124,7 +125,7 @@ src/web/
 ├── __init__.py
 ├── __main__.py                  # CLI entrypoint for running the web server
 ├── api_router.py                # REST endpoints (sessions, models, telemetry, capabilities)
-├── audio_service.py             # TTS LRU audio cache and NDJSON streaming WAV endpoint
+├── audio_service.py             # Server-side TTS endpoint and NDJSON streaming WAV adapter
 ├── bridge.py                    # WebUIBridge translating agent calls to async event queues
 ├── frontend/                    # React 19 + TypeScript + Tailwind SPA
 │   ├── dist/                    # Production bundle served directly by FastAPI
@@ -148,7 +149,7 @@ src/web/
 ├── session.py                   # WebSession lifecycle owning agent, scribe, and executor instances
 ├── session_store.py             # SSOT for session disk persistence, title caching, and rollbacks
 ├── state.py                     # ACTIVE_SESSIONS registry (SSOT for live connections)
-├── system_telemetry.py          # Probes for hardware, memory metrics, and pulled Ollama models
+├── system_telemetry.py          # Backward-compatibility shim forwarding to src.core.probes
 └── ws_handler.py                # WebSocket protocol handler, handshake, and async event drainer
 ```
 

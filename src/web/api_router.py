@@ -23,7 +23,7 @@ from src.web.session_store import (
     rollback_session,
 )
 from src.web.state import ACTIVE_SESSIONS
-from src.web.system_telemetry import (
+from src.core.probes import (
     get_memory_metrics,
     get_pulled_models,
     get_system_info,

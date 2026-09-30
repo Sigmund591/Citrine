@@ -64,8 +64,8 @@ The web backend is decomposed into domain-specific modules:
 | `session.py` | Manages live `WebSession` lifecycle, owning runtime instances of `ReActAgent`, `MemoryScribe`, and `ToolExecutor`. |
 | `ws_handler.py` | WebSocket lifecycle: validates origin headers, emits `session_init` handshakes, runs the background event drainer, and routes client actions. |
 | `api_router.py` | REST endpoints for session CRUD, capabilities management, model discovery, and system telemetry. |
-| `audio_service.py` | Server-side TTS synthesis. Features an LRU cache keyed by SHA-256 text hashes and streams chunked base64 WAV frames via NDJSON. |
-| `system_telemetry.py` | Telemetry probes for system metrics, disk-backed memory files (`MEMORY.md`, `USER.md`), and pulled Ollama models. |
+| `audio_service.py` | Server-side TTS endpoint streaming chunked base64 WAV frames via NDJSON, backed by `src.audio.tts_engine` LRU cache. |
+| `system_telemetry.py` | Backward-compatibility shim forwarding telemetry queries to canonical `src.core.probes`. |
 | `reconstruction.py` | Pure-function ViewModel projection: transforms raw `SessionLog` events into the nested turn JSON expected by the React frontend. |
 
 ---
@@ -100,12 +100,14 @@ Built with React 19, TypeScript, and Tailwind CSS.
 ### State Machine (`reducer.ts`)
 
 State is managed by a single deterministic reducer (`sessionReducer`):
+
 - **Approval Gate:** Approval cards render inline within tool blocks. Clicking approve or reject resolves the action without creating duplicate UI elements.
 - **Turn Rollback:** Triggering a rollback prunes downstream turns from local state and populates the prompt bar with the targeted turn's input.
 
 ### Low-Latency Audio Streaming
 
 When clicking "Read" on an agent response:
+
 1. Active audio playback cancels immediately.
 2. The browser initiates a streaming request to `POST /api/tts/stream`.
 3. The server synthesizes sentences incrementally and streams base64 WAV frames over NDJSON.

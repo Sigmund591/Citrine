@@ -21,12 +21,12 @@ from src.agents.agent_loop import ReActAgent
 from src.agents.session_log import SessionLog
 from src.core import config as citrine_config
 from src.core.checkpoint import checkpoint_mgr
+from src.core.probes import get_system_info
 from src.kernel.kernel_adapter import KernelAdapter
 from src.kernel.prompt_builder import PromptBuilder
 from src.memory.memory_scribe import MemoryScribe
 from src.web.bridge import WebUIBridge
 from src.web.session_store import CITRINE_INSTALL_DIR, WORKSPACE_ROOT, rollback_session
-from src.web.system_telemetry import get_system_info
 
 logger = logging.getLogger("citrine.web.session")
 

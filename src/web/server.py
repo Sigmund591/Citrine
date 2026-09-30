@@ -18,19 +18,17 @@ from fastapi import FastAPI, Request, WebSocket
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from src.core import config as citrine_config
-from src.core.paths import INSTALL_DIR
-from src.web import state
-from src.web.api_router import router as api_router
-from src.web.audio_service import (
+from src.audio.tts_engine import (
     _TTS_CACHE,
+    _prewarm_tts,
     _tts_cache_get,
     _tts_cache_key,
     _tts_cache_put,
 )
-from src.web.audio_service import (
-    prewarm_tts as _prewarm_tts,
-)
+from src.core import config as citrine_config
+from src.core.paths import INSTALL_DIR
+from src.web import state
+from src.web.api_router import router as api_router
 from src.web.audio_service import (
     router as audio_router,
 )
@@ -39,18 +37,18 @@ from src.web.state import ACTIVE_SESSIONS, get_active_session
 from src.web.ws_handler import websocket_endpoint
 
 __all__ = [
-    "app",
-    "main",
     "ACTIVE_SESSIONS",
+    "_TTS_CACHE",
+    "_prewarm_tts",
+    "_tts_cache_get",
+    "_tts_cache_key",
+    "_tts_cache_put",
+    "app",
+    "citrine_config",
     "get_active_session",
     "is_allowed_origin",
+    "main",
     "validate_origin_middleware",
-    "citrine_config",
-    "_TTS_CACHE",
-    "_tts_cache_get",
-    "_tts_cache_put",
-    "_tts_cache_key",
-    "_prewarm_tts",
 ]
 
 

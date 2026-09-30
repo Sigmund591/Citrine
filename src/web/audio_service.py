@@ -4,7 +4,6 @@
 
 import asyncio
 import base64
-import hashlib
 import io
 import json
 import logging
@@ -14,6 +13,15 @@ import wave
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
+
+from src.audio.tts_engine import (
+    _TTS_CACHE,
+    _tts_cache_get,
+    _tts_cache_key,
+    _tts_cache_put,
+    prewarm_tts,
+    tts,
+)
 
 logger = logging.getLogger("citrine.web.audio_service")
 
@@ -26,43 +34,6 @@ __all__ = [
     "_tts_cache_get",
     "_tts_cache_put",
 ]
-
-# ── TTS synthesis cache ──────────────────────────────────────────────────
-# LRU-style dict keyed on SHA-256 of the input text.
-# Avoids re-synthesizing the same response when the user clicks "Read" again.
-_TTS_CACHE: dict[str, bytes] = {}
-_TTS_CACHE_MAX = 32
-_tts_cache_lock = threading.Lock()
-
-
-def _tts_cache_key(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
-def _tts_cache_get(key: str) -> bytes | None:
-    with _tts_cache_lock:
-        return _TTS_CACHE.get(key)
-
-
-def _tts_cache_put(key: str, wav: bytes) -> None:
-    with _tts_cache_lock:
-        if len(_TTS_CACHE) >= _TTS_CACHE_MAX:
-            oldest = next(iter(_TTS_CACHE))
-            del _TTS_CACHE[oldest]
-        _TTS_CACHE[key] = wav
-
-
-def prewarm_tts() -> None:
-    """Load the Kokoro pipeline in a background thread so the first
-    /api/tts request doesn't pay the cold-start penalty."""
-    try:
-        from src.audio.tts_engine import tts
-
-        if tts.enabled:
-            tts._ensure_pipeline()
-            logger.info("TTS pipeline pre-warmed")
-    except Exception as e:
-        logger.debug("TTS pre-warm skipped: %s", e)
 
 
 class TTSRequest(BaseModel):

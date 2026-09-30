@@ -1,7 +1,14 @@
 # Citrine v0.5.0
-# src/web/system_telemetry.py
-# Purpose: Hardware, OS, memory, and model discovery probes for the Web UI.
+# src/core/probes.py
+# Purpose: System, hardware, memory metrics, murmurs, and model discovery probes.
 #
+# Owns:
+#   - get_memory_metrics: line and document metrics for memory subsystem.
+#   - load_murmurs: parse and cache ambient murmurs from murmurs.yaml.
+#   - get_system_info: aggregated workspace, murmurs, tool, and skill discovery.
+#   - get_pulled_models: local Ollama and configured inference backend model discovery.
+
+from __future__ import annotations
 
 import logging
 import re
@@ -11,19 +18,25 @@ from typing import Any
 import yaml
 
 from src.core import config as citrine_config
+from src.core.paths import INSTALL_DIR, WORKSPACE_ROOT
 
-logger = logging.getLogger("citrine.web.system_telemetry")
+logger = logging.getLogger("citrine.core.probes")
 
 __all__ = [
     "get_memory_metrics",
-    "get_system_info",
     "get_pulled_models",
+    "get_system_info",
+    "load_murmurs",
 ]
 
 
-def get_memory_metrics(workspace_root: Path) -> dict[str, int]:
+def get_memory_metrics(
+    workspace_root: Path | None = None,
+    install_dir: Path | None = None,
+) -> dict[str, int]:
     """Calculate line counts and document counts from the memory subsystem."""
-    mem_dir = workspace_root / ".citrine" / "memory"
+    root = workspace_root if workspace_root is not None else WORKSPACE_ROOT
+    mem_dir = root / ".citrine" / "memory"
     index_lines = 0
     user_lines = 0
     docs_count = 0
@@ -33,15 +46,17 @@ def get_memory_metrics(workspace_root: Path) -> dict[str, int]:
         try:
             with open(idx_file, "r", encoding="utf-8") as f:
                 index_lines = sum(1 for _ in f)
-        except Exception:
+        except (OSError, UnicodeDecodeError):
             pass
 
     user_file = mem_dir / "USER.md"
+    if not user_file.exists() and install_dir is not None:
+        user_file = install_dir / ".citrine" / "memory" / "USER.md"
     if user_file.exists():
         try:
             with open(user_file, "r", encoding="utf-8") as f:
                 user_lines = sum(1 for _ in f)
-        except Exception:
+        except (OSError, UnicodeDecodeError):
             pass
 
     domain_dir = mem_dir / "domain"
@@ -59,20 +74,33 @@ def get_memory_metrics(workspace_root: Path) -> dict[str, int]:
     }
 
 
-def get_system_info(workspace_root: Path | None = None, install_dir: Path | None = None) -> dict[str, Any]:
-    """Retrieve system identity, murmurs, skills, and tools for dashboard/inspector."""
-    if workspace_root is None:
-        workspace_root = Path.cwd()
-    if install_dir is None:
-        install_dir = workspace_root
+def load_murmurs(
+    workspace_root: Path | None = None,
+    install_dir: Path | None = None,
+) -> list[str]:
+    """Parse and return ambient murmur strings from murmurs.yaml."""
+    murmurs_file: Path | None = None
+    if workspace_root is not None:
+        candidate = workspace_root / ".citrine" / "murmurs.yaml"
+        if candidate.exists():
+            murmurs_file = candidate
 
-    # Murmurs
-    murmurs_file = workspace_root / ".citrine" / "murmurs.yaml"
-    if not murmurs_file.exists():
-        murmurs_file = install_dir / ".citrine" / "murmurs.yaml"
+    if murmurs_file is None and install_dir is not None:
+        candidate = install_dir / ".citrine" / "murmurs.yaml"
+        if candidate.exists():
+            murmurs_file = candidate
+
+    if murmurs_file is None and workspace_root is None and install_dir is None:
+        candidate = WORKSPACE_ROOT / ".citrine" / "murmurs.yaml"
+        if candidate.exists():
+            murmurs_file = candidate
+        else:
+            candidate = INSTALL_DIR / ".citrine" / "murmurs.yaml"
+            if candidate.exists():
+                murmurs_file = candidate
 
     murmurs: list[str] = []
-    if murmurs_file.exists():
+    if murmurs_file is not None and murmurs_file.exists():
         try:
             raw = yaml.safe_load(murmurs_file.read_text(encoding="utf-8"))
             if raw and isinstance(raw, dict) and "murmurs" in raw:
@@ -80,40 +108,66 @@ def get_system_info(workspace_root: Path | None = None, install_dir: Path | None
                     cleaned = re.sub(r"\[/?dim\]|[✦⚙⚡✿]", "", m).strip()
                     if cleaned:
                         murmurs.append(cleaned)
-        except Exception as e:
+        except (OSError, yaml.YAMLError) as e:
             logger.error("Failed to load murmurs: %s", e)
 
     if not murmurs:
         murmurs = ["Citrine is ready. Standing by for instructions."]
+    return murmurs
+
+
+def get_system_info(
+    workspace_root: Path | None = None,
+    install_dir: Path | None = None,
+    tool_registry: Any = None,
+) -> dict[str, Any]:
+    """Retrieve system identity, murmurs, skills, and tools for dashboard/inspector."""
+    root = workspace_root if workspace_root is not None else WORKSPACE_ROOT
+    inst = install_dir if install_dir is not None else INSTALL_DIR
+
+    murmurs = load_murmurs(root, inst)
 
     # Skills
     skills: list[str] = []
-    skills_dir = workspace_root / "skills"
+    skills_dir = root / "skills"
     if skills_dir.exists():
-        skills = sorted(list({p.parent.name for p in skills_dir.rglob("SKILL.md")}))
+        skills = sorted({p.parent.name for p in skills_dir.rglob("SKILL.md")})
         if not skills:
             skills = sorted([p.name for p in skills_dir.iterdir() if p.is_dir()])
 
-    # Tools (omit final_answer from user capabilities display)
-    from src.tools.tool_executor import registry
-    registry.discover_builtin_tools()
-    tools = sorted([t for t in registry.unlocked_tools if t != "final_answer"])
-    disabled_tools = sorted([t for t in registry.disabled_tools if t != "final_answer"])
-    disabled_skills = sorted(list(registry.disabled_skills))
+    # Tools
+    if tool_registry is None:
+        try:
+            import importlib
+
+            mod = importlib.import_module("src.tools.tool_executor")
+            tool_registry = getattr(mod, "registry", None)
+            if tool_registry is not None:
+                tool_registry.discover_builtin_tools()
+        except (ImportError, AttributeError, RuntimeError) as e:
+            logger.debug("Could not resolve tool_registry for system info: %s", e)
+
+    tools: list[str] = []
+    disabled_tools: list[str] = []
+    disabled_skills: list[str] = []
+    if tool_registry is not None:
+        tools = sorted([t for t in tool_registry.unlocked_tools if t != "final_answer"])
+        disabled_tools = sorted([t for t in tool_registry.disabled_tools if t != "final_answer"])
+        disabled_skills = sorted(tool_registry.disabled_skills)
 
     # Model
     model = citrine_config.get("kernel.citrine_model") or citrine_config.get("citrine_model", "Citrine")
 
     return {
         "model": model,
-        "workspace": str(workspace_root),
-        "workspace_name": workspace_root.name,
+        "workspace": str(root),
+        "workspace_name": root.name,
         "tools": tools,
         "skills": skills,
         "disabled_tools": disabled_tools,
         "disabled_skills": disabled_skills,
         "murmurs": murmurs,
-        "memory": get_memory_metrics(workspace_root),
+        "memory": get_memory_metrics(root, inst),
     }
 
 
@@ -178,7 +232,7 @@ async def get_pulled_models() -> list[dict[str, Any]]:
                             "family": family or "ollama",
                             "quantization": details.get("quantization_level", ""),
                         })
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.debug("Could not reach Ollama for pulled models: %s", e)
 
     # Ensure current model is present

@@ -12,6 +12,10 @@ from unittest.mock import MagicMock, patch
 import pytest
 from starlette.testclient import TestClient
 
+from src.core.probes import (
+    get_memory_metrics,
+    get_system_info,
+)
 from src.web.reconstruction import reconstruct_turns_from_events
 from src.web.server import app
 from src.web.session_store import (
@@ -19,10 +23,6 @@ from src.web.session_store import (
     delete_session,
     list_sessions,
     load_session_history,
-)
-from src.web.system_telemetry import (
-    get_memory_metrics,
-    get_system_info,
 )
 
 

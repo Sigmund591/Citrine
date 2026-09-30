@@ -4,11 +4,12 @@
 #          interrupt/flush support, incremental audio streaming, and robust
 #          lifecycle management.
 
+import hashlib
+import logging
 import queue
 import re
-import logging
 import threading
-from typing import Any, Optional, Iterator
+from typing import Any, Iterator, Optional
 
 logger = logging.getLogger("citrine.tts")
 
@@ -426,3 +427,55 @@ class KokoroTTS:
 
 # Global Singleton
 tts = KokoroTTS()
+
+# ── TTS synthesis cache ──────────────────────────────────────────────────
+# LRU-style dict keyed on SHA-256 of the input text.
+# Avoids re-synthesizing the same response when the user clicks "Read" again.
+_TTS_CACHE: dict[str, bytes] = {}
+_TTS_CACHE_MAX = 32
+_tts_cache_lock = threading.Lock()
+
+
+def _tts_cache_key(text: str) -> str:
+    """Derive SHA-256 cache key for input text."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _tts_cache_get(key: str) -> bytes | None:
+    """Retrieve cached WAV bytes by key."""
+    with _tts_cache_lock:
+        return _TTS_CACHE.get(key)
+
+
+def _tts_cache_put(key: str, wav: bytes) -> None:
+    """Store WAV bytes in the LRU cache."""
+    with _tts_cache_lock:
+        if len(_TTS_CACHE) >= _TTS_CACHE_MAX:
+            oldest = next(iter(_TTS_CACHE))
+            del _TTS_CACHE[oldest]
+        _TTS_CACHE[key] = wav
+
+
+def prewarm_tts() -> None:
+    """Load the Kokoro pipeline in a background thread so the first
+    TTS request doesn't pay the cold-start penalty."""
+    try:
+        if tts.enabled:
+            tts._ensure_pipeline()
+            logger.info("TTS pipeline pre-warmed")
+    except Exception as e:
+        logger.debug("TTS pre-warm skipped: %s", e)
+
+
+_prewarm_tts = prewarm_tts
+
+__all__ = [
+    "KokoroTTS",
+    "tts",
+    "prewarm_tts",
+    "_prewarm_tts",
+    "_TTS_CACHE",
+    "_tts_cache_key",
+    "_tts_cache_get",
+    "_tts_cache_put",
+]

@@ -1,8 +1,9 @@
 # Citrine v0.5.0
 # tests/core/test_tts_engine.py
-import pytest
 import sys
 from unittest.mock import MagicMock, patch
+
+import pytest
 
 # Mock heavy modules before any imports happen in the test
 mock_torch = MagicMock()
@@ -204,4 +205,30 @@ def test_iter_synthesize_wav_success(clean_tts):
     assert wav_bytes.startswith(b"RIFF")
     assert b"WAVE" in wav_bytes
 
+
+def test_tts_cache_operations():
+    """Verify _TTS_CACHE put, get, and key derivation."""
+    from src.audio.tts_engine import (
+        _TTS_CACHE,
+        _tts_cache_get,
+        _tts_cache_key,
+        _tts_cache_put,
+    )
+
+    key = _tts_cache_key("test phrase")
+    assert isinstance(key, str)
+    assert len(key) == 64
+
+    _tts_cache_put(key, b"wav_data")
+    assert _tts_cache_get(key) == b"wav_data"
+    assert key in _TTS_CACHE
+
+
+def test_prewarm_tts_invokes_pipeline():
+    """Verify prewarm_tts triggers _ensure_pipeline on the singleton."""
+    from src.audio.tts_engine import prewarm_tts, tts
+
+    with patch.object(tts, "_ensure_pipeline") as mock_ensure, patch.object(tts, "enabled", True):
+        prewarm_tts()
+        mock_ensure.assert_called_once()
 

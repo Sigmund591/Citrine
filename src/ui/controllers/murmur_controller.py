@@ -39,20 +39,9 @@ class MurmurController:
             last_activity = getattr(self.app, "_last_activity_time", time.time())
             if time.time() - last_activity > idle_threshold:
                 if not self._cached_murmurs:
-                    try:
-                        import yaml
+                    from src.core.probes import load_murmurs
 
-                        murmurs_file = self.install_dir / ".citrine" / "murmurs.yaml"
-                        if murmurs_file.exists():
-                            with open(murmurs_file, "r", encoding="utf-8") as f:
-                                data = yaml.safe_load(f)
-                                if data and isinstance(data, dict) and "murmurs" in data:
-                                    self._cached_murmurs = data["murmurs"]
-                    except Exception as e:
-                        logger.error(f"Failed to load murmurs.yaml: {e}")
-
-                    if not self._cached_murmurs:
-                        self._cached_murmurs = ["[dim]✦ Citrine is stagnant.[/dim]"]
+                    self._cached_murmurs = load_murmurs(install_dir=self.install_dir)
 
                 selected = random.choice(self._cached_murmurs)
 
