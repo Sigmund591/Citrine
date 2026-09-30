@@ -128,3 +128,4 @@ def test_websocket_abort_mid_turn(client):
         abort_notices = [n for n in notices if "aborted" in n.get("text", "").lower()]
         assert len(abort_notices) == 1
         assert abort_notices[0]["text"] == "Action aborted by user."
+        ws.close()

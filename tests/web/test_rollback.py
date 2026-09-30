@@ -106,3 +106,4 @@ def test_websocket_rollback_turn(client):
         assert rollback_msg["type"] == "turn_rollback"
         assert rollback_msg["target_turn"] == 1
         assert rollback_msg["reverted_files"] == ["reverted.py"]
+        ws.close()

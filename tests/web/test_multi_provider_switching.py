@@ -254,6 +254,7 @@ def test_rest_api_and_websocket_model_switching(mock_config):
             assert resp["model"] == "gemini-2.5-pro"
             assert resp["backend"] == "gemini"
             assert session.kernel.backend == "gemini"
+            ws.close()
 
         # 3. Test REST POST /api/models/select
         res_select = client.post("/api/models/select", json={

@@ -760,6 +760,7 @@ class TestRestEndpoints:
             assert isinstance(init_msg["memory"]["index_lines"], int)
             assert isinstance(init_msg["memory"]["user_lines"], int)
             assert isinstance(init_msg["memory"]["docs_count"], int)
+            ws.close()
 
     def test_websocket_session_init_with_custom_session_id(self, client: TestClient):
         custom_id = "20260918_custom_123"
@@ -767,6 +768,7 @@ class TestRestEndpoints:
             init_msg = ws.receive_json()
             assert init_msg["type"] == "session_init"
             assert init_msg["session_id"] == custom_id
+            ws.close()
 
     @pytest.mark.asyncio
     async def test_websocket_persists_active_task_across_disconnect(self):
