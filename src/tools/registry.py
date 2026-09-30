@@ -6,12 +6,13 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Callable, Iterator, Mapping
+from typing import TYPE_CHECKING, Any
 
 from pydantic import create_model
 
@@ -63,7 +64,7 @@ def get_registry() -> ToolRegistry:
 
 
 @contextmanager
-def registry_scope(active: ToolRegistry) -> Iterator[None]:
+def registry_scope(active: ToolRegistry) -> Generator[None]:
     """Bind an entire session turn, independently of executor session_scope.
 
     asyncio.to_thread propagates this context automatically. Raw executor/thread

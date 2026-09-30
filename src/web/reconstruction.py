@@ -262,8 +262,11 @@ class PresentationSnapshot:
         elif kind == "turn_rollback":
             # Retain live stdout for surviving turns; reconstructed turns are a
             # fallback only for callers that populated SessionLog directly.
-            surviving = {t["turnNumber"]: t for t in self.turns if t["turnNumber"] < event["target_turn"]}
-            self.turns = [surviving.get(t["turnNumber"], t) for t in event.get("turns", list(surviving.values()))]
+            surviving: dict[int, dict[str, Any]] = {
+                t["turnNumber"]: t for t in self.turns if t["turnNumber"] < event["target_turn"]
+            }
+            turns_input: list[dict[str, Any]] = event.get("turns") or list(surviving.values())
+            self.turns = [surviving.get(t["turnNumber"], t) for t in turns_input]
             event["turns"] = self.turns
         elif kind in ("user_message", "turn_start"):
             number = event["turn_number"]
@@ -291,17 +294,20 @@ class PresentationSnapshot:
                     block["finalized"] = True
         elif kind in ("tool_start", "approval_request"):
             blocks = self._turn()["workGroup"]["blocks"]
-            tool = next((b for b in blocks if b["kind"] == "tool" and b["toolCallId"] == event["tool_call_id"]), None)
-            if tool is None:
-                tool = {"kind": "tool", "toolCallId": event["tool_call_id"],
+            matched_tool = next((b for b in blocks if b["kind"] == "tool" and b["toolCallId"] == event["tool_call_id"]), None)
+            if matched_tool is None:
+                tool: dict[str, Any] = {"kind": "tool", "toolCallId": event["tool_call_id"],
                         "name": event["name"], "target": event["target"], "stdout": "", "status": "running"}
                 blocks.append(tool)
+            else:
+                tool = matched_tool
             tool["name"] = event["name"]
             tool["target"] = event["target"] or tool["target"]
             if kind == "approval_request":
-                tool["approval"] = {"arguments": event["arguments"], "decision": "pending"}
+                approval: dict[str, Any] = {"arguments": event["arguments"], "decision": "pending"}
                 if "diff" in event:
-                    tool["approval"]["diff"] = event["diff"]
+                    approval["diff"] = event["diff"]
+                tool["approval"] = approval
         elif kind in ("tool_stdout", "tool_end", "approval_resolved"):
             blocks = self.turns[-1]["workGroup"]["blocks"] if self.turns else []
             tools = [b for b in blocks if b["kind"] == "tool"]

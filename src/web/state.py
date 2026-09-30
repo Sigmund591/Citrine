@@ -16,7 +16,7 @@ ACTIVE_SESSIONS: dict[str, WebSession] = {}
 # Process-lifetime tombstones prevent stale tabs from recreating deleted sessions.
 DELETED_SESSION_IDS: set[str] = set()
 DELETION_TASKS: dict[str, asyncio.Task] = {}
-SERVER_CLOSING = False
+SERVER_CLOSING: bool = False
 
 
 def session_unavailable(session_id: str) -> bool:

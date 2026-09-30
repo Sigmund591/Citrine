@@ -198,7 +198,8 @@ def _get_language(key: str) -> Language | None:
     module_name, attr = _LANG_MODULES[key]
     try:
         module = importlib.import_module(module_name)
-        lang = _Language(getattr(module, attr)())
+        capsule: object = getattr(module, attr)()
+        lang = _Language(capsule)
     except Exception as e:
         logger.debug(f"tree-sitter language '{key}' unavailable: {e}")
         _missing_langs.add(key)
