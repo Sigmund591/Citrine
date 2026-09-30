@@ -1,10 +1,20 @@
 import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { initialState, sessionReducer } from '@src/reducer'
 import { useSocket } from '@src/hooks/useSocket'
 import type { ServerEvent, SessionAction, Turn } from '@src/types'
+
+function findProjectRoot(): string {
+  let dir = process.cwd()
+  while (dir && dir !== resolve(dir, '..')) {
+    if (existsSync(resolve(dir, 'pyproject.toml'))) return dir
+    dir = resolve(dir, '..')
+  }
+  return resolve(process.cwd(), '../../..')
+}
 
 const turn: Turn = {
   turnNumber: 4, userMessage: 'server prompt',
@@ -37,8 +47,9 @@ it('acknowledges optimistic messages without duplicates and supports other tabs'
 })
 
 it('matches the backend projection for live replay and reconnect hydration', () => {
-  const root = resolve(process.cwd(), '../..')
-  const fixture = JSON.parse(execFileSync(resolve(root, '.venv/bin/python'), ['-m', 'tests.web.test_reconnect_snapshot'], { cwd: root, encoding: 'utf8' }))
+  const root = findProjectRoot()
+  const python = process.env.VIRTUAL_ENV ? resolve(process.env.VIRTUAL_ENV, 'bin/python') : resolve(root, '.venv/bin/python')
+  const fixture = JSON.parse(execFileSync(python, ['-m', 'tests.web.test_reconnect_snapshot'], { cwd: root, encoding: 'utf8' }))
   let live = initialState
   for (const event of fixture.events) live = reduce(live, event)
   expect(live.turns).toEqual(fixture.snapshot.turns)
