@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from src.core.boot import is_stt_available
+from src.core.paths import WORKSPACE_ROOT, get_logs_dir
 
 logger = logging.getLogger("citrine.stt")
 
@@ -52,7 +53,7 @@ class LocalSTT:
                 return
             try:
                 server_path = Path(__file__).parent / "stt_server.py"
-                log_dir = Path(".citrine") / "logs"
+                log_dir = get_logs_dir(WORKSPACE_ROOT)
                 log_dir.mkdir(parents=True, exist_ok=True)
                 self._server_log = open(log_dir / "stt_server.log", "w")
                 self._process = subprocess.Popen(

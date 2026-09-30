@@ -28,6 +28,7 @@ from src.core.commands import (
     get_help_text,
     resolve_command,
 )
+from src.core.paths import get_session_dir
 from src.core.probes import get_system_info
 from src.kernel.kernel_adapter import KernelAdapter
 from src.kernel.prompt_builder import PromptBuilder
@@ -102,7 +103,7 @@ class WebSession:
     @property
     def session_dir(self):
         """Workspace identity used by SessionStore for registry-backed queries."""
-        return self.scribe.session_dir if self.scribe else WORKSPACE_ROOT / ".citrine" / "sessions" / self.session_id
+        return self.scribe.session_dir if self.scribe else get_session_dir(WORKSPACE_ROOT, self.session_id)
 
     @property
     def is_busy(self) -> bool:

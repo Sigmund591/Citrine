@@ -5,6 +5,13 @@
 # Owns:
 #   - INSTALL_DIR: Canonical project root directory.
 #   - WORKSPACE_ROOT: Canonical workspace directory (defaults to cwd or CITRINE_WORKSPACE_ROOT).
+#   - Subpath helpers for all .citrine/ subdirectories — use these instead of
+#     hardcoding layout strings (e.g. root / ".citrine" / "sessions") inline.
+#
+# Subpath helpers accept an explicit root so callers can target either the
+# install directory (global prompts, memory, pronunciations) or the workspace
+# directory (sessions, logs, workspace manifest, FILE_TREE) without baking in
+# a global assumption.
 
 from __future__ import annotations
 
@@ -12,6 +19,9 @@ import os
 from pathlib import Path
 
 INSTALL_DIR: Path = Path(__file__).resolve().parents[2]
+
+# The single canonical name for the hidden Citrine data directory.
+CITRINE_SUBDIR: str = ".citrine"
 
 
 def get_workspace_root() -> Path:
@@ -24,4 +34,68 @@ def get_workspace_root() -> Path:
 
 WORKSPACE_ROOT: Path = get_workspace_root()
 
-__all__ = ["INSTALL_DIR", "WORKSPACE_ROOT", "get_workspace_root"]
+# ---------------------------------------------------------------------------
+# .citrine/ subpath helpers
+# ---------------------------------------------------------------------------
+
+
+def get_citrine_dir(root: Path) -> Path:
+    """Return the .citrine/ directory under *root* (not resolved)."""
+    return root / CITRINE_SUBDIR
+
+
+def get_sessions_dir(root: Path) -> Path:
+    """Return the canonical sessions directory: <root>/.citrine/sessions/."""
+    return root / CITRINE_SUBDIR / "sessions"
+
+
+def get_session_dir(root: Path, session_id: str) -> Path:
+    """Return the canonical directory for a single session: <root>/.citrine/sessions/<id>/."""
+    return root / CITRINE_SUBDIR / "sessions" / session_id
+
+
+def get_logs_dir(root: Path) -> Path:
+    """Return the canonical logs directory: <root>/.citrine/logs/."""
+    return root / CITRINE_SUBDIR / "logs"
+
+
+def get_memory_dir(root: Path) -> Path:
+    """Return the canonical memory directory: <root>/.citrine/memory/."""
+    return root / CITRINE_SUBDIR / "memory"
+
+
+def get_prompts_dir(root: Path) -> Path:
+    """Return the canonical prompts directory: <root>/.citrine/prompts/."""
+    return root / CITRINE_SUBDIR / "prompts"
+
+
+def get_workspace_manifest_path(root: Path) -> Path:
+    """Return the canonical workspace manifest: <root>/.citrine/workspace.yaml."""
+    return root / CITRINE_SUBDIR / "workspace.yaml"
+
+
+def get_murmurs_path(root: Path) -> Path:
+    """Return the canonical murmurs file: <root>/.citrine/murmurs.yaml."""
+    return root / CITRINE_SUBDIR / "murmurs.yaml"
+
+
+def get_pronunciations_path(root: Path) -> Path:
+    """Return the canonical pronunciations file: <root>/.citrine/pronunciations.yaml."""
+    return root / CITRINE_SUBDIR / "pronunciations.yaml"
+
+
+__all__ = [
+    "CITRINE_SUBDIR",
+    "INSTALL_DIR",
+    "WORKSPACE_ROOT",
+    "get_citrine_dir",
+    "get_logs_dir",
+    "get_memory_dir",
+    "get_murmurs_path",
+    "get_prompts_dir",
+    "get_pronunciations_path",
+    "get_session_dir",
+    "get_sessions_dir",
+    "get_workspace_manifest_path",
+    "get_workspace_root",
+]

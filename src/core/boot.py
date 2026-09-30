@@ -56,7 +56,8 @@ def setup_environment():
     warnings.filterwarnings("ignore", module=".*litellm.*")
     warnings.filterwarnings("ignore", module=".*pydantic.*")
     # Configure logging
-    log_dir = Path.cwd().resolve() / ".citrine" / "logs"
+    from src.core.paths import get_logs_dir
+    log_dir = get_logs_dir(Path.cwd().resolve())
     log_dir.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(
         level=logging.INFO,

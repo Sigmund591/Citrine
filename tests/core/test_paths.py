@@ -4,7 +4,23 @@
 
 from pathlib import Path
 
-from src.core.paths import INSTALL_DIR, WORKSPACE_ROOT, get_workspace_root
+import pytest
+
+from src.core.paths import (
+    CITRINE_SUBDIR,
+    INSTALL_DIR,
+    WORKSPACE_ROOT,
+    get_citrine_dir,
+    get_logs_dir,
+    get_memory_dir,
+    get_murmurs_path,
+    get_prompts_dir,
+    get_pronunciations_path,
+    get_session_dir,
+    get_sessions_dir,
+    get_workspace_manifest_path,
+    get_workspace_root,
+)
 
 
 def test_install_dir_points_to_repo_root():
@@ -33,3 +49,63 @@ def test_main_and_session_store_paths_ssot():
     assert main.WORKSPACE_ROOT == WORKSPACE_ROOT
     assert session_store.CITRINE_INSTALL_DIR == INSTALL_DIR
     assert session_store.WORKSPACE_ROOT == WORKSPACE_ROOT
+
+
+# ---------------------------------------------------------------------------
+# Subpath helpers
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def root(tmp_path):
+    return tmp_path
+
+
+def test_citrine_subdir_constant():
+    """CITRINE_SUBDIR must be the string '.citrine'."""
+    assert CITRINE_SUBDIR == ".citrine"
+
+
+def test_get_citrine_dir(root):
+    assert get_citrine_dir(root) == root / ".citrine"
+
+
+def test_get_sessions_dir(root):
+    assert get_sessions_dir(root) == root / ".citrine" / "sessions"
+
+
+def test_get_session_dir(root):
+    sid = "abc123"
+    assert get_session_dir(root, sid) == root / ".citrine" / "sessions" / sid
+
+
+def test_get_logs_dir(root):
+    assert get_logs_dir(root) == root / ".citrine" / "logs"
+
+
+def test_get_memory_dir(root):
+    assert get_memory_dir(root) == root / ".citrine" / "memory"
+
+
+def test_get_prompts_dir(root):
+    assert get_prompts_dir(root) == root / ".citrine" / "prompts"
+
+
+def test_get_workspace_manifest_path(root):
+    assert get_workspace_manifest_path(root) == root / ".citrine" / "workspace.yaml"
+
+
+def test_get_murmurs_path(root):
+    assert get_murmurs_path(root) == root / ".citrine" / "murmurs.yaml"
+
+
+def test_get_pronunciations_path(root):
+    assert get_pronunciations_path(root) == root / ".citrine" / "pronunciations.yaml"
+
+
+def test_helpers_accept_both_install_and_workspace_roots():
+    """Helpers must work identically with INSTALL_DIR and WORKSPACE_ROOT to confirm
+    they are truly root-agnostic."""
+    assert get_memory_dir(INSTALL_DIR).parent.name == ".citrine"
+    assert get_sessions_dir(WORKSPACE_ROOT).parent.name == ".citrine"
+    assert get_session_dir(INSTALL_DIR, "x").parent == get_sessions_dir(INSTALL_DIR)

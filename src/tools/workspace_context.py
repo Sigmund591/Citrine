@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Generator
 
+from src.core.paths import get_session_dir as _core_get_session_dir
 from src.tools.code_intelligence import ASTManager
 
 # Module-level singleton: exactly one workspace context per process.
@@ -129,7 +130,7 @@ class WorkspaceContext:
         sid = self.session_id
         if not sid:
             return None
-        return self.workspace_root / ".citrine" / "sessions" / sid
+        return _core_get_session_dir(self.workspace_root, sid)
 
     def get_path_hint(self, path: str) -> str:
         """Generate a hint when a path looks like it has a redundant prefix."""

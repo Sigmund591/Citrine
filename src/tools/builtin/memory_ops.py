@@ -11,6 +11,7 @@ from typing import Annotated
 from pydantic import Field
 
 from src.core import config as citrine_config
+from src.core.paths import get_memory_dir, get_sessions_dir
 from src.tools.tool_executor import get_executor, toolbox
 from src.utils import llm_utils
 
@@ -108,7 +109,7 @@ async def list_past_sessions(
             return "[ERROR] Tool execution environment is missing workspace_root."
 
         def _blocking_io():
-            sessions_dir = get_executor().workspace_root / ".citrine" / "sessions"
+            sessions_dir = get_sessions_dir(get_executor().workspace_root)
             if not sessions_dir.exists():
                 return "[SYSTEM NOTICE] No previous sessions found."
 
@@ -159,7 +160,7 @@ async def read_past_session(
             return "[ERROR] Tool execution environment is missing workspace_root."
 
         def _blocking_io():
-            sessions_dir = get_executor().workspace_root / ".citrine" / "sessions"
+            sessions_dir = get_sessions_dir(get_executor().workspace_root)
             if not sessions_dir.exists():
                 return "[SYSTEM NOTICE] No previous sessions found."
 
@@ -392,7 +393,7 @@ async def search_past_sessions(
 
 
 def _read_user_profile_entries() -> tuple[Path, list[str], str]:
-    file_path = get_executor().install_dir / ".citrine" / "memory" / "USER.md"
+    file_path = get_memory_dir(get_executor().install_dir) / "USER.md"
     file_path.parent.mkdir(parents=True, exist_ok=True)
     if not file_path.exists():
         file_path.write_text("", encoding="utf-8")

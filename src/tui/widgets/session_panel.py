@@ -16,6 +16,7 @@ from textual.containers import Vertical, VerticalScroll
 from textual.message import Message
 from textual.widgets import Static
 
+from src.core.paths import get_sessions_dir
 from src.tui import theme
 
 
@@ -107,7 +108,7 @@ class SessionPanel(Vertical):
     def load_sessions(self) -> None:
         session_list = self.query_one("#session-list", VerticalScroll)
 
-        sessions_dir = self.workspace_root / ".citrine" / "sessions"
+        sessions_dir = get_sessions_dir(self.workspace_root)
         if not sessions_dir.exists():
             # Only remount if the content has changed
             if self._last_session_ids != []:

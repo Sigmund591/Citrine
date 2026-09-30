@@ -16,6 +16,7 @@ from typing import Any, Optional
 import orjson
 import yaml
 
+from src.core.paths import get_memory_dir, get_session_dir
 from src.memory.database import DatabaseManager
 from src.utils import llm_utils
 
@@ -28,10 +29,8 @@ class MemoryScribe:
         self.session_id = session_id
         self.db = DatabaseManager(self.workspace_root)
 
-        self.global_memory_dir = self.workspace_root / ".citrine" / "memory"
-        self.session_dir = (
-            self.workspace_root / ".citrine" / "sessions" / self.session_id
-        )
+        self.global_memory_dir = get_memory_dir(self.workspace_root)
+        self.session_dir = get_session_dir(self.workspace_root, self.session_id)
         self.turns_dir = self.session_dir / "turns"
 
         self.global_memory_dir.mkdir(parents=True, exist_ok=True)
@@ -203,7 +202,7 @@ class MemoryScribe:
         Returns True if the path was a recognized memory document that was synchronized, False otherwise.
         """
         try:
-            memory_dir = workspace_root / ".citrine" / "memory"
+            memory_dir = get_memory_dir(workspace_root)
             if not resolved_path.is_relative_to(memory_dir):
                 return False
 

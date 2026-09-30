@@ -4,6 +4,7 @@ import asyncio
 import json
 import socket
 from types import SimpleNamespace
+from typing import Any, cast
 from unittest.mock import Mock
 
 import pytest
@@ -13,6 +14,8 @@ from websockets.asyncio.client import connect
 
 from src.agents.hitl import ToolApprovalGate
 from src.agents.session_log import SessionLog
+from src.agents.turn_budget import TurnBudget
+from src.memory import rollback as memory_rollback
 from src.web import session_store, state, ws_handler
 from src.web.bridge import WebUIBridge
 from src.web.session import WebSession
@@ -43,16 +46,19 @@ async def test_raw_websocket_busy_approval_diff_and_disk_reconnect(
         def __init__(self, session_id=None):
             self.session_id = session_id or "raw_reconnect"
             self.bridge = WebUIBridge()
-            self.kernel = SimpleNamespace(config={}, backend="mock")
+            self.kernel = cast(Any, SimpleNamespace(config={}, backend="mock"))
             self.disabled_tools = self.disabled_skills = set()
-            self.tool_registry = SimpleNamespace(disabled_tools=set())
+            self.tool_registry = cast(Any, SimpleNamespace(disabled_tools=set()))
             self._active_task = self._initialization_task = self._shutdown_task = None
             self.closing_event = asyncio.Event()
             self._active_mode = "agent"
-            self.prompt_builder = None
-            self.scribe = SimpleNamespace(
-                session_dir=tmp_path / ".citrine" / "sessions" / self.session_id,
-                consolidate=lambda: None,
+            self.prompt_builder = cast(Any, None)
+            self.scribe = cast(
+                Any,
+                SimpleNamespace(
+                    session_dir=tmp_path / ".citrine" / "sessions" / self.session_id,
+                    consolidate=lambda: None,
+                ),
             )
             self.scribe.turns_dir = self.scribe.session_dir / "turns"
             created.append(self)
@@ -63,7 +69,7 @@ async def test_raw_websocket_busy_approval_diff_and_disk_reconnect(
             self.bridge.seed(self.session_log.events, session_store.load_presentation_snapshot(
                 tmp_path, self.session_id, self.session_log,
             ))
-            self.agent = SimpleNamespace(execute_turn=self.execute_mock_turn)
+            self.agent = cast(Any, SimpleNamespace(execute_turn=self.execute_mock_turn))
 
         async def execute_mock_turn(self, **kwargs):
             bridge = self.bridge
@@ -79,7 +85,7 @@ async def test_raw_websocket_busy_approval_diff_and_disk_reconnect(
             gate = ToolApprovalGate(bridge)
             approved, _ = await gate.request_and_wait_approval(
                 "edit", "write_file", "a.py", {"path": "a.py", "content": "new"},
-                SimpleNamespace(tools_used=1, soft_limit=15),
+                TurnBudget(tools_used=1, soft_limit=15),
             )
             approval_ready.set()
             await finish.wait()
@@ -89,6 +95,7 @@ async def test_raw_websocket_busy_approval_diff_and_disk_reconnect(
             bridge.present_turn_response("Finished", "Citrine", ["Next"])
             # The mock archives only canonical messages, deliberately NOT stdout or approval.
             self.session_log.append("assistant", "Finished", "2026-09-27", 1)
+            assert self.scribe is not None
             turn_dir = self.scribe.turns_dir / "turn_001"
             turn_dir.mkdir(parents=True, exist_ok=True)
             (turn_dir / "chat_history.json").write_text(json.dumps(self.session_log.to_disk()))
@@ -213,7 +220,7 @@ def test_snapshot_cache_atomic_stale_corrupt_and_delete(tmp_path, monkeypatch):
 
 
 def test_offline_rollback_preserves_surviving_presentation(tmp_path, monkeypatch):
-    monkeypatch.setattr(session_store.checkpoint_mgr, "rollback_to_checkpoint", lambda *a: [])
+    monkeypatch.setattr(memory_rollback.checkpoint_mgr, "rollback_to_checkpoint", lambda *a: [])
     log = SessionLog()
     bridge = WebUIBridge()
     directory = tmp_path / ".citrine" / "sessions" / "rollback"
@@ -233,7 +240,9 @@ def test_offline_rollback_preserves_surviving_presentation(tmp_path, monkeypatch
     assert session_store.load_session_history(tmp_path, "rollback") == result["turns"]
     assert session_store.rollback_session(tmp_path, "rollback", 1)["turns"] == []
     assert session_store.load_session_history(tmp_path, "rollback") == []
-    assert session_store.load_presentation_snapshot(tmp_path, "rollback", SessionLog())["turns"] == []
+    snapshot = session_store.load_presentation_snapshot(tmp_path, "rollback", SessionLog())
+    assert snapshot is not None
+    assert snapshot["turns"] == []
 
 
 def test_more_than_eight_detached_sessions_are_persisted_not_retained(tmp_path, monkeypatch):
@@ -252,7 +261,7 @@ def test_more_than_eight_detached_sessions_are_persisted_not_retained(tmp_path, 
         runtime.closing_event = asyncio.Event()
         directory = tmp_path / ".citrine" / "sessions" / runtime.session_id
         directory.mkdir(parents=True)
-        runtime.scribe = SimpleNamespace(session_dir=directory)
+        runtime.scribe = cast(Any, SimpleNamespace(session_dir=directory))
         state.ACTIVE_SESSIONS[runtime.session_id] = runtime
         snapshots[runtime.session_id] = (runtime.session_log, runtime.bridge.snapshot())
         runtime.release_if_idle()
@@ -270,7 +279,7 @@ def test_failed_snapshot_write_does_not_evict_only_lossless_copy(tmp_path, monke
     runtime.closing_event = asyncio.Event()
     directory = tmp_path / ".citrine" / "sessions" / runtime.session_id
     directory.mkdir(parents=True)
-    runtime.scribe = SimpleNamespace(session_dir=directory)
+    runtime.scribe = cast(Any, SimpleNamespace(session_dir=directory))
     monkeypatch.setattr(state, "ACTIVE_SESSIONS", {runtime.session_id: runtime})
     monkeypatch.setattr(session_store, "save_presentation_snapshot", Mock(side_effect=OSError("full")))
     with pytest.raises(OSError, match="full"):

@@ -10,6 +10,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from src.core.paths import get_session_dir
+
 logger = logging.getLogger("citrine.core.checkpoint")
 
 
@@ -43,7 +45,7 @@ class WorkspaceCheckpointManager:
 
     def _get_checkpoints_file(self, workspace_root: Path, session_id: str) -> Path:
         """Return path to checkpoints.json for a session."""
-        return workspace_root / ".citrine" / "sessions" / session_id / "checkpoints.json"
+        return get_session_dir(workspace_root, session_id) / "checkpoints.json"
 
     def _load_checkpoints(self, workspace_root: Path, session_id: str) -> dict[str, str]:
         """Load turn -> tree_sha mapping from disk."""

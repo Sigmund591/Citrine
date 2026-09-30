@@ -19,8 +19,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from src.agents.session_log import SessionLog
-from src.core.checkpoint import checkpoint_mgr
-from src.core.paths import INSTALL_DIR, WORKSPACE_ROOT
+from src.core.paths import (
+    INSTALL_DIR,
+    WORKSPACE_ROOT,
+    get_sessions_dir,
+)
 from src.memory.rollback import rollback_turn_state
 
 if TYPE_CHECKING:
@@ -75,7 +78,7 @@ def clear_session_title_cache() -> None:
 def _presentation_path(workspace_root: Path, session_id: str) -> Path:
     if not re.fullmatch(r"[a-zA-Z0-9_\-]+", session_id):
         raise ValueError("Invalid session ID format")
-    sessions = (workspace_root / ".citrine" / "sessions").resolve()
+    sessions = get_sessions_dir(workspace_root).resolve()
     directory = (sessions / session_id).resolve()
     if not directory.is_relative_to(sessions):
         raise ValueError("Path traversal attempt detected")
@@ -147,7 +150,7 @@ def list_sessions(workspace_root: Path) -> list[dict]:
     """List all available sessions with metadata, sorted newest first."""
     from src.web.state import ACTIVE_SESSIONS
 
-    sessions_dir = (workspace_root / ".citrine" / "sessions").resolve()
+    sessions_dir = get_sessions_dir(workspace_root).resolve()
     session_dirs = []
     if sessions_dir.exists():
         session_dirs = sorted(
@@ -285,7 +288,7 @@ def load_session_log(workspace_root: Path, session_id: str) -> SessionLog | None
     if not re.match(r"^[a-zA-Z0-9_\-]+$", session_id):
         raise ValueError("Invalid session ID format")
 
-    sessions_dir = (workspace_root / ".citrine" / "sessions").resolve()
+    sessions_dir = get_sessions_dir(workspace_root).resolve()
     session_dir = (sessions_dir / session_id).resolve()
 
     if not session_dir.is_relative_to(sessions_dir) or not session_dir.exists():
@@ -324,7 +327,7 @@ def load_session_history(workspace_root: Path, session_id: str) -> list[dict]:
     if not re.match(r"^[a-zA-Z0-9_\-]+$", session_id):
         raise ValueError("Invalid session ID format")
 
-    sessions_dir = (workspace_root / ".citrine" / "sessions").resolve()
+    sessions_dir = get_sessions_dir(workspace_root).resolve()
     from src.web.state import ACTIVE_SESSIONS
     active = ACTIVE_SESSIONS.get(session_id)
     if active and active.session_log is not None:
@@ -356,7 +359,7 @@ def delete_session(workspace_root: Path, session_id: str) -> bool:
     if not re.match(r"^[a-zA-Z0-9_\-]+$", session_id):
         raise ValueError("Invalid session ID format")
 
-    sessions_dir = (workspace_root / ".citrine" / "sessions").resolve()
+    sessions_dir = get_sessions_dir(workspace_root).resolve()
     target_dir = (sessions_dir / session_id).resolve()
 
     if not target_dir.is_relative_to(sessions_dir):

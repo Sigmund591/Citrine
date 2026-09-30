@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from src.core.paths import INSTALL_DIR, WORKSPACE_ROOT
+from src.core.paths import get_session_dir as _core_get_session_dir
 
 if TYPE_CHECKING:
     from src.memory.memory_scribe import MemoryScribe
@@ -27,7 +28,7 @@ __all__ = [
 def get_session_dir(session_id: str, workspace_root: Path | str | None = None) -> Path:
     """Return the canonical session directory for a session ID under the workspace root."""
     root = Path(workspace_root) if workspace_root is not None else WORKSPACE_ROOT
-    return root / ".citrine" / "sessions" / session_id
+    return _core_get_session_dir(root, session_id)
 
 
 def _scribe_session_dir(scribe: Any) -> Path | None:

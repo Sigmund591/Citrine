@@ -18,7 +18,7 @@ from typing import Any
 import yaml
 
 from src.core import config as citrine_config
-from src.core.paths import INSTALL_DIR, WORKSPACE_ROOT
+from src.core.paths import INSTALL_DIR, WORKSPACE_ROOT, get_memory_dir, get_murmurs_path
 
 logger = logging.getLogger("citrine.core.probes")
 
@@ -36,7 +36,7 @@ def get_memory_metrics(
 ) -> dict[str, int]:
     """Calculate line counts and document counts from the memory subsystem."""
     root = workspace_root if workspace_root is not None else WORKSPACE_ROOT
-    mem_dir = root / ".citrine" / "memory"
+    mem_dir = get_memory_dir(root)
     index_lines = 0
     user_lines = 0
     docs_count = 0
@@ -51,7 +51,7 @@ def get_memory_metrics(
 
     user_file = mem_dir / "USER.md"
     if not user_file.exists() and install_dir is not None:
-        user_file = install_dir / ".citrine" / "memory" / "USER.md"
+        user_file = get_memory_dir(install_dir) / "USER.md"
     if user_file.exists():
         try:
             with open(user_file, "r", encoding="utf-8") as f:
@@ -81,21 +81,21 @@ def load_murmurs(
     """Parse and return ambient murmur strings from murmurs.yaml."""
     murmurs_file: Path | None = None
     if workspace_root is not None:
-        candidate = workspace_root / ".citrine" / "murmurs.yaml"
+        candidate = get_murmurs_path(workspace_root)
         if candidate.exists():
             murmurs_file = candidate
 
     if murmurs_file is None and install_dir is not None:
-        candidate = install_dir / ".citrine" / "murmurs.yaml"
+        candidate = get_murmurs_path(install_dir)
         if candidate.exists():
             murmurs_file = candidate
 
     if murmurs_file is None and workspace_root is None and install_dir is None:
-        candidate = WORKSPACE_ROOT / ".citrine" / "murmurs.yaml"
+        candidate = get_murmurs_path(WORKSPACE_ROOT)
         if candidate.exists():
             murmurs_file = candidate
         else:
-            candidate = INSTALL_DIR / ".citrine" / "murmurs.yaml"
+            candidate = get_murmurs_path(INSTALL_DIR)
             if candidate.exists():
                 murmurs_file = candidate
 

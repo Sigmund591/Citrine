@@ -12,6 +12,8 @@ from typing import Any
 
 import yaml
 
+from src.core.paths import get_citrine_dir, get_workspace_manifest_path
+
 logger = logging.getLogger(__name__)
 
 
@@ -150,8 +152,8 @@ def load(workspace_root: Path) -> WorkspaceManifest:
         3. Empty manifest           (all defaults)
     """
     resolved = workspace_root.resolve()
-    ws_path = resolved / ".citrine" / "workspace.yaml"
-    legacy_path = resolved / ".citrine" / "skills.yaml"
+    ws_path = get_workspace_manifest_path(resolved)
+    legacy_path = get_citrine_dir(resolved) / "skills.yaml"
 
     if ws_path.exists():
         try:

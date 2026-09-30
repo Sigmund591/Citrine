@@ -7,6 +7,8 @@ from pathlib import Path
 
 import yaml
 
+from src.core.paths import get_citrine_dir, get_memory_dir, get_prompts_dir
+
 
 class PromptBuilder:
     # Terminal-contract safety net (see tests/kernel/test_terminal_contract.py
@@ -91,9 +93,9 @@ class PromptBuilder:
         environment: dict | str | None = None,
     ) -> str:
         """Loads identity and auxiliary prompt files to build the Master Index."""
-        global_prompts = install_dir / ".citrine" / "prompts"
-        global_memory = install_dir / ".citrine" / "memory"
-        local_citrine = workspace_root / ".citrine"
+        global_prompts = get_prompts_dir(install_dir)
+        global_memory = get_memory_dir(install_dir)
+        local_citrine = get_citrine_dir(workspace_root)
 
         # 1. Identity (Primacy) — always loaded first.
         identity = self._read_optional(global_prompts / "identity.md")

@@ -13,6 +13,7 @@ from textual.containers import Grid, Horizontal, Vertical
 from textual.widget import Widget
 from textual.widgets import Static
 
+from src.core.paths import get_memory_dir
 from src.tui import theme
 
 # WE DO NOT CHANGE THIS HEADER.
@@ -81,7 +82,7 @@ class DashboardWidget(Widget):
                 else:
                     configured_ws = citrine_config.get("workspace_root")
                     workspace_path = Path(configured_ws).resolve() if configured_ws else Path.cwd().resolve()
-                    global_mem_dir = workspace_path / ".citrine" / "memory"
+                    global_mem_dir = get_memory_dir(workspace_path)
 
                 if workspace_path:
                     workspace = str(workspace_path)

@@ -5,12 +5,13 @@
 #           Roman numerals, pronunciation dictionary with Kokoro bracket notation support,
 #           and unsafe character stripping.
 
-import re
-import os
-import yaml
 import logging
+import os
+import re
 
-from src.core.paths import INSTALL_DIR
+import yaml
+
+from src.core.paths import INSTALL_DIR, get_pronunciations_path
 
 logger = logging.getLogger("citrine.tts_parser")
 
@@ -25,7 +26,7 @@ def get_pronunciations() -> dict:
     """Loads the pronunciations.yaml file, caching it unless it has been modified."""
     global _PRONUNCIATION_CACHE, _COMPILED_PATTERNS, _LAST_MODIFIED_TIME
 
-    config_path = INSTALL_DIR / ".citrine" / "pronunciations.yaml"
+    config_path = get_pronunciations_path(INSTALL_DIR)
 
     if not config_path.exists():
         return {}
@@ -514,10 +515,14 @@ _MONTHS = [
 ]
 
 def _day_to_ordinal(day: int) -> str:
-    if day in {1, 21, 31}: return _ORDINAL_MAP.get(f"{day}st", str(day))
-    if day in {2, 22}: return _ORDINAL_MAP.get(f"{day}nd", str(day))
-    if day in {3, 23}: return _ORDINAL_MAP.get(f"{day}rd", str(day))
-    if 24 <= day <= 29: return "twenty " + _ORDINAL_MAP.get(f"{day - 20}th", str(day - 20))
+    if day in {1, 21, 31}:
+        return _ORDINAL_MAP.get(f"{day}st", str(day))
+    if day in {2, 22}:
+        return _ORDINAL_MAP.get(f"{day}nd", str(day))
+    if day in {3, 23}:
+        return _ORDINAL_MAP.get(f"{day}rd", str(day))
+    if 24 <= day <= 29:
+        return "twenty " + _ORDINAL_MAP.get(f"{day - 20}th", str(day - 20))
     return _ORDINAL_MAP.get(f"{day}th", str(day))
 
 def _expand_dates(text: str) -> str:

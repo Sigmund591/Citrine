@@ -86,7 +86,7 @@ Read these before modifying subsystems:
 - **Argument Deserialization (`50007df`):** `tool_parser.sanitize_json_arguments()` is the sole deserializer for tool calls.
 - **Skill Frontmatter (`daac088`):** `workspace_manifest.parse_skill_allowed_tools()` is the shared parser for `SKILL.md` frontmatter across TUI, CLI, and Web.
 - **Diffs & File Edits (`7aba8ea`):** `file_ops` (`apply_edits_to_content()`, `generate_unified_diff()`) unifies simulation across HITL previews and disk writes.
-- **Path Resolution (`3e43d66`):** Canonical paths route strictly through `src.core.paths` (`INSTALL_DIR`, `WORKSPACE_ROOT`), `src.memory.paths.get_session_dir()`, and `MemoryScribe.session_dir`.
+- **Path Resolution (`3e43d66`):** Canonical workspace paths and subdirectories (`.citrine/`, `sessions/`, `logs/`, `memory/`, `turns/`, `citrine.db`) route strictly through `src.core.paths` (`INSTALL_DIR`, `WORKSPACE_ROOT`, `get_citrine_dir()`, `get_sessions_dir()`, `get_session_dir()`, `get_logs_dir()`, `get_memory_dir()`, `get_db_path()`, `get_turns_dir()`).
 - **Command Dispatch (`2a8d7f8`):** `src.core.commands.COMMAND_REGISTRY` and `resolve_command()` define canonical slash commands, aliases, scoping (`CommandScope`), and action dispatch across TUI and Web.
 - **Telemetry Probes (`440d010`):** `src.core.probes` is the sole provider of hardware, memory, murmur, and model telemetry across TUI controllers and Web endpoints.
 - **Audio Cache & Prewarm (`440d010`):** `src.audio.tts_engine` (`_TTS_CACHE`, `_tts_cache_key`, `prewarm_tts()`) owns synthesis caching and pipeline prewarming across runtimes.

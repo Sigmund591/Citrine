@@ -6,7 +6,9 @@
 import logging
 import shutil
 from pathlib import Path
+
 from src.core import config as citrine_config
+from src.core.paths import get_citrine_dir
 
 logger = logging.getLogger("citrine.workspace")
 
@@ -18,7 +20,7 @@ class WorkspaceManager:
 
     def ensure_critical_system_files(self) -> None:
         """Ported from main.py boilerplate."""
-        install_citrine_dir = self.install_dir / ".citrine"
+        install_citrine_dir = get_citrine_dir(self.install_dir)
         backup_dir = install_citrine_dir / ".sys_backup"
 
         critical_items = ["config.default.yaml", "murmurs.yaml", "prompts", "memory", "pronunciations.yaml"]
@@ -69,7 +71,7 @@ class WorkspaceManager:
 
     def generate_local_index(self) -> None:
         """Scan local project files and create FILE_TREE.md."""
-        citrine_dir = self.root / ".citrine"
+        citrine_dir = get_citrine_dir(self.root)
         citrine_dir.mkdir(parents=True, exist_ok=True)
         index_path = citrine_dir / "FILE_TREE.md"
 
@@ -123,7 +125,7 @@ class WorkspaceManager:
 
     def update_master_index(self) -> None:
         """Maintain global registry of known project trees."""
-        master_index_path = self.install_dir / ".citrine" / "MASTER_INDEX.md"
+        master_index_path = get_citrine_dir(self.install_dir) / "MASTER_INDEX.md"
         master_index_path.parent.mkdir(parents=True, exist_ok=True)
 
         known_workspaces = set()
@@ -152,8 +154,8 @@ class WorkspaceManager:
         if file_path.exists():
             try:
                 # Route the backup directly into the .sys_backup architecture
-                rel_path = file_path.relative_to(self.install_dir / ".citrine")
-                backup_path = self.install_dir / ".citrine" / ".sys_backup" / rel_path
+                rel_path = file_path.relative_to(get_citrine_dir(self.install_dir))
+                backup_path = get_citrine_dir(self.install_dir) / ".sys_backup" / rel_path
                 backup_path.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(file_path, backup_path)
             except Exception as e:

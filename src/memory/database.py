@@ -11,12 +11,14 @@ from pathlib import Path
 
 import aiosqlite
 
+from src.core.paths import get_memory_dir
+
 logger = logging.getLogger(__name__)
 
 
 class DatabaseManager:
     def __init__(self, workspace_root: Path):
-        self.db_dir = workspace_root / ".citrine" / "memory"
+        self.db_dir = get_memory_dir(workspace_root)
         self.db_dir.mkdir(parents=True, exist_ok=True)
         self.db_path = self.db_dir / "citrine_memory.db"
         self._schema_initialized = False
