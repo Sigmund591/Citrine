@@ -302,11 +302,15 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
         self._active_mode = "agent"
 
         if hasattr(self, "scribe") and self.scribe:
+            if hasattr(self.scribe, "clear_working_memory") and callable(self.scribe.clear_working_memory):
+                self.scribe.clear_working_memory()
             try:
-                wm_file = self.scribe.session_dir / "working_memory.md"
-                if wm_file.exists():
-                    wm_file.write_text("", encoding="utf-8")
-            except Exception:
+                s_dir = getattr(self.scribe, "session_dir", None)
+                if s_dir:
+                    wm_f = Path(s_dir) / "working_memory.md"
+                    if wm_f.exists():
+                        wm_f.write_text("", encoding="utf-8")
+            except OSError:
                 pass
 
         if self._panel:

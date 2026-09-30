@@ -21,9 +21,10 @@ from typing import TYPE_CHECKING, Any
 from src.agents.session_log import SessionLog
 from src.core.checkpoint import checkpoint_mgr
 from src.core.paths import INSTALL_DIR, WORKSPACE_ROOT
+from src.memory.rollback import rollback_turn_state
 
 if TYPE_CHECKING:
-    from src.web.session import WebSession  # noqa: F401
+    from src.web.session import WebSession
 
 logger = logging.getLogger("citrine.web.session_store")
 
@@ -381,9 +382,9 @@ def rollback_session(
     """Rollback a session to a specific turn number.
 
     Handles both online sessions (active WebSocket connection) and offline
-    sessions (no active connection). For online sessions, updates the
-    in-memory session_log directly. For offline sessions, loads the latest
-    chat_history.json from disk, truncates it, and re-saves.
+    sessions (no active connection). Delegates canonical workspace, directory,
+    and history rollback to src.memory.rollback.rollback_turn_state, then
+    reconstructs presentation turn view-models and updates snapshots.
 
     Returns a standardised result dict with keys:
       success, target_turn, turns, reverted_files
@@ -393,78 +394,23 @@ def rollback_session(
     prior_snapshot = (load_presentation_snapshot(workspace_root, session_id, prior_log)
                       if prior_log is not None else None)
 
-    # 1. Revert workspace files via git checkpoint manager
-    reverted_files = checkpoint_mgr.rollback_to_checkpoint(
-        workspace_root, session_id, target_turn
+    session_log = active_session.session_log if active_session else prior_log
+    scribe = active_session.scribe if active_session else None
+
+    # Delegate canonical rollback
+    res = rollback_turn_state(
+        workspace_root=workspace_root,
+        session_id=session_id,
+        target_turn=target_turn,
+        session_log=session_log,
+        scribe=scribe,
     )
 
-    # 2. Truncate turn directories
-    sessions_dir = workspace_root / ".citrine" / "sessions"
-    session_dir = sessions_dir / session_id
-    turns_dir = session_dir / "turns"
-
-    if turns_dir.exists():
-        for t_dir in sorted(turns_dir.glob("turn_*")):
-            ch_file = t_dir / "chat_history.json"
-            if ch_file.exists():
-                try:
-                    s_log = SessionLog.from_disk(ch_file)
-                    max_t = max((e.turn for e in s_log.events), default=0)
-                    if max_t >= target_turn:
-                        shutil.rmtree(t_dir, ignore_errors=True)
-                except Exception as e:
-                    logger.warning(
-                        "Error inspecting turn dir %s during rollback: %s", t_dir, e
-                    )
-
-    # 3. Update session log (online vs offline)
     if active_session is not None:
-        # Online: update in-memory session log directly
-        active_session.session_log.events = [
-            e for e in active_session.session_log.events if getattr(e, "turn", 1) < target_turn
-        ]
         active_session.turn_count = max(1, target_turn - 1)
-
-        # Re-save into the most recent remaining turn directory
-        remaining_turns = sorted(turns_dir.glob("turn_*")) if turns_dir.exists() else []
-        if remaining_turns:
-            latest_dir = remaining_turns[-1]
-            ch_file = latest_dir / "chat_history.json"
-            try:
-                import orjson
-
-                ch_file.write_bytes(
-                    orjson.dumps(active_session.session_log.to_disk(), option=orjson.OPT_INDENT_2)
-                )
-            except Exception as e:
-                logger.warning(
-                    "Failed to update chat_history.json in %s: %s", latest_dir, e
-                )
         new_turns = _reconstruct_turns(active_session.session_log)
     else:
-        # Offline: load, truncate, and re-save chat_history.json
-        session_log = load_session_log(workspace_root, session_id)
-        if session_log is not None:
-            session_log.events = [
-                e for e in session_log.events if getattr(e, "turn", 1) < target_turn
-            ]
-            remaining_turns = sorted(turns_dir.glob("turn_*")) if turns_dir.exists() else []
-            if remaining_turns:
-                latest_dir = remaining_turns[-1]
-                ch_file = latest_dir / "chat_history.json"
-                try:
-                    import orjson
-
-                    ch_file.write_bytes(
-                        orjson.dumps(session_log.to_disk(), option=orjson.OPT_INDENT_2)
-                    )
-                except Exception as e:
-                    logger.warning(
-                        "Failed to update chat_history.json in %s: %s", latest_dir, e
-                    )
-            new_turns = _reconstruct_turns(session_log)
-        else:
-            new_turns = []
+        new_turns = _reconstruct_turns(session_log) if session_log else []
         if prior_snapshot is not None:
             prior_snapshot["turns"] = [t for t in prior_snapshot["turns"] if t["turnNumber"] < target_turn]
             prior_snapshot["seq"] += 1
@@ -476,7 +422,7 @@ def rollback_session(
         "success": True,
         "target_turn": target_turn,
         "turns": new_turns,
-        "reverted_files": reverted_files,
+        "reverted_files": res["reverted_files"],
     }
 
 

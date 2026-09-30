@@ -10,14 +10,12 @@
 from __future__ import annotations
 
 import logging
-import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from rich.table import Table
 
 from src.core import workspace_manifest
-from src.core.checkpoint import checkpoint_mgr
 from src.core.commands import (
     COMMAND_REGISTRY,
     CommandAction,
@@ -26,6 +24,7 @@ from src.core.commands import (
     get_command_matches,
     resolve_command,
 )
+from src.memory.rollback import rollback_turn_state
 from src.ui import theme
 
 if TYPE_CHECKING:
@@ -220,37 +219,24 @@ class CommandController:
         if arg.strip().isdigit():
             target = int(arg.strip())
 
-        # Checkpoint rollback
-        workspace_root = app.tool_executor.workspace_root if getattr(app, "tool_executor", None) else Path.cwd().resolve()
-        reverted = checkpoint_mgr.rollback_to_checkpoint(
-            workspace_root, app.session_id, target
+        # Checkpoint and turn state rollback
+        workspace_root = (
+            app.tool_executor.workspace_root
+            if getattr(app, "tool_executor", None)
+            else Path.cwd().resolve()
+        )
+        res = rollback_turn_state(
+            workspace_root=workspace_root,
+            session_id=app.session_id,
+            target_turn=target,
+            session_log=app.session_log,
+            scribe=getattr(app, "scribe", None),
         )
 
-        # Prune session log events
-        app.session_log.events = [
-            e for e in app.session_log.events if getattr(e, "turn", 1) < target
-        ]
         app.turn_count = max(1, target - 1)
         app._sync_turn_count()
 
-        # Prune turn folders on disk
-        if app.scribe and app.scribe.turns_dir.exists():
-            for t_dir in sorted(app.scribe.turns_dir.glob("turn_*")):
-                ch_file = t_dir / "chat_history.json"
-                if ch_file.exists():
-                    try:
-                        from src.agents.session_log import SessionLog
-
-                        s_log = SessionLog.from_disk(ch_file)
-                        max_t = max((e.turn for e in s_log.events), default=0)
-                        if max_t >= target:
-                            shutil.rmtree(t_dir, ignore_errors=True)
-                    except Exception as e:
-                        logger.warning(
-                            "Error inspecting turn dir %s during undo: %s", t_dir, e
-                        )
-
-        app.info(f"Rolled back turn {target} ({len(reverted)} files reverted).")
+        app.info(f"Rolled back turn {target} ({len(res['reverted_files'])} files reverted).")
 
     def _cmd_exit(self, _arg: str) -> None:
         app = self.app

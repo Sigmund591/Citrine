@@ -11,6 +11,7 @@ import asyncio
 import logging
 from copy import deepcopy
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from src.core.boot import setup_environment
@@ -279,11 +280,15 @@ class WebSession:
             self.session_log = SessionLog()
             self.turn_count = 1
             if self.scribe:
+                if hasattr(self.scribe, "clear_working_memory") and callable(self.scribe.clear_working_memory):
+                    self.scribe.clear_working_memory()
                 try:
-                    wm_file = self.scribe.session_dir / "working_memory.md"
-                    if wm_file.exists():
-                        wm_file.write_text("", encoding="utf-8")
-                except Exception:
+                    s_dir = getattr(self.scribe, "session_dir", None)
+                    if s_dir:
+                        wm_f = Path(s_dir) / "working_memory.md"
+                        if wm_f.exists():
+                            wm_f.write_text("", encoding="utf-8")
+                except OSError:
                     pass
             self.bridge.clear_timeline()
             self.bridge.info("Cognitive timeline cleared.")

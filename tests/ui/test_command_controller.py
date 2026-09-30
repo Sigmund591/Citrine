@@ -122,7 +122,10 @@ def test_command_controller_undo_syncs_turn_count(tmp_path):
 
     cmd = CommandController(app)
 
-    with patch("src.ui.controllers.command_controller.checkpoint_mgr.rollback_to_checkpoint", return_value=["file1.py"]):
+    with patch(
+        "src.ui.controllers.command_controller.rollback_turn_state",
+        return_value={"success": True, "target_turn": 2, "turns": [], "reverted_files": ["file1.py"]},
+    ):
         cmd._cmd_undo("2")
 
     assert app.turn_count == 1

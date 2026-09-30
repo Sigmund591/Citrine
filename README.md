@@ -66,7 +66,8 @@ src/
 ├── memory/                      # Multi-tier memory, indexing, and persistence
 │   ├── database.py              # SQLite FTS5 database for cross-session transcript indexing
 │   ├── memory_scribe.py         # SSOT for .citrine/memory/ layout, MEMORY.md, and Git commits
-│   └── paths.py                 # Canonical paths for working memory and session directories
+│   ├── paths.py                 # Canonical paths for working memory and session directories
+│   └── rollback.py              # Canonical turn rollback and working memory scrubbing
 ├── tools/                       # Tool execution engine and built-in operations
 │   ├── builtin/
 │   │   ├── code_ops.py          # AST navigation, symbol lookup, and file type checking

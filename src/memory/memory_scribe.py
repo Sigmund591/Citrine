@@ -67,6 +67,20 @@ class MemoryScribe:
         """Instance method that delegates to the static implementation."""
         MemoryScribe.rebuild_memory_index(self.global_memory_dir, self.staging_dirs)
 
+    @property
+    def working_memory_path(self) -> Path:
+        """Return the path to this session's working_memory.md."""
+        return self.session_dir / "working_memory.md"
+
+    def clear_working_memory(self) -> None:
+        """Clear or truncate the active session's working_memory.md file."""
+        wm_file = self.working_memory_path
+        try:
+            if wm_file.exists():
+                wm_file.write_text("", encoding="utf-8")
+        except OSError as e:
+            logger.warning("Failed to clear working memory at %s: %s", wm_file, e)
+
     @staticmethod
     def parse_frontmatter(content: str) -> tuple[dict[str, Any], str]:
         """Extract YAML frontmatter and body from a markdown document.
