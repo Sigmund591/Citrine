@@ -51,7 +51,6 @@ def test_websocket_approval_request_and_response(client: TestClient):
             time.sleep(0.01)
 
         assert session.bridge._approval_decisions.get("call_test_1") == "approve"
-        ws.close()
 
 
 def test_websocket_approval_response_reject(client: TestClient):
@@ -81,7 +80,6 @@ def test_websocket_approval_response_reject(client: TestClient):
             time.sleep(0.01)
 
         assert session.bridge._approval_decisions.get("call_test_2") == "reject"
-        ws.close()
 
 
 def test_websocket_rejects_unauthorized_origin(client: TestClient):
@@ -96,7 +94,6 @@ def test_websocket_accepts_localhost_origin(client: TestClient):
     with client.websocket_connect("/ws", headers={"Origin": "http://localhost:8000"}) as ws:
         init_msg = ws.receive_json()
         assert init_msg["type"] == "session_init"
-        ws.close()
 
 
 def test_websocket_approval_invalid_decision_defaults_to_reject(client: TestClient):
@@ -125,7 +122,6 @@ def test_websocket_approval_invalid_decision_defaults_to_reject(client: TestClie
 
         # Must fail-secure to "reject"
         assert session.bridge._approval_decisions.get("call_test_invalid") == "reject"
-        ws.close()
 
 
 def test_bridge_prevents_preseeded_approvals():

@@ -5,12 +5,36 @@
 from __future__ import annotations
 
 import shutil
+import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
+from starlette.testclient import TestClient
 
 ROOT = Path(__file__).resolve().parent.parent
 SESSIONS_DIR = ROOT / ".citrine" / "sessions"
+
+# Patch Starlette TestClient.websocket_connect to gracefully close sockets before ExitStack teardown.
+# Without this, TestClient.__exit__ dispatches close(1000) and cs.cancel() back-to-back,
+# racing AnyIO CancelScope cancellation against the ASGI handler cleanup.
+_orig_websocket_connect = TestClient.websocket_connect
+
+
+@contextmanager
+def _safe_websocket_connect(self, *args, **kwargs):
+    with _orig_websocket_connect(self, *args, **kwargs) as ws:
+        try:
+            yield ws
+        finally:
+            try:
+                ws.close()
+                time.sleep(0.005)
+            except Exception:
+                pass
+
+
+TestClient.websocket_connect = _safe_websocket_connect
 
 
 def _list_test_session_dirs() -> set[Path]:

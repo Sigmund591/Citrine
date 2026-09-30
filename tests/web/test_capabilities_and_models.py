@@ -383,8 +383,6 @@ def test_rest_websocket_defaults_target_and_close_lifecycle(client, monkeypatch)
             assert first_id not in state.ACTIVE_SESSIONS
             assert registry.disabled_tools == {"write_file"}
             assert not b.disabled_tools
-            second.close()
-        first.close()
 
     third_id = client.post("/api/sessions").json()["sessionId"]
     with client.websocket_connect("/ws", params={"session_id": third_id}) as third:
@@ -393,5 +391,4 @@ def test_rest_websocket_defaults_target_and_close_lifecycle(client, monkeypatch)
         assert fresh.disabled_tools == {"write_file"}
         assert "read_file" not in fresh.disabled_tools
         assert client.get(path).json()["disabled_tools"] == ["write_file"]
-        third.close()
 
