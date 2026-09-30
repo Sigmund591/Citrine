@@ -8,7 +8,7 @@ Audio capture and Whisper transcription run in a dedicated child daemon process.
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────┐
-│ UI Controller (src/ui/controllers/stt_controller.py)                   │
+│ UI Controller (src/tui/controllers/stt_controller.py)                  │
 │ Single source of truth for `is_recording`. Manages mic button state.    │
 └───────────────────────────────────┬────────────────────────────────────┘
                                     │ Method calls

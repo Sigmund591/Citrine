@@ -1,5 +1,5 @@
 // Citrine Web UI — StatusBar Component
-// Mirrors src/ui/widgets/status_bar.py
+// Mirrors src/tui/widgets/status_bar.py
 
 import type { StatusState, ToolBudgetState } from '../types'
 import ModelSelector from './ModelSelector'

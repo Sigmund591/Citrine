@@ -1,6 +1,6 @@
 // Citrine Web UI — State Reducer
 // Processes server events into the Turn/Block model.
-// Mirrors the message handler logic in src/ui/mixins/message_handlers_mixin.py
+// Mirrors the message handler logic in src/tui/mixins/message_handlers_mixin.py
 
 import type { SessionState, SessionAction, ServerEvent, Turn, Block } from './types'
 

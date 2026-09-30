@@ -1,5 +1,5 @@
 // Citrine Web UI — Session Management Sidebar
-// Mirrors src/ui/widgets/session_panel.py in the Textual TUI.
+// Mirrors src/tui/widgets/session_panel.py in the Textual TUI.
 
 import { useState, useEffect, useCallback, useRef, type MouseEvent } from 'react'
 import type { SessionItemInfo } from '../types'

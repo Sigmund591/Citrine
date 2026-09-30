@@ -1,7 +1,7 @@
 // Citrine Web UI — DashboardBanner Component
 // Authentic boot dashboard with ASCII art, system identity, ambient murmurs,
 // capabilities summary, quick-action prompts, and keyboard shortcut reference.
-// Mirrors src/ui/widgets/banner.py from the Textual TUI.
+// Mirrors src/tui/widgets/banner.py from the Textual TUI.
 
 import { useState, useEffect } from 'react'
 import type { SystemInfo } from '../types'

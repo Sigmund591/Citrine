@@ -1,5 +1,5 @@
 // Citrine Web UI — WorkGroup Component
-// Collapsible container mirroring src/ui/widgets/work_group.py.
+// Collapsible container mirroring src/tui/widgets/work_group.py.
 // Groups thinking blocks, tool terminals, and system notices between
 // a user prompt and the final agent response.
 

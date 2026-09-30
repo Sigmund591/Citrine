@@ -2,7 +2,7 @@
 // Collapsible right drawer showing live agent state:
 // Turn count, active mode & skill, context/memory lines, live tool budget,
 // recent tool execution log, and unlocked capabilities.
-// Mirrors src/ui/widgets/agent_panel.py from the Textual TUI.
+// Mirrors src/tui/widgets/agent_panel.py from the Textual TUI.
 
 import { useState, useEffect, useCallback } from 'react'
 import type { SessionState, SessionAction, SystemInfo } from '../types'

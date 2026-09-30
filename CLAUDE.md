@@ -38,9 +38,9 @@ Testing conventions: mock all LLM network calls (`litellm.acompletion`) and file
 
 ## Architecture
 
-The system is three concentric layers wired together in `main.py` (`CitrineOS`), which is a deliberately thin orchestrator (~800 LOC cap; self-contained features get extracted into mixins under `src/ui/mixins/`):
+The system is three concentric layers wired together in `main.py` (`CitrineOS`), which is a deliberately thin orchestrator (~800 LOC cap; self-contained features get extracted into mixins under `src/tui/mixins/`):
 
-**1. UI layer (`src/ui/`)** — Textual async TUI. The critical rule: never block the event loop. All UI updates from background threads route through `src/ui/bridge.py` (`self.ui._invoke()`); heavy I/O goes through `asyncio.to_thread()` or `@work(thread=True)`. Widgets live in `src/ui/widgets/`; `agent_panel.py` is a pure renderer fed by `memory_status_mixin.py`.
+**1. TUI layer (`src/tui/`)** — Textual async TUI. The critical rule: never block the event loop. All UI updates from background threads route through `src/tui/bridge.py` (`self.ui._invoke()`); heavy I/O goes through `asyncio.to_thread()` or `@work(thread=True)`. Widgets live in `src/tui/widgets/`; `agent_panel.py` is a pure renderer fed by `memory_status_mixin.py`.
 
 **2. Agent layer (`src/agents/`)** — The ReAct loop (`agent_loop.py`) runs a bounded iteration cycle: stream → parse → dispatch tools → persist. It is decomposed into single-purpose modules (turn setup in `turn_bootstrap.py`, loop detection in `stagnation.py`, stream filtering in `stream_filters.py`, panel lifecycle in `streaming.py`, typed event storage in `session_log.py`). `chat_history` is the single source of truth; `request_messages` is rebuilt from it every iteration.
 

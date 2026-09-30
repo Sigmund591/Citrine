@@ -1,5 +1,5 @@
 // Citrine Web UI — Command Palette Component
-// Modal dialog triggered by Ctrl+K or Ctrl+P (mirrors Textual Command Palette in src/ui/command_provider.py).
+// Modal dialog triggered by Ctrl+K or Ctrl+P (mirrors Textual Command Palette in src/tui/command_provider.py).
 
 import { useState, useEffect, useRef, useMemo, type KeyboardEvent } from 'react'
 import type { SlashCommandDef } from '../types'

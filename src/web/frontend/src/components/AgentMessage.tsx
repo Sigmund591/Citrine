@@ -1,5 +1,5 @@
 // Citrine Web UI — AgentMessage Component
-// Renders the final response with markdown, mirroring src/ui/widgets/messages.py AgentMessage
+// Renders the final response with markdown, mirroring src/tui/widgets/messages.py AgentMessage
 // Includes an action toolbar with on-demand TTS synthesis and copy to clipboard.
 
 import { useState, useRef, useEffect, useCallback } from 'react'

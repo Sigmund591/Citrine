@@ -77,7 +77,7 @@ root_package = "src"
 name = "layered-architecture"
 type = "layers"
 layers = [
-    "src.ui | src.web",
+    "src.tui | src.web",
     "src.agents",
     "src.tools",
     "src.memory | src.kernel | src.audio",
@@ -91,7 +91,7 @@ name = "base-layers-must-not-import-higher-layers"
 type = "forbidden"
 source_modules = ["src.core", "src.utils"]
 forbidden_modules = [
-    "src.ui",
+    "src.tui",
     "src.web",
     "src.agents",
     "src.kernel",
@@ -107,7 +107,7 @@ name = "kernel-must-not-import-agents-tools-or-memory"
 type = "forbidden"
 source_modules = ["src.kernel"]
 forbidden_modules = [
-    "src.ui",
+    "src.tui",
     "src.web",
     "src.agents",
     "src.tools",

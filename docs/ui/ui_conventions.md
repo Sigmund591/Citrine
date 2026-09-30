@@ -7,7 +7,7 @@ Architecture and design guidelines for Citrine's Textual Terminal User Interface
 Citrine's terminal interface runs on [Textual](https://textual.textualize.io/). The system cleanly separates widget rendering from operational controller logic.
 
 ```text
-src/ui/
+src/tui/
 ├── bridge.py                   ← Textual implementation of AgentUIBridge
 ├── command_provider.py         ← Command Palette integration
 ├── theme.py                    ← WCAG AA color palettes and icon tokens
@@ -69,10 +69,13 @@ Textual runs an async event loop on the main thread. Agent reasoning and tool ex
 Safe dispatch patterns:
 
 1. **Message Passing (Preferred):** Post a message to the event loop:
+
    ```python
    self.post_message(MyCustomEvent(data))
    ```
+
 2. **Thread Callbacks:** Dispatch directly via Textual's thread marshaler:
+
    ```python
    self.app.call_from_thread(self.my_widget_method, arg)
    ```

@@ -4,7 +4,7 @@
 #
 # Lifecycle: on_mount/on_unmount delegate to BootstrapController.
 # Slash commands: handled by CommandController.
-# UI rendering & gestures: this file and src/ui/mixins/.
+# UI rendering & gestures: this file and src/tui/mixins/.
 
 import logging
 import os
@@ -35,9 +35,9 @@ if TYPE_CHECKING:
     from src.tools.registry import ToolRegistry
 from src.audio.tts_engine import tts
 from src.core import config as citrine_config
-from src.ui.bridge import UIBridgeMixin
-from src.ui.command_provider import SlashCommandProvider
-from src.ui.controllers import (
+from src.tui.bridge import UIBridgeMixin
+from src.tui.command_provider import SlashCommandProvider
+from src.tui.controllers import (
     BootstrapController,
     CommandController,
     MemoryStatusController,
@@ -45,13 +45,13 @@ from src.ui.controllers import (
     SessionController,
     STTController,
 )
-from src.ui.mixins.message_handlers_mixin import MessageHandlersMixin
-from src.ui.widgets.agent_panel import AgentStatePanel
-from src.ui.widgets.banner import create_banner_widget
-from src.ui.widgets.history_input import HistoryInput
-from src.ui.widgets.session_panel import SessionPanel
-from src.ui.widgets.slash_hints import SlashHints
-from src.ui.widgets.status_bar import StatusBar
+from src.tui.mixins.message_handlers_mixin import MessageHandlersMixin
+from src.tui.widgets.agent_panel import AgentStatePanel
+from src.tui.widgets.banner import create_banner_widget
+from src.tui.widgets.history_input import HistoryInput
+from src.tui.widgets.session_panel import SessionPanel
+from src.tui.widgets.slash_hints import SlashHints
+from src.tui.widgets.status_bar import StatusBar
 
 logger = logging.getLogger("citrine.tui")
 
@@ -526,7 +526,7 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
             self._status_bar.turn_display = self.turn_count
 
     def _reenable_input(self) -> None:
-        from src.ui.messages import ReenableInput
+        from src.tui.messages import ReenableInput
         self.post_message(ReenableInput())
 
     # ── Session Management ──────────────────────────────────────────────────
