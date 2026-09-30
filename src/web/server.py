@@ -1,5 +1,5 @@
 # Citrine v0.5.0
-# src/src/web/server.py
+# src/web/server.py
 # Purpose: FastAPI application orchestrator — mounts routes, security middleware,
 #          and the WebSocket channel bridging the ReActAgent to the browser frontend.
 

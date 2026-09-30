@@ -1,5 +1,5 @@
 # Citrine v0.5.0
-# src/src/web/state.py
+# src/web/state.py
 # Purpose: Shared in-memory active session registry for Web UI.
 
 from __future__ import annotations
