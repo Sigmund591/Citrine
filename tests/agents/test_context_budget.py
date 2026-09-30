@@ -532,5 +532,75 @@ def test_manage_context_budget_safety_margin_on_large_reserve():
     assert final_tokens <= expected_budget
 
 
+# ── Phase 2 role-alternation safety ────────────────────────────────────────────
+
+def test_phase2_eviction_never_leaves_adjacent_same_role_messages():
+    """Regression: Phase 2 previously evicted plain user/assistant messages one
+    at a time. If the budget check stopped the loop right after removing a lone
+    message (e.g. an assistant reply), its role-partner survived orphaned next
+    to the pinned first-user anchor, producing two adjacent messages of the same
+    role. Strict chat-template backends (e.g. Anthropic) reject payloads that
+    don't strictly alternate user/assistant. Plain messages must now be evicted
+    in pairs with their immediate successor so no eviction batch can strand an
+    orphan."""
+    messages = [
+        {"role": "system", "content": "You are Citrine."},
+        {"role": "user", "content": "first message anchor"},
+    ]
+    for i in range(2, 40):
+        messages.append({"role": "assistant", "content": f"response {i}"})
+        messages.append({"role": "user", "content": f"message {i} " + "Z" * 1200})
+
+    manage_context_budget(messages, context_window=4000, reserve_tokens=1500)
+
+    roles = [m.get("role") for m in messages]
+    for i in range(len(roles) - 1):
+        assert not (
+            roles[i] == roles[i + 1] and roles[i] in ("user", "assistant")
+        ), f"Adjacent same-role messages at indices {i}, {i + 1}: {roles[i]!r}"
+
+
+def test_phase2_pairs_plain_messages_but_leaves_tool_call_pairing_intact():
+    """Verify the plain-message pairing added for role-alternation safety does
+    not interfere with the existing atomic tool_calls/tool eviction pairing."""
+    messages = [
+        {"role": "system", "content": "You are Citrine."},
+        {"role": "user", "content": "first message anchor"},
+        {"role": "assistant", "content": "plain reply, no tool_calls"},
+        {"role": "user", "content": "follow-up " + "X" * 1500},
+    ]
+    for i in range(10):
+        messages.append({"role": "assistant", "content": f"plain reply {i} " + "P" * 1500})
+        messages.append({"role": "user", "content": f"plain follow-up {i} " + "Q" * 1500})
+    messages.append(
+        {
+            "role": "assistant",
+            "content": "calling a tool",
+            "tool_calls": [{"id": "call_1", "type": "function", "function": {"name": "read_file", "arguments": "{}"}}],
+        }
+    )
+    messages.append({"role": "tool", "content": "tool output " + "Y" * 1500, "name": "read_file", "tool_call_id": "call_1"})
+    messages.append({"role": "assistant", "content": "final reply " + "Z" * 1500})
+
+    evicted = manage_context_budget(messages, context_window=4000, reserve_tokens=1500)
+    assert evicted
+
+    # No orphaned tool message (its parent assistant must go with it, or neither).
+    for m in messages:
+        if m.get("role") == "tool":
+            tc_id = m.get("tool_call_id")
+            assert any(
+                mm.get("role") == "assistant"
+                and any(tc.get("id") == tc_id for tc in mm.get("tool_calls", []) if isinstance(tc, dict))
+                for mm in messages
+            ), "tool message survived without its parent assistant tool_calls message"
+
+    roles = [m.get("role") for m in messages]
+    for i in range(len(roles) - 1):
+        assert not (
+            roles[i] == roles[i + 1] and roles[i] in ("user", "assistant")
+        ), f"Adjacent same-role messages at indices {i}, {i + 1}: {roles[i]!r}"
+
+
 
 

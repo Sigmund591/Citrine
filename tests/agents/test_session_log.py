@@ -246,6 +246,34 @@ def test_to_request_execution_order_auto_framing_budgeted(
     assert sum(estimate_tokens(m) for m in messages) <= expected_budget
 
 
+def test_to_request_does_not_mutate_event_turn_context_across_calls():
+    """Regression: `_stamp_metadata` must not pop() from the live TurnEvent's
+    `turn_context` dict. `to_request()` runs on every ReAct iteration within a
+    turn, reusing the same underlying event; popping "working_memory" in-place
+    permanently deletes it from the event after the first call, silently
+    dropping the working-memory scratchpad on all later iterations."""
+    log = SessionLog()
+    ts = _ts()
+    log.append("user", "investigate the issue", ts, 1)
+    log.events[0].turn_context = {"current_turn": 1, "working_memory": "Hypothesis: index missing"}
+
+    first = log.to_request("sys", 65535, 8192)
+    first_user = next(m for m in first if m["role"] == "user")
+    assert "<working_memory>" in first_user["content"]
+    assert "Hypothesis: index missing" in first_user["content"]
+
+    # The stored event's turn_context must be untouched by the first call.
+    assert log.events[0].turn_context == {
+        "current_turn": 1,
+        "working_memory": "Hypothesis: index missing",
+    }
+
+    second = log.to_request("sys", 65535, 8192)
+    second_user = next(m for m in second if m["role"] == "user")
+    assert "<working_memory>" in second_user["content"]
+    assert "Hypothesis: index missing" in second_user["content"]
+
+
 def test_to_request_strips_internal_fields_after_pipeline():
     """Verify transient pipeline fields (_tokens, _kind) are stripped before returning."""
     log = SessionLog()
@@ -259,6 +287,63 @@ def test_to_request_strips_internal_fields_after_pipeline():
         assert "_kind" not in msg
         assert "_elapsed_ms" not in msg
         assert "_turn" not in msg
+
+
+def test_auto_framing_keeps_stamped_notice_outside_context_document():
+    """Regression: `<system_notice>`/`<working_memory>` stamped by `_stamp_metadata`
+    must stay OUTSIDE `<context_document>` when the same user message is large
+    enough to trigger `_auto_frame_large_payloads`. Previously the stamped
+    prefix was already merged into `content` before framing ran, so it got
+    wrapped along with the user's raw payload, burying system telemetry and
+    working memory inside the user's own data block."""
+    log = SessionLog()
+    ts = _ts()
+    log.append("user", "X" * 20000, ts, 1)
+    log.events[0].turn_context = {"current_turn": 1, "working_memory": "my critical notes"}
+
+    messages = log.to_request("sys", 65535, 8192, payload_token_threshold=100)
+    user_msg = next(m for m in messages if m["role"] == "user")
+    content = user_msg["content"]
+
+    assert "<context_document>" in content
+    assert "<working_memory>" in content
+    assert "my critical notes" in content
+
+    wm_idx = content.find("<working_memory>")
+    cd_start = content.find("<context_document>")
+    cd_end = content.find("</context_document>")
+    assert wm_idx < cd_start, "working_memory must precede context_document"
+    assert not (cd_start < wm_idx < cd_end), "working_memory must not be nested inside context_document"
+
+
+def test_evicted_history_ledger_prepended_to_first_user_message_not_inserted():
+    """Regression: the `<evicted_history>` ledger must be prepended to the
+    existing pinned first user message rather than inserted as a standalone
+    message. Inserting a new message between the system message and the
+    pinned first user message produced two consecutive role="user" messages,
+    which strict chat-template backends (e.g. Anthropic) reject as a
+    role-alternation violation."""
+    log = SessionLog()
+    log.append("user", "first message anchor", _ts(), 1)
+    for i in range(2, 20):
+        log.append("assistant", f"response {i}", _ts(), i)
+        log.append("user", f"message {i} " + "Z" * 1200, _ts(), i)
+
+    messages = log.to_request("sys", 4000, 1500, payload_token_threshold=100000)
+
+    # No standalone system_notice-only user message should have been inserted;
+    # the ledger must be folded into the first surviving user message instead.
+    first_user = next(m for m in messages if m["role"] == "user")
+    assert "<evicted_history>" in first_user["content"]
+    assert "first message anchor" in first_user["content"]
+
+    # The ledger-caused insertion must not itself create a duplicate leading
+    # user message immediately after the system message.
+    roles = [m["role"] for m in messages]
+    assert not (roles[0] == "system" and roles[1] == "user" and roles[2] == "user"
+                and messages[1] is not first_user), (
+        "evicted_history ledger insertion must not create a standalone duplicate user message"
+    )
 
 
 def test_to_request_eviction_strictly_satisfies_budget_with_notice():

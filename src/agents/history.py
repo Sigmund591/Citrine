@@ -233,6 +233,26 @@ def manage_context_budget(
                         ):
                             indices_to_remove.add(k)
 
+            # 3. Plain user/assistant message with no tool-call linkage: evict it
+            # together with its immediate successor (if unpinned and itself
+            # plain). Evicting a lone message here would leave its role-partner
+            # orphaned next to the pinned first-user anchor once the budget
+            # check stops the loop, producing two adjacent messages of the same
+            # role — which breaks the strict user/assistant alternation some
+            # backends (e.g. Anthropic) require. Pairing keeps every eviction
+            # batch role-alternation-safe. The successor is only folded in when
+            # it is itself a plain, unlinked message — a tool message or an
+            # assistant with tool_calls is left for its own dedicated branch
+            # above so its paired sibling(s) are evicted atomically too.
+            else:
+                next_idx = i + 1
+                if next_idx < len(messages) and next_idx not in pinned:
+                    nxt = messages[next_idx]
+                    if nxt.get("role") != "tool" and not (
+                        nxt.get("role") == "assistant" and nxt.get("tool_calls")
+                    ):
+                        indices_to_remove.add(next_idx)
+
             # Atomically evict all identified indices in reverse order to preserve indexing
             for idx in sorted(indices_to_remove, reverse=True):
                 removed = messages.pop(idx)

@@ -27,6 +27,7 @@ class _PipelineMsg(TypedDict, total=False):
     _elapsed_ms: int | None
     _turn: int | None
     _turn_context: dict[str, Any] | None
+    _stamped_prefix: str
 
 
 class ToolResultFormatter:
@@ -225,15 +226,27 @@ class SessionLog:
         if evicted:
             capped = evicted[-15:]
             ledger = "<evicted_history>\n" + "\n".join(capped) + "\n</evicted_history>"
-            insert_idx = 1 if payload and payload[0].get("role") == "system" else 0
-            payload.insert(
-                insert_idx,
-                {
-                    "role": "user",
-                    "content": f"<system_notice>\n{ledger}\n</system_notice>",
-                    "_kind": "system_notice",
-                },
-            )
+            notice = f"<system_notice>\n{ledger}\n</system_notice>\n\n"
+            # Prepend the ledger to the first existing "user" message (the
+            # pinned turn anchor `manage_context_budget` always keeps) rather
+            # than inserting a standalone user message. Inserting a new
+            # message here would sit between the system message and that
+            # pinned first user message, producing two consecutive
+            # role="user" messages — which strict chat-template backends
+            # (e.g. Anthropic) reject with a role-alternation error.
+            first_user_msg = next((m for m in payload if m.get("role") == "user"), None)
+            if first_user_msg is not None:
+                first_user_msg["content"] = f"{notice}{first_user_msg['content']}"
+            else:
+                insert_idx = 1 if payload and payload[0].get("role") == "system" else 0
+                payload.insert(
+                    insert_idx,
+                    {
+                        "role": "user",
+                        "content": notice.strip(),
+                        "_kind": "system_notice",
+                    },
+                )
 
         self._cleanup_internal_fields(payload)
 
@@ -312,37 +325,58 @@ class SessionLog:
             elif kind == "user":
                 turn_context = msg.pop("_turn_context", None)
                 if turn_context and isinstance(turn_context, dict):
-                    wm_content = turn_context.pop("working_memory", None)
-                    telemetry_yaml = yaml.dump(turn_context, default_flow_style=False, sort_keys=False).strip()
+                    # Shallow-copy before popping — `turn_context` is a direct
+                    # reference to the owning TurnEvent's `turn_context` dict
+                    # (see `_project_to_messages`). Popping from it in-place
+                    # would permanently delete "working_memory" from the event
+                    # after the first `to_request()` call, silently dropping
+                    # the working-memory scratchpad on all later iterations
+                    # within the same turn.
+                    ctx = dict(turn_context)
+                    wm_content = ctx.pop("working_memory", None)
+                    telemetry_yaml = yaml.dump(ctx, default_flow_style=False, sort_keys=False).strip()
                     notice = f"<system_notice>\n{telemetry_yaml}\n</system_notice>\n"
                     if wm_content:
                         notice += f"<working_memory>\n{wm_content}\n</working_memory>\n"
-                    msg["content"] = f"{notice}{msg['content']}"
+                    # Stash the notice separately instead of prepending it to
+                    # `content` directly. `_auto_frame_large_payloads` wraps
+                    # oversized user content in <context_document>; if the
+                    # notice were already merged into `content` it would be
+                    # wrapped along with it, burying the telemetry/working
+                    # memory blocks inside the user's data payload.
+                    msg["_stamped_prefix"] = notice
 
 
     def _auto_frame_large_payloads(self, payload: list[dict[str, Any]], payload_token_threshold: int) -> None:
         """Wrap oversized `user`-kind messages in a `<context_document>` block.
 
-        Must run AFTER `_stamp_metadata` (frames the fully-stamped content)
-        and BEFORE `manage_context_budget` (the `_tokens` estimate set here
-        feeds directly into that budget pass, which reuses cached `_tokens`
-        instead of re-estimating)."""
+        Must run AFTER `_stamp_metadata` and BEFORE `manage_context_budget`
+        (the `_tokens` estimate set here feeds directly into that budget
+        pass, which reuses cached `_tokens` instead of re-estimating).
+
+        Only the raw user content is wrapped — any `<system_notice>` /
+        `<working_memory>` prefix stashed by `_stamp_metadata` (in
+        `_stamped_prefix`) is re-attached outside the `<context_document>`
+        block so telemetry/working-memory stay visible to the model instead
+        of being buried inside the user's data payload."""
         from src.utils.llm_utils import estimate_tokens as _estimate_tokens_str
 
         for msg in payload:
             if msg.get("_kind") != "user":
                 continue
+            prefix = msg.pop("_stamped_prefix", "")
             content = msg["content"]
-            tokens = _estimate_tokens_str(content) + 50
+            tokens = _estimate_tokens_str(prefix + content) + 50
             if tokens > payload_token_threshold and "<context_document" not in content:
                 content = (
-                    f"<context_document>\n{content}\n</context_document>\n\n"
+                    f"{prefix}<context_document>\n{content}\n</context_document>\n\n"
                     "<system_notice>\nThe user has provided a large data payload above. "
                     "Please analyze the document and fulfill any instructions provided within the text.\n</system_notice>"
                 )
                 msg["content"] = content
                 msg["_tokens"] = _estimate_tokens_str(content) + 50
             else:
+                msg["content"] = f"{prefix}{content}"
                 msg["_tokens"] = tokens
 
     def _cleanup_internal_fields(self, payload: list[dict[str, Any]]) -> None:
@@ -351,3 +385,4 @@ class SessionLog:
             msg.pop("_tokens", None)
             msg.pop("_kind", None)
             msg.pop("_turn_context", None)
+            msg.pop("_stamped_prefix", None)
