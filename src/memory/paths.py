@@ -11,8 +11,23 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from src.core.paths import INSTALL_DIR, WORKSPACE_ROOT
+
 if TYPE_CHECKING:
     from src.memory.memory_scribe import MemoryScribe
+
+__all__ = [
+    "INSTALL_DIR",
+    "WORKSPACE_ROOT",
+    "get_session_dir",
+    "get_working_memory_path",
+]
+
+
+def get_session_dir(session_id: str, workspace_root: Path | str | None = None) -> Path:
+    """Return the canonical session directory for a session ID under the workspace root."""
+    root = Path(workspace_root) if workspace_root is not None else WORKSPACE_ROOT
+    return root / ".citrine" / "sessions" / session_id
 
 
 def _scribe_session_dir(scribe: Any) -> Path | None:
@@ -27,8 +42,10 @@ def _legacy_session_dir(scribe: Any) -> Path | None:
     """Fallback for older scribes without a session_dir attribute."""
     workspace_root = getattr(scribe, "workspace_root", None)
     session_id = getattr(scribe, "session_id", None)
-    if isinstance(workspace_root, (str, Path)) and isinstance(session_id, str):
-        return Path(workspace_root) / ".citrine" / "sessions" / session_id
+    if isinstance(session_id, str):
+        if isinstance(workspace_root, (str, Path)):
+            return get_session_dir(session_id, workspace_root=workspace_root)
+        return get_session_dir(session_id)
     return None
 
 

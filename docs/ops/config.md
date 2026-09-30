@@ -205,3 +205,14 @@ agent:
   max_thinking_chars: 2000
   max_tool_result_chars: 6000
 ```
+
+---
+
+## Environment Variables
+
+| Variable | Default | Operational Effect |
+| --- | --- | --- |
+| `CITRINE_WORKSPACE_ROOT` | Current working directory (`cwd`) | Overrides the workspace directory where Citrine operates, stores `.citrine/`, and discovers project context. Resolved canonically via `src.core.paths.WORKSPACE_ROOT`. |
+| `OPENROUTER_API_KEY` | None | API key for OpenRouter inference routing. |
+| `GEMINI_API_KEY` | None | API key for Google Gemini model inference. |
+| `PULLED_MODELS_CACHE_TTL` | `30` | Time-to-live in seconds for caching local Ollama model discovery in telemetry probes. |

@@ -7,18 +7,15 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 from typing import TYPE_CHECKING
 
-from src.core.paths import INSTALL_DIR as CITRINE_INSTALL_DIR
+from src.core.paths import INSTALL_DIR as CITRINE_INSTALL_DIR, WORKSPACE_ROOT
 from src.core.workspace import WorkspaceManager
 
 if TYPE_CHECKING:
     from main import CitrineOS
 
 logger = logging.getLogger("citrine.bootstrap")
-
-WORKSPACE_ROOT = Path.cwd().resolve()
 
 
 class BootstrapController:

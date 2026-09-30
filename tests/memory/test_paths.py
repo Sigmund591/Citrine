@@ -5,7 +5,8 @@
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from src.memory.paths import get_working_memory_path
+from src.core.paths import WORKSPACE_ROOT
+from src.memory.paths import get_session_dir, get_working_memory_path
 
 
 class FakeExecutor:
@@ -76,3 +77,16 @@ def test_scribe_session_dir_string_accepted(tmp_path: Path):
     result = get_working_memory_path(scribe)
     assert isinstance(result, Path)
     assert result == tmp_path / "session" / "working_memory.md"
+
+
+def test_get_session_dir_default_and_explicit(tmp_path: Path):
+    """get_session_dir uses WORKSPACE_ROOT by default or explicit root."""
+    assert get_session_dir("sess_abc") == WORKSPACE_ROOT / ".citrine" / "sessions" / "sess_abc"
+    assert get_session_dir("sess_abc", workspace_root=tmp_path) == tmp_path / ".citrine" / "sessions" / "sess_abc"
+
+
+def test_legacy_fallback_defaults_to_workspace_root():
+    """If scribe has session_id but workspace_root is None, fallback uses WORKSPACE_ROOT."""
+    scribe = FakeScribe(workspace_root=None, session_id="sess_fallback")
+    result = get_working_memory_path(scribe)
+    assert result == WORKSPACE_ROOT / ".citrine" / "sessions" / "sess_fallback" / "working_memory.md"

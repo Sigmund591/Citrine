@@ -62,6 +62,7 @@ To maximize KV cache reuse, static instructions sit at the top of the prompt. Dy
 Every interaction commits to disk to allow exact session restoration and historical search.
 
 Each turn writes:
+
 - `turn.md`: Human-readable summary of the turn.
 - `chat_history.json`: Serialized event ledger required to recreate state.
 - `tool_results/`: External disk storage for oversized tool returns (>12,000 characters).
@@ -69,6 +70,7 @@ Each turn writes:
 ### SQLite FTS5 Full-Text Search
 
 Turns and generated artifacts are indexed into `citrine_memory.db`. When the agent loads the `session-recall` skill, it unlocks:
+
 - `search_past_sessions(query)`: Full-text search with query sanitization.
 - `list_past_sessions(limit)`: Chronological session overview.
 - `read_past_session(offset, session_id)`: Detailed turn transcripts.
@@ -76,6 +78,7 @@ Turns and generated artifacts are indexed into `citrine_memory.db`. When the age
 ### FTS5 Query Resilience
 
 The search pipeline protects against malformed SQLite queries:
+
 - **Syntax Injection Defense:** Queries are sanitized against adversarial FTS5 syntax tokens (unbalanced quotes, unclosed brackets, wildcards, NEAR expressions).
 - **Concurrency Locks:** Non-table SQLite operational exceptions (e.g. temporary database locks) return explicit diagnostic errors instead of silently degrading into false "unbuilt index" notices.
 - **Input Validation:** Whitespace-only and empty queries return clean warnings without querying the database.
@@ -89,6 +92,7 @@ Long-term facts the agent can mutate directly on disk.
 ### User Profile (`USER.md`)
 
 Stores persistent developer preferences ("User prefers pytest over unittest", "Primary language is TypeScript").
+
 - **Auto-Injection:** Injected into the system prompt on every turn.
 - **Size Ceiling:** Hard-capped at 4,096 characters to prevent context bloat.
 - **Snapshot Safety:** Every edit automatically updates `USER.md.bak` before writing to disk.
@@ -102,5 +106,7 @@ Multi-step engineering tasks write their execution plan to `plan.md`. Writing th
 ## Persistence Authorities & Single Sources of Truth
 
 1. **Memory Indexing & Git Sync:** `MemoryScribe.sync_memory_file()` is the sole authority for `.citrine/memory/` layout, `MEMORY.md` generation, and Git commits. File operation tools (`write_file`, `multi_edit`) delegate to `MemoryScribe` directly with zero subprocess coupling in `file_ops.py`.
-2. **Web Session Persistence:** `web.session_store.SessionStore` owns session file queries, title caching, and unified turn rollbacks across active WebSockets and offline REST requests.
-3. **Path Resolution:** Working memory paths route strictly through `src/memory/paths.py`; session directories route through `MemoryScribe.session_dir`.
+2. **Web Session Persistence:** `src.web.session_store` owns session file queries, title caching, and unified turn rollbacks across active WebSockets and offline REST requests.
+3. **Path Resolution:**
+   - **System & Workspace Roots:** `src/core/paths.py` owns canonical system roots: `INSTALL_DIR` (project root) and `WORKSPACE_ROOT` (active working directory or `CITRINE_WORKSPACE_ROOT` override).
+   - **Working Memory & Sessions:** `src/memory/paths.py` owns session artifact paths. `get_working_memory_path()` resolves `working_memory.md` across scribes and test fixtures, and `get_session_dir()` maps `.citrine/sessions/<id>/`. Active runtime sessions remain anchored to `MemoryScribe.session_dir`.

@@ -58,8 +58,9 @@ logger = logging.getLogger("citrine.tui")
 HISTORY_FILE = Path.home() / ".citrine_prompt_history"
 MAX_RECENT_TOOLS = int(citrine_config.get("ui.max_recent_tools", 8))
 
-CITRINE_INSTALL_DIR = Path(__file__).resolve().parent
-WORKSPACE_ROOT = Path.cwd().resolve()
+from src.core.paths import INSTALL_DIR, WORKSPACE_ROOT
+
+CITRINE_INSTALL_DIR = INSTALL_DIR
 
 # ─── The App ─────────────────────────────────────────────────────────────────
 

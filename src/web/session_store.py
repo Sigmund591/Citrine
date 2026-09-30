@@ -20,16 +20,16 @@ from typing import TYPE_CHECKING, Any
 
 from src.agents.session_log import SessionLog
 from src.core.checkpoint import checkpoint_mgr
-from src.core.paths import INSTALL_DIR
+from src.core.paths import INSTALL_DIR, WORKSPACE_ROOT
 
 if TYPE_CHECKING:
     from src.web.session import WebSession  # noqa: F401
 
 logger = logging.getLogger("citrine.web.session_store")
 
-# Resolved once at import time — same as main.py's module-level constants.
+# Resolved once at import time — sourced from canonical src.core.paths.
 CITRINE_INSTALL_DIR = INSTALL_DIR
-WORKSPACE_ROOT = Path.cwd().resolve()
+WORKSPACE_ROOT = WORKSPACE_ROOT
 
 # ── Relative time ──────────────────────────────────────────────────────────────
 
