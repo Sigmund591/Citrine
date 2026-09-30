@@ -4,10 +4,13 @@
 
 from __future__ import annotations
 
+import contextlib
 import shutil
 import time
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
 import pytest
 from starlette.testclient import TestClient
@@ -22,19 +25,19 @@ _orig_websocket_connect = TestClient.websocket_connect
 
 
 @contextmanager
-def _safe_websocket_connect(self, *args, **kwargs):
+def _safe_websocket_connect(
+    self: TestClient, *args: Any, **kwargs: Any
+) -> Generator[Any, None, None]:
     with _orig_websocket_connect(self, *args, **kwargs) as ws:
         try:
             yield ws
         finally:
-            try:
+            with contextlib.suppress(Exception):
                 ws.close()
                 time.sleep(0.005)
-            except Exception:
-                pass
 
 
-TestClient.websocket_connect = _safe_websocket_connect
+TestClient.websocket_connect = _safe_websocket_connect  # type: ignore[assignment]
 
 
 def _list_test_session_dirs() -> set[Path]:
