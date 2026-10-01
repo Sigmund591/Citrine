@@ -188,6 +188,7 @@ Detailed architectural specs live under `docs/`:
 - [Tool System](docs/tools/tool_system.md): `CitrineToolBox` registry, 11 baseline unlocked tools, `call_tool` meta-dispatcher, 5-tier fallback XML parsing (`tool_parser.py`), skill playbook resolution and unlocking, MCP stdio bridge, and path sandboxing.
 - [Configuration Reference](docs/ops/config.md): Complete guide to `.citrine/config.yaml`, dot-notation access, model and backend resolution, runtime logging separation, and model tuning recommendations.
 - [Performance Audit](docs/ops/performance_audit.md): Import boundary verification, C-level string token estimation, O(1) eviction queues, memory leak guards, and flamegraph analysis.
+- [v0.6.0 Modular Roadmap](docs/ops/v0.6.0_roadmap.md): Strategy and migration path for decoupling Citrine into standalone sub-packages and optional extras (`citrine[intelligence]`, `citrine[web]`, `citrine[voice]`, `citrine[tui]`).
 
 ---
 
