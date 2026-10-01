@@ -17,6 +17,7 @@ import orjson
 import yaml
 
 from src.core.paths import get_memory_dir, get_session_dir
+from src.core.schemas import ToolCall
 from src.memory.database import DatabaseManager
 from src.utils import llm_utils
 
@@ -470,7 +471,7 @@ class MemoryScribe:
             import logging
             logging.getLogger(__name__).warning(f"Failed to write raw request to session_raw.log: {e}")
 
-    async def log_raw_response(self, raw_text: str, current_turn: int, tool_calls: list | None = None) -> None:
+    async def log_raw_response(self, raw_text: str, current_turn: int, tool_calls: list[ToolCall] | None = None) -> None:
         """Appends the model response to session_raw.log in a background thread."""
         def _write():
             raw_log_file = self.session_dir / "session_raw.log"

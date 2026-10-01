@@ -13,7 +13,7 @@ from typing import Any
 from src.agents.interfaces import AgentUIBridge
 from src.agents.llm_adapter import LLMAdapter
 from src.audio.tts_filter import TTSContentFilter
-from src.core.schemas import LLMRequest
+from src.core.schemas import LLMRequest, ToolCall
 from src.utils.llm_utils import estimate_tokens
 
 
@@ -76,7 +76,7 @@ class StreamHandler:
 
     async def stream_response(
         self, request: LLMRequest
-    ) -> tuple[str, dict[str, Any], list | None, str, str]:
+    ) -> tuple[str, dict[str, Any], list[ToolCall] | None, str, str]:
         """
         Stream a response into the UI. Returns (raw_text, telemetry_dict, tool_calls, thinking_text, agent_text).
 

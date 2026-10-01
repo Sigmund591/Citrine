@@ -13,14 +13,14 @@ from typing import Any, Literal, Self, TypedDict
 import orjson
 import yaml
 
-from src.core.schemas import TurnEvent
+from src.core.schemas import ToolCall, TurnEvent
 
 
 class _PipelineMsg(TypedDict, total=False):
     role: str
     content: str
     name: str | None
-    tool_calls: list[dict] | None
+    tool_calls: list[ToolCall] | None
     tool_call_id: str | None
     _kind: Literal["user", "assistant", "tool", "system_notice"]
     _tokens: int

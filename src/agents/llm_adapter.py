@@ -20,7 +20,7 @@ from litellm.exceptions import (
 )
 
 from src.core import config as citrine_config
-from src.core.schemas import LLMRequest, LLMResponse  # type: ignore
+from src.core.schemas import LLMRequest, LLMResponse, ToolCall  # type: ignore
 from src.utils.llm_utils import estimate_tokens
 
 logger = logging.getLogger("citrine.agents.llm_adapter")
@@ -340,7 +340,7 @@ class LLMAdapter:
                 text = content
 
                 # Native tool calling for non-streaming response
-                tool_calls = None
+                tool_calls: list[ToolCall] | None = None
                 if (
                     choice is not None
                     and hasattr(choice, "tool_calls")
@@ -414,7 +414,7 @@ class LLMAdapter:
             # All generated text (content + reasoning + tool args), used to
             # estimate output tokens when the backend never reports usage.
             generated_text_parts: list[str] = []
-            tool_calls_buffer = {}
+            tool_calls_buffer: dict[int, ToolCall] = {}
             last_finish_reason = None
 
             async for chunk in response:  # type: ignore

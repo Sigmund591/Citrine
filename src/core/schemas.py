@@ -1,12 +1,48 @@
 # Citrine v0.5.0
 # src/core/schemas.py
 # Purpose: Shared data schemas for LLM payloads and session event types.
-# Primary: LLMRequest, LLMResponse, TurnEvent
+# Primary: LLMRequest, LLMResponse, TurnEvent, ToolCall
 
 from dataclasses import asdict, dataclass
-from typing import Any, Literal
+from typing import Any, Literal, TypedDict
 
 from pydantic import BaseModel, Field
+
+# --- Tool Call Types ---
+#
+# Wire format for OpenAI-style function-calling payloads.  Every producer
+# (LLMAdapter, extract_xml_tools, synthetic calls in agent_loop) builds
+# dicts conforming to ToolCall.  sanitize_json_arguments() returns
+# SanitizedToolCall with the internal _parsed_arguments / _citrine_error
+# keys attached — those are stripped before persistence so only ToolCall
+# ever reaches disk or the next LLM request.
+
+
+class ToolCallFunction(TypedDict):
+    """The ``function`` payload inside a tool call."""
+    name: str
+    arguments: str  # Always a JSON string on the wire; parsed once by sanitize_json_arguments.
+
+
+class ToolCall(TypedDict):
+    """Wire-format tool call as produced by LLM backends and persisted to session logs."""
+    id: str
+    type: Literal["function"]
+    function: ToolCallFunction
+
+
+class SanitizedToolCall(ToolCall, total=False):
+    """ToolCall enriched by sanitize_json_arguments() with internal-only keys.
+
+    _parsed_arguments: pre-parsed dict from function.arguments (always present after sanitization).
+    _citrine_error:    error message when arguments failed JSON parsing.
+
+    These keys MUST be stripped before the tool call is persisted to session
+    history or sent back to the LLM — the OpenAI wire format rejects unknown keys.
+    """
+    _parsed_arguments: dict[str, Any]
+    _citrine_error: str
+
 
 # --- LLM Adapter Types ---
 
@@ -29,7 +65,7 @@ class LLMResponse(BaseModel):
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
     backend: Literal["litellm"]
-    tool_calls: list[dict[str, Any]] | None = None
+    tool_calls: list[ToolCall] | None = None
 
     # --- INSTRUMENTATION FIELDS ---
     context_limit: int = Field(default=0)
@@ -46,7 +82,7 @@ class TurnEvent:
     timestamp: str
     turn: int
     name: str | None = None
-    tool_calls: list[dict] | None = None
+    tool_calls: list[ToolCall] | None = None
     tool_call_id: str | None = None
     unlocked_tools: list[str] | None = None
     elapsed_ms: int | None = None

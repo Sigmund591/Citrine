@@ -11,7 +11,7 @@ import time
 import uuid
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Optional, cast
 
 from src.agents.hitl import (
     BUDGET_EXEMPT_TOOLS,
@@ -28,7 +28,7 @@ from src.agents.tool_target import render_special_tool_ui, resolve_target
 from src.agents.turn_bootstrap import bootstrap_turn
 from src.agents.turn_budget import TurnBudget
 from src.core import config
-from src.core.schemas import LLMRequest
+from src.core.schemas import LLMRequest, SanitizedToolCall, ToolCall
 from src.core.telemetry import TelemetryEmitter
 from src.memory.memory_scribe import MemoryScribe
 from src.tools.tool_executor import registry
@@ -582,7 +582,7 @@ class ReActAgent:
     async def _dispatch_tool_calls(
         self,
         session_log: "SessionLog",
-        tool_calls: list[dict],
+        tool_calls: list[ToolCall],
         clean_text: str,
         budget: TurnBudget,
         stagnation: StagnationDetector,
@@ -598,18 +598,21 @@ class ReActAgent:
         Returns:
             tuple[bool, bool, bool]: (is_final_answer, budget_blown, any_errors)
         """
-        tool_calls = sanitize_json_arguments(tool_calls)
+        sanitized: list[SanitizedToolCall] = sanitize_json_arguments(tool_calls)
 
         # Persist a wire-clean copy: _parsed_arguments is an internal marker
         # (see sanitize_json_arguments) that must never leave this process —
         # these tool_calls get replayed verbatim as assistant tool_calls on
         # the next turn's request, and the OpenAI-style tool-calling schema
         # litellm normalizes every provider to doesn't tolerate unknown keys.
-        persisted_tool_calls = [
-            {k: v for k, v in tc.items() if not k.startswith("_")}
+        persisted_tool_calls: list[ToolCall] = [
+            cast(
+                ToolCall,
+                {k: v for k, v in tc.items() if not k.startswith("_")},
+            )
             if isinstance(tc, dict)
             else tc
-            for tc in tool_calls
+            for tc in sanitized
         ]
         session_log.append(
             "assistant",
@@ -634,7 +637,7 @@ class ReActAgent:
             )
 
         try:
-            for idx, tc in enumerate(tool_calls):
+            for idx, tc in enumerate(sanitized):
                 tc_id = tc.get("id") if isinstance(tc, dict) else None
                 tool_name = (
                     tc.get("function", {}).get("name", "unknown")
@@ -691,7 +694,7 @@ class ReActAgent:
                         current_turn,
                         tc.get("id"),
                         fallback_text=clean_text,
-                        skipped_tool_calls=tool_calls[idx + 1 :],
+                        skipped_tool_calls=sanitized[idx + 1 :],
                         telemetry=telemetry,
                         executed_call_ids=executed_call_ids,
                     )
@@ -745,7 +748,7 @@ class ReActAgent:
             # Wire protocol invariant safeguard:
             # If dispatch was interrupted (exception, cancellation, error in single tool execution),
             # guarantee that every tool_call in this batch receives a matching role: "tool" response.
-            for tc in tool_calls:
+            for tc in sanitized:
                 tc_id = tc.get("id") if isinstance(tc, dict) else None
                 if tc_id not in executed_call_ids:
                     t_name = (
@@ -776,7 +779,7 @@ class ReActAgent:
 
     async def _execute_single_tool_call(
         self,
-        tc: dict,
+        tc: SanitizedToolCall,
         tool_name: str,
         args: dict,
         budget: TurnBudget,
@@ -874,7 +877,7 @@ class ReActAgent:
     def _append_tool_error(
         self,
         session_log: "SessionLog",
-        tc: dict,
+        tc: ToolCall,
         tool_name: str,
         result: str,
         timestamp: str,
@@ -919,7 +922,7 @@ class ReActAgent:
         current_turn: int,
         tool_call_id: str | None = None,
         fallback_text: str | None = None,
-        skipped_tool_calls: list[dict] | None = None,
+        skipped_tool_calls: list[SanitizedToolCall] | None = None,
         telemetry: Optional["TelemetryEmitter"] = None,
         executed_call_ids: set[str | None] | None = None,
     ) -> None:

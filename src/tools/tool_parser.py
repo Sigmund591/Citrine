@@ -11,13 +11,18 @@
 # 3. Generic XML / JSON Intercepts: Handles local models (DeepSeek R1, QwQ, etc.) that emit tool
 #    wrappers (`<tool_call>`, `<invoke>`, etc.) or embed tool calls inside thinking blocks (`<think>`).
 
+from __future__ import annotations
+
 import copy
 import json
 import re
 import uuid
 import xml.etree.ElementTree as ET
+from typing import cast
 
 import orjson
+
+from src.core.schemas import SanitizedToolCall, ToolCall
 
 _RE_TOOL_PATTERN = re.compile(
     r"(```.*?```|`.*?`)|<([a-zA-Z0-9_]+)([^>]*)>\s*(.*?)\s*</\2>",
@@ -37,7 +42,7 @@ _RE_HERMES_PARAM = re.compile(
 )
 
 
-def sanitize_json_arguments(tool_calls: list[dict]) -> list[dict]:
+def sanitize_json_arguments(tool_calls: list[ToolCall]) -> list[SanitizedToolCall]:
     """Validate and parse each tool call's `function.arguments`.
 
     This is the single deserialization point for tool-call arguments: valid
@@ -59,9 +64,9 @@ def sanitize_json_arguments(tool_calls: list[dict]) -> list[dict]:
     error instead of crashing litellm on the next request. Returns a
     deep-copied list — the input tool_calls are never mutated.
     """
-    sanitized = []
+    sanitized: list[SanitizedToolCall] = []
     for tc in tool_calls:
-        tc_copy = copy.deepcopy(tc)
+        tc_copy: SanitizedToolCall = cast(SanitizedToolCall, copy.deepcopy(tc))
         args_str = "{}"
         try:
             args_str = tc_copy.get("function", {}).get("arguments", "{}")
@@ -107,8 +112,8 @@ def unwrap_tool_call(tool_name: str, args: dict) -> tuple[str, dict]:
 def extract_xml_tools(
     agent_text: str,
     thinking_text: str,
-    tool_calls: list[dict] | None = None
-) -> tuple[list[dict] | None, str, str]:
+    tool_calls: list[ToolCall] | None = None
+) -> tuple[list[ToolCall] | None, str, str]:
     """Self-healing intercept for model quirks: extract tool calls wrapped in XML tags.
 
     Supports local models that do not reliably use OpenAI-format function calling
@@ -279,7 +284,7 @@ def extract_xml_tools(
                                 pass
 
                     if name and isinstance(name, str):
-                        tc = {
+                        tc: ToolCall = {
                             "id": f"call_{uuid.uuid4().hex[:8]}",
                             "type": "function",
                             "function": {
