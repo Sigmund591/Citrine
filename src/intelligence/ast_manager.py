@@ -1,13 +1,13 @@
 # Citrine v0.5.0
-# src/tools/code_intelligence.py
-# Purpose: Provides structural awareness of the project to the LLM agent.
-# Primary: ASTManager - Parses Python ASTs (and tree-sitter languages when installed)
-#   to provide context without reading full files.
+# src/intelligence/ast_manager.py
+# Purpose: Structural codebase awareness and AST manager for Python and tree-sitter languages.
+# Primary: ASTManager — parses ASTs to provide outline, references, and symbol definitions without reading full files.
 
 import ast
 from pathlib import Path
 
-from src.utils import lang_parse, llm_utils
+from src.intelligence import tree_sitter_parser as lang_parse
+from src.utils import llm_utils
 from src.utils.file_utils import iter_ast_trees, iter_workspace_files
 
 
@@ -131,7 +131,7 @@ class ASTManager:
 
             found_in_file = False
             for node in ast.walk(tree_or_err):
-                if isinstance(node, ast.FunctionDef) and node.name == func_name:
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == func_name:
                     if not found_in_file:
                         refs.append(f"\nFILE: {path.relative_to(self.root)}")
                         found_in_file = True
@@ -160,20 +160,11 @@ class ASTManager:
             if lang_key is None or parsed is None:
                 continue
             tree, _source = parsed
-            found_in_file = False
-            for sym in lang_parse.extract_definitions(tree, lang_key):
-                if sym.name == func_name and sym.kind in lang_parse.FUNC_KINDS:
-                    if not found_in_file:
-                        refs.append(f"\nFILE: {path.relative_to(self.root)}")
-                        found_in_file = True
-                    refs.append(f"  [DEF] Line {sym.line}: {func_name}(...)")
-            for callee, line, is_method in lang_parse.extract_calls(tree, lang_key):
-                if callee == func_name:
-                    if not found_in_file:
-                        refs.append(f"\nFILE: {path.relative_to(self.root)}")
-                        found_in_file = True
-                    prefix = "obj." if is_method else ""
-                    refs.append(f"  [CALL] Line {line}: {prefix}{func_name}(...)")
+            file_refs = lang_parse.extract_function_references(tree, lang_key, func_name)
+            if file_refs:
+                refs.append(f"\nFILE: {path.relative_to(self.root)}")
+                for kind, line, detail in file_refs:
+                    refs.append(f"  [{kind}] Line {line}: {detail}")
 
         if not refs:
             return f"No references found for '{func_name}'"
@@ -222,30 +213,11 @@ class ASTManager:
             if lang_key is None or parsed is None:
                 continue
             tree, _source = parsed
-            found_in_file = False
-
-            def _header():
-                nonlocal found_in_file
-                if not found_in_file:
-                    refs.append(f"\nFILE: {path.relative_to(self.root)}")
-                    found_in_file = True
-
-            for sym in lang_parse.extract_definitions(tree, lang_key):
-                if sym.name == class_name and sym.kind in lang_parse.CLASS_KINDS:
-                    _header()
-                    refs.append(f"  [DEF] Line {sym.line}: class {class_name}")
-            for child, parent, line in lang_parse.extract_heritage(tree, lang_key):
-                if parent == class_name:
-                    _header()
-                    refs.append(f"  [INHERIT] Line {line}: class {child}({class_name})")
-            for callee, line in lang_parse.extract_instantiations(tree, lang_key):
-                if callee == class_name:
-                    _header()
-                    refs.append(f"  [INSTANTIATE] Line {line}: {class_name}(...)")
-            for callee, line, is_method in lang_parse.extract_calls(tree, lang_key):
-                if callee == class_name and not is_method:
-                    _header()
-                    refs.append(f"  [INSTANTIATE] Line {line}: {class_name}(...)")
+            file_refs = lang_parse.extract_class_references(tree, lang_key, class_name)
+            if file_refs:
+                refs.append(f"\nFILE: {path.relative_to(self.root)}")
+                for kind, line, detail in file_refs:
+                    refs.append(f"  [{kind}] Line {line}: {detail}")
 
         return (
             "\n".join(refs) if refs else f"No references found for class: {class_name}"
@@ -272,7 +244,7 @@ class ASTManager:
         """Parses a single file and returns a highly detailed structural map."""
         if lang_parse.available() and lang_parse.language_key_for(Path(rel_path)) is not None:
             return self._lang_file_outline(rel_path)
-        tree, content, error = self._parse_file(rel_path)
+        tree, _content, error = self._parse_file(rel_path)
         if error or tree is None:
             return error or "Error parsing file."
 
@@ -405,7 +377,7 @@ class ASTManager:
             if not imports:
                 return f"No imports found in {rel_path}."
             return "\n".join(imports)
-        tree, content, error = self._parse_file(rel_path)
+        tree, _content, error = self._parse_file(rel_path)
         if error or tree is None:
             return error or "Error parsing file."
 

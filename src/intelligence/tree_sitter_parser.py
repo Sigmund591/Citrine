@@ -1,14 +1,14 @@
 # Citrine v0.5.0
-# src/utils/lang_parse.py
-# Purpose: Optional tree-sitter parsing for non-Python languages (JS/TS/Rust/Go/C/C++).
-# Owns: tree-sitter language registry, parser lifecycle, generic symbol/call/import extraction.
-# Does NOT own: Python parsing (stdlib `ast` in file_utils.py), tool-facing output formatting
-#   (src/tools/code_intelligence.py).
+# src/intelligence/tree_sitter_parser.py
+# Purpose: Tree-sitter parsing engine for non-Python languages (JS/TS/Rust/Go/C/C++).
+# Owns: Language registry, thread-local parser lifecycle, symbol definitions, and single-pass reference extraction.
+# Does NOT own: Python parsing (stdlib `ast`), tool-facing output formatting (ast_manager.py).
 
 from __future__ import annotations
 
 import importlib
 import logging
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -64,6 +64,22 @@ _LANG_MODULES = {
 
 _lang_cache: dict[str, Language] = {}
 _missing_langs: set[str] = set()
+_local_parsers = threading.local()
+
+
+def _get_parser(key: str, lang: Language) -> _Parser | None:
+    """Retrieve or create a thread-local parser for the given language."""
+    if _Parser is None:
+        return None
+    cache = getattr(_local_parsers, "cache", None)
+    if cache is None:
+        cache = {}
+        _local_parsers.cache = cache
+    parser = cache.get(key)
+    if parser is None:
+        parser = _Parser(lang)
+        cache[key] = parser
+    return parser
 
 CLASS_KINDS = frozenset(
     {"class", "struct", "interface", "enum", "trait", "namespace", "module", "type"}
@@ -225,7 +241,9 @@ def parse_file(path: Path) -> tuple[Tree, bytes] | None:
     except OSError:
         return None
     try:
-        parser = _Parser(lang)
+        parser = _get_parser(key, lang)
+        if parser is None:
+            return None
         return parser.parse(source), source
     except Exception as e:
         logger.debug(f"tree-sitter failed to parse {path}: {e}")
@@ -367,38 +385,6 @@ def _resolve_callee(node: Node | None) -> tuple[str, bool] | None:
     return None
 
 
-def extract_calls(tree: Tree, lang_key: str) -> list[tuple[str, int, bool]]:
-    """All call sites as (callee_name, line, is_method), in document order."""
-    out: list[tuple[str, int, bool]] = []
-    stack = [tree.root_node]
-    while stack:
-        node = stack.pop()
-        field_name = _CALL_NODES.get(node.type)
-        if field_name:
-            resolved = _resolve_callee(node.child_by_field_name(field_name))
-            if resolved:
-                out.append((resolved[0], node.start_point[0] + 1, resolved[1]))
-        stack.extend(node.children)
-    out.sort(key=lambda c: c[1])
-    return out
-
-
-def extract_instantiations(tree: Tree, lang_key: str) -> list[tuple[str, int]]:
-    """All class/struct instantiation sites as (class_name, line), in document order."""
-    out: list[tuple[str, int]] = []
-    stack = [tree.root_node]
-    while stack:
-        node = stack.pop()
-        field_name = _INSTANTIATION_NODES.get(node.type)
-        if field_name:
-            target = node.child_by_field_name(field_name)
-            resolved = _resolve_callee(target)
-            if resolved:
-                out.append((resolved[0], node.start_point[0] + 1))
-        stack.extend(node.children)
-    out.sort(key=lambda c: c[1])
-    return out
-
 
 def extract_imports(tree: Tree, lang_key: str) -> list[str]:
     """Module paths imported by the file (quotes stripped), in document order."""
@@ -421,32 +407,6 @@ def extract_imports(tree: Tree, lang_key: str) -> list[str]:
     return out
 
 
-def extract_heritage(tree: Tree, lang_key: str) -> list[tuple[str, str, int]]:
-    """Inheritance edges as (child_name, parent_name, line)."""
-    out: list[tuple[str, str, int]] = []
-    spec = _DEF_NODES.get(lang_key, {})
-    stack = [tree.root_node]
-    while stack:
-        node = stack.pop()
-        if spec.get(node.type) in CLASS_KINDS:
-            name = _def_name(node, lang_key, node.type)
-            if name:
-                for child in node.children:
-                    if child.type in _HERITAGE_NODES:
-                        out.extend(
-                            (name, _text(ident), node.start_point[0] + 1)
-                            for ident in _walk(child)
-                            if ident.type in ("identifier", "type_identifier")
-                        )
-        # Rust: `impl Trait for Type` is an inheritance-style edge.
-        if lang_key == "rust" and node.type == "impl_item":
-            trait = node.child_by_field_name("trait")
-            typ = node.child_by_field_name("type")
-            if trait is not None and typ is not None:
-                out.append((_text(typ), _text(trait), node.start_point[0] + 1))
-        stack.extend(node.children)
-    return out
-
 
 def _walk(node: Node):
     """Iterative pre-order traversal yielding the node and all descendants."""
@@ -455,3 +415,111 @@ def _walk(node: Node):
         current = stack.pop()
         yield current
         stack.extend(reversed(current.children))
+
+
+def extract_function_references(
+    tree: Tree, lang_key: str, func_name: str
+) -> list[tuple[str, int, str]]:
+    """Single-pass extraction of all definition and call sites for func_name.
+
+    Returns tuples of (kind, line, display_detail) where kind is 'DEF' or 'CALL'.
+    """
+    defs: list[tuple[str, int, str]] = []
+    calls: list[tuple[str, int, str]] = []
+    spec = _DEF_NODES.get(lang_key, {})
+
+    stack = [tree.root_node]
+    while stack:
+        node = stack.pop()
+        ntype = node.type
+
+        # 1. Definitions
+        kind = spec.get(ntype)
+        if kind in FUNC_KINDS:
+            if ntype == "variable_declarator":
+                val = node.child_by_field_name("value")
+                if val is None or val.type not in (
+                    "arrow_function",
+                    "function_expression",
+                    "generator_function",
+                ):
+                    kind = None
+            if kind:
+                name = _def_name(node, lang_key, ntype)
+                if name == func_name:
+                    defs.append(("DEF", node.start_point[0] + 1, f"{func_name}(...)"))
+
+        # 2. Call sites
+        call_field = _CALL_NODES.get(ntype)
+        if call_field:
+            resolved = _resolve_callee(node.child_by_field_name(call_field))
+            if resolved and resolved[0] == func_name:
+                prefix = "obj." if resolved[1] else ""
+                calls.append(("CALL", node.start_point[0] + 1, f"{prefix}{func_name}(...)"))
+
+        stack.extend(node.children)
+
+    return defs + calls
+
+
+def extract_class_references(
+    tree: Tree, lang_key: str, class_name: str
+) -> list[tuple[str, int, str]]:
+    """Single-pass extraction of definitions, inheritance, and instantiations for class_name.
+
+    Returns tuples of (kind, line, display_detail).
+    """
+    defs: list[tuple[str, int, str]] = []
+    inherits: list[tuple[str, int, str]] = []
+    instantiates: list[tuple[str, int, str]] = []
+    spec = _DEF_NODES.get(lang_key, {})
+
+    stack = [tree.root_node]
+    while stack:
+        node = stack.pop()
+        ntype = node.type
+
+        # 1. Definitions & inheritance
+        if spec.get(ntype) in CLASS_KINDS:
+            if lang_key not in ("c", "cpp") or node.child_by_field_name("body") is not None:
+                name = _def_name(node, lang_key, ntype)
+                if name == class_name:
+                    defs.append(("DEF", node.start_point[0] + 1, f"class {class_name}"))
+                if name:
+                    for child in node.children:
+                        if child.type in _HERITAGE_NODES:
+                            inherits.extend(
+                                ("INHERIT", node.start_point[0] + 1, f"class {name}({class_name})")
+                                for ident in _walk(child)
+                                if (
+                                    ident.type in ("identifier", "type_identifier")
+                                    and _text(ident) == class_name
+                                )
+                            )
+
+        # Rust trait implementation: `impl Trait for Type`
+        if lang_key == "rust" and ntype == "impl_item":
+            trait = node.child_by_field_name("trait")
+            typ = node.child_by_field_name("type")
+            if trait is not None and typ is not None and _text(trait) == class_name:
+                inherits.append(("INHERIT", node.start_point[0] + 1, f"class {_text(typ)}({class_name})"))
+
+        # 2. Instantiations
+        inst_field = _INSTANTIATION_NODES.get(ntype)
+        if inst_field:
+            target = node.child_by_field_name(inst_field)
+            resolved = _resolve_callee(target)
+            if resolved and resolved[0] == class_name:
+                instantiates.append(("INSTANTIATE", node.start_point[0] + 1, f"{class_name}(...)"))
+
+        # 3. Direct constructor calls
+        call_field = _CALL_NODES.get(ntype)
+        if call_field:
+            target = node.child_by_field_name(call_field)
+            resolved = _resolve_callee(target)
+            if resolved and resolved[0] == class_name and not resolved[1]:
+                instantiates.append(("INSTANTIATE", node.start_point[0] + 1, f"{class_name}(...)"))
+
+        stack.extend(node.children)
+
+    return defs + inherits + instantiates

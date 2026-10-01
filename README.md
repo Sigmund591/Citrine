@@ -67,6 +67,10 @@ src/
 │   ├── paths.py                 # Working memory artifact paths and session directory re-export shim
 │   ├── rollback.py              # Canonical turn rollback and working memory scrubbing
 │   └── session_store.py         # SSOT for session disk persistence, metadata queries, and title caching
+├── intelligence/                # Structural AST analysis and multi-language syntax engine
+│   ├── __init__.py
+│   ├── ast_manager.py           # ASTManager for project symbol indexing and references
+│   └── tree_sitter_parser.py    # Tree-sitter multi-language syntax support
 ├── tools/                       # Tool execution engine and built-in operations
 │   ├── builtin/
 │   │   ├── code_ops.py          # AST navigation, symbol lookup, and file type checking
@@ -80,7 +84,6 @@ src/
 │   ├── providers/
 │   │   ├── __init__.py
 │   │   └── mcp_provider.py      # Model Context Protocol (MCP) stdio client
-│   ├── code_intelligence.py     # ASTManager for project symbol indexing and references
 │   ├── registry.py              # CitrineToolBox registry, schema minification, and dispatch
 │   ├── subprocess_utils.py      # Async subprocess runner with timeout enforcement
 │   ├── tool_allowlist.py        # SSOT for DEFAULT_UNLOCKED_TOOLS (11 baseline tools)
@@ -90,7 +93,6 @@ src/
 └── utils/                       # Shared low-level utilities
     ├── __init__.py
     ├── file_utils.py            # Safe atomic writes and path sanity helpers
-    ├── lang_parse.py            # Tree-sitter multi-language syntax support
     └── llm_utils.py             # C-level str.translate token estimation (SSOT)
 ```
 

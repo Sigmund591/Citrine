@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from src.core.paths import get_session_dir as _core_get_session_dir
-from src.tools.code_intelligence import ASTManager
+from src.intelligence import ASTManager
 
 # Module-level singleton: exactly one workspace context per process.
 _executor: WorkspaceContext | None = None

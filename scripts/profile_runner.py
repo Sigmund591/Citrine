@@ -26,6 +26,7 @@ from src.agents.session_log import SessionLog
 from src.core import config as citrine_config
 from src.core import workspace_manifest
 from src.core.workspace import WorkspaceManager
+from src.intelligence import ASTManager
 from src.memory.memory_scribe import MemoryScribe
 from src.memory.session_store import (
     clear_session_title_cache,
@@ -33,7 +34,6 @@ from src.memory.session_store import (
     load_presentation_snapshot,
     save_presentation_snapshot,
 )
-from src.tools.code_intelligence import ASTManager
 from src.tools.tool_executor import discover_builtin_tools, registry
 from src.utils.llm_utils import estimate_tokens
 

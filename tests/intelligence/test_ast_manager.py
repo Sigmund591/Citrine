@@ -1,11 +1,11 @@
 # Citrine v0.5.0
-# tests/tools/test_code_intelligence.py
-# Purpose: ASTManager multi-language tests (stdlib ast for Python, tree-sitter otherwise).
+# tests/intelligence/test_ast_manager.py
+# Purpose: Multi-language ASTManager test suite (Python stdlib ast, tree-sitter polyglot parsing).
 
 import pytest
 
-from src.tools.code_intelligence import ASTManager
-from src.utils import lang_parse
+from src.intelligence import ASTManager
+from src.intelligence import tree_sitter_parser as lang_parse
 
 ts_required = pytest.mark.skipif(
     not lang_parse.available(), reason="tree-sitter runtime not installed"
@@ -279,4 +279,16 @@ def test_project_outline_middle_truncation(tmp_path):
     assert "TRUNCATED" in outline
     assert "FILE: module_000.py" in outline
     assert "FILE: module_149.py" in outline
+
+
+@ts_required
+def test_find_class_references_inheritance(workspace):
+    if not _pack_installed(".js"):
+        pytest.skip("tree-sitter-javascript not installed")
+    (workspace / "sub.js").write_text(
+        "export class SpecialGreeter extends Greeter {}\n", encoding="utf-8"
+    )
+    refs = ASTManager(workspace).find_class_references("Greeter")
+    assert "[INHERIT] Line 1: class SpecialGreeter(Greeter)" in refs
+
 

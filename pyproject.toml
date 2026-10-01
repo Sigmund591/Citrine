@@ -81,6 +81,7 @@ layers = [
     "src.agents",
     "src.tools",
     "src.memory | src.audio",
+    "src.intelligence",
     "src.utils",
     "src.core",
 ]
@@ -97,6 +98,7 @@ forbidden_modules = [
     "src.memory",
     "src.tools",
     "src.audio",
+    "src.intelligence",
 ]
 
 

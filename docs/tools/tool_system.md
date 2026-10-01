@@ -21,7 +21,6 @@ src/tools/
 ├── workspace_context.py    ← WorkspaceContext sandboxing and path traversal defense
 ├── tool_executor.py        ← Unified facade exporting registry and context
 ├── tool_allowlist.py       ← Single source of truth for DEFAULT_UNLOCKED_TOOLS (11 baseline tools)
-├── code_intelligence.py    ← ASTManager for syntax indexing and symbol references
 ├── subprocess_utils.py     ← Async subprocess runner with timeout enforcement
 ├── providers/
 │   └── mcp_provider.py     ← Model Context Protocol (MCP) stdio client
@@ -82,6 +81,21 @@ When the agent invokes `load_skill`, the tool delegates path resolution to `src.
 5. **Install relative path:** `<install_dir>/<path>`
 
 Once resolved, Citrine reads the playbook, parses the `allowed-tools` YAML frontmatter to unlock runtime tools in `ToolRegistry`, and returns the markdown instructions directly into agent context.
+
+---
+
+## Code Intelligence & AST Parsing (`code_ops.py` & `src.intelligence`)
+
+Structural code exploration tools (`get_project_outline`, `get_file_outline`, `read_symbol`, `find_function_references`, `find_class_references`, `get_imports`, `get_imported_by`) bypass raw file reads to conserve context window budget.
+
+### Architecture & Engine Delegation
+Tool bindings in `src/tools/builtin/code_ops.py` are thin async facades that dispatch via `asyncio.to_thread` directly into `WorkspaceContext.ast_manager` (`src.intelligence.ASTManager`).
+
+- **Python stdlib AST:** Python files parse through Python's built-in `ast` module with zero external dependencies.
+- **Polyglot Tree-Sitter Engine:** JavaScript, TypeScript, Rust, Go, and C/C++ parse via `src.intelligence.tree_sitter_parser`. When language packs are missing, the engine degrades gracefully to Python-only mode without runtime errors.
+- **Thread-Local Parser Cache:** Tree-sitter parsers are cached in thread-local storage (`threading.local`), reusing initialized C parser structs across workspace files without lock contention or thread collisions.
+- **Single-Pass Extraction:** Reference searches traverse syntax trees in a single pass, extracting definitions, call sites, and inheritance relationships concurrently.
+- **Context Bounding:** Outlines cap output at 8,000 characters using `llm_utils.truncate_lines_middle()`, preserving head and tail signatures while injecting actionable hints to drill down into specific directories.
 
 ---
 
