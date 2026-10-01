@@ -52,13 +52,13 @@ src/
 │   ├── boot.py                  # Startup checks, environment probes, and highlighter prewarming
 │   ├── checkpoint.py            # Git-backed workspace snapshotting and rollback
 │   ├── commands.py              # Slash command registry and execution handlers
-│   ├── config.py                # Dot-notation YAML config loader with disk fallback
-│   ├── paths.py                 # Canonical install and configuration directory paths
+│   ├── config.py                # Dot-notation config loader, active model resolution, and backend deduction
+│   ├── paths.py                 # Canonical paths (install, workspace, sessions) and directory protection sets
 │   ├── probes.py                # Telemetry probes for hardware, memory metrics, and models
 │   ├── schemas.py               # Core Pydantic contracts (KernelRequest, TurnEvent, metrics)
 │   ├── telemetry.py             # Session performance metrics and latency tracking
 │   ├── workspace.py             # Workspace root detection and FILE_TREE.md generator
-│   └── workspace_manifest.py    # .citrine/workspace.yaml and SKILL.md frontmatter parser
+│   └── workspace_manifest.py    # Workspace manifest loader, skill file resolution, and tool policy parser
 ├── kernel/                      # Model transport and tool parsing
 │   ├── kernel_adapter.py        # LiteLLM transport bridge with backend-specific payload shaping
 │   ├── prompt_builder.py        # System prompt assembly with cache-friendly prefix layout
@@ -66,8 +66,9 @@ src/
 ├── memory/                      # Multi-tier memory, indexing, and persistence
 │   ├── database.py              # SQLite FTS5 database for cross-session transcript indexing
 │   ├── memory_scribe.py         # SSOT for .citrine/memory/ layout, MEMORY.md, and Git commits
-│   ├── paths.py                 # Canonical paths for working memory and session directories
-│   └── rollback.py              # Canonical turn rollback and working memory scrubbing
+│   ├── paths.py                 # Working memory artifact paths and session directory re-export shim
+│   ├── rollback.py              # Canonical turn rollback and working memory scrubbing
+│   └── session_store.py         # SSOT for session disk persistence, metadata queries, and title caching
 ├── tools/                       # Tool execution engine and built-in operations
 │   ├── builtin/
 │   │   ├── code_ops.py          # AST navigation, symbol lookup, and file type checking
@@ -153,7 +154,7 @@ src/web/
 ├── security.py                  # Origin header validation and Sec-Fetch-Site CSRF defense
 ├── server.py                    # Lightweight FastAPI orchestrator mounting routes and static SPA
 ├── session.py                   # WebSession lifecycle owning agent, scribe, and executor instances
-├── session_store.py             # SSOT for session disk persistence, title caching, and rollbacks
+├── session_store.py             # Web session orchestrator merging memory state, turn history, and payloads
 ├── state.py                     # ACTIVE_SESSIONS registry (SSOT for live connections)
 ├── system_telemetry.py          # Backward-compatibility shim forwarding to src.core.probes
 └── ws_handler.py                # WebSocket protocol handler, handshake, and async event drainer
@@ -170,12 +171,12 @@ Detailed architectural specs live under `docs/`:
 - [Prompt Architecture](docs/core/prompt_architecture.md): Prefix cache stability, KV cache invariance via `call_tool`, XML boundary enforcement, and affirmative prompt framing.
 - [ReAct Loop & Execution](docs/core/react_loop.md): Modular execution engine (`TurnBudget`, `ToolApprovalGate`, `response_parser`), context budgeting, loop detection, and stuck-agent recovery.
 - [Kernel & Telemetry](docs/core/kernel.md): LiteLLM transport layer, backend-specific payload normalization (Ollama, llama.cpp, Gemini), 5-tier XML tool parsing, and token metering.
-- [Memory System](docs/core/memory_system.md): 3-tier architecture: Level 0 system prompt injection (`FILE_TREE.md`, `MEMORY.md`), Level 1 SQLite FTS5 session search, and Level 2 instant memory (`USER.md`, `plan.md`). Auto-indexing and Git sync via `MemoryScribe`.
+- [Memory System](docs/core/memory_system.md): 3-tier architecture: Level 0 system prompt injection (`FILE_TREE.md`, `MEMORY.md`), Level 1 SQLite FTS5 session search, and Level 2 instant memory (`USER.md`, `plan.md`). Unified session disk persistence (`session_store.py`) and Git auto-indexing (`MemoryScribe`).
 
 ### User Interface (`docs/ui/`)
 
 - [UI Conventions](docs/ui/ui_conventions.md): Textual TUI design system, widget threading rules, dedicated UI controllers (`BootstrapController`, `CommandController`, `STTController`), collapsible `WorkGroup`, and streaming text.
-- [Web Architecture](docs/ui/web_architecture.md): FastAPI + React 19 browser interface, WebSocket event streaming, modular domain structure (`session_store`, `security`, `audio_service`), and unified rollback engine.
+- [Web Architecture](docs/ui/web_architecture.md): FastAPI + React 19 browser interface, WebSocket event streaming, modular domain structure (`session_store`, `security`, `audio_service`), and unified turn rollback engine.
 
 ### Audio Subsystem (`docs/audio/`)
 
@@ -184,8 +185,8 @@ Detailed architectural specs live under `docs/`:
 
 ### Tooling & Operations (`docs/tools/`, `docs/ops/`)
 
-- [Tool System](docs/tools/tool_system.md): `CitrineToolBox` registry, 11 baseline unlocked tools, `call_tool` meta-dispatcher, skill playbook unlocking, MCP stdio bridge, and path sandboxing.
-- [Configuration Reference](docs/ops/config.md): Complete guide to `.citrine/config.yaml`, dot-notation access, and tuning recommendations for small vs large models.
+- [Tool System](docs/tools/tool_system.md): `CitrineToolBox` registry, 11 baseline unlocked tools, `call_tool` meta-dispatcher, skill playbook resolution and unlocking, MCP stdio bridge, and path sandboxing.
+- [Configuration Reference](docs/ops/config.md): Complete guide to `.citrine/config.yaml`, dot-notation access, model and backend resolution, runtime logging separation, and model tuning recommendations.
 - [Performance Audit](docs/ops/performance_audit.md): Import boundary verification, C-level string token estimation, O(1) eviction queues, memory leak guards, and flamegraph analysis.
 
 ---
