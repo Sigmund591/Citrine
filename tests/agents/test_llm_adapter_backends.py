@@ -195,3 +195,80 @@ async def test_llm_adapter_generate_stream_captures_finish_reason():
         assert isinstance(telemetry, dict)
         assert telemetry.get("finish_reason") == "length"
         assert telemetry.get("completion_tokens") == 25
+
+
+@pytest.mark.asyncio
+async def test_generate_stream_telemetry_includes_authoritative_tps():
+    """Regression (OpenRouter tok/s): the final telemetry dict must carry a
+    `tps` computed from real usage tokens / duration, not SSE chunk counts."""
+    from unittest.mock import AsyncMock, MagicMock
+
+    llm = LLMAdapter()
+    req = LLMRequest(
+        model="openrouter/some-model",
+        messages=[{"role": "user", "content": "hello"}],
+        max_output_tokens=100,
+        context_window=2000,
+    )
+
+    # OpenRouter-style: few fat chunks, each carrying many tokens.
+    fat = "word " * 200  # ~1000 chars per delta
+    chunk1 = MagicMock()
+    chunk1.choices = [MagicMock(delta=MagicMock(content=fat, reasoning_content=None, thinking=None, reasoning=None, tool_calls=None), finish_reason=None)]
+    chunk1.usage = None
+    chunk2 = MagicMock()
+    chunk2.choices = [MagicMock(delta=MagicMock(content=fat, reasoning_content=None, thinking=None, reasoning=None, tool_calls=None), finish_reason="stop")]
+    chunk2.usage = MagicMock(completion_tokens=500)
+
+    async def fake_stream():
+        yield chunk1
+        yield chunk2
+
+    with patch("litellm.acompletion", new=AsyncMock(return_value=fake_stream())):
+        events = [item async for item in llm.generate_stream(req)]
+
+    telemetry = events[-1]
+    assert isinstance(telemetry, dict)
+    assert "tps" in telemetry, "adapter telemetry must include tps for web UI"
+    assert telemetry["completion_tokens"] == 500
+    assert telemetry["tps"] == pytest.approx(
+        telemetry["completion_tokens"] / telemetry["duration"], rel=1e-3
+    )
+
+
+@pytest.mark.asyncio
+async def test_generate_stream_falls_back_to_estimated_tokens_without_usage():
+    """Regression: providers that strip usage chunks must still report
+    non-zero completion_tokens (estimated from generated text) so tps is
+    token-based instead of collapsing to 0/chunk-based."""
+    from unittest.mock import AsyncMock, MagicMock
+
+    llm = LLMAdapter()
+    req = LLMRequest(
+        model="openrouter/some-model",
+        messages=[{"role": "user", "content": "hello"}],
+        max_output_tokens=100,
+        context_window=2000,
+    )
+
+    fat = "plain prose sentence that keeps going on and on. " * 40
+    chunk1 = MagicMock()
+    chunk1.choices = [MagicMock(delta=MagicMock(content=fat, reasoning_content=None, thinking=None, reasoning=None, tool_calls=None), finish_reason="stop")]
+    chunk1.usage = None
+
+    async def fake_stream():
+        import asyncio
+
+        yield chunk1
+        await asyncio.sleep(0.01)
+        yield chunk1
+
+    with patch("litellm.acompletion", new=AsyncMock(return_value=fake_stream())):
+        events = [item async for item in llm.generate_stream(req)]
+
+    telemetry = events[-1]
+    assert isinstance(telemetry, dict)
+    assert telemetry["completion_tokens"] > 0, (
+        "usage-less streams must estimate output tokens, not report 0"
+    )
+    assert telemetry["tps"] > 0

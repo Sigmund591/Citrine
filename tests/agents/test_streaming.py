@@ -101,3 +101,59 @@ async def test_stream_handler_handles_ollama_tool_call_syntax_error_accurately()
     assert "malformed XML" not in citrine_err
     assert "JSON" in citrine_err or "arguments" in citrine_err
 
+
+@pytest.mark.asyncio
+async def test_stream_handler_live_tps_counts_tokens_not_chunks():
+    """Regression (OpenRouter tok/s): the live gauge must estimate tokens from
+    streamed text, not count SSE deltas. OpenRouter batches many tokens per
+    delta, so chunk-counting under-reports the rate by ~2 orders of magnitude.
+
+    Old code:  tps = chunks / elapsed  ≈ 2 / 0.05 = ~40
+    New code:  tps = est_tokens / elapsed ≈ 2000 / 0.05 = ~40000
+    """
+    import asyncio
+
+    llm = MagicMock()
+    ui = MagicMock()
+
+    fat = "plain prose sentence that keeps going on and on. " * 40  # ~1000 est tokens
+
+    async def fake_stream(_req):
+        yield ("agent", fat)
+        await asyncio.sleep(0.05)
+        yield ("agent", fat)
+        await asyncio.sleep(0.05)
+        yield {"tool_calls": []}
+
+    llm.generate_stream = fake_stream
+
+    handler = StreamHandler(
+        llm=llm,
+        ui=ui,
+        citrine_model="test-model",
+        context_window=4096,
+        stream_flush_ms=0,
+        stream_telemetry_interval=1,
+    )
+
+    request = LLMRequest(
+        messages=[{"role": "user", "content": "Hi"}],
+        model="test-model",
+        max_output_tokens=100,
+        context_window=4096,
+    )
+
+    await handler.stream_response(request)
+
+    tps_values = [
+        call.kwargs.get("tps")
+        for call in ui.update_status.call_args_list
+        if call.kwargs.get("tps") is not None
+    ]
+    assert tps_values, "live tps updates must be emitted during the stream"
+    # Final update: ~2000 estimated tokens over ~0.1s elapsed.
+    # Chunk-based counting (old bug) would report 2 chunks / 0.1s = ~20.
+    assert tps_values[-1] > 1000, (
+        f"final tps {tps_values[-1]} is chunk-scale, not token-scale"
+    )
+

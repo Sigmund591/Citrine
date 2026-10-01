@@ -14,6 +14,7 @@ from src.agents.interfaces import AgentUIBridge
 from src.agents.llm_adapter import LLMAdapter
 from src.audio.tts_filter import TTSContentFilter
 from src.core.schemas import LLMRequest
+from src.utils.llm_utils import estimate_tokens
 
 
 @dataclass
@@ -90,6 +91,12 @@ class StreamHandler:
         telemetry_data: dict[str, Any] = {}
         current_kind: str | None = None
         chunks_seen = 0
+        # Token-aware live rate: SSE chunk size varies wildly per backend
+        # (Ollama ≈1 token/chunk, OpenRouter batches many tokens per delta),
+        # so counting chunks under-reports tok/s on routers. Accumulate an
+        # incremental estimate of streamed text instead.
+        streamed_tokens = 0
+        pending_token_text = ""
         start_time = time.monotonic()
         last_flush = start_time
         pending_text: str = ""
@@ -182,6 +189,7 @@ class StreamHandler:
 
                 if isinstance(chunk, tuple) and len(chunk) == 2:
                     api_kind, text = chunk
+                    pending_token_text += text
 
                     # Reconstruct tags for the raw log buffer
                     if api_kind == "thinking":
@@ -203,9 +211,12 @@ class StreamHandler:
 
                 # Live token-rate updates during the stream.
                 if chunks_seen % self.stream_telemetry_interval == 0:
+                    if pending_token_text:
+                        streamed_tokens += estimate_tokens(pending_token_text)
+                        pending_token_text = ""
                     elapsed = time.monotonic() - start_time
-                    if elapsed > 0:
-                        tps = chunks_seen / elapsed if elapsed > 0 else 0.0
+                    if elapsed > 0 and streamed_tokens > 0:
+                        tps = streamed_tokens / elapsed
                         self.ui.update_status(tps=tps)
 
                 await asyncio.sleep(0)

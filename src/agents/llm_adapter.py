@@ -11,6 +11,13 @@ import re
 import time
 
 import litellm
+from litellm.exceptions import (
+    APIConnectionError,
+    AuthenticationError,
+    BadRequestError,
+    RateLimitError,
+    Timeout,
+)
 
 from src.core import config as citrine_config
 from src.core.schemas import LLMRequest, LLMResponse  # type: ignore
@@ -95,14 +102,14 @@ class LLMAdapter:
 
     def _is_retryable_error(self, error: Exception) -> bool:
         """Determines if a transport error is transient and eligible for retry."""
-        if isinstance(error, (litellm.AuthenticationError, litellm.BadRequestError)):
+        if isinstance(error, (AuthenticationError, BadRequestError)):
             return False
         if isinstance(
             error,
             (
-                litellm.RateLimitError,
-                litellm.APIConnectionError,
-                litellm.Timeout,
+                RateLimitError,
+                APIConnectionError,
+                Timeout,
                 TimeoutError,
                 ConnectionError,
             ),
@@ -116,8 +123,12 @@ class LLMAdapter:
     def _extract_retry_delay(self, error: Exception, attempt: int) -> float:
         """Extract retry delay in seconds from error headers/body or calculate exponential backoff."""
         headers = getattr(error, "headers", None)
-        if not headers and hasattr(error, "response") and error.response is not None:
-            headers = getattr(error.response, "headers", None)
+        if not headers:
+            # litellm errors carry the HTTP response on transport failures;
+            # plain Exceptions don't, so probe via getattr instead of attribute access.
+            resp = getattr(error, "response", None)
+            if resp is not None:
+                headers = getattr(resp, "headers", None)
 
         retry_val = None
         if headers and hasattr(headers, "items"):
@@ -400,6 +411,9 @@ class LLMAdapter:
         try:
             start_time = None
             completion_tokens = 0
+            # All generated text (content + reasoning + tool args), used to
+            # estimate output tokens when the backend never reports usage.
+            generated_text_parts: list[str] = []
             tool_calls_buffer = {}
             last_finish_reason = None
 
@@ -459,15 +473,18 @@ class LLMAdapter:
                                     tool_calls_buffer[idx]["function"]["arguments"] += (
                                         func.arguments
                                     )
+                                    generated_text_parts.append(func.arguments)
 
                 thinking_chunk = getattr(delta, "reasoning_content", None) or getattr(
                     delta, "thinking", None
                 ) or getattr(delta, "reasoning", None)
                 if thinking_chunk:
+                    generated_text_parts.append(thinking_chunk)
                     yield ("thinking", thinking_chunk)
 
                 content_chunk = getattr(delta, "content", None)
                 if content_chunk:
+                    generated_text_parts.append(content_chunk)
                     yield ("agent", content_chunk)
 
             end_time = time.perf_counter()
@@ -476,6 +493,14 @@ class LLMAdapter:
             final_tool_calls = (
                 list(tool_calls_buffer.values()) if tool_calls_buffer else None
             )
+
+            # Some OpenAI-compatible routers (OpenRouter upstreams, vLLM
+            # configs) never send a usage chunk. Fall back to estimating the
+            # generated text so tps reflects tokens/sec, not SSE chunks/sec.
+            if not completion_tokens and duration > 0:
+                completion_tokens = estimate_tokens("".join(generated_text_parts))
+
+            stream_tps = completion_tokens / duration if duration > 0 else 0.0
 
             if last_finish_reason == "length":
                 logger.warning(
@@ -494,6 +519,7 @@ class LLMAdapter:
                 "duration": duration,
                 "prompt_tokens": current_tokens,
                 "completion_tokens": completion_tokens,
+                "tps": stream_tps,
                 "context_limit": limit,
                 "tool_calls": final_tool_calls,
                 "finish_reason": last_finish_reason,
