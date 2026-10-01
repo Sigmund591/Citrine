@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "citrine"
-version = "0.5.0"
+version = "0.6.0"
 description = "Unified Agentic System for local LLMs"
 requires-python = ">=3.11"
 
@@ -13,18 +13,18 @@ dependencies = [
     "litellm>=1.83.7",           # Universal API translation layer (Pinned for Gemma 4 bug)
     "pyyaml>=6.0,<7",            # config.yaml parsing
     "python-dotenv>=1.0.0",
-    "rich>=13.0.0",              # Rich terminal rendering (used by Textual)
-    "textual>=0.50.0",           # Async TUI framework — replaces prompt_toolkit
+    "rich>=13.0.0",              # Rich terminal rendering and CLI formatting
     "trafilatura>=1.9.0",        # Advanced HTML to Text parsing
     "tiktoken>=0.7.0",           # Tokenizer
     "aiosqlite>=0.20.0",         # Async SQLite (used in memory/database.py)
     "ollama>=0.5.0",             # Optional Ollama integration
     "ddgs>=9.14.0",              # Web search
     "mcp>=1.28.1",
-    "fastapi>=0.100.0",          # Required at runtime by litellm's MCP response handler
-    "uvicorn>=0.30.0",            # ASGI server for web UI
-    "websockets>=12.0",           # WebSocket support for uvicorn
     "orjson>=3.11.9",
+]
+
+[project.optional-dependencies]
+intelligence = [
     "tree-sitter>=0.24",           # Multi-language parsing for code intelligence
     "tree-sitter-javascript>=0.23",
     "tree-sitter-typescript>=0.23",
@@ -33,8 +33,14 @@ dependencies = [
     "tree-sitter-c>=0.23",
     "tree-sitter-cpp>=0.23",
 ]
-
-[project.optional-dependencies]
+web = [
+    "fastapi>=0.100.0",
+    "uvicorn>=0.30.0",            # ASGI server for web UI
+    "websockets>=12.0",           # WebSocket support for uvicorn
+]
+tui = [
+    "textual>=0.50.0",           # Async TUI framework
+]
 voice = [
     "kokoro>=0.3.4",             # Local TTS engine (Kokoro)
     "sounddevice>=0.4.7",        # Audio playback for TTS
@@ -43,6 +49,9 @@ voice = [
     "RealtimeSTT>=1.0.0",        # Local STT engine (Whisper)
     "silero-vad>=6.0.0",         # Required by RealtimeSTT VAD
     "PyAudio>=0.2.14",           # Required for RealtimeSTT audio capture
+]
+all = [
+    "citrine[intelligence,web,tui,voice]",
 ]
 dev = [
     "pytest>=8.0,<9",

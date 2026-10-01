@@ -131,7 +131,7 @@ async def lifespan(app: FastAPI):
             raise
 
 
-app = FastAPI(title="Citrine Web UI", version="0.5.0", lifespan=lifespan)
+app = FastAPI(title="Citrine Web UI", version="0.6.0", lifespan=lifespan)
 
 
 # ── Middleware & Routers ──────────────────────────────────────────────────

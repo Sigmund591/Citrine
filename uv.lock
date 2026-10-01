@@ -537,12 +537,11 @@ wheels = [
 
 [[package]]
 name = "citrine"
-version = "0.5.0"
+version = "0.6.0"
 source = { editable = "." }
 dependencies = [
     { name = "aiosqlite" },
     { name = "ddgs" },
-    { name = "fastapi" },
     { name = "litellm" },
     { name = "mcp" },
     { name = "ollama" },
@@ -551,9 +550,21 @@ dependencies = [
     { name = "python-dotenv" },
     { name = "pyyaml" },
     { name = "rich" },
-    { name = "textual" },
     { name = "tiktoken" },
     { name = "trafilatura" },
+]
+
+[package.optional-dependencies]
+all = [
+    { name = "fastapi" },
+    { name = "kokoro" },
+    { name = "pyaudio" },
+    { name = "realtimestt" },
+    { name = "silero-vad" },
+    { name = "sounddevice" },
+    { name = "soundfile" },
+    { name = "textual" },
+    { name = "torch" },
     { name = "tree-sitter" },
     { name = "tree-sitter-c" },
     { name = "tree-sitter-cpp" },
@@ -564,8 +575,6 @@ dependencies = [
     { name = "uvicorn" },
     { name = "websockets" },
 ]
-
-[package.optional-dependencies]
 dev = [
     { name = "import-linter" },
     { name = "pytest" },
@@ -573,6 +582,18 @@ dev = [
     { name = "requests" },
     { name = "ruff" },
     { name = "textual-dev" },
+]
+intelligence = [
+    { name = "tree-sitter" },
+    { name = "tree-sitter-c" },
+    { name = "tree-sitter-cpp" },
+    { name = "tree-sitter-go" },
+    { name = "tree-sitter-javascript" },
+    { name = "tree-sitter-rust" },
+    { name = "tree-sitter-typescript" },
+]
+tui = [
+    { name = "textual" },
 ]
 voice = [
     { name = "kokoro" },
@@ -583,12 +604,18 @@ voice = [
     { name = "soundfile" },
     { name = "torch" },
 ]
+web = [
+    { name = "fastapi" },
+    { name = "uvicorn" },
+    { name = "websockets" },
+]
 
 [package.metadata]
 requires-dist = [
     { name = "aiosqlite", specifier = ">=0.20.0" },
+    { name = "citrine", extras = ["intelligence", "web", "tui", "voice"], marker = "extra == 'all'" },
     { name = "ddgs", specifier = ">=9.14.0" },
-    { name = "fastapi", specifier = ">=0.100.0" },
+    { name = "fastapi", marker = "extra == 'web'", specifier = ">=0.100.0" },
     { name = "import-linter", marker = "extra == 'dev'", specifier = ">=2.0,<3" },
     { name = "kokoro", marker = "extra == 'voice'", specifier = ">=0.3.4" },
     { name = "litellm", specifier = ">=1.83.7" },
@@ -608,22 +635,22 @@ requires-dist = [
     { name = "silero-vad", marker = "extra == 'voice'", specifier = ">=6.0.0" },
     { name = "sounddevice", marker = "extra == 'voice'", specifier = ">=0.4.7" },
     { name = "soundfile", marker = "extra == 'voice'", specifier = ">=0.12.1" },
-    { name = "textual", specifier = ">=0.50.0" },
+    { name = "textual", marker = "extra == 'tui'", specifier = ">=0.50.0" },
     { name = "textual-dev", marker = "extra == 'dev'", specifier = ">=1.0.0" },
     { name = "tiktoken", specifier = ">=0.7.0" },
     { name = "torch", marker = "extra == 'voice'", specifier = ">=2.0.0" },
     { name = "trafilatura", specifier = ">=1.9.0" },
-    { name = "tree-sitter", specifier = ">=0.24" },
-    { name = "tree-sitter-c", specifier = ">=0.23" },
-    { name = "tree-sitter-cpp", specifier = ">=0.23" },
-    { name = "tree-sitter-go", specifier = ">=0.23" },
-    { name = "tree-sitter-javascript", specifier = ">=0.23" },
-    { name = "tree-sitter-rust", specifier = ">=0.23" },
-    { name = "tree-sitter-typescript", specifier = ">=0.23" },
-    { name = "uvicorn", specifier = ">=0.30.0" },
-    { name = "websockets", specifier = ">=12.0" },
+    { name = "tree-sitter", marker = "extra == 'intelligence'", specifier = ">=0.24" },
+    { name = "tree-sitter-c", marker = "extra == 'intelligence'", specifier = ">=0.23" },
+    { name = "tree-sitter-cpp", marker = "extra == 'intelligence'", specifier = ">=0.23" },
+    { name = "tree-sitter-go", marker = "extra == 'intelligence'", specifier = ">=0.23" },
+    { name = "tree-sitter-javascript", marker = "extra == 'intelligence'", specifier = ">=0.23" },
+    { name = "tree-sitter-rust", marker = "extra == 'intelligence'", specifier = ">=0.23" },
+    { name = "tree-sitter-typescript", marker = "extra == 'intelligence'", specifier = ">=0.23" },
+    { name = "uvicorn", marker = "extra == 'web'", specifier = ">=0.30.0" },
+    { name = "websockets", marker = "extra == 'web'", specifier = ">=12.0" },
 ]
-provides-extras = ["voice", "dev"]
+provides-extras = ["intelligence", "web", "tui", "voice", "all", "dev"]
 
 [[package]]
 name = "click"
