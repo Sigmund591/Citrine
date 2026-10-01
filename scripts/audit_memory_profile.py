@@ -20,8 +20,8 @@ What the output means:
 You can change the CODE variable below to profile any function you like.
 """
 
-import tracemalloc
 import sys
+import tracemalloc
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent

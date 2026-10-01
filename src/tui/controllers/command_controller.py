@@ -174,10 +174,10 @@ class CommandController:
         )
 
         if entry and entry.get("path"):
-            skill_file = workspace_root / ".citrine" / "skills" / entry["path"]
-            if not skill_file.exists():
-                skill_file = CITRINE_INSTALL_DIR / "skills" / entry["path"]
-            if skill_file.exists():
+            skill_file = workspace_manifest.resolve_skill_file(
+                entry, workspace_root, CITRINE_INSTALL_DIR
+            )
+            if skill_file and skill_file.exists():
                 content = skill_file.read_text(encoding="utf-8")
                 tools_list = workspace_manifest.parse_skill_allowed_tools(content)
                 if tools_list:

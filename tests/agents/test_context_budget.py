@@ -10,6 +10,8 @@
 #   - load_skill tool gets a different stub
 #   - Token monotonicity
 
+from typing import Any
+
 from src.agents.history import estimate_tokens, manage_context_budget
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -563,7 +565,7 @@ def test_phase2_eviction_never_leaves_adjacent_same_role_messages():
 def test_phase2_pairs_plain_messages_but_leaves_tool_call_pairing_intact():
     """Verify the plain-message pairing added for role-alternation safety does
     not interfere with the existing atomic tool_calls/tool eviction pairing."""
-    messages = [
+    messages: list[dict[str, Any]] = [
         {"role": "system", "content": "You are Citrine."},
         {"role": "user", "content": "first message anchor"},
         {"role": "assistant", "content": "plain reply, no tool_calls"},

@@ -7,17 +7,17 @@ import asyncio
 import json
 import sys
 import tempfile
-from pathlib import Path
 from datetime import datetime
+from pathlib import Path
 
 # Add the project root to the python path so we can import src
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src.kernel.kernel_adapter import KernelAdapter
 from src.agents.agent_loop import ReActAgent
 from src.agents.session_log import SessionLog
-from src.tools.tool_executor import registry, discover_builtin_tools
+from src.kernel.kernel_adapter import KernelAdapter
 from src.kernel.prompt_builder import PromptBuilder
+from src.tools.tool_executor import discover_builtin_tools, registry
 
 # Load tools into registry
 discover_builtin_tools()
@@ -75,6 +75,20 @@ class MockUI:
 
     # ── Directory tree ───────────────────────────────────────────────────
     def print_directory_tree(self, path: str, content: str) -> None: pass
+
+    # ── Approval gate (Human-in-the-Loop) ────────────────────────────────
+    def request_tool_approval(
+        self,
+        tool_call_id: str,
+        tool_name: str,
+        target: str,
+        arguments: dict,
+        diff: str | None = None,
+    ) -> None:
+        pass
+
+    async def wait_for_approval(self, tool_call_id: str) -> str:
+        return "approve"
 
     # ── Streaming panels ─────────────────────────────────────────────────
     def stream_begin(self, title: str, kind: str = "agent", style: str = "accent") -> None: pass
@@ -151,7 +165,7 @@ async def run_task(task_obj: dict, model_name: str | None = None) -> dict:
     task_id = task_obj["id"]
     task_prompt = task_obj["task"]
     rubric = task_obj.get("rubric", {})
-    rubric_text = task_obj.get("rubric_text", "")
+    _rubric_text = task_obj.get("rubric_text", "")
     expected_artifacts = task_obj.get("expected_artifacts", [])
     seed_files = task_obj.get("seed_files", {})
     seed_file_tree = task_obj.get("seed_file_tree")

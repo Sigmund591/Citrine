@@ -7,6 +7,7 @@ sys.path.append(str(Path(__file__).parent.parent))
 
 from src.agents.session_log import SessionLog
 
+
 def test_auto_framing():
     # Create a message that generates > 4000 tokens. (e.g. 4000 * 4 = 16000 chars)
     large_content = "This is a massive block of text. " * 600

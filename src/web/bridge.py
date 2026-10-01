@@ -7,7 +7,6 @@
 import asyncio
 import logging
 from copy import deepcopy
-from typing import List, Optional
 
 from src.web.reconstruction import PresentationSnapshot, reconstruct_turns_from_events
 
@@ -112,7 +111,7 @@ class WebUIBridge:
 
     # ── Status updates ───────────────────────────────────────────────────
 
-    def update_status(self, state: Optional[str] = None, tps: Optional[float] = None, ctx_pct: Optional[float] = None) -> None:
+    def update_status(self, state: str | None = None, tps: float | None = None, ctx_pct: float | None = None) -> None:
         event: dict = {"type": "status"}
         if state is not None:
             event["state"] = state
@@ -134,7 +133,7 @@ class WebUIBridge:
     def prepare_turn(self, turn_number: int = 0) -> None:
         self._put({"type": "turn_start", "turn_number": turn_number})
 
-    def present_turn_response(self, content: str, title: str = "Agent", next_steps: Optional[List[str]] = None) -> None:
+    def present_turn_response(self, content: str, title: str = "Agent", next_steps: list[str] | None = None) -> None:
         self._put({
             "type": "turn_response",
             "content": content,

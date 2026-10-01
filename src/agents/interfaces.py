@@ -3,7 +3,8 @@
 # Purpose: The UI boundary protocol for the ReAct agent.
 #
 
-from typing import Protocol, Optional, List
+from typing import Protocol
+
 
 class AgentUIBridge(Protocol):
     """
@@ -28,7 +29,7 @@ class AgentUIBridge(Protocol):
         ...
 
     # ── Status updates ───────────────────────────────────────────────────
-    def update_status(self, state: Optional[str] = None, tps: Optional[float] = None) -> None:
+    def update_status(self, state: str | None = None, tps: float | None = None) -> None:
         ...
 
     def set_turn(self, turn_id: str, skill: str) -> None:
@@ -46,7 +47,7 @@ class AgentUIBridge(Protocol):
         """
         ...
 
-    def present_turn_response(self, content: str, title: str = "Agent", next_steps: Optional[List[str]] = None) -> None:
+    def present_turn_response(self, content: str, title: str = "Agent", next_steps: list[str] | None = None) -> None:
         """Signal the end of a turn with a final response to display.
 
         The bridge handles all presentation concerns: closing intermediate
@@ -107,7 +108,7 @@ class AgentUIBridge(Protocol):
         tool_name: str,
         target: str,
         arguments: dict,
-        diff: Optional[str] = None,
+        diff: str | None = None,
     ) -> None:
         """Emit an approval request for a gated tool. No-op by default."""
         ...

@@ -1,7 +1,9 @@
 # Citrine v0.5.0
 # tests/test_tools_schema.py
 import json
-from src.tools.tool_executor import registry, discover_builtin_tools, toolbox
+
+from src.tools.tool_executor import discover_builtin_tools, registry, toolbox
+
 
 def test_litellm_tools_schema():
     # Load all builtin tools
@@ -56,6 +58,7 @@ def test_tool_friction_points():
 
 
 import pytest
+
 
 @pytest.mark.asyncio
 async def test_registry_dispatch_dict_and_string_arguments():

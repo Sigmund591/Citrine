@@ -1,13 +1,12 @@
 # Citrine v0.5.0
 # tests/kernel/test_kernel_adapter_retries.py
-import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
 import litellm
+import pytest
 
-from src.kernel.kernel_adapter import KernelAdapter
 from src.core.schemas import KernelRequest
+from src.kernel.kernel_adapter import KernelAdapter
 
 
 @pytest.fixture

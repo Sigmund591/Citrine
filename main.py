@@ -6,6 +6,8 @@
 # Slash commands: handled by CommandController.
 # UI rendering & gestures: this file and src/tui/mixins/.
 
+from __future__ import annotations
+
 import logging
 import os
 import time
@@ -100,11 +102,11 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
 
         # State variables to be lazy-loaded
         self.session_id: str | None = None
-        self.scribe: "MemoryScribe | None" = None
-        self.agent: "ReActAgent | None" = None
-        self.workspace_mgr: "WorkspaceManager | None" = None
-        self.kernel: "KernelAdapter | None" = None
-        self.tool_registry: "ToolRegistry | None" = None
+        self.scribe: MemoryScribe | None = None
+        self.agent: ReActAgent | None = None
+        self.workspace_mgr: WorkspaceManager | None = None
+        self.kernel: KernelAdapter | None = None
+        self.tool_registry: ToolRegistry | None = None
         self.tool_executor: Any = None
         self.prompt_builder: Any = None
         self._last_activity_time: float = 0.0
@@ -124,7 +126,7 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
         self._banner_widget: Any = None
         self._active_work_group: Any = None
         self._pending_next_steps: list[str] = []
-        self._bootstrap: "BootstrapController | None" = None
+        self._bootstrap: BootstrapController | None = None
         self._active_mode: str = "agent"
         self._agent_busy: bool = False
         self._last_scroll_time: float = 0.0

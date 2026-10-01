@@ -1,11 +1,11 @@
 # Citrine v0.5.0
 # tests/core/test_tts_parser.py
 import builtins
-from unittest.mock import patch, mock_open
+from unittest.mock import mock_open, patch
 
 from src.audio.tts_parser import (
-    sanitize_text,
     get_pronunciations,
+    sanitize_text,
 )
 
 

@@ -75,20 +75,13 @@ class SessionController:
             agent.scribe = self.app.scribe
 
         # 3. Load latest turn's chat_history.json
-        history_loaded = False
-        if self.app.scribe.turns_dir.exists():
-            turns = sorted(list(self.app.scribe.turns_dir.glob("turn_*")))
-            if turns:
-                latest_turn = turns[-1]
-                history_file = latest_turn / "chat_history.json"
-                if history_file.exists():
-                    try:
-                        from src.agents.session_log import SessionLog
+        from src.memory.session_store import load_session_log
 
-                        self.app.session_log = SessionLog.from_disk(history_file)
-                        history_loaded = True
-                    except Exception as e:
-                        logger.error(f"Failed to load chat_history.json: {e}")
+        session_log = load_session_log(workspace_root, session_id)
+        history_loaded = False
+        if session_log is not None:
+            self.app.session_log = session_log
+            history_loaded = True
 
         # 4. Re-mount UI visually
         if history_loaded and self.app.session_log.events:

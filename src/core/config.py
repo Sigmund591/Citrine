@@ -3,16 +3,17 @@
 # Purpose: Singleton config loader for .citrine/config.yaml. Decoupled from KernelAdapter.
 #          Auto-generates config.yaml from config.default.yaml on first run.
 
-import shutil
 import logging
-import yaml
+import shutil
 from typing import Any
 
-from src.core.paths import INSTALL_DIR
+import yaml
+
+from src.core.paths import INSTALL_DIR, get_citrine_dir
 
 logger = logging.getLogger(__name__)
 
-_CITRINE_DIR = INSTALL_DIR / ".citrine"
+_CITRINE_DIR = get_citrine_dir(INSTALL_DIR)
 _CONFIG_PATH = _CITRINE_DIR / "config.yaml"
 _DEFAULT_CONFIG_PATH = _CITRINE_DIR / "config.default.yaml"
 _cache: dict | None = None
@@ -79,3 +80,49 @@ def reload() -> dict:
     global _cache
     _cache = None
     return _load()
+
+
+DEFAULT_MODEL = "qwen3.5_9b_citrine:latest"
+
+
+def get_active_model(override_cfg: dict | None = None) -> str:
+    """Canonical active model resolution across all subsystems.
+
+    Checks:
+      1. override_cfg dict if provided (e.g. kernel.config)
+      2. config.get("kernel.citrine_model")
+      3. config.get("citrine_model")
+      4. DEFAULT_MODEL
+    """
+    if override_cfg:
+        val = override_cfg.get("citrine_model") or override_cfg.get("kernel.citrine_model")
+        if val:
+            return str(val)
+    return str(get("kernel.citrine_model") or get("citrine_model") or DEFAULT_MODEL)
+
+
+def resolve_backend_for_model(model_name: str, override_cfg: dict | None = None) -> str:
+    """Deduce backend provider ('ollama', 'openai', 'anthropic', etc.) from model name or config."""
+    if not model_name:
+        return str(get("kernel.active_backend") or get("kernel.backend") or "ollama")
+
+    cfg = override_cfg or raw()
+    backends_cfg = cfg.get("kernel", {}).get("backends") if "kernel" in cfg else cfg.get("backends")
+    if not backends_cfg and isinstance(raw().get("kernel"), dict):
+        backends_cfg = raw().get("kernel", {}).get("backends")
+    if not backends_cfg:
+        backends_cfg = raw().get("backends", {})
+
+    if isinstance(backends_cfg, dict):
+        for b_name, b_info in backends_cfg.items():
+            if isinstance(b_info, dict) and model_name in b_info.get("models", []):
+                return str(b_name)
+
+    name = model_name.lower()
+    if name.startswith("gpt-") or name.startswith("o1") or name.startswith("o3"):
+        return "openai"
+    elif name.startswith("claude"):
+        return "anthropic"
+    elif name.startswith("gemini"):
+        return "google"
+    return "ollama"

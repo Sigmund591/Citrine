@@ -21,13 +21,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from src.agents.session_log import SessionLog
 from src.core.workspace import WorkspaceManager
 from src.kernel.prompt_builder import PromptBuilder
 from src.memory.memory_scribe import MemoryScribe
-from src.tools.tool_executor import registry, discover_builtin_tools
 from src.tools.code_intelligence import ASTManager
+from src.tools.tool_executor import discover_builtin_tools, registry
 from src.utils.llm_utils import estimate_tokens
-from src.agents.session_log import SessionLog
 
 
 async def run_workload():

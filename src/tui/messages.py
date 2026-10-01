@@ -29,7 +29,6 @@ class StreamChunk(Message):
 
 class StreamFinalize(Message):
     """Close the active streaming panel."""
-    pass
 
 class MountTerminal(Message):
     """Create a tool execution terminal widget."""
@@ -85,7 +84,6 @@ class PrepareTurn(Message):
 
 class ReenableInput(Message):
     """Re-enable the prompt bar after turn completion."""
-    pass
 
 class EndWorkGroup(Message):
     """Emergency work group close."""

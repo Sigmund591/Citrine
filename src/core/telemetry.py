@@ -3,8 +3,8 @@
 # Purpose: Records structured session events to JSONL telemetry sidecar files.
 # Primary: TelemetryEmitter - Appends stage events without crashing the active session.
 
-import json
 import datetime
+import json
 import logging
 from pathlib import Path
 
@@ -46,7 +46,7 @@ class TelemetryEmitter:
         record: dict = {
             "event": event,
             "turn_id": self.turn_id,
-            "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            "timestamp": datetime.datetime.now(datetime.UTC).isoformat(),
         }
         if data:
             record["data"] = data

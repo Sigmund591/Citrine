@@ -1,10 +1,13 @@
 # Citrine v0.5.0
 # tests/kernel/test_kernel_adapter_adversarial.py
-import pytest
 import asyncio
-from unittest.mock import AsyncMock, patch, MagicMock
-from src.kernel.kernel_adapter import KernelAdapter
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+
 from src.core.schemas import KernelRequest
+from src.kernel.kernel_adapter import KernelAdapter
+
 
 @pytest.fixture
 def kernel_adapter():

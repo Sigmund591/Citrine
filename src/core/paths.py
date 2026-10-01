@@ -23,6 +23,25 @@ INSTALL_DIR: Path = Path(__file__).resolve().parents[2]
 # The single canonical name for the hidden Citrine data directory.
 CITRINE_SUBDIR: str = ".citrine"
 
+# Standard workspace directory ignore sets and protected paths
+IGNORED_PARTS: frozenset[str] = frozenset({
+    ".venv",
+    "venv",
+    "__pycache__",
+    ".git",
+    "node_modules",
+    "dist",
+    "build",
+    ".citrine",
+})
+
+PROTECTED_READ_ONLY_DIRS: frozenset[str] = frozenset({
+    ".git",
+    ".venv",
+    "venv",
+    ".github",
+})
+
 
 def get_workspace_root() -> Path:
     """Return the configured workspace root, defaulting to cwd or CITRINE_WORKSPACE_ROOT."""

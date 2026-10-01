@@ -6,7 +6,7 @@
 import re
 from collections import deque
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any
 
 import orjson
 
@@ -53,7 +53,7 @@ class StagnationDetector:
         normalized_result = re.sub(r"\d+", "", result)[:500]
         self._current_sigs.append(f"{sig}|{normalized_result}")
 
-    def check_iteration(self) -> Optional[str]:
+    def check_iteration(self) -> str | None:
         """After all calls in an iteration, return a warning message or None."""
         current_sigs, self._current_sigs = self._current_sigs, []
 

@@ -5,9 +5,10 @@
 from __future__ import annotations
 
 import contextvars
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Generator
+from typing import Any
 
 from src.core.paths import get_session_dir as _core_get_session_dir
 from src.tools.code_intelligence import ASTManager

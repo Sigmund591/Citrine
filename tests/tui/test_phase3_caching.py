@@ -84,6 +84,7 @@ def test_session_title_caching():
         # Mock sessions directory
         sessions_dir_mock = MagicMock()
         sessions_dir_mock.exists.return_value = True
+        sessions_dir_mock.resolve.return_value = sessions_dir_mock
         
         # Create session directory mocks
         s1 = MagicMock()

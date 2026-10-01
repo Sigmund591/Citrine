@@ -3,16 +3,18 @@
 # evals/check_prompt_consistency.py
 # Purpose: Assembles the L0 system prompt and uses a strong model to detect contradictions.
 
+import asyncio
 import os
 import sys
-import asyncio
 from pathlib import Path
 
 # Add project root to python path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from src.kernel.prompt_builder import PromptBuilder
 import litellm
+
+from src.kernel.prompt_builder import PromptBuilder
+
 
 async def check_consistency(model_name: str):
     print("[*] Assembling L0 prompt...")

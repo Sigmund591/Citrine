@@ -21,8 +21,8 @@ You can change the CODE variable below to profile any function you like.
 """
 
 import cProfile
-import pstats
 import io
+import pstats
 import sys
 from pathlib import Path
 

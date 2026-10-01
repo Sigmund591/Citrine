@@ -143,6 +143,38 @@ def parse_skill_allowed_tools(content: str) -> list[str]:
     return re.findall(r"[\w_-]+", str(raw))
 
 
+def resolve_skill_file(
+    entry: dict[str, Any] | str, workspace_root: Path, install_dir: Path
+) -> Path | None:
+    """Canonical skill file resolver across search_ops, command_controller, probes, etc.
+
+    Checks candidates in order:
+      1. Absolute path if given
+      2. workspace_root / ".citrine" / "skills" / rel_path
+      3. workspace_root / rel_path
+      4. install_dir / "skills" / rel_path
+      5. install_dir / rel_path
+    """
+    rel_path = entry.get("path") if isinstance(entry, dict) else str(entry)
+    if not rel_path:
+        return None
+
+    p = Path(rel_path)
+    if p.is_absolute() and p.exists():
+        return p
+
+    candidates = [
+        workspace_root / ".citrine" / "skills" / rel_path,
+        workspace_root / rel_path,
+        install_dir / "skills" / rel_path,
+        install_dir / rel_path,
+    ]
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate.resolve()
+    return None
+
+
 def load(workspace_root: Path) -> WorkspaceManifest:
     """Load the workspace manifest directly from disk.
 

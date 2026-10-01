@@ -9,9 +9,9 @@ import os
 import threading
 from contextlib import asynccontextmanager
 
-from dotenv import load_dotenv
+from src.core.boot import setup_environment
 
-load_dotenv()
+setup_environment(runtime="web")
 
 import uvicorn
 from fastapi import FastAPI, Request, WebSocket
@@ -105,7 +105,7 @@ async def lifespan(app: FastAPI):
         async def bounded_cleanup():
             try:
                 await asyncio.wait_for(cleanup(), timeout=SHUTDOWN_TIMEOUT_S)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 logging.getLogger(__name__).error(
                     "Web shutdown exceeded %.1fs; forcing exit to release native threads",
                     SHUTDOWN_TIMEOUT_S,

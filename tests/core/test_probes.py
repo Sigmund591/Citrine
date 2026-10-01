@@ -100,3 +100,13 @@ def test_web_system_telemetry_shim():
     assert shim.get_system_info is get_system_info
     assert shim.get_pulled_models is get_pulled_models
     assert shim.load_murmurs is load_murmurs
+
+
+def test_get_active_model_and_resolve_backend():
+    from src.core import config as citrine_config
+
+    assert citrine_config.get_active_model({"citrine_model": "gpt-4o"}) == "gpt-4o"
+    assert citrine_config.resolve_backend_for_model("gpt-4o") == "openai"
+    assert citrine_config.resolve_backend_for_model("claude-3-5-sonnet") == "anthropic"
+    assert citrine_config.resolve_backend_for_model("gemini-2.0-flash") == "google"
+    assert citrine_config.resolve_backend_for_model("qwen3.5_9b_citrine:latest") == "ollama"

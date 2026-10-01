@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any
 
 from src.kernel.tool_parser import unwrap_tool_call
 
@@ -103,7 +103,7 @@ def resolve_target(args: Any, tool_name: str = "") -> str:
     return ""
 
 
-def detect_skill_name(tool_name: str, target_clean: str) -> Optional[str]:
+def detect_skill_name(tool_name: str, target_clean: str) -> str | None:
     """Return the skill name a tool call unlocked, or None if it didn't.
 
     Tools return plain strings (see docs/TOOL_SYSTEM.md), so this infers

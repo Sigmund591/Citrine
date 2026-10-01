@@ -5,8 +5,6 @@
 #          v3: Better hover affordances, new-session indicator, optimized refresh.
 #
 
-import re
-from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 
@@ -16,32 +14,14 @@ from textual.containers import Vertical, VerticalScroll
 from textual.message import Message
 from textual.widgets import Static
 
-from src.core.paths import get_sessions_dir
+from src.memory.session_store import (
+    _SESSION_TITLE_CACHE,
+    list_disk_sessions,
+    relative_time,
+)
 from src.tui import theme
 
-
-def _relative_time(session_name: str) -> str:
-    """Convert a session ID (YYYYMMDD_HHMMSS) to a relative time string."""
-    try:
-        dt = datetime.strptime(session_name, "%Y%m%d_%H%M%S")
-        now = datetime.now()
-        delta = now - dt
-
-        if delta.days > 30:
-            months = delta.days // 30
-            return f"{months}mo ago"
-        elif delta.days > 0:
-            return f"{delta.days}d ago"
-        elif delta.seconds > 3600:
-            hours = delta.seconds // 3600
-            return f"{hours}h ago"
-        elif delta.seconds > 60:
-            minutes = delta.seconds // 60
-            return f"{minutes}m ago"
-        else:
-            return "just now"
-    except ValueError:
-        return session_name
+_relative_time = relative_time
 
 
 class SessionItem(Static):
@@ -75,7 +55,7 @@ class SessionPanel(Vertical):
     def __init__(self, workspace_root: Path, **kwargs):
         super().__init__(**kwargs)
         self.workspace_root = workspace_root
-        self._title_cache: dict[str, str] = {}
+        self._title_cache: dict[str, str] = _SESSION_TITLE_CACHE
         self._last_session_ids: list[str] = []
 
     def _focus_session(self, direction: int) -> None:
@@ -107,28 +87,8 @@ class SessionPanel(Vertical):
 
     def load_sessions(self) -> None:
         session_list = self.query_one("#session-list", VerticalScroll)
-
-        sessions_dir = get_sessions_dir(self.workspace_root)
-        if not sessions_dir.exists():
-            # Only remount if the content has changed
-            if self._last_session_ids != []:
-                session_list.remove_children()
-                session_list.mount(
-                    Static(
-                        f"[{theme.TEXT_DIM}]  No sessions yet[/{theme.TEXT_DIM}]",
-                        classes="session-item",
-                    )
-                )
-                self._last_session_ids = []
-            return
-
-        sessions = sorted(
-            [d for d in sessions_dir.iterdir() if d.is_dir()],
-            key=lambda x: x.name,
-            reverse=True,
-        )
-
-        current_ids = [s.name for s in sessions]
+        disk_sessions = list_disk_sessions(self.workspace_root)
+        current_ids = [s["id"] for s in disk_sessions]
 
         # Determine the active session ID from the app
         active_id = None
@@ -150,12 +110,12 @@ class SessionPanel(Vertical):
             title_widget = self.query_one(".session-panel-title", Static)
             title_widget.update(
                 f"[bold {theme.TEXT_DIM}]SESSIONS[/bold {theme.TEXT_DIM}] "
-                f"[{theme.TEXT_DIM}]({len(sessions)})[/{theme.TEXT_DIM}]"
+                f"[{theme.TEXT_DIM}]({len(disk_sessions)})[/{theme.TEXT_DIM}]"
             )
         except Exception:
             pass
 
-        if not sessions:
+        if not disk_sessions:
             session_list.mount(
                 Static(
                     f"[{theme.TEXT_DIM}]  No sessions yet[/{theme.TEXT_DIM}]",
@@ -164,38 +124,13 @@ class SessionPanel(Vertical):
             )
             return
 
-        for s in sessions:
-            rel_time = _relative_time(s.name)
-            is_active = s.name == active_id
-
-            if s.name in self._title_cache:
-                title = self._title_cache[s.name]
-            else:
-                title = s.name
-                turns_dir = s / "turns"
-                has_first_turn = False
-                if turns_dir.exists():
-                    turns = sorted(list(turns_dir.glob("turn_*")))
-                    if turns:
-                        first_turn = turns[0] / "turn.md"
-                        if first_turn.exists():
-                            has_first_turn = True
-                            try:
-                                content = first_turn.read_text(encoding="utf-8")
-                                goal_match = re.search(
-                                    r"\*\*User Goal:\*\*\s*(.*)", content
-                                )
-                                if goal_match:
-                                    goal = goal_match.group(1).strip()
-                                    if goal and goal != "Chat":
-                                        # Truncate for the sidebar
-                                        title = goal[:36] + (
-                                            "…" if len(goal) > 36 else ""
-                                        )
-                            except Exception:
-                                pass
-                if has_first_turn:
-                    self._title_cache[s.name] = title
+        for s in disk_sessions:
+            s_id = s["id"]
+            rel_time = s["relative_time"]
+            title = s["title"]
+            if len(title) > 36:
+                title = title[:36] + "…"
+            is_active = s_id == active_id
 
             # Build the display text
             active_marker = f"[{theme.PRIMARY}]▸ [/{theme.PRIMARY}]" if is_active else "  "
@@ -206,7 +141,7 @@ class SessionPanel(Vertical):
                     f"{active_marker}[b]{title}[/b]\n"
                     f"  [{time_color}]{rel_time}[/{time_color}]"
                 ),
-                session_id=s.name,
+                session_id=s_id,
                 is_active=is_active,
                 classes="session-item",
             )

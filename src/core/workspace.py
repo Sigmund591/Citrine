@@ -75,7 +75,9 @@ class WorkspaceManager:
         citrine_dir.mkdir(parents=True, exist_ok=True)
         index_path = citrine_dir / "FILE_TREE.md"
 
-        default_ignores = [".git", "node_modules", ".citrine", "__pycache__", "venv", ".venv"]
+        from src.core.paths import IGNORED_PARTS
+
+        default_ignores = sorted(list(IGNORED_PARTS))
         ignore_dirs = set(citrine_config.get("workspace.ignore_dirs", default_ignores))
         max_depth = int(citrine_config.get("workspace.tree_max_depth", 4))
 

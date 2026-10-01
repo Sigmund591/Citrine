@@ -5,21 +5,22 @@
 import ast
 import logging
 import os
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Iterator
 
 logger = logging.getLogger(__name__)
 
 
-IGNORED_PARTS = frozenset({
-    ".venv",
-    "__pycache__",
-    ".git",
-    "node_modules",
-    "dist",
-    "build",
-    ".citrine",
-})
+from src.core.paths import IGNORED_PARTS, PROTECTED_READ_ONLY_DIRS
+
+__all__ = [
+    "IGNORED_PARTS",
+    "PROTECTED_READ_ONLY_DIRS",
+    "is_ignored_path",
+    "iter_workspace_files",
+    "iter_ast_trees",
+    "safe_parse_ast",
+]
 
 
 def is_ignored_path(path: Path) -> bool:

@@ -6,8 +6,9 @@
 
 import asyncio
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable, Optional
+from typing import Any
 
 from src.agents.interfaces import AgentUIBridge
 from src.audio.tts_filter import TTSContentFilter
@@ -60,7 +61,7 @@ class StreamHandler:
         ui: AgentUIBridge,
         citrine_model: str,
         context_window: int,
-        on_tts_speak: Optional[Callable[[str], None]] = None,
+        on_tts_speak: Callable[[str], None] | None = None,
         stream_flush_ms: int = 150,
         stream_telemetry_interval: int = 10,
     ):
@@ -87,12 +88,12 @@ class StreamHandler:
 
         buffer = StreamBuffer()
         telemetry_data: dict[str, Any] = {}
-        current_kind: Optional[str] = None
+        current_kind: str | None = None
         chunks_seen = 0
         start_time = time.monotonic()
         last_flush = start_time
         pending_text: str = ""
-        pending_kind: Optional[str] = None
+        pending_kind: str | None = None
         tts_filter = TTSContentFilter()
         tts_buffer = ""
 

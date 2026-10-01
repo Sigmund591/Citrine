@@ -156,7 +156,7 @@ def get_system_info(
         disabled_skills = sorted(tool_registry.disabled_skills)
 
     # Model
-    model = citrine_config.get("kernel.citrine_model") or citrine_config.get("citrine_model", "Citrine")
+    model = citrine_config.get_active_model()
 
     return {
         "model": model,
@@ -176,7 +176,7 @@ async def get_pulled_models() -> list[dict[str, Any]]:
     import httpx
 
     citrine_config.reload()
-    current_model = citrine_config.get("kernel.citrine_model") or citrine_config.get("citrine_model", "qwen3.5_9b_citrine:latest")
+    current_model = citrine_config.get_active_model()
     active_backend = citrine_config.get("kernel.active_backend") or citrine_config.get("kernel.backend", "ollama")
     models: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()

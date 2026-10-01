@@ -79,14 +79,15 @@ Read these before modifying subsystems:
 ## SINGLE SOURCES OF TRUTH (SSOT)
 
 - **Session State (`20668d2`, `c4b4a72`):** `SessionLog.chat_history` is the sole source of truth for turns and tool events. `request_messages` is always derived on demand.
-- **Disk Persistence (`3d04416`, `a46439c`):** `src.web.session_store.SessionStore` owns session file queries, metadata, title caching, and disk persistence.
+- **Disk Persistence (`3d04416`, `a46439c`):** `src.memory.session_store` is the sole authority for session disk persistence, metadata queries (`list_disk_sessions`), title caching (`_SESSION_TITLE_CACHE`), relative time calculations, and presentation snapshot caching across TUI and Web.
 - **Memory & Git Sync (`7aba8ea`):** `MemoryScribe.sync_memory_file()` is the sole authority for `.citrine/memory/` layout, `MEMORY.md` index generation, and Git auto-commits.
 - **Turn Rollback & Scrubbing (`2073c31`):** `src.memory.rollback.rollback_turn_state()` is the sole engine for Git checkpoint restoration, turn pruning, and history reserialization; `MemoryScribe.clear_working_memory()` owns scratchpad scrubbing.
 - **Tool Schemas & Dispatch (`5ce3d6b`):** `registry.get_litellm_tools()` emits only baseline tools + `call_tool`. Skill playbooks define schemas via markdown; dynamic tools execute strictly via `call_tool`.
 - **Argument Deserialization (`50007df`):** `tool_parser.sanitize_json_arguments()` is the sole deserializer for tool calls.
-- **Skill Frontmatter (`daac088`):** `workspace_manifest.parse_skill_allowed_tools()` is the shared parser for `SKILL.md` frontmatter across TUI, CLI, and Web.
+- **Skill Manifest & Resolution (`daac088`):** `src.core.workspace_manifest` is the sole resolver for skill file paths (`resolve_skill_file()`) and `SKILL.md` frontmatter tool policy parsing (`parse_skill_allowed_tools()`) across TUI, CLI, and Web.
 - **Diffs & File Edits (`7aba8ea`):** `file_ops` (`apply_edits_to_content()`, `generate_unified_diff()`) unifies simulation across HITL previews and disk writes.
-- **Path Resolution (`3e43d66`):** Canonical workspace paths and subdirectories (`.citrine/`, `sessions/`, `logs/`, `memory/`, `turns/`, `citrine.db`) route strictly through `src.core.paths` (`INSTALL_DIR`, `WORKSPACE_ROOT`, `get_citrine_dir()`, `get_sessions_dir()`, `get_session_dir()`, `get_logs_dir()`, `get_memory_dir()`, `get_db_path()`, `get_turns_dir()`).
+- **Path Resolution (`3e43d66`):** Canonical workspace paths, subdirectories (`.citrine/`, `sessions/`, `logs/`, `memory/`, `turns/`, `citrine.db`), and directory ignore/protection sets (`IGNORED_PARTS`, `PROTECTED_READ_ONLY_DIRS`) route strictly through `src.core.paths` (`INSTALL_DIR`, `WORKSPACE_ROOT`, `get_citrine_dir()`, `get_sessions_dir()`, `get_session_dir()`, `get_logs_dir()`, `get_memory_dir()`, `get_db_path()`, `get_turns_dir()`).
+- **Model & Backend Resolution:** `src.core.config` (`get_active_model()`, `resolve_backend_for_model()`) is the sole resolver for active model selection and backend deduction across TUI widgets, Web sessions, probes, and turn bootstrap.
 - **Command Dispatch (`2a8d7f8`):** `src.core.commands.COMMAND_REGISTRY` and `resolve_command()` define canonical slash commands, aliases, scoping (`CommandScope`), and action dispatch across TUI and Web.
 - **Telemetry Probes (`440d010`):** `src.core.probes` is the sole provider of hardware, memory, murmur, and model telemetry across TUI controllers and Web endpoints.
 - **Audio Cache & Prewarm (`440d010`):** `src.audio.tts_engine` (`_TTS_CACHE`, `_tts_cache_key`, `prewarm_tts()`) owns synthesis caching and pipeline prewarming across runtimes.

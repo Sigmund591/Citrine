@@ -221,7 +221,7 @@ async def run_python_snippet(
                 is_shell=False,
                 env=get_sanitized_env(),
             )
-        except asyncio.TimeoutError:
+        except TimeoutError:
             return "[ERROR] Python snippet execution timed out after 10 seconds."
 
         output = stdout
@@ -313,7 +313,7 @@ async def run_bash_command(
                 is_shell=True,
                 env=get_sanitized_env(),
             )
-        except asyncio.TimeoutError:
+        except TimeoutError:
             return "[ERROR] Bash command timed out after 30 seconds."
 
         output = stdout

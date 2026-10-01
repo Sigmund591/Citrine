@@ -150,7 +150,7 @@ async def bootstrap_turn(
             "current_workspace": str(workspace_root),
             "context_window_limit": context_limit,
             "active_backend": str(_cfg.get("kernel.backend", "ollama")),
-            "active_model": str(_cfg.get("kernel.citrine_model", "qwen3.5_9b_citrine:latest")),
+            "active_model": _cfg.get_active_model(),
         }
 
         # Volatile per-turn telemetry (stamped at turn boundary on user message)

@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any
 
 from src.core import config
 
@@ -60,8 +60,8 @@ class ToolApprovalGate:
         target: str,
         args: dict,
         budget: TurnBudget,
-        telemetry: Optional[TelemetryEmitter] = None,
-    ) -> tuple[bool, Optional[str]]:
+        telemetry: TelemetryEmitter | None = None,
+    ) -> tuple[bool, str | None]:
         """Request approval from the user via UI and wait for decision.
 
         Returns:

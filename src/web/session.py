@@ -16,7 +16,7 @@ from typing import Any
 
 from src.core.boot import setup_environment
 
-setup_environment()
+setup_environment(runtime="web")
 
 from src.agents.agent_loop import ReActAgent
 from src.agents.session_log import SessionLog
@@ -353,13 +353,10 @@ class WebSession:
 
     def set_model(self, model_name: str, backend: str | None = None) -> None:
         """Switch model/backend in this session's private kernel configuration."""
+        from src.core.config import resolve_backend_for_model
+
         if not backend:
-            backends_cfg = self.kernel.config.get("backends", {})
-            if isinstance(backends_cfg, dict):
-                for b_name, b_info in backends_cfg.items():
-                    if isinstance(b_info, dict) and model_name in b_info.get("models", []):
-                        backend = b_name
-                        break
+            backend = resolve_backend_for_model(model_name, self.kernel.config)
 
         if backend:
             self.kernel.set_backend(backend)

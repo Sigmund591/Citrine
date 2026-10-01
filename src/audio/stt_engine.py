@@ -8,8 +8,8 @@ import os
 import subprocess
 import sys
 import threading
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable, Optional
 
 from src.core.boot import is_stt_available
 from src.core.paths import WORKSPACE_ROOT, get_logs_dir
@@ -22,8 +22,8 @@ class LocalSTT:
 
     def __init__(self) -> None:
         self._is_listening = False
-        self._on_text_callback: Optional[Callable[[str], None]] = None
-        self._process: Optional[subprocess.Popen] = None
+        self._on_text_callback: Callable[[str], None] | None = None
+        self._process: subprocess.Popen | None = None
         self._ready = threading.Event()
         self._lock = threading.Lock()
         self._server_log = None
@@ -102,7 +102,7 @@ class LocalSTT:
                 logger.error(f"STT read loop error: {e}")
                 break
 
-    def start(self, on_text_callback: Optional[Callable[[str], None]] = None) -> None:
+    def start(self, on_text_callback: Callable[[str], None] | None = None) -> None:
         """Start recording in Push-To-Talk mode."""
         if self._is_listening:
             return
@@ -166,7 +166,7 @@ class LocalSTT:
 
 
 # Lazy singleton: the STT subprocess is spawned on first get_stt() call
-_stt_instance: Optional[LocalSTT] = None
+_stt_instance: LocalSTT | None = None
 
 
 def get_stt() -> LocalSTT:

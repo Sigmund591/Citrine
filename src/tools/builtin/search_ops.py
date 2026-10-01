@@ -98,8 +98,12 @@ async def load_skill(
         if not rel_path:
             return f"[ERROR] Skill '{name}' has no path in workspace.yaml."
 
-        skill_file = get_executor().install_dir / "skills" / rel_path
-        if not skill_file.exists():
+        from src.core import workspace_manifest
+
+        skill_file = workspace_manifest.resolve_skill_file(
+            entry, get_executor().workspace_root, get_executor().install_dir
+        )
+        if not skill_file or not skill_file.exists():
             return (
                 f"[ERROR] Skill file not found at: {rel_path}\n"
                 f"Verify the path in .citrine/workspace.yaml is correct."

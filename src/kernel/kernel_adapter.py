@@ -13,7 +13,7 @@ import time
 import litellm
 
 from src.core import config as citrine_config
-from src.core.schemas import KernelRequest, KernelResponse  # type: ignore # noqa: E402
+from src.core.schemas import KernelRequest, KernelResponse  # type: ignore
 from src.utils.llm_utils import estimate_tokens
 
 logger = logging.getLogger("citrine.kernel.kernel_adapter")
@@ -201,8 +201,7 @@ class KernelAdapter:
             model_name = request.model
             if not model_name.startswith("gemini/"):
                 kwargs["model"] = f"gemini/{model_name}"
-            if "api_base" in kwargs:
-                del kwargs["api_base"]
+            kwargs.pop("api_base", None)
             backends = self.config.get("backends", {})
             b_cfg = backends.get("gemini", {}) if isinstance(backends, dict) else {}
             api_key = b_cfg.get("api_key") or os.environ.get("GEMINI_API_KEY")
@@ -216,8 +215,7 @@ class KernelAdapter:
             model_name = request.model
             if not model_name.startswith("openrouter/"):
                 kwargs["model"] = f"openrouter/{model_name}"
-            if "api_base" in kwargs:
-                del kwargs["api_base"]
+            kwargs.pop("api_base", None)
 
             backends = self.config.get("backends", {})
             b_cfg = backends.get("openrouter", {}) if isinstance(backends, dict) else {}
@@ -367,7 +365,7 @@ class KernelAdapter:
                     )
                     await asyncio.sleep(delay)
                     continue
-                raise Exception(f"LiteLLM Transport Failure: {str(e)}")
+                raise Exception(f"LiteLLM Transport Failure: {e!s}")
 
         raise Exception("LiteLLM Transport Failure: Max retries exceeded without response")
 
@@ -394,7 +392,7 @@ class KernelAdapter:
                     )
                     await asyncio.sleep(delay)
                     continue
-                raise Exception(f"LiteLLM Transport Failure: {str(e)}")
+                raise Exception(f"LiteLLM Transport Failure: {e!s}")
 
         if response is None:
             raise Exception("LiteLLM Transport Failure: Failed to initialize stream")

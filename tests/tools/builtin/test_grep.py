@@ -2,8 +2,10 @@
 # tests/tools/builtin/test_grep.py
 # Purpose: Unit tests for the grep tool.
 
+from unittest.mock import MagicMock, patch
+
 import pytest
-from unittest.mock import patch, MagicMock
+
 from src.tools.builtin.file_ops import grep
 
 

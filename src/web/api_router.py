@@ -214,10 +214,9 @@ async def api_get_models(session_id: str | None = None):
     """List models with either runtime defaults or the explicitly targeted model."""
     active_sess = _target_session(session_id)
     models = await get_pulled_models()
-    current = citrine_config.get("kernel.citrine_model") or citrine_config.get("citrine_model", "qwen3.5_9b_citrine:latest")
+    current = citrine_config.get_active_model(active_sess.kernel.config if active_sess else None)
     active_backend = citrine_config.get("kernel.active_backend") or citrine_config.get("kernel.backend", "ollama")
     if active_sess:
-        current = active_sess.kernel.config.get("citrine_model", current)
         active_backend = active_sess.kernel.backend
     return {"models": models, "current_model": current, "active_backend": active_backend}
 

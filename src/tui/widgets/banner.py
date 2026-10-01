@@ -64,14 +64,8 @@ class DashboardWidget(Widget):
 
                 from src.core import config as citrine_config
 
-                model_name = "Unknown"
-                if hasattr(app, "kernel") and getattr(app, "kernel", None):
-                    model_name = app.kernel.config.get("citrine_model", "")
-                if not model_name or model_name == "Unknown":
-                    model_name = (
-                        citrine_config.get("kernel.citrine_model")
-                        or "Unknown"
-                    )
+                kernel_cfg = app.kernel.config if hasattr(app, "kernel") and getattr(app, "kernel", None) else None
+                model_name = citrine_config.get_active_model(kernel_cfg)
 
                 workspace = "Unknown"
                 workspace_path = None

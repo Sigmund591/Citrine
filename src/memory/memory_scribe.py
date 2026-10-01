@@ -11,7 +11,7 @@ import subprocess
 import uuid
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 import orjson
 import yaml
@@ -340,7 +340,7 @@ class MemoryScribe:
         turn_dir: Path,
         turn_id: str,
         user_goal: str,
-        session_log: Optional[Any] = None,
+        session_log: Any | None = None,
     ) -> None:
         """Writes the turn state to a markdown log file."""
         now = datetime.now()
@@ -470,7 +470,7 @@ class MemoryScribe:
             import logging
             logging.getLogger(__name__).warning(f"Failed to write raw request to session_raw.log: {e}")
 
-    async def log_raw_response(self, raw_text: str, current_turn: int, tool_calls: Optional[list] = None) -> None:
+    async def log_raw_response(self, raw_text: str, current_turn: int, tool_calls: list | None = None) -> None:
         """Appends the model response to session_raw.log in a background thread."""
         def _write():
             raw_log_file = self.session_dir / "session_raw.log"

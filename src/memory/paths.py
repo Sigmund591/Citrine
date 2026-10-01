@@ -51,7 +51,7 @@ def _legacy_session_dir(scribe: Any) -> Path | None:
 
 
 def get_working_memory_path(
-    scribe: "MemoryScribe | Any | None" = None,
+    scribe: MemoryScribe | Any | None = None,
     session_dir: Path | str | None = None,
     ensure_parent: bool = False,
 ) -> Path | None:

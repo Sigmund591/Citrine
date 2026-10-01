@@ -7,8 +7,9 @@
 #     Constructing it rebinds the module-level singleton; the previous
 #     executor is restored on teardown so test order doesn't matter.
 
-import pytest
 from pathlib import Path
+
+import pytest
 
 
 @pytest.fixture

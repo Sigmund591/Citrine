@@ -20,19 +20,18 @@ from src.audio.tts_engine import (
     _tts_cache_key,
     _tts_cache_put,
     prewarm_tts,
-    tts,
 )
 
 logger = logging.getLogger("citrine.web.audio_service")
 
 __all__ = [
-    "router",
-    "prewarm_tts",
-    "TTSRequest",
     "_TTS_CACHE",
-    "_tts_cache_key",
+    "TTSRequest",
     "_tts_cache_get",
+    "_tts_cache_key",
     "_tts_cache_put",
+    "prewarm_tts",
+    "router",
 ]
 
 

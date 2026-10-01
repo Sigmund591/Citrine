@@ -194,7 +194,7 @@ class MessageHandlersMixin(BaseClass):
             pending_steps = list(next_steps)
         elif pending_steps:
             next_steps = list(pending_steps)
-        setattr(self, "_pending_next_steps", pending_steps)
+        self._pending_next_steps = pending_steps
 
         msg = AgentMessage(content=event.content, title=event.title, style="cyan", next_steps=next_steps)
         if getattr(self, "_timeline", None):

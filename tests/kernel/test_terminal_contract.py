@@ -10,10 +10,9 @@
 
 from pathlib import Path
 
-from src.kernel.prompt_builder import PromptBuilder
-from src.kernel.kernel_adapter import KernelAdapter
 from src.core.schemas import KernelRequest
-
+from src.kernel.kernel_adapter import KernelAdapter
+from src.kernel.prompt_builder import PromptBuilder
 
 # ── Prompts instruct final_answer as the terminal ─────────────────────────────
 

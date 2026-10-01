@@ -4,6 +4,7 @@
 # Replaces the disabled LLM-as-judge with structured trace analysis.
 
 import json
+
 from evals.trace_analyzer import parse_trace, score_eval
 
 

@@ -3,9 +3,15 @@
 # Purpose: Unit tests for update_working_memory tool operations, truncation,
 #          session handling, and mode switching.
 
-import pytest
 from pathlib import Path
-from src.tools.builtin.working_memory_ops import update_working_memory, MAX_CHARS, MAX_ENTRY_CHARS
+
+import pytest
+
+from src.tools.builtin.working_memory_ops import (
+    MAX_CHARS,
+    MAX_ENTRY_CHARS,
+    update_working_memory,
+)
 
 
 @pytest.mark.asyncio

@@ -3,12 +3,12 @@
 # Purpose: Dynamic provider that loads tools from an external MCP server via stdio.
 
 import asyncio
-from dataclasses import dataclass
 import logging
+from dataclasses import dataclass
 from typing import Any
 
-from mcp.client.stdio import stdio_client, StdioServerParameters
 from mcp.client.session import ClientSession
+from mcp.client.stdio import StdioServerParameters, stdio_client
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +44,7 @@ class MCPProvider:
         self._task = asyncio.create_task(self._run_server())
         try:
             await asyncio.wait_for(self._ready_event.wait(), timeout=30.0)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             logger.error(f"[ERROR] MCPProvider '{self.provider_name}' initialization timed out after 30s")
 
     async def _run_server(self) -> None:

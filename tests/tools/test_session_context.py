@@ -5,11 +5,12 @@
 import asyncio
 from pathlib import Path
 from unittest.mock import MagicMock
+
 import pytest
 
-from src.tools.workspace_context import session_scope, get_executor
 from src.tools.builtin.memory_ops import plan
 from src.tools.builtin.working_memory_ops import update_working_memory
+from src.tools.workspace_context import get_executor, session_scope
 
 
 def _create_mock_scribe(workspace_root: Path, session_id: str):

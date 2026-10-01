@@ -23,17 +23,17 @@ from src.tools.workspace_context import (
 )
 
 __all__ = [
-    "ToolRegistry",
     "CitrineToolBox",
-    "_ToolDef",
-    "registry",
-    "toolbox",
-    "discover_builtin_tools",
-    "get_registry",
-    "registry_scope",
-    "WorkspaceContext",
     "ToolExecutor",
+    "ToolRegistry",
+    "WorkspaceContext",
+    "_ToolDef",
+    "discover_builtin_tools",
     "get_executor",
+    "get_registry",
     "get_workspace_context",
+    "registry",
+    "registry_scope",
     "session_scope",
+    "toolbox",
 ]

@@ -6,9 +6,10 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).parent.parent.parent))
 
-from src.kernel.prompt_builder import PromptBuilder
-from src.tools.tool_executor import registry, discover_builtin_tools
 from src.agents.session_log import SessionLog
+from src.kernel.prompt_builder import PromptBuilder
+from src.tools.tool_executor import discover_builtin_tools, registry
+
 
 def test_prompt_visibility_pipeline(tmp_path: Path):
     """

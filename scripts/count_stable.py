@@ -7,8 +7,8 @@ project_root = Path(__file__).parent.parent.resolve()
 sys.path.insert(0, str(project_root))
 
 from src.kernel.prompt_builder import PromptBuilder
-from src.tools.tool_executor import registry, discover_builtin_tools
-from src.utils.llm_utils import estimate_tokens
+from src.tools.tool_executor import discover_builtin_tools, registry
+
 
 async def main():
     workspace_root = Path.cwd()

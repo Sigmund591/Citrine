@@ -16,7 +16,6 @@ import json
 import re
 import uuid
 import xml.etree.ElementTree as ET
-from typing import List, Optional, Tuple
 
 import orjson
 
@@ -38,7 +37,7 @@ _RE_HERMES_PARAM = re.compile(
 )
 
 
-def sanitize_json_arguments(tool_calls: List[dict]) -> List[dict]:
+def sanitize_json_arguments(tool_calls: list[dict]) -> list[dict]:
     """Validate and parse each tool call's `function.arguments`.
 
     This is the single deserialization point for tool-call arguments: valid
@@ -86,7 +85,7 @@ def sanitize_json_arguments(tool_calls: List[dict]) -> List[dict]:
         sanitized.append(tc_copy)
     return sanitized
 
-def unwrap_tool_call(tool_name: str, args: dict) -> Tuple[str, dict]:
+def unwrap_tool_call(tool_name: str, args: dict) -> tuple[str, dict]:
     """Unwrap a `call_tool` proxy invocation into its underlying target tool and arguments.
     
     If the provided tool_name is not `call_tool`, it returns the original inputs.
@@ -108,8 +107,8 @@ def unwrap_tool_call(tool_name: str, args: dict) -> Tuple[str, dict]:
 def extract_xml_tools(
     agent_text: str,
     thinking_text: str,
-    tool_calls: Optional[List[dict]] = None
-) -> Tuple[Optional[List[dict]], str, str]:
+    tool_calls: list[dict] | None = None
+) -> tuple[list[dict] | None, str, str]:
     """Self-healing intercept for model quirks: extract tool calls wrapped in XML tags.
 
     Supports local models that do not reliably use OpenAI-format function calling

@@ -3,15 +3,12 @@
 # Purpose: Verify workspace_manifest.py loading, caching, tool policy, and
 #          legacy skills.yaml fallback behavior.
 
-import pytest
 from pathlib import Path
 
 from src.core.workspace_manifest import (
-    WorkspaceManifest,
     ToolPolicy,
-    load,
     _parse_tool_policy,
-    _parse_manifest,
+    load,
 )
 from src.tools.tool_allowlist import DEFAULT_UNLOCKED_TOOLS
 
@@ -327,3 +324,45 @@ class TestToolRegistryIntegration:
         policy = ToolPolicy()  # mode="default"
         reg.apply_tool_policy(policy)
         assert reg.unlocked_tools == set(DEFAULT_UNLOCKED_TOOLS)
+
+
+class TestResolveSkillFile:
+
+    def test_resolve_skill_file_dict_and_str(self, tmp_path: Path):
+        from src.core.workspace_manifest import resolve_skill_file
+
+        workspace_root = tmp_path / "workspace"
+        install_dir = tmp_path / "install"
+        workspace_root.mkdir()
+        install_dir.mkdir()
+
+        # 1. Empty or missing path returns None
+        assert resolve_skill_file({}, workspace_root, install_dir) is None
+        assert resolve_skill_file("", workspace_root, install_dir) is None
+        assert resolve_skill_file({"path": ""}, workspace_root, install_dir) is None
+
+        # 2. Workspace .citrine/skills/path takes precedence
+        skill_in_citrine = workspace_root / ".citrine" / "skills" / "custom" / "SKILL.md"
+        skill_in_citrine.parent.mkdir(parents=True)
+        skill_in_citrine.write_text("custom skill", encoding="utf-8")
+
+        res = resolve_skill_file({"path": "custom/SKILL.md"}, workspace_root, install_dir)
+        assert res == skill_in_citrine.resolve()
+
+        # String parameter also works
+        res_str = resolve_skill_file("custom/SKILL.md", workspace_root, install_dir)
+        assert res_str == skill_in_citrine.resolve()
+
+        # 3. Fallback to install_dir/skills/path
+        skill_in_install = install_dir / "skills" / "builtin" / "SKILL.md"
+        skill_in_install.parent.mkdir(parents=True)
+        skill_in_install.write_text("builtin skill", encoding="utf-8")
+
+        res_install = resolve_skill_file("builtin/SKILL.md", workspace_root, install_dir)
+        assert res_install == skill_in_install.resolve()
+
+        # 4. Absolute path
+        abs_file = tmp_path / "standalone_SKILL.md"
+        abs_file.write_text("standalone", encoding="utf-8")
+        assert resolve_skill_file(str(abs_file), workspace_root, install_dir) == abs_file
+

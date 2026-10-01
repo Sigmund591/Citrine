@@ -17,7 +17,7 @@ def is_stt_available() -> bool:
     """Check if RealtimeSTT voice dependencies are installed without importing them."""
     return importlib.util.find_spec("RealtimeSTT") is not None
 
-def setup_environment():
+def setup_environment(runtime: str = "tui"):
     """
     Initializes environment variables, mutes ALSA error logs, suppresses noisy library
     warnings, configures root logging, and sanitizes third-party log output.
@@ -62,7 +62,7 @@ def setup_environment():
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-        handlers=[logging.FileHandler(log_dir / "tui.log")],
+        handlers=[logging.FileHandler(log_dir / f"{runtime}.log")],
         force=True,
     )
 
