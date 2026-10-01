@@ -62,10 +62,7 @@ class UIBridgeMixin(BaseClass):
         """Signal the end of a turn with a final response to display."""
         self.post_message(TurnResponse(content, title, next_steps))
 
-    # ── Backward-compatible public aliases (for direct callers like error handling) ──
-
-    def begin_work_group(self, turn_number: int = 0) -> None:
-        self._begin_work_group(turn_number=turn_number)
+    # ── Crash recovery (AgentUIBridge protocol) ──
 
     def end_work_group(self) -> None:
         self._end_work_group()
@@ -81,9 +78,6 @@ class UIBridgeMixin(BaseClass):
 
     def warn(self, msg: str) -> None:
         self._mount_system_msg(msg, "warning")
-
-    def print_debug(self, msg: str) -> None:
-        self._mount_system_msg(msg, "debug")
 
     def print_static_message(self, content: Any) -> None:
         self.post_message(PrintStaticMessage(content))

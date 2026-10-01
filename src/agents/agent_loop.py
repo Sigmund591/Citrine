@@ -539,7 +539,6 @@ class ReActAgent:
 
         except Exception as e:
             # Crash recovery: ensure work group closes even on unhandled exceptions.
-            # Uses the backward-compatible public alias on the bridge.
             self.ui.end_work_group()
             self.ui.error(f"Chat Error: {e}")
             telemetry.emit("AGENT_LOOP_ERROR", error=str(e))

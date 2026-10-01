@@ -273,8 +273,6 @@ class SystemMessage(Horizontal):
             icon = theme.ICON_ERROR
         elif self.level == "warning":
             icon = theme.ICON_WARNING
-        elif self.level == "debug":
-            icon = "·"
         else:
             icon = theme.ICON_INFO
         yield Label(f"{icon}  ", classes=f"sys-icon sys-{self.level}")

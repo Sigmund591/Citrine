@@ -569,9 +569,6 @@ SystemMessage {
 .sys-warning { color: $c-warning-dim; }
 .sys-warning-text { color: $c-warning; }
 
-.sys-debug { color: $c-text-dim; }
-.sys-debug-text { color: $c-text-dim; text-style: italic; }
-
 /* ── Slash command hints ─────────────────────────────────────────────── */
 
 .slash-hints {
