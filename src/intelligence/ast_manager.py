@@ -10,6 +10,11 @@ from src.intelligence import tree_sitter_parser as lang_parse
 from src.utils import llm_utils
 from src.utils.file_utils import iter_ast_trees, iter_workspace_files
 
+AST_DISABLED_NOTICE = (
+    "[TOOL DISABLED] AST code intelligence requires tree-sitter. "
+    "Install via: pip install citrine[intelligence]"
+)
+
 
 class ASTManager:
     """
@@ -46,9 +51,19 @@ class ASTManager:
         lang_key = lang_parse.language_key_for(target_path)
         if lang_key is None:
             return None, "", "", f"Error: No parser available for {target_path.suffix} files."
+        if not lang_parse.available():
+            return None, "", "", AST_DISABLED_NOTICE
         parsed = lang_parse.parse_file(target_path)
         if parsed is None:
-            return None, "", "", f"Error: Could not parse {rel_path} (tree-sitter unavailable or failed)."
+            return (
+                None,
+                "",
+                "",
+                (
+                    f"[TOOL DISABLED] AST parsing for '{lang_key}' failed or language pack is not installed. "
+                    "Install via: pip install citrine[intelligence]"
+                ),
+            )
         tree, source_bytes = parsed
         content = source_bytes.decode("utf-8", errors="replace")
         return tree, content, lang_key, None
@@ -114,6 +129,11 @@ class ASTManager:
                 lines.extend(file_lines)
 
         if not lines:
+            if not lang_parse.available():
+                exts = tuple(lang_parse._EXT_TO_LANG.keys())
+                has_lang_files = any(iter_workspace_files(search_root, exts))
+                if has_lang_files:
+                    return f"[INFO] No Python source files found under '{target_dir or '.'}'.\n{AST_DISABLED_NOTICE}"
             return f"[INFO] No source files found under '{target_dir or '.'}'."
 
         return llm_utils.truncate_lines_middle(
@@ -242,7 +262,11 @@ class ASTManager:
 
     def get_file_outline(self, rel_path: str) -> str:
         """Parses a single file and returns a highly detailed structural map."""
-        if lang_parse.available() and lang_parse.language_key_for(Path(rel_path)) is not None:
+        p = Path(rel_path)
+        lang_key = lang_parse.language_key_for(p)
+        if lang_key is not None:
+            if not lang_parse.available():
+                return AST_DISABLED_NOTICE
             return self._lang_file_outline(rel_path)
         tree, _content, error = self._parse_file(rel_path)
         if error or tree is None:
@@ -318,7 +342,11 @@ class ASTManager:
 
     def read_symbol(self, rel_path: str, symbol_name: str) -> str:
         """Parses a file and returns the exact source code block for a given class or function."""
-        if lang_parse.available() and lang_parse.language_key_for(Path(rel_path)) is not None:
+        p = Path(rel_path)
+        lang_key = lang_parse.language_key_for(p)
+        if lang_key is not None:
+            if not lang_parse.available():
+                return AST_DISABLED_NOTICE
             return self._read_lang_symbol(rel_path, symbol_name)
         tree, content, error = self._parse_file(rel_path)
         if error or tree is None:
@@ -369,7 +397,11 @@ class ASTManager:
 
     def get_imports(self, rel_path: str) -> str:
         """Returns all modules imported by the specified file."""
-        if lang_parse.available() and lang_parse.language_key_for(Path(rel_path)) is not None:
+        p = Path(rel_path)
+        lang_key = lang_parse.language_key_for(p)
+        if lang_key is not None:
+            if not lang_parse.available():
+                return AST_DISABLED_NOTICE
             tree, _content, lang_key, error = self._parse_lang_file(rel_path)
             if error or tree is None:
                 return error or "Error parsing file."
@@ -458,4 +490,7 @@ class ASTManager:
         if not refs:
             return f"No files import '{target_module}'."
         return "\n".join(refs)
+
+
+__all__ = ["AST_DISABLED_NOTICE", "ASTManager"]
 

@@ -26,8 +26,19 @@ __all__ = [
     "get_memory_metrics",
     "get_pulled_models",
     "get_system_info",
+    "is_ast_available",
     "load_murmurs",
 ]
+
+
+def is_ast_available() -> bool:
+    """Check if tree-sitter AST parsing dependencies are installed without importing them."""
+    import importlib.util
+
+    try:
+        return importlib.util.find_spec("tree_sitter") is not None
+    except (ImportError, AttributeError, ValueError):
+        return False
 
 
 def get_memory_metrics(

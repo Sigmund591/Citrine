@@ -11,7 +11,11 @@ from pathlib import Path
 from typing import Any
 
 from src.core.paths import get_session_dir as _core_get_session_dir
-from src.intelligence import ASTManager
+
+try:
+    from src.intelligence import ASTManager
+except ImportError:
+    ASTManager = None  # type: ignore[assignment,misc]
 
 # Module-level singleton: exactly one workspace context per process.
 _executor: WorkspaceContext | None = None
@@ -63,7 +67,10 @@ class WorkspaceContext:
         # Bound alongside session_id via bind_session() — see get_session_dir().
         self._fallback_scribe: Any = None
 
-        self.ast_manager = ASTManager(self.workspace_root)
+        if ASTManager is not None:
+            self.ast_manager: Any = ASTManager(self.workspace_root)
+        else:
+            self.ast_manager = None
 
         global _executor
         _executor = self

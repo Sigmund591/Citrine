@@ -10,6 +10,19 @@ from pydantic import Field
 from src.tools.subprocess_utils import run_async_subprocess
 from src.tools.tool_executor import get_executor, toolbox
 
+try:
+    from src.intelligence import AST_DISABLED_NOTICE
+except ImportError:
+    AST_DISABLED_NOTICE = (
+        "[TOOL DISABLED] AST code intelligence requires tree-sitter. "
+        "Install via: pip install citrine[intelligence]"
+    )
+
+
+def _get_ast_manager():
+    executor = get_executor()
+    return getattr(executor, "ast_manager", None)
+
 
 @toolbox.tool(
     name="get_project_outline",
@@ -27,7 +40,10 @@ async def get_project_outline(
         ),
     ] = "",
 ) -> str:
-    return await asyncio.to_thread(get_executor().ast_manager.get_project_outline, target_dir)
+    ast_mgr = _get_ast_manager()
+    if ast_mgr is None:
+        return AST_DISABLED_NOTICE
+    return await asyncio.to_thread(ast_mgr.get_project_outline, target_dir)
 
 
 @toolbox.tool(
@@ -37,7 +53,10 @@ async def get_project_outline(
 async def find_function_references(
     func_name: Annotated[str, Field(description="Function name to locate.")],
 ) -> str:
-    return await asyncio.to_thread(get_executor().ast_manager.find_function_references, func_name)
+    ast_mgr = _get_ast_manager()
+    if ast_mgr is None:
+        return AST_DISABLED_NOTICE
+    return await asyncio.to_thread(ast_mgr.find_function_references, func_name)
 
 
 @toolbox.tool(
@@ -51,7 +70,10 @@ async def find_class_references(
         str, Field(description="Class name to locate (definitions and instantiations).")
     ],
 ) -> str:
-    return await asyncio.to_thread(get_executor().ast_manager.find_class_references, class_name)
+    ast_mgr = _get_ast_manager()
+    if ast_mgr is None:
+        return AST_DISABLED_NOTICE
+    return await asyncio.to_thread(ast_mgr.find_class_references, class_name)
 
 
 @toolbox.tool(
@@ -70,7 +92,10 @@ async def get_file_outline(
         _ = get_executor().resolve_file(path)
     except FileNotFoundError as e:
         return str(e)
-    return await asyncio.to_thread(get_executor().ast_manager.get_file_outline, path)
+    ast_mgr = _get_ast_manager()
+    if ast_mgr is None:
+        return AST_DISABLED_NOTICE
+    return await asyncio.to_thread(ast_mgr.get_file_outline, path)
 
 
 @toolbox.tool(
@@ -90,7 +115,10 @@ async def read_symbol(
         _ = get_executor().resolve_file(path)
     except FileNotFoundError as e:
         return str(e)
-    return await asyncio.to_thread(get_executor().ast_manager.read_symbol, path, symbol_name)
+    ast_mgr = _get_ast_manager()
+    if ast_mgr is None:
+        return AST_DISABLED_NOTICE
+    return await asyncio.to_thread(ast_mgr.read_symbol, path, symbol_name)
 
 
 @toolbox.tool(
@@ -109,7 +137,10 @@ async def get_imports(
         _ = get_executor().resolve_file(path)
     except FileNotFoundError as e:
         return str(e)
-    return await asyncio.to_thread(get_executor().ast_manager.get_imports, path)
+    ast_mgr = _get_ast_manager()
+    if ast_mgr is None:
+        return AST_DISABLED_NOTICE
+    return await asyncio.to_thread(ast_mgr.get_imports, path)
 
 
 @toolbox.tool(
@@ -122,7 +153,10 @@ async def get_imported_by(
         Field(description="The module name to search for."),
     ],
 ) -> str:
-    return await asyncio.to_thread(get_executor().ast_manager.get_imported_by, module)
+    ast_mgr = _get_ast_manager()
+    if ast_mgr is None:
+        return AST_DISABLED_NOTICE
+    return await asyncio.to_thread(ast_mgr.get_imported_by, module)
 
 
 @toolbox.tool(

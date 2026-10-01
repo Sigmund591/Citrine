@@ -12,6 +12,7 @@ from src.core.probes import (
     get_memory_metrics,
     get_pulled_models,
     get_system_info,
+    is_ast_available,
     load_murmurs,
 )
 
@@ -99,7 +100,24 @@ def test_web_system_telemetry_shim():
     assert shim.get_memory_metrics is get_memory_metrics
     assert shim.get_system_info is get_system_info
     assert shim.get_pulled_models is get_pulled_models
+    assert shim.is_ast_available is is_ast_available
     assert shim.load_murmurs is load_murmurs
+
+
+def test_is_ast_available():
+    """Verify is_ast_available detects tree-sitter installation and handles missing spec."""
+    import importlib.util
+
+    # Live check in current venv (tree_sitter is installed)
+    assert is_ast_available() is True
+
+    # Mocked check when tree_sitter is not installed
+    with patch.object(importlib.util, "find_spec", return_value=None):
+        assert is_ast_available() is False
+
+    # Mocked check when find_spec raises an exception
+    with patch.object(importlib.util, "find_spec", side_effect=ImportError("broken")):
+        assert is_ast_available() is False
 
 
 def test_get_active_model_and_resolve_backend():
