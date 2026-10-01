@@ -16,8 +16,8 @@ TS = "2026-09-16 12:00:00"
 
 
 def _make_agent():
-    kernel = MagicMock()
-    kernel.config = {"citrine_model": "test-model"}
+    llm = MagicMock()
+    llm.config = {"citrine_model": "test-model"}
     ui = MagicMock()
     ui.wait_for_approval = AsyncMock()
     scribe = MagicMock()
@@ -25,7 +25,7 @@ def _make_agent():
     tool_registry = MagicMock()
     tool_registry.is_mcp_tool.return_value = False
     agent = ReActAgent(
-        kernel=kernel,
+        llm=llm,
         ui=ui,
         scribe=scribe,
         tool_registry=tool_registry,

@@ -1,20 +1,20 @@
 # Citrine v0.5.0
-# tests/kernel/test_kernel_backends.py
-# Purpose: Verify KernelAdapter active_backend, backends configuration hierarchy,
+# tests/agents/test_llm_adapter_backends.py
+# Purpose: Verify LLMAdapter active_backend, backends configuration hierarchy,
 #          and LiteLLM kwargs preparation across all supported providers.
 
 from unittest.mock import patch
 
 import pytest
 
-from src.core.schemas import KernelRequest
-from src.kernel.kernel_adapter import KernelAdapter
+from src.agents.llm_adapter import LLMAdapter
+from src.core.schemas import LLMRequest
 
 
-def test_kernel_adapter_active_backend_resolution():
+def test_llm_adapter_active_backend_resolution():
     """Verify active_backend takes precedence over legacy backend key."""
     raw_cfg = {
-        "kernel": {
+        "llm": {
             "active_backend": "openrouter",
             "backend": "ollama",
             "backends": {
@@ -23,27 +23,27 @@ def test_kernel_adapter_active_backend_resolution():
             },
         }
     }
-    with patch("src.kernel.kernel_adapter.citrine_config.raw", return_value=raw_cfg):
-        kernel = KernelAdapter()
-        assert kernel.backend == "openrouter"
+    with patch("src.agents.llm_adapter.citrine_config.raw", return_value=raw_cfg):
+        llm = LLMAdapter()
+        assert llm.backend == "openrouter"
 
 
-def test_kernel_adapter_legacy_backend_fallback():
+def test_llm_adapter_legacy_backend_fallback():
     """Verify legacy backend key works if active_backend is missing."""
     raw_cfg = {
-        "kernel": {
+        "llm": {
             "backend": "gemini",
         }
     }
-    with patch("src.kernel.kernel_adapter.citrine_config.raw", return_value=raw_cfg):
-        kernel = KernelAdapter()
-        assert kernel.backend == "gemini"
+    with patch("src.agents.llm_adapter.citrine_config.raw", return_value=raw_cfg):
+        llm = LLMAdapter()
+        assert llm.backend == "gemini"
 
 
-def test_kernel_adapter_set_backend_dynamic_switching():
+def test_llm_adapter_set_backend_dynamic_switching():
     """Verify set_backend dynamically switches backend and base_url."""
     raw_cfg = {
-        "kernel": {
+        "llm": {
             "active_backend": "ollama",
             "backends": {
                 "ollama": {"base_url": "http://127.0.0.1:11434", "models": ["m1"]},
@@ -52,26 +52,26 @@ def test_kernel_adapter_set_backend_dynamic_switching():
             },
         }
     }
-    with patch("src.kernel.kernel_adapter.citrine_config.raw", return_value=raw_cfg):
-        kernel = KernelAdapter()
-        assert kernel.backend == "ollama"
-        assert kernel.base_url == "http://127.0.0.1:11434"
+    with patch("src.agents.llm_adapter.citrine_config.raw", return_value=raw_cfg):
+        llm = LLMAdapter()
+        assert llm.backend == "ollama"
+        assert llm.base_url == "http://127.0.0.1:11434"
 
         # Switch to llamacpp
-        kernel.set_backend("llamacpp")
-        assert kernel.backend == "llamacpp"
-        assert kernel.base_url == "http://127.0.0.1:8080/v1"
+        llm.set_backend("llamacpp")
+        assert llm.backend == "llamacpp"
+        assert llm.base_url == "http://127.0.0.1:8080/v1"
 
         # Switch to openai
-        kernel.set_backend("openai")
-        assert kernel.backend == "openai"
-        assert kernel.base_url == "https://custom-openai.com/v1"
+        llm.set_backend("openai")
+        assert llm.backend == "openai"
+        assert llm.base_url == "https://custom-openai.com/v1"
 
 
 def test_prepare_kwargs_across_providers():
     """Verify _prepare_litellm_kwargs shapes arguments accurately for each provider."""
     raw_cfg = {
-        "kernel": {
+        "llm": {
             "active_backend": "ollama",
             "enable_model_thinking": True,
             "backends": {
@@ -83,11 +83,11 @@ def test_prepare_kwargs_across_providers():
             },
         }
     }
-    with patch("src.kernel.kernel_adapter.citrine_config.raw", return_value=raw_cfg):
-        kernel = KernelAdapter()
+    with patch("src.agents.llm_adapter.citrine_config.raw", return_value=raw_cfg):
+        llm = LLMAdapter()
 
         # 1. Ollama
-        req_ollama = KernelRequest(
+        req_ollama = LLMRequest(
             model="test-ollama",
             messages=[{"role": "user", "content": "hi"}],
             enable_thinking=True,
@@ -95,15 +95,15 @@ def test_prepare_kwargs_across_providers():
             max_output_tokens=2048,
             context_window=8192,
         )
-        kwargs, _ = kernel._prepare_litellm_kwargs(req_ollama)
+        kwargs, _ = llm._prepare_litellm_kwargs(req_ollama)
         assert kwargs["model"] == "ollama_chat/test-ollama"
         assert kwargs["api_base"] == "http://127.0.0.1:11434"
         assert kwargs["num_keep"] == 4096
         assert kwargs["think"] is True
 
         # 2. OpenRouter
-        kernel.set_backend("openrouter")
-        req_openrouter = KernelRequest(
+        llm.set_backend("openrouter")
+        req_openrouter = LLMRequest(
             model="anthropic/claude-3.7-sonnet",
             messages=[{"role": "user", "content": "hi"}],
             enable_thinking=True,
@@ -111,14 +111,14 @@ def test_prepare_kwargs_across_providers():
             max_output_tokens=4096,
             context_window=200000,
         )
-        kwargs, _ = kernel._prepare_litellm_kwargs(req_openrouter)
+        kwargs, _ = llm._prepare_litellm_kwargs(req_openrouter)
         assert kwargs["model"] == "openrouter/anthropic/claude-3.7-sonnet"
         assert "api_base" not in kwargs
         assert kwargs["include_reasoning"] is True
 
         # 3. Gemini
-        kernel.set_backend("gemini")
-        req_gemini = KernelRequest(
+        llm.set_backend("gemini")
+        req_gemini = LLMRequest(
             model="gemini-2.5-pro",
             messages=[{"role": "user", "content": "hi"}],
             enable_thinking=False,
@@ -126,13 +126,13 @@ def test_prepare_kwargs_across_providers():
             max_output_tokens=4096,
             context_window=1000000,
         )
-        kwargs, _ = kernel._prepare_litellm_kwargs(req_gemini)
+        kwargs, _ = llm._prepare_litellm_kwargs(req_gemini)
         assert kwargs["model"] == "gemini/gemini-2.5-pro"
         assert "api_base" not in kwargs
 
         # 4. OpenAI
-        kernel.set_backend("openai")
-        req_openai = KernelRequest(
+        llm.set_backend("openai")
+        req_openai = LLMRequest(
             model="gpt-4o",
             messages=[{"role": "user", "content": "hi"}],
             enable_thinking=False,
@@ -140,13 +140,13 @@ def test_prepare_kwargs_across_providers():
             max_output_tokens=4096,
             context_window=128000,
         )
-        kwargs, _ = kernel._prepare_litellm_kwargs(req_openai)
+        kwargs, _ = llm._prepare_litellm_kwargs(req_openai)
         assert kwargs["model"] == "gpt-4o"
         assert "api_key" in kwargs
 
         # 5. llama.cpp
-        kernel.set_backend("llamacpp")
-        req_llama = KernelRequest(
+        llm.set_backend("llamacpp")
+        req_llama = LLMRequest(
             model="custom-model",
             messages=[{"role": "user", "content": "hi"}],
             enable_thinking=True,
@@ -154,7 +154,7 @@ def test_prepare_kwargs_across_providers():
             max_output_tokens=2048,
             context_window=32768,
         )
-        kwargs, _ = kernel._prepare_litellm_kwargs(req_llama)
+        kwargs, _ = llm._prepare_litellm_kwargs(req_llama)
         assert kwargs["model"] == "openai/custom-model"
         assert kwargs["api_base"] == "http://127.0.0.1:8080/v1"
         assert kwargs["extra_body"]["cache_prompt"] is True
@@ -162,12 +162,12 @@ def test_prepare_kwargs_across_providers():
 
 
 @pytest.mark.asyncio
-async def test_kernel_adapter_generate_stream_captures_finish_reason():
-    """Verify KernelAdapter.generate_stream extracts finish_reason and yields it in telemetry."""
+async def test_llm_adapter_generate_stream_captures_finish_reason():
+    """Verify LLMAdapter.generate_stream extracts finish_reason and yields it in telemetry."""
     from unittest.mock import AsyncMock, MagicMock
 
-    kernel = KernelAdapter()
-    req = KernelRequest(
+    llm = LLMAdapter()
+    req = LLMRequest(
         model="qwen3.5_9b_citrine:latest",
         messages=[{"role": "user", "content": "hello"}],
         max_output_tokens=100,
@@ -188,7 +188,7 @@ async def test_kernel_adapter_generate_stream_captures_finish_reason():
         yield chunk2
 
     with patch("litellm.acompletion", new=AsyncMock(return_value=fake_stream())):
-        events = [item async for item in kernel.generate_stream(req)]
+        events = [item async for item in llm.generate_stream(req)]
 
         # The final item must be the telemetry dictionary
         telemetry = events[-1]

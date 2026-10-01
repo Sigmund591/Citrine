@@ -13,8 +13,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 
+from src.agents.prompt_builder import PromptBuilder
 from src.agents.session_log import SessionLog
-from src.kernel.prompt_builder import PromptBuilder
 from src.memory.memory_scribe import MemoryScribe
 from src.utils.llm_utils import estimate_tokens
 

@@ -57,7 +57,7 @@ async def test_dashboard_widget_filtering(tmp_path):
 
 @pytest.mark.asyncio
 async def test_banner_model_resolution_and_fallback(tmp_path):
-    """Ensure banner resolves model from kernel or config without falling back to 'Unknown'."""
+    """Ensure banner resolves model from LLM adapter or config without falling back to 'Unknown'."""
     from textual.widgets import Static
 
     app = MockCitrineApp(tmp_path)

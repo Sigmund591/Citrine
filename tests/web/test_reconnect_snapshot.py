@@ -105,7 +105,7 @@ async def test_handshake_captures_before_send_and_queues_only_new_events(monkeyp
     session = WebSession.__new__(WebSession)
     session.session_id = "snapshot_boundary"
     session.bridge = bridge
-    session.kernel = cast(Any, SimpleNamespace(config={}, backend="mock"))
+    session.llm = cast(Any, SimpleNamespace(config={}, backend="mock"))
     session.disabled_tools = session.disabled_skills = set()
     session._initialization_task = None
     session._active_task = asyncio.create_task(asyncio.Event().wait())

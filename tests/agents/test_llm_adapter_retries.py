@@ -1,32 +1,32 @@
 # Citrine v0.5.0
-# tests/kernel/test_kernel_adapter_retries.py
+# tests/agents/test_llm_adapter_retries.py
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import litellm
 import pytest
 
-from src.core.schemas import KernelRequest
-from src.kernel.kernel_adapter import KernelAdapter
+from src.agents.llm_adapter import LLMAdapter
+from src.core.schemas import LLMRequest
 
 
 @pytest.fixture
-def kernel_adapter():
+def llm_adapter():
     with patch(
-        "src.kernel.kernel_adapter.citrine_config.raw",
+        "src.agents.llm_adapter.citrine_config.raw",
         return_value={
-            "kernel": {
+            "llm": {
                 "backend": "openrouter",
                 "max_retries": 3,
                 "retry_delay": 2.0,
             }
         },
     ):
-        return KernelAdapter()
+        return LLMAdapter()
 
 
 @pytest.fixture
 def sample_request():
-    return KernelRequest(
+    return LLMRequest(
         model="google/gemini-3.8-flash",
         messages=[{"role": "user", "content": "Hello"}],
         temperature=0.2,
@@ -37,7 +37,7 @@ def sample_request():
 
 @pytest.mark.asyncio
 async def test_generate_stream_retries_on_rate_limit_with_retry_after(
-    kernel_adapter, sample_request
+    llm_adapter, sample_request
 ):
     """Test 1: Mock LiteLLM raising RateLimitError with Retry-After on 1st call and succeeding on 2nd."""
     rate_err = litellm.RateLimitError(
@@ -77,11 +77,11 @@ async def test_generate_stream_retries_on_rate_limit_with_retry_after(
         return fake_stream()
 
     with (
-        patch("src.kernel.kernel_adapter.litellm.acompletion", new=mock_acompletion),
+        patch("src.agents.llm_adapter.litellm.acompletion", new=mock_acompletion),
         patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep,
     ):
         chunks = [
-            chunk async for chunk in kernel_adapter.generate_stream(sample_request)
+            chunk async for chunk in llm_adapter.generate_stream(sample_request)
         ]
 
         assert call_count == 2
@@ -98,7 +98,7 @@ async def test_generate_stream_retries_on_rate_limit_with_retry_after(
 
 
 @pytest.mark.asyncio
-async def test_generate_retries_on_connection_error(kernel_adapter, sample_request):
+async def test_generate_retries_on_connection_error(llm_adapter, sample_request):
     """Test 2: Mock connection error then success in generate()."""
     conn_err = litellm.APIConnectionError(
         message="Connection reset by peer",
@@ -121,10 +121,10 @@ async def test_generate_retries_on_connection_error(kernel_adapter, sample_reque
         return mock_resp
 
     with (
-        patch("src.kernel.kernel_adapter.litellm.acompletion", new=mock_acompletion),
+        patch("src.agents.llm_adapter.litellm.acompletion", new=mock_acompletion),
         patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep,
     ):
-        response = await kernel_adapter.generate(sample_request)
+        response = await llm_adapter.generate(sample_request)
 
         assert call_count == 2
         mock_sleep.assert_awaited_once_with(2.0)  # attempt 0 exponential backoff = 2.0 * (2^0)
@@ -134,7 +134,7 @@ async def test_generate_retries_on_connection_error(kernel_adapter, sample_reque
 
 
 @pytest.mark.asyncio
-async def test_generate_fails_immediately_on_auth_error(kernel_adapter, sample_request):
+async def test_generate_fails_immediately_on_auth_error(llm_adapter, sample_request):
     """Test 3: Mock AuthenticationError and verify it fails on attempt 0 without retrying."""
     auth_err = litellm.AuthenticationError(
         message="Invalid API Key provided",
@@ -143,18 +143,18 @@ async def test_generate_fails_immediately_on_auth_error(kernel_adapter, sample_r
     )
 
     with (
-        patch("src.kernel.kernel_adapter.litellm.acompletion", side_effect=auth_err) as mock_acompletion,
+        patch("src.agents.llm_adapter.litellm.acompletion", side_effect=auth_err) as mock_acompletion,
         patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep,
     ):
         with pytest.raises(Exception, match=r"LiteLLM Transport Failure: .*Invalid API Key provided"):
-            await kernel_adapter.generate(sample_request)
+            await llm_adapter.generate(sample_request)
 
         assert mock_acompletion.call_count == 1
         mock_sleep.assert_not_called()
 
 
 @pytest.mark.asyncio
-async def test_generate_stream_exhausts_retries(kernel_adapter, sample_request):
+async def test_generate_stream_exhausts_retries(llm_adapter, sample_request):
     """Test 4: Mock continuous RateLimitError and verify LiteLLM Transport Failure is raised after max_retries."""
     rate_err = litellm.RateLimitError(
         message="Rate limit exceeded",
@@ -163,11 +163,11 @@ async def test_generate_stream_exhausts_retries(kernel_adapter, sample_request):
     )
 
     with (
-        patch("src.kernel.kernel_adapter.litellm.acompletion", side_effect=rate_err) as mock_acompletion,
+        patch("src.agents.llm_adapter.litellm.acompletion", side_effect=rate_err) as mock_acompletion,
         patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep,
     ):
         with pytest.raises(Exception, match=r"LiteLLM Transport Failure: .*Rate limit exceeded"):
-            async for _ in kernel_adapter.generate_stream(sample_request):
+            async for _ in llm_adapter.generate_stream(sample_request):
                 pass
 
         # max_retries = 3 -> total 4 calls (attempt 0, 1, 2, 3)
@@ -184,39 +184,39 @@ class MockTransportError(Exception):
         self.response = response
 
 
-def test_extract_retry_delay(kernel_adapter):
+def test_extract_retry_delay(llm_adapter):
     """Verify adaptive delay extraction across headers, JSON payloads, and exponential fallbacks."""
     # 1. From error.headers
     err1 = MockTransportError("Rate limited", headers={"Retry-After": "4.5"})
-    assert kernel_adapter._extract_retry_delay(err1, attempt=0) == 4.5
+    assert llm_adapter._extract_retry_delay(err1, attempt=0) == 4.5
 
     # 2. From error.response.headers (case-insensitive)
     err2 = MockTransportError(
         "Rate limited", response=MagicMock(headers={"retry-after": "7"})
     )
-    assert kernel_adapter._extract_retry_delay(err2, attempt=0) == 7.0
+    assert llm_adapter._extract_retry_delay(err2, attempt=0) == 7.0
 
     # 3. From error message payload (OpenRouter admission control regex)
     err3 = Exception('OpenRouter: {"error": "Admission control", "metadata": {"retry_after": 10}}')
-    assert kernel_adapter._extract_retry_delay(err3, attempt=0) == 10.0
+    assert llm_adapter._extract_retry_delay(err3, attempt=0) == 10.0
 
     err3b = Exception('Upstream error "Retry-After": 15')
-    assert kernel_adapter._extract_retry_delay(err3b, attempt=0) == 15.0
+    assert llm_adapter._extract_retry_delay(err3b, attempt=0) == 15.0
 
     # 4. Exponential backoff fallback: 2.0 * (2^attempt)
     err4 = Exception("Plain error")
-    assert kernel_adapter._extract_retry_delay(err4, attempt=0) == 2.0
-    assert kernel_adapter._extract_retry_delay(err4, attempt=1) == 4.0
-    assert kernel_adapter._extract_retry_delay(err4, attempt=2) == 8.0
+    assert llm_adapter._extract_retry_delay(err4, attempt=0) == 2.0
+    assert llm_adapter._extract_retry_delay(err4, attempt=1) == 4.0
+    assert llm_adapter._extract_retry_delay(err4, attempt=2) == 8.0
 
     # 5. Cap at 30 seconds
     err5 = MockTransportError("Rate limited", headers={"Retry-After": "120"})
-    assert kernel_adapter._extract_retry_delay(err5, attempt=0) == 30.0
+    assert llm_adapter._extract_retry_delay(err5, attempt=0) == 30.0
 
-    assert kernel_adapter._extract_retry_delay(err4, attempt=6) == 30.0
+    assert llm_adapter._extract_retry_delay(err4, attempt=6) == 30.0
 
 
-def test_is_retryable_error(kernel_adapter):
+def test_is_retryable_error(llm_adapter):
     """Verify classification of transient vs non-transient errors."""
     rate_err = litellm.RateLimitError(message="429", model="m", llm_provider="p")
     conn_err = litellm.APIConnectionError(message="conn", model="m", llm_provider="p")
@@ -227,13 +227,13 @@ def test_is_retryable_error(kernel_adapter):
     class Status429Exception(Exception):
         status_code = 429
 
-    assert kernel_adapter._is_retryable_error(rate_err) is True
-    assert kernel_adapter._is_retryable_error(conn_err) is True
-    assert kernel_adapter._is_retryable_error(timeout_err) is True
-    assert kernel_adapter._is_retryable_error(TimeoutError("async timeout")) is True
-    assert kernel_adapter._is_retryable_error(ConnectionError("socket closed")) is True
-    assert kernel_adapter._is_retryable_error(Status429Exception()) is True
+    assert llm_adapter._is_retryable_error(rate_err) is True
+    assert llm_adapter._is_retryable_error(conn_err) is True
+    assert llm_adapter._is_retryable_error(timeout_err) is True
+    assert llm_adapter._is_retryable_error(TimeoutError("async timeout")) is True
+    assert llm_adapter._is_retryable_error(ConnectionError("socket closed")) is True
+    assert llm_adapter._is_retryable_error(Status429Exception()) is True
 
-    assert kernel_adapter._is_retryable_error(auth_err) is False
-    assert kernel_adapter._is_retryable_error(bad_req_err) is False
-    assert kernel_adapter._is_retryable_error(ValueError("invalid logic")) is False
+    assert llm_adapter._is_retryable_error(auth_err) is False
+    assert llm_adapter._is_retryable_error(bad_req_err) is False
+    assert llm_adapter._is_retryable_error(ValueError("invalid logic")) is False

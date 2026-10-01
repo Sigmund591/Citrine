@@ -7,7 +7,7 @@ import re
 from typing import Any
 
 from src.agents.tool_target import resolve_target
-from src.kernel.tool_parser import sanitize_json_arguments, unwrap_tool_call
+from src.tools.tool_parser import sanitize_json_arguments, unwrap_tool_call
 
 
 def reconstruct_turns_from_events(events: list[Any]) -> list[dict[str, Any]]:

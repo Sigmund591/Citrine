@@ -5,13 +5,13 @@
 # Edit config.yaml for your local overrides (it's gitignored).
 # To add new defaults for everyone, edit this file instead.
 
-# Kernel Adapter settings: transport endpoint, model selection, reasoning mode, and backend generation knobs.
-kernel:
+# LLM Adapter settings: transport endpoint, model selection, reasoning mode, and backend generation knobs.
+llm:
   active_backend: ollama                     # Currently active backend on boot: ollama, openrouter, gemini, openai, llamacpp
   backend: ollama                           # Backward-compatibility alias for active_backend
   # custom_base_url:                        # Optional global override. When set, ignores the per-backend base_url below.
   citrine_model: qwen3.5_9b_citrine:latest
-  context_window: 65535                     # Total context budget in tokens. Drives conversation trimming. MUST NOT exceed the num_ctx baked into the active Modelfile — Ollama silently truncates the OLDEST tokens (the system prompt) past that limit; the kernel does not pass num_ctx per request.
+  context_window: 65535                     # Total context budget in tokens. Drives conversation trimming. MUST NOT exceed the num_ctx baked into the active Modelfile — Ollama silently truncates the OLDEST tokens (the system prompt) past that limit; the adapter does not pass num_ctx per request.
   max_output_tokens: 32768                  # Hard cap on generation length per request. Passed as 'max_tokens' (OpenAI) or 'num_predict' (Ollama).
   timeout_seconds: 300                      # Per-request network timeout in seconds when calling the backend API.
   chat_temperature: 0.5                     # Creativity limit for the main chat agent's tool-loop and responses.

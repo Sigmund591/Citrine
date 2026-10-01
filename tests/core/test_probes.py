@@ -78,9 +78,9 @@ async def test_get_pulled_models_with_config():
     with patch("src.core.config.get") as mock_get, \
          patch("httpx.AsyncClient.get", side_effect=Exception("network down")):
         mock_get.side_effect = lambda k, d=None: {
-            "kernel.citrine_model": "test-qwen",
-            "kernel.active_backend": "ollama",
-            "kernel.backends": {
+            "llm.citrine_model": "test-qwen",
+            "llm.active_backend": "ollama",
+            "llm.backends": {
                 "ollama": {"models": ["model-a", "model-b"]},
             },
         }.get(k, d)

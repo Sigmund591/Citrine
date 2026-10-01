@@ -31,8 +31,8 @@ from src.agents.session_log import SessionLog
 
 if TYPE_CHECKING:
     from src.agents.agent_loop import ReActAgent
+    from src.agents.llm_adapter import LLMAdapter
     from src.core.workspace import WorkspaceManager
-    from src.kernel.kernel_adapter import KernelAdapter
     from src.memory.memory_scribe import MemoryScribe
     from src.tools.registry import ToolRegistry
 from src.audio.tts_engine import tts
@@ -105,7 +105,7 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
         self.scribe: MemoryScribe | None = None
         self.agent: ReActAgent | None = None
         self.workspace_mgr: WorkspaceManager | None = None
-        self.kernel: KernelAdapter | None = None
+        self.llm: LLMAdapter | None = None
         self.tool_registry: ToolRegistry | None = None
         self.tool_executor: Any = None
         self.prompt_builder: Any = None
@@ -161,13 +161,13 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
         self._slash_hints = self.query_one("#slash-hints", SlashHints)
         self._slash_hints.display = False
 
-        # Bootstrap handles workspace init, kernel, scribe, agent, banner
+        # Bootstrap handles workspace init, llm, scribe, agent, banner
         self._bootstrap = BootstrapController(self)
         await self._bootstrap.bootstrap()
 
-        # Update status bar model if kernel resolved a model
-        if self._status_bar and self.kernel:
-            model_name = self.kernel.config.get("citrine_model")
+        # Update status bar model if llm resolved a model
+        if self._status_bar and self.llm:
+            model_name = self.llm.config.get("citrine_model")
             if model_name:
                 self._status_bar.update_model(model_name)
 

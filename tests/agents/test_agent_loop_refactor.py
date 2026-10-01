@@ -20,8 +20,8 @@ TS = "2026-09-05 00:00:00"
 
 
 def _make_agent() -> Any:
-    kernel = MagicMock()
-    kernel.config = {"citrine_model": "test-model"}
+    llm = MagicMock()
+    llm.config = {"citrine_model": "test-model"}
     ui = MagicMock()
     scribe = MagicMock()
     scribe.session_id = "test-session"
@@ -29,7 +29,7 @@ def _make_agent() -> Any:
     scribe.log_raw_request = AsyncMock()
     tool_registry = MagicMock()
     return ReActAgent(
-        kernel=kernel,
+        llm=llm,
         ui=ui,
         scribe=scribe,
         tool_registry=tool_registry,

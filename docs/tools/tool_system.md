@@ -17,6 +17,7 @@ Citrine's tool execution pipeline follows three strict principles:
 ```text
 src/tools/
 ├── registry.py             ← CitrineToolBox registry, schema minification, and tool dispatch
+├── tool_parser.py          ← Single source of truth for argument deserialization, unwrapping, and 5-tier XML parsing
 ├── workspace_context.py    ← WorkspaceContext sandboxing and path traversal defense
 ├── tool_executor.py        ← Unified facade exporting registry and context
 ├── tool_allowlist.py       ← Single source of truth for DEFAULT_UNLOCKED_TOOLS (11 baseline tools)
@@ -105,6 +106,32 @@ Tools that mutate state (`run_bash_command`, `write_file`, `multi_edit`, MCP too
 
 ---
 
+## Tool Deserialization & Parsing (`src/tools/tool_parser.py`)
+
+Local or quantised models often fail to emit clean JSON tool calls, wrapping them in XML tags or embedding them in markdown.
+
+### Single Source of Truth for Deserialization
+
+`tool_parser.sanitize_json_arguments()` is the sole deserializer for tool calls across Citrine. It sanitizes unescaped newlines, trailing commas, single-quoted JSON strings, and malformed arrays before dispatching to Python functions. Parsed payloads are cached on `_parsed_arguments` so downstream consumers never re-parse raw JSON strings.
+
+### Dynamic Tool Unwrapping
+
+`tool_parser.unwrap_tool_call()` extracts the underlying target tool and arguments when models invoke the `call_tool` meta-dispatcher. If `call_tool` was not invoked, it passes through the original tool name and parameters unchanged.
+
+### 5-Tier Fallback Parsing
+
+When native JSON function calling fails, output is scanned through a 5-tier fallback parser:
+
+1. **Blockquote Guard:** Ignores tool calls inside markdown quotes (`> ...`) to prevent executing quoted conversation examples.
+2. **Fenced Code Guard:** Ignores tools inside code blocks (` ``` ... ``` `), permitting only terminal deliverables like `final_answer`.
+3. **Tier 1 (Wrapper JSON):** Parses `<tool_call>{"action": "..."}</tool_call>` patterns.
+4. **Tier 2 (Hermes XML):** Parses `<function=name><parameter=key>value</parameter></function>` formats.
+5. **Tier 3 (Generic XML):** Parses arbitrary nested XML parameter tags via ElementTree.
+
+If argument deserialization fails after all parsing passes, a structured error notice is injected back into context, giving the model an immediate opportunity to self-correct.
+
+---
+
 ## External Tools via Model Context Protocol (MCP)
 
 Citrine connects to external MCP servers running over stdio (defined in `.citrine/workspace.yaml`):
@@ -143,6 +170,6 @@ async def my_custom_tool(
     return "[SYSTEM SUCCESS] Operation completed."
 ```
 
-3. **Tool Allowlist:**
+1. **Tool Allowlist:**
    - If the tool is always available, add it to `DEFAULT_UNLOCKED_TOOLS` in `src/tools/tool_allowlist.py`.
    - If the tool is specialized, keep it out of the allowlist and add it to the `allowed-tools` frontmatter of its respective `SKILL.md`. Document its arguments in the skill's `## Tool Documentation` section for `call_tool`.

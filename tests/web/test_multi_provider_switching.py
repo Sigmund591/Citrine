@@ -50,7 +50,7 @@ class MockToolCall:
 @pytest.fixture
 def mock_config():
     return {
-        "kernel": {
+        "llm": {
             "active_backend": "ollama",
             "citrine_model": "ornith_1.5_9b_citrine:latest",
             "context_window": 65536,
@@ -121,17 +121,17 @@ async def test_multi_turn_provider_switching_simulation(mock_config):
 
     sess_id = f"test_sim_{uuid.uuid4().hex[:8]}"
 
-    with patch("src.kernel.kernel_adapter.citrine_config.raw", return_value=mock_config), \
+    with patch("src.agents.llm_adapter.citrine_config.raw", return_value=mock_config), \
          patch("src.core.config.raw", return_value=mock_config), \
          patch("src.core.config._cache", mock_config), \
-         patch("src.kernel.kernel_adapter.litellm.acompletion", new=mock_acompletion):
+         patch("src.agents.llm_adapter.litellm.acompletion", new=mock_acompletion):
 
         session = WebSession(session_id=sess_id)
         await session.initialize()
         assert session.agent is not None
 
         # ── TURN 1: Default Ollama Model ──────────────────────────────────
-        assert session.kernel.backend == "ollama"
+        assert session.llm.backend == "ollama"
         assert session.agent.citrine_model == "ornith_1.5_9b_citrine:latest"
 
         await session.submit_message("User turn 1: What is quantum physics?")
@@ -149,7 +149,7 @@ async def test_multi_turn_provider_switching_simulation(mock_config):
 
         # ── USER SWITCHES MODEL: OpenRouter Claude 3.7 ─────────────────────
         session.set_model("anthropic/claude-3.7-sonnet", backend="openrouter")
-        assert session.kernel.backend == "openrouter"
+        assert session.llm.backend == "openrouter"
         assert session.agent.citrine_model == "anthropic/claude-3.7-sonnet"
         assert session.agent.stream_handler.citrine_model == "anthropic/claude-3.7-sonnet"
 
@@ -170,7 +170,7 @@ async def test_multi_turn_provider_switching_simulation(mock_config):
 
         # ── USER SWITCHES MODEL: Gemini 2.5 Pro (Auto-detected backend) ──
         session.set_model("gemini-2.5-pro")
-        assert session.kernel.backend == "gemini"
+        assert session.llm.backend == "gemini"
         assert session.agent.citrine_model == "gemini-2.5-pro"
 
         # ── TURN 3: Gemini Model Turn ─────────────────────────────────────
@@ -183,7 +183,7 @@ async def test_multi_turn_provider_switching_simulation(mock_config):
 
         # ── USER SWITCHES MODEL: Back to Ollama Qwen ─────────────────────
         session.set_model("qwen3.5_9b_citrine:latest")
-        assert session.kernel.backend == "ollama"
+        assert session.llm.backend == "ollama"
         assert session.agent.citrine_model == "qwen3.5_9b_citrine:latest"
 
         # ── TURN 4: Ollama Model Turn ─────────────────────────────────────
@@ -200,7 +200,7 @@ def test_rest_api_and_websocket_model_switching(mock_config):
     """Test switching models via the REST endpoint and WebSocket handler."""
     client = TestClient(app)
 
-    with patch("src.kernel.kernel_adapter.citrine_config.raw", return_value=mock_config), \
+    with patch("src.agents.llm_adapter.citrine_config.raw", return_value=mock_config), \
          patch("src.core.config.raw", return_value=mock_config), \
          patch("src.core.config._cache", mock_config), \
          patch("src.web.server.citrine_config.raw", return_value=mock_config), \
@@ -240,7 +240,7 @@ def test_rest_api_and_websocket_model_switching(mock_config):
             assert resp["type"] == "model_changed"
             assert resp["model"] == "anthropic/claude-3.7-sonnet"
             assert resp["backend"] == "openrouter"
-            assert session.kernel.backend == "openrouter"
+            assert session.llm.backend == "openrouter"
             assert session.agent.citrine_model == "anthropic/claude-3.7-sonnet"
 
             # Send select_model for gemini
@@ -253,7 +253,7 @@ def test_rest_api_and_websocket_model_switching(mock_config):
             assert resp["type"] == "model_changed"
             assert resp["model"] == "gemini-2.5-pro"
             assert resp["backend"] == "gemini"
-            assert session.kernel.backend == "gemini"
+            assert session.llm.backend == "gemini"
 
         # 3. Test REST POST /api/models/select
         res_select = client.post("/api/models/select", json={

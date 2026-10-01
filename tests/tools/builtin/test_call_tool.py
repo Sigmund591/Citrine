@@ -109,14 +109,14 @@ async def test_agent_loop_gates_gated_tool_invoked_via_call_tool(tmp_path: Path)
     session_log = SessionLog()
     telemetry = MagicMock()
 
-    kernel = MagicMock()
-    kernel.config = {"citrine_model": "test-model"}
+    llm = MagicMock()
+    llm.config = {"citrine_model": "test-model"}
     ui = MagicMock()
     # Reject approval
     ui.wait_for_approval = AsyncMock(return_value="reject")
 
     agent = ReActAgent(
-        kernel=kernel,
+        llm=llm,
         ui=ui,
         scribe=scribe,
         tool_registry=registry,
@@ -124,8 +124,8 @@ async def test_agent_loop_gates_gated_tool_invoked_via_call_tool(tmp_path: Path)
 
     captured_requests = []
 
-    async def fake_stream_response(kernel_request):
-        captured_requests.append(kernel_request)
+    async def fake_stream_response(llm_request):
+        captured_requests.append(llm_request)
         if len(captured_requests) == 1:
             tc = [
                 {

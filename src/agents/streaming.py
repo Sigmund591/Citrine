@@ -1,6 +1,6 @@
 # Citrine v0.5.0
 # src/agents/streaming.py
-# Purpose: Stream lifecycle manager — consumes kernel chunks and routes them
+# Purpose: Stream lifecycle manager — consumes LLM chunks and routes them
 #          to UI panels with batched flushing.
 #
 
@@ -11,9 +11,9 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from src.agents.interfaces import AgentUIBridge
+from src.agents.llm_adapter import LLMAdapter
 from src.audio.tts_filter import TTSContentFilter
-from src.core.schemas import KernelRequest
-from src.kernel.kernel_adapter import KernelAdapter
+from src.core.schemas import LLMRequest
 
 
 @dataclass
@@ -44,7 +44,7 @@ class StreamBuffer:
     def append(self, kind: str, text: str) -> None:
         """Record text in the appropriate semantic bucket.
 
-        ``kind`` matches the kernel stream kinds: ``thinking``, ``agent``,
+        ``kind`` matches the LLM stream kinds: ``thinking``, ``agent``,
         ``tool_call``, or ``hidden``.
         """
         if kind == "thinking":
@@ -57,7 +57,7 @@ class StreamBuffer:
 class StreamHandler:
     def __init__(
         self,
-        kernel: KernelAdapter,
+        llm: LLMAdapter,
         ui: AgentUIBridge,
         citrine_model: str,
         context_window: int,
@@ -65,7 +65,7 @@ class StreamHandler:
         stream_flush_ms: int = 150,
         stream_telemetry_interval: int = 10,
     ):
-        self.kernel = kernel
+        self.llm = llm
         self.ui = ui
         self.citrine_model = citrine_model
         self.context_window = context_window
@@ -74,12 +74,12 @@ class StreamHandler:
         self.stream_telemetry_interval = stream_telemetry_interval
 
     async def stream_response(
-        self, request: KernelRequest
+        self, request: LLMRequest
     ) -> tuple[str, dict[str, Any], list | None, str, str]:
         """
         Stream a response into the UI. Returns (raw_text, telemetry_dict, tool_calls, thinking_text, agent_text).
 
-        Tool calls are parsed incrementally by KernelAdapter and returned at the end.
+        Tool calls are parsed incrementally by LLMAdapter and returned at the end.
 
         Visual contract: emits sequential streaming panels per kind
         (thinking → agent → ...), finalizing each into the chat log as a
@@ -170,7 +170,7 @@ class StreamHandler:
         pending_kind = None
 
         try:
-            async for chunk in self.kernel.generate_stream(request):
+            async for chunk in self.llm.generate_stream(request):
                 # generate_stream yields the telemetry dict as its final item.
                 if isinstance(chunk, dict):
                     telemetry_data = chunk

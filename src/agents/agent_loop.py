@@ -19,6 +19,7 @@ from src.agents.hitl import (
     ToolApprovalGate,
 )
 from src.agents.interfaces import AgentUIBridge
+from src.agents.llm_adapter import LLMAdapter
 from src.agents.response_parser import extract_suggested_next_steps_and_clean
 from src.agents.session_log import SessionLog, ToolResultFormatter
 from src.agents.stagnation import StagnationDetector
@@ -27,16 +28,15 @@ from src.agents.tool_target import render_special_tool_ui, resolve_target
 from src.agents.turn_bootstrap import bootstrap_turn
 from src.agents.turn_budget import TurnBudget
 from src.core import config
-from src.core.schemas import KernelRequest
+from src.core.schemas import LLMRequest
 from src.core.telemetry import TelemetryEmitter
-from src.kernel.kernel_adapter import KernelAdapter
-from src.kernel.tool_parser import (
+from src.memory.memory_scribe import MemoryScribe
+from src.tools.tool_executor import registry
+from src.tools.tool_parser import (
     extract_xml_tools,
     sanitize_json_arguments,
     unwrap_tool_call,
 )
-from src.memory.memory_scribe import MemoryScribe
-from src.tools.tool_executor import registry
 from src.tools.workspace_context import session_scope
 from src.utils import llm_utils
 
@@ -48,14 +48,14 @@ __all__ = ["ReActAgent"]
 class ReActAgent:
     def __init__(
         self,
-        kernel: KernelAdapter,
+        llm: LLMAdapter,
         ui: AgentUIBridge,
         scribe: MemoryScribe,
         tool_registry: Any = None,
         output_folder: str = "output",
         enable_tts: bool | None = None,
     ):
-        self.kernel = kernel
+        self.llm = llm
         self.ui = ui
         self.scribe = scribe
         self.output_folder = output_folder
@@ -69,10 +69,10 @@ class ReActAgent:
             tool_registry = registry
         self.tool_registry = tool_registry
 
-        self.citrine_model = self.kernel.config["citrine_model"]
-        self.context_window = self.kernel.config.get("context_window", 8192)
-        self.max_output_tokens = self.kernel.config.get("max_output_tokens", 8192)
-        self.enable_model_thinking = self.kernel.config.get(
+        self.citrine_model = self.llm.config["citrine_model"]
+        self.context_window = self.llm.config.get("context_window", 8192)
+        self.max_output_tokens = self.llm.config.get("max_output_tokens", 8192)
+        self.enable_model_thinking = self.llm.config.get(
             "enable_model_thinking", False
         )
 
@@ -81,7 +81,7 @@ class ReActAgent:
             "agent.turn_hard_tool_budget", self.turn_tool_budget * 2
         )
         self.turn_max_iterations = config.get("agent.turn_max_iterations", 20)
-        self.chat_temperature = self.kernel.config.get("chat_temperature", 0.5)
+        self.chat_temperature = self.llm.config.get("chat_temperature", 0.5)
 
         self.repeat_intercept_threshold = int(
             config.get("memory.repeat_intercept_threshold", 2)
@@ -97,7 +97,7 @@ class ReActAgent:
         )
 
         self.stream_handler = StreamHandler(
-            kernel=self.kernel,
+            llm=self.llm,
             ui=self.ui,
             citrine_model=self.citrine_model,
             context_window=self.context_window,
@@ -294,7 +294,7 @@ class ReActAgent:
                     request_messages, iteration, budget
                 )
 
-                request = KernelRequest(
+                request = LLMRequest(
                     messages=loop_messages,
                     model=self.citrine_model,
                     max_output_tokens=self.max_output_tokens,

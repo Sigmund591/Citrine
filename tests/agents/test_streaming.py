@@ -7,12 +7,12 @@ from unittest.mock import MagicMock
 import pytest
 
 from src.agents.streaming import StreamHandler
-from src.core.schemas import KernelRequest
+from src.core.schemas import LLMRequest
 
 
 @pytest.mark.asyncio
 async def test_stream_handler_dispatches_to_ui():
-    kernel = MagicMock()
+    llm = MagicMock()
     ui = MagicMock()
 
     async def fake_stream(_req):
@@ -20,11 +20,11 @@ async def test_stream_handler_dispatches_to_ui():
         yield ("agent", "Hello world!")
         yield {"tool_calls": []}
 
-    kernel.generate_stream = fake_stream
+    llm.generate_stream = fake_stream
 
     tts_spoken = []
     handler = StreamHandler(
-        kernel=kernel,
+        llm=llm,
         ui=ui,
         citrine_model="test-model",
         context_window=4096,
@@ -32,7 +32,7 @@ async def test_stream_handler_dispatches_to_ui():
         stream_flush_ms=0,
     )
 
-    request = KernelRequest(
+    request = LLMRequest(
         messages=[{"role": "user", "content": "Hi"}],
         model="test-model",
         max_output_tokens=100,
@@ -61,7 +61,7 @@ async def test_stream_handler_dispatches_to_ui():
 
 @pytest.mark.asyncio
 async def test_stream_handler_handles_ollama_tool_call_syntax_error_accurately():
-    kernel = MagicMock()
+    llm = MagicMock()
     ui = MagicMock()
 
     async def failing_stream(_req):
@@ -72,10 +72,10 @@ async def test_stream_handler_handles_ollama_tool_call_syntax_error_accurately()
         )
         yield {}  # Make it an async generator
 
-    kernel.generate_stream = failing_stream
+    llm.generate_stream = failing_stream
 
     handler = StreamHandler(
-        kernel=kernel,
+        llm=llm,
         ui=ui,
         citrine_model="test-model",
         context_window=4096,
@@ -83,7 +83,7 @@ async def test_stream_handler_handles_ollama_tool_call_syntax_error_accurately()
         stream_flush_ms=0,
     )
 
-    request = KernelRequest(
+    request = LLMRequest(
         messages=[{"role": "user", "content": "Hi"}],
         model="test-model",
         max_output_tokens=100,

@@ -34,8 +34,8 @@ def _setup_agent_and_workspace(tmp_path: Path):
 
     discover_builtin_tools()
 
-    kernel = MagicMock()
-    kernel.config = {"citrine_model": "test-model"}
+    llm = MagicMock()
+    llm.config = {"citrine_model": "test-model"}
     ui = MagicMock()
 
     scribe = MagicMock()
@@ -48,7 +48,7 @@ def _setup_agent_and_workspace(tmp_path: Path):
     scribe.archive_if_large = AsyncMock(side_effect=lambda name, res, *args: res)
 
     agent = ReActAgent(
-        kernel=kernel,
+        llm=llm,
         ui=ui,
         scribe=scribe,
         tool_registry=registry,
@@ -65,8 +65,8 @@ async def test_working_memory_injected_on_next_iteration(tmp_path: Path):
 
     captured_requests = []
 
-    async def fake_stream_response(kernel_request):
-        captured_requests.append(kernel_request)
+    async def fake_stream_response(llm_request):
+        captured_requests.append(llm_request)
         if len(captured_requests) == 1:
             # Iteration 1: call update_working_memory
             tc = [

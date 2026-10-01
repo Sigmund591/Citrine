@@ -214,10 +214,14 @@ async def api_get_models(session_id: str | None = None):
     """List models with either runtime defaults or the explicitly targeted model."""
     active_sess = _target_session(session_id)
     models = await get_pulled_models()
-    current = citrine_config.get_active_model(active_sess.kernel.config if active_sess else None)
-    active_backend = citrine_config.get("kernel.active_backend") or citrine_config.get("kernel.backend", "ollama")
-    if active_sess:
-        active_backend = active_sess.kernel.backend
+    sess_llm = active_sess.llm if active_sess else None
+    current = citrine_config.get_active_model(sess_llm.config if sess_llm else None)
+    active_backend = (
+        citrine_config.get("llm.active_backend")
+        or citrine_config.get("llm.backend", "ollama")
+    )
+    if sess_llm:
+        active_backend = sess_llm.backend
     return {"models": models, "current_model": current, "active_backend": active_backend}
 
 
@@ -234,11 +238,11 @@ async def api_select_model(req: SelectModelRequest):
     if session is not None:
         session.set_model(new_model, backend=new_backend)
     else:
-        kernel_cfg = citrine_config.raw().setdefault("kernel", {})
-        kernel_cfg["citrine_model"] = new_model
+        llm_cfg = citrine_config.raw().setdefault("llm", {})
+        llm_cfg["citrine_model"] = new_model
         if new_backend:
-            kernel_cfg["backend"] = new_backend
-            kernel_cfg["active_backend"] = new_backend
+            llm_cfg["backend"] = new_backend
+            llm_cfg["active_backend"] = new_backend
 
     return {"status": "ok", "model": new_model, "backend": new_backend}
 
@@ -250,12 +254,13 @@ async def api_get_capabilities(session_id: str | None = None):
     info = get_system_info(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
     disabled_tools = sorted(active_sess.disabled_tools) if active_sess else info.get("disabled_tools", [])
     disabled_skills = sorted(active_sess.disabled_skills) if active_sess else info.get("disabled_skills", [])
+    sess_llm = active_sess.llm if active_sess else None
     return {
         "tools": info.get("tools", []),
         "skills": info.get("skills", []),
         "disabled_tools": disabled_tools,
         "disabled_skills": disabled_skills,
-        "model": active_sess.kernel.config.get("citrine_model") if active_sess else info.get("model"),
+        "model": sess_llm.config.get("citrine_model") if sess_llm else info.get("model"),
     }
 
 

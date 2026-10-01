@@ -47,7 +47,7 @@ voice = [
 dev = [
     "pytest>=8.0,<9",
     "pytest-asyncio>=0.23,<1",
-    "requests>=2.31.0,<3",       # Used in live kernel testing
+    "requests>=2.31.0,<3",       # Used in live LLM adapter testing
     "ruff>=0.4,<1",
     "textual-dev>=1.0.0",        # Provides `textual run --dev` and devtools
     "import-linter>=2.0,<3",     # Architectural boundary enforcement (run: lint-imports)
@@ -80,7 +80,7 @@ layers = [
     "src.tui | src.web",
     "src.agents",
     "src.tools",
-    "src.memory | src.kernel | src.audio",
+    "src.memory | src.audio",
     "src.utils",
     "src.core",
 ]
@@ -94,23 +94,9 @@ forbidden_modules = [
     "src.tui",
     "src.web",
     "src.agents",
-    "src.kernel",
     "src.memory",
     "src.tools",
     "src.audio",
 ]
 
-# The kernel is the model-abstraction layer. It must not know about agent-loop
-# orchestration, tool dispatch, or persistence — keeping it swappable.
-[[tool.importlinter.contracts]]
-name = "kernel-must-not-import-agents-tools-or-memory"
-type = "forbidden"
-source_modules = ["src.kernel"]
-forbidden_modules = [
-    "src.tui",
-    "src.web",
-    "src.agents",
-    "src.tools",
-    "src.memory",
-]
 

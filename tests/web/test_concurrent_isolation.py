@@ -19,10 +19,12 @@ from src.web.session import WebSession
 
 @pytest.fixture
 def isolated_runtime(monkeypatch, tmp_path):
-    defaults = {"kernel": {
-        "citrine_model": "default-model", "backend": "ollama",
-        "backends": {"openai": {"models": ["model-a"], "base_url": "https://example.invalid/v1"}},
-    }}
+    defaults = {
+        "llm": {
+            "citrine_model": "default-model", "backend": "ollama",
+            "backends": {"openai": {"models": ["model-a"], "base_url": "https://example.invalid/v1"}},
+        },
+    }
     monkeypatch.setattr(config, "_cache", defaults)
     owner = ToolRegistry()
     owner.tool("call_tool")(call_tool)
@@ -76,14 +78,14 @@ def test_session_model_and_nested_config_are_independent(isolated_runtime):
     agent_mock = SimpleNamespace(citrine_model="default-model", stream_handler=SimpleNamespace(citrine_model="default-model"))
     a.agent = cast(Any, agent_mock)
     a.set_model("model-a")  # Infer provider from this session's configuration.
-    a.kernel.config["backends"]["openai"]["models"].append("private-model")
-    assert a.kernel.backend == "openai"
+    a.llm.config["backends"]["openai"]["models"].append("private-model")
+    assert a.llm.backend == "openai"
     assert agent_mock.citrine_model == agent_mock.stream_handler.citrine_model == "model-a"
-    assert a.kernel.full_config["kernel"] is a.kernel.config
+    assert a.llm.full_config["llm"] is a.llm.config
     assert defaults == before
-    assert b.kernel.config == before["kernel"]
-    assert b.kernel.backend == "ollama"
-    assert WebSession("test_C").kernel.config == before["kernel"]
+    assert b.llm.config == before["llm"]
+    assert b.llm.backend == "ollama"
+    assert WebSession("test_C").llm.config == before["llm"]
 
 
 @pytest.mark.asyncio
@@ -112,7 +114,7 @@ async def test_interleaved_submissions_unlock_toggle_model_stdout_and_approvals(
         observations["b_context"] = await asyncio.to_thread(lambda: (get_registry(), executor.session_id))
         observations["b_state"] = (
             set(b.tool_registry.unlocked_tools), set(b.tool_registry.disabled_tools),
-            set(b.tool_registry.disabled_skills), b.kernel.config["citrine_model"],
+            set(b.tool_registry.disabled_skills), b.llm.config["citrine_model"],
         )
         observations["b_probe"] = await call_tool("isolation_probe", {})
         b.tool_registry.clear_discovered_tools()
@@ -165,7 +167,7 @@ async def test_interleaved_submissions_unlock_toggle_model_stdout_and_approvals(
     assert observations["a_unlocks"] == ["isolation_probe"]
     assert observations["a_probe"] == "test_A"
     assert owner.disabled_tools == owner.disabled_skills == set()
-    assert defaults["kernel"]["citrine_model"] == "default-model"
+    assert defaults["llm"]["citrine_model"] == "default-model"
     assert executor.session_id is None
     assert get_registry() is owner
 
@@ -194,9 +196,9 @@ async def test_submit_scope_covers_setup_finalization_and_restores_on_failure(is
         else:
             await sess.submit_message("fail")
         assert get_registry() is owner
-        assert executor.session_id == "outer"
+        assert getattr(executor, "session_id") == "outer"
     assert seen == [(sess.tool_registry, sess.session_id)] * 3
-    assert executor.session_id is None
+    assert getattr(executor, "session_id") is None
 
 
 @pytest.mark.asyncio

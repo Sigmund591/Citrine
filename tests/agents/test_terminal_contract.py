@@ -1,18 +1,18 @@
 # Citrine v0.5.0
-# tests/kernel/test_terminal_contract.py
+# tests/agents/test_terminal_contract.py
 # Purpose: Regression tests for the turn-terminal contract. Live sessions
 #          (2026-07-12) showed that removing the final_answer instruction let
 #          thinking models finish turns entirely inside <think> — the tool
 #          call is the format attractor that pulls small models out of the
 #          think channel. These tests pin (a) the prompts instructing
-#          final_answer as the terminal, and (b) the kernel's ability to hard-
+#          final_answer as the terminal, and (b) the adapter's ability to hard-
 #          disable the think channel on forced-finalization requests.
 
 from pathlib import Path
 
-from src.core.schemas import KernelRequest
-from src.kernel.kernel_adapter import KernelAdapter
-from src.kernel.prompt_builder import PromptBuilder
+from src.agents.llm_adapter import LLMAdapter
+from src.agents.prompt_builder import PromptBuilder
+from src.core.schemas import LLMRequest
 
 # ── Prompts instruct final_answer as the terminal ─────────────────────────────
 
@@ -31,10 +31,10 @@ def test_chat_mode_prompt_requires_final_answer(tmp_path: Path):
     assert "final_answer" in prompt
 
 
-# ── Kernel can hard-disable the think channel ─────────────────────────────────
+# ── LLMAdapter can hard-disable the think channel ─────────────────────────────
 
-def _req(enable_thinking: bool) -> KernelRequest:
-    return KernelRequest(
+def _req(enable_thinking: bool) -> LLMRequest:
+    return LLMRequest(
         messages=[{"role": "user", "content": "hi"}],
         model="test-model",
         max_output_tokens=64,
@@ -45,7 +45,7 @@ def _req(enable_thinking: bool) -> KernelRequest:
 
 
 def test_think_true_when_request_enables_it():
-    k = KernelAdapter()
+    k = LLMAdapter()
     k.backend = "ollama"
     kwargs, _ = k._prepare_litellm_kwargs(_req(True))
     assert kwargs.get("think") is True
@@ -55,7 +55,7 @@ def test_think_false_sent_on_forced_finalization_for_thinking_models():
     """When the model is thinking-capable but the request disables thinking
     (forced finalization / stranded recovery), think=False must be sent so the
     answer physically cannot be buried in a <think> block."""
-    k = KernelAdapter()
+    k = LLMAdapter()
     k.backend = "ollama"
     k.config = {**k.config, "enable_model_thinking": True}
     kwargs, _ = k._prepare_litellm_kwargs(_req(False))
@@ -64,7 +64,7 @@ def test_think_false_sent_on_forced_finalization_for_thinking_models():
 
 def test_think_omitted_entirely_for_non_thinking_models():
     """Non-thinking models reject the think parameter — it must be absent."""
-    k = KernelAdapter()
+    k = LLMAdapter()
     k.backend = "ollama"
     k.config = {**k.config, "enable_model_thinking": False}
     kwargs, _ = k._prepare_litellm_kwargs(_req(False))

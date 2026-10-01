@@ -18,10 +18,10 @@ from typing import Any
 project_root = Path(__file__).parent.parent.resolve()
 sys.path.insert(0, str(project_root))
 
+from src.agents.prompt_builder import PromptBuilder
 from src.agents.session_log import SessionLog
 from src.agents.turn_bootstrap import bootstrap_turn
 from src.core import config as citrine_config
-from src.kernel.prompt_builder import PromptBuilder
 from src.memory.memory_scribe import MemoryScribe
 from src.tools.tool_allowlist import DEFAULT_UNLOCKED_TOOLS
 from src.tools.tool_executor import discover_builtin_tools, registry
@@ -209,8 +209,8 @@ async def main():
             active_mode=args.mode,
         )
 
-        context_window = int(citrine_config.get("kernel.context_window", 65535))
-        reserve_tokens = int(citrine_config.get("kernel.max_output_tokens", 4096))
+        context_window = int(citrine_config.get("llm.context_window", 65535))
+        reserve_tokens = int(citrine_config.get("llm.max_output_tokens", 4096))
         payload_token_threshold = int(citrine_config.get("agent.payload_token_threshold", 2000))
 
         # Project the exact request messages wire payload
@@ -246,11 +246,11 @@ async def main():
         total_prompt_tokens = tok_system + tok_user + tok_tools
         pct_used = (total_prompt_tokens / context_window * 100) if context_window > 0 else 0.0
 
-        model_name = str(citrine_config.get("kernel.citrine_model", "qwen3.5_9b_citrine:latest"))
-        backend = str(citrine_config.get("kernel.backend", "ollama"))
-        temperature = float(citrine_config.get("kernel.chat_temperature", 0.2))
-        enable_thinking = bool(citrine_config.get("kernel.enable_model_thinking", False))
-        base_url = str(citrine_config.get("kernel.base_url", "http://127.0.0.1:11434"))
+        model_name = str(citrine_config.get("llm.citrine_model", "qwen3.5_9b_citrine:latest"))
+        backend = str(citrine_config.get("llm.active_backend") or citrine_config.get("llm.backend", "ollama"))
+        temperature = float(citrine_config.get("llm.chat_temperature", 0.2))
+        enable_thinking = bool(citrine_config.get("llm.enable_model_thinking", False))
+        base_url = str(citrine_config.get("llm.base_url", "http://127.0.0.1:11434"))
 
         # JSON Output Mode
         if args.json:

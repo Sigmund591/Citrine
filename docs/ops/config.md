@@ -30,7 +30,7 @@ from src.core import config as citrine_config
 
 # Dot-notation query with explicit fallback
 max_chars = citrine_config.get("memory.user_profile_max_chars", 4096)
-temp = citrine_config.get("kernel.chat_temperature", 0.5)
+temp = citrine_config.get("llm.chat_temperature", 0.5)
 ```
 
 | Function | Description |
@@ -38,37 +38,37 @@ temp = citrine_config.get("kernel.chat_temperature", 0.5)
 | `get(dotpath, default=None)` | Traverses nested dictionaries using dot notation. Returns `default` if the key is missing. |
 | `raw()` | Returns the complete parsed configuration dictionary. |
 | `reload()` | Clears in-memory caches and re-reads `.citrine/config.yaml` from disk. |
-| `get_active_model(override_cfg=None)` | Canonical active model resolver. Evaluates `override_cfg`, `kernel.citrine_model`, `citrine_model`, and system fallback defaults. |
-| `resolve_backend_for_model(model_name, override_cfg=None)` | Deduces backend provider (`openai`, `anthropic`, `google`, `ollama`) from model name prefixes or configured `kernel.backends` profiles. |
+| `get_active_model(override_cfg=None)` | Canonical active model resolver. Evaluates `override_cfg`, `llm.citrine_model`, `citrine_model`, and system fallback defaults. |
+| `resolve_backend_for_model(model_name, override_cfg=None)` | Deduces backend provider (`openai`, `anthropic`, `google`, `ollama`) from model name prefixes or configured `llm.backends` profiles. |
 
 ---
 
 ## Configuration Reference
 
-### `kernel:` — Inference Engine & Transport
+### `llm:` — Inference Engine & Transport
 
 Controls model endpoints, context limits, and generation parameters.
 
 | Key | Type | Default | Consumer | Effect |
 | --- | --- | --- | --- | --- |
-| `active_backend` | str | `"ollama"` | `KernelAdapter` | Active backend: `ollama`, `openrouter`, `gemini`, `openai`, or `llamacpp`. |
-| `backend` | str | `"ollama"` | `KernelAdapter` | Backward-compatibility alias for `active_backend`. |
-| `custom_base_url` | str | `None` | `KernelAdapter` | Global endpoint override routing all requests to a custom URL. |
-| `citrine_model` | str | `"qwen3.5_9b_citrine:latest"` | `KernelAdapter`, `ReActAgent` | Primary model identifier sent to LiteLLM. |
+| `active_backend` | str | `"ollama"` | `LLMAdapter` | Active backend: `ollama`, `openrouter`, `gemini`, `openai`, or `llamacpp`. |
+| `backend` | str | `"ollama"` | `LLMAdapter` | Backward-compatibility alias for `active_backend`. |
+| `custom_base_url` | str | `None` | `LLMAdapter` | Global endpoint override routing all requests to a custom URL. |
+| `citrine_model` | str | `"qwen3.5_9b_citrine:latest"` | `LLMAdapter`, `ReActAgent` | Primary model identifier sent to LiteLLM. |
 | `context_window` | int | `65535` | `history.py`, `turn_budget.py` | Maximum context token budget before compaction. |
-| `max_output_tokens` | int | `32768` | `KernelAdapter` | Upper limit on generated tokens per request. |
-| `timeout_seconds` | int | `300` | `KernelAdapter` | Network socket timeout per generation call. |
+| `max_output_tokens` | int | `32768` | `LLMAdapter` | Upper limit on generated tokens per request. |
+| `timeout_seconds` | int | `300` | `LLMAdapter` | Network socket timeout per generation call. |
 | `chat_temperature` | float | `0.5` | `ReActAgent` | Sampling temperature for the agent loop. |
-| `enable_model_thinking` | bool | `true` | `KernelAdapter`, `streaming.py` | Enables test-time reasoning tokens (`<think>`) for supported models. |
-| `max_retries` | int | `3` | `KernelAdapter` | Max retries on HTTP 429 rate limits or network drops. |
-| `retry_delay` | float | `2.0` | `KernelAdapter` | Base delay (seconds) for exponential backoff. |
+| `enable_model_thinking` | bool | `true` | `LLMAdapter`, `streaming.py` | Enables test-time reasoning tokens (`<think>`) for supported models. |
+| `max_retries` | int | `3` | `LLMAdapter` | Max retries on HTTP 429 rate limits or network drops. |
+| `retry_delay` | float | `2.0` | `LLMAdapter` | Base delay (seconds) for exponential backoff. |
 
-#### `kernel.backends:` — Provider Profiles
+#### `llm.backends:` — Provider Profiles
 
 Defines per-provider connection options and populates the Model Selector in the web UI:
 
 ```yaml
-kernel:
+llm:
   active_backend: ollama
   backends:
     ollama:
@@ -184,7 +184,7 @@ Configures local Kokoro neural text-to-speech:
 ### High-Capacity Models (32B–70B+)
 
 ```yaml
-kernel:
+llm:
   context_window: 131072
   max_output_tokens: 32768
 agent:
@@ -197,7 +197,7 @@ agent:
 ### Compact Models (3B–8B)
 
 ```yaml
-kernel:
+llm:
   context_window: 16384
   max_output_tokens: 8192
   enable_model_thinking: false   # Disable if thinking channel produces rambling loops

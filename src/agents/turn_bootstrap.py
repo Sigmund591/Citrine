@@ -144,12 +144,15 @@ async def bootstrap_turn(
         from src.utils import llm_utils
 
         # Invariant session data (messages[0] / system prompt)
-        context_limit = int(_cfg.get("kernel.context_window", 65535))
+        context_limit = int(_cfg.get("llm.context_window", 65535))
         session_environment = {
             "session_id": session_id,
             "current_workspace": str(workspace_root),
             "context_window_limit": context_limit,
-            "active_backend": str(_cfg.get("kernel.backend", "ollama")),
+            "active_backend": str(
+                _cfg.get("llm.active_backend")
+                or _cfg.get("llm.backend", "ollama")
+            ),
             "active_model": _cfg.get_active_model(),
         }
 

@@ -1,12 +1,12 @@
 # Citrine v0.5.0
-# tests/kernel/test_prompt_builder.py
+# tests/agents/test_prompt_builder.py
 
 import sys
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).parent.parent.parent))
 
-from src.kernel.prompt_builder import PromptBuilder
+from src.agents.prompt_builder import PromptBuilder
 
 
 def test_prompt_does_not_contain_available_skills(tmp_path):

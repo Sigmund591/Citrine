@@ -1,6 +1,6 @@
 # Citrine v0.5.0
 # src/core/config.py
-# Purpose: Singleton config loader for .citrine/config.yaml. Decoupled from KernelAdapter.
+# Purpose: Singleton config loader for .citrine/config.yaml. Decoupled from LLMAdapter.
 #          Auto-generates config.yaml from config.default.yaml on first run.
 
 import logging
@@ -89,27 +89,42 @@ def get_active_model(override_cfg: dict | None = None) -> str:
     """Canonical active model resolution across all subsystems.
 
     Checks:
-      1. override_cfg dict if provided (e.g. kernel.config)
-      2. config.get("kernel.citrine_model")
+      1. override_cfg dict if provided (e.g. llm.config)
+      2. config.get("llm.citrine_model")
       3. config.get("citrine_model")
       4. DEFAULT_MODEL
     """
     if override_cfg:
-        val = override_cfg.get("citrine_model") or override_cfg.get("kernel.citrine_model")
+        val = (
+            override_cfg.get("citrine_model")
+            or override_cfg.get("llm.citrine_model")
+        )
         if val:
             return str(val)
-    return str(get("kernel.citrine_model") or get("citrine_model") or DEFAULT_MODEL)
+    return str(
+        get("llm.citrine_model")
+        or get("citrine_model")
+        or DEFAULT_MODEL
+    )
 
 
 def resolve_backend_for_model(model_name: str, override_cfg: dict | None = None) -> str:
     """Deduce backend provider ('ollama', 'openai', 'anthropic', etc.) from model name or config."""
     if not model_name:
-        return str(get("kernel.active_backend") or get("kernel.backend") or "ollama")
+        return str(
+            get("llm.active_backend")
+            or get("llm.backend")
+            or "ollama"
+        )
 
     cfg = override_cfg or raw()
-    backends_cfg = cfg.get("kernel", {}).get("backends") if "kernel" in cfg else cfg.get("backends")
-    if not backends_cfg and isinstance(raw().get("kernel"), dict):
-        backends_cfg = raw().get("kernel", {}).get("backends")
+    backends_cfg = None
+    if "llm" in cfg and isinstance(cfg["llm"], dict):
+        backends_cfg = cfg["llm"].get("backends")
+    if not backends_cfg:
+        backends_cfg = cfg.get("backends")
+    if not backends_cfg and isinstance(raw().get("llm"), dict):
+        backends_cfg = raw()["llm"].get("backends")
     if not backends_cfg:
         backends_cfg = raw().get("backends", {})
 

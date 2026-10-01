@@ -174,7 +174,7 @@ async def test_session_capability_and_model_methods():
     assert session.agent is not None
     session.set_model("custom_model:latest")
     assert session.agent.citrine_model == "custom_model:latest"
-    assert session.kernel.config["citrine_model"] == "custom_model:latest"
+    assert session.llm.config["citrine_model"] == "custom_model:latest"
 
     # Tool toggling
     session.toggle_tool("read_file", False)
@@ -237,14 +237,14 @@ def live_sessions():
 def test_rest_model_target_and_home_defaults_do_not_broadcast(client, live_sessions):
     a, b = live_sessions
     before = deepcopy(config.raw())
-    b_config = deepcopy(b.kernel.config)
+    b_config = deepcopy(b.llm.config)
     result = client.post("/api/models/select", json={
         "session_id": a.session_id, "model": "session-model", "backend": "openai",
     })
     assert result.status_code == 200
-    assert a.kernel.config["citrine_model"] == "session-model"
-    assert a.kernel.backend == "openai"
-    assert b.kernel.config == b_config
+    assert a.llm.config["citrine_model"] == "session-model"
+    assert a.llm.backend == "openai"
+    assert b.llm.config == b_config
     assert config.raw() == before
     assert client.get("/api/models", params={"session_id": a.session_id}).json()["current_model"] == "session-model"
 
@@ -255,11 +255,11 @@ def test_rest_model_target_and_home_defaults_do_not_broadcast(client, live_sessi
     home = client.get("/api/models").json()
     assert home["current_model"] == "home-model"
     assert home["active_backend"] == "ollama"
-    assert a.kernel.config["citrine_model"] == "session-model"
-    assert b.kernel.config == b_config
+    assert a.llm.config["citrine_model"] == "session-model"
+    assert b.llm.config == b_config
     fresh = WebSession("test_rest_C")
-    assert fresh.kernel.config["citrine_model"] == "home-model"
-    assert fresh.kernel.backend == "ollama"
+    assert fresh.llm.config["citrine_model"] == "home-model"
+    assert fresh.llm.backend == "ollama"
 
 
 @pytest.mark.parametrize("kind,name", [("tool", "read_file"), ("skill", "terminal-ops")])

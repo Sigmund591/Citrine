@@ -29,8 +29,8 @@ class BootstrapController:
     async def bootstrap(self) -> None:
         """Run the full startup sequence. Call once from on_mount."""
         from src.agents.agent_loop import ReActAgent
-        from src.kernel.kernel_adapter import KernelAdapter
-        from src.kernel.prompt_builder import PromptBuilder
+        from src.agents.llm_adapter import LLMAdapter
+        from src.agents.prompt_builder import PromptBuilder
         from src.memory.memory_scribe import MemoryScribe
         from src.tools.tool_executor import ToolExecutor, registry
 
@@ -51,7 +51,7 @@ class BootstrapController:
 
         # ── Tool infrastructure (defer agent/lm until after scribe) ──────────────
 
-        app.kernel = KernelAdapter()
+        app.llm = LLMAdapter()
         app.prompt_builder = PromptBuilder()
         app.tool_executor = ToolExecutor(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
         app.tool_registry = registry
@@ -79,12 +79,12 @@ class BootstrapController:
 
         # ── Agent ──────────────────────────────────────────────────────────────
 
-        assert app.kernel is not None
+        assert app.llm is not None
         assert app.scribe is not None
         assert app.tool_registry is not None
 
         app.agent = ReActAgent(
-            app.kernel,
+            app.llm,
             app.ui_bridge,
             app.scribe,
             tool_registry=app.tool_registry,

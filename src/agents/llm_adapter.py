@@ -1,7 +1,7 @@
 # Citrine v0.5.0
-# src/kernel/kernel_adapter.py
+# src/agents/llm_adapter.py
 # Purpose: Sends validated generation requests to the configured model backend.
-# Primary: KernelAdapter - Loads kernel config and normalizes responses into KernelResponse using LiteLLM.
+# Primary: LLMAdapter - Loads model config and normalizes responses into LLMResponse using LiteLLM.
 #
 
 import asyncio
@@ -13,19 +13,19 @@ import time
 import litellm
 
 from src.core import config as citrine_config
-from src.core.schemas import KernelRequest, KernelResponse  # type: ignore
+from src.core.schemas import LLMRequest, LLMResponse  # type: ignore
 from src.utils.llm_utils import estimate_tokens
 
-logger = logging.getLogger("citrine.kernel.kernel_adapter")
+logger = logging.getLogger("citrine.agents.llm_adapter")
 
 
-class KernelAdapter:
+class LLMAdapter:
     def __init__(self):
         # Use the shared config singleton so that config.reload() propagates everywhere.
-        # Previously KernelAdapter parsed config.yaml independently, producing a stale copy.
+        # Previously LLMAdapter parsed config.yaml independently, producing a stale copy.
         _raw = citrine_config.raw()
         self.full_config = _raw
-        self.config = _raw.get("kernel", {})
+        self.config = _raw.get("llm", {})
         self.verbose = _raw.get("verbose", False)
 
         self.backend = (
@@ -70,13 +70,13 @@ class KernelAdapter:
         self.timeout = self.config.get("timeout_seconds", 300)
 
     def set_backend(self, backend: str) -> None:
-        """Switch active backend for this kernel adapter."""
+        """Switch active backend for this LLM adapter."""
         self.backend = backend
         self.config["backend"] = backend
         self.config["active_backend"] = backend
         self._resolve_backend_settings()
 
-    def _think_kwarg(self, request: KernelRequest) -> bool | None:
+    def _think_kwarg(self, request: LLMRequest) -> bool | None:
         """Resolve the think boolean flag for models supporting think-channel toggles.
 
         Returns:
@@ -149,7 +149,7 @@ class KernelAdapter:
         return min(max(0.1, self.retry_delay * (2**attempt)), 30.0)
 
     def _prepare_litellm_kwargs(
-        self, request: KernelRequest, stream: bool = False
+        self, request: LLMRequest, stream: bool = False
     ) -> tuple[dict, list]:
         kwargs = {
             "model": request.model,
@@ -185,8 +185,8 @@ class KernelAdapter:
                 ollama_opts = self.config.get("advanced_options", {})
                 if ollama_opts:
                     logging.warning(
-                        "kernel.advanced_options is deprecated. "
-                        "Use kernel.backends.ollama or kernel.ollama_options instead."
+                        "llm.advanced_options is deprecated. "
+                        "Use llm.backends.ollama or llm.ollama_options instead."
                     )
             for k, v in ollama_opts.items():
                 if k in ("base_url", "models"):
@@ -258,8 +258,8 @@ class KernelAdapter:
                 llama_opts = self.config.get("advanced_options", {})
                 if llama_opts:
                     logging.warning(
-                        "kernel.advanced_options is deprecated. "
-                        "Use kernel.backends.llamacpp or kernel.llamacpp_options instead."
+                        "llm.advanced_options is deprecated. "
+                        "Use llm.backends.llamacpp or llm.llamacpp_options instead."
                     )
             extra = llama_opts.copy() if llama_opts else {}
             extra.pop("base_url", None)  # Citrine-only; already resolved in __init__
@@ -277,7 +277,7 @@ class KernelAdapter:
         return kwargs, request.messages
 
     def _calculate_telemetry_metrics(
-        self, request: KernelRequest, messages: list
+        self, request: LLMRequest, messages: list
     ) -> tuple[int, int]:
         try:
             limit = (
@@ -296,7 +296,7 @@ class KernelAdapter:
 
         return limit, current_tokens
 
-    async def generate(self, request: KernelRequest) -> KernelResponse:
+    async def generate(self, request: LLMRequest) -> LLMResponse:
         """
         Sends the request to the configured backend using LiteLLM with automatic retry & backoff.
         """
@@ -347,7 +347,7 @@ class KernelAdapter:
                         for i, tc in enumerate(choice.tool_calls)
                     ]
 
-                return KernelResponse(
+                return LLMResponse(
                     text=text,
                     prompt_tokens=p_tok,
                     completion_tokens=c_tok,
@@ -360,7 +360,7 @@ class KernelAdapter:
                 if self._is_retryable_error(e) and attempt < self.max_retries:
                     delay = self._extract_retry_delay(e, attempt)
                     logging.warning(
-                        f"KernelAdapter transport error ({type(e).__name__}: {e}). "
+                        f"LLMAdapter transport error ({type(e).__name__}: {e}). "
                         f"Retrying in {delay:.2f}s (attempt {attempt + 1}/{self.max_retries})..."
                     )
                     await asyncio.sleep(delay)
@@ -369,7 +369,7 @@ class KernelAdapter:
 
         raise Exception("LiteLLM Transport Failure: Max retries exceeded without response")
 
-    async def generate_stream(self, request: KernelRequest):
+    async def generate_stream(self, request: LLMRequest):
         """
         Yields raw text chunks from the model as they are generated.
         Uses the same kwargs as generate() with stream=True added.
@@ -387,7 +387,7 @@ class KernelAdapter:
                 if self._is_retryable_error(e) and attempt < self.max_retries:
                     delay = self._extract_retry_delay(e, attempt)
                     logging.warning(
-                        f"KernelAdapter transport error ({type(e).__name__}: {e}). "
+                        f"LLMAdapter transport error ({type(e).__name__}: {e}). "
                         f"Retrying in {delay:.2f}s (attempt {attempt + 1}/{self.max_retries})..."
                     )
                     await asyncio.sleep(delay)
@@ -479,13 +479,13 @@ class KernelAdapter:
 
             if last_finish_reason == "length":
                 logger.warning(
-                    f"KernelAdapter: Model generation truncated by context limit or max_tokens "
+                    f"LLMAdapter: Model generation truncated by context limit or max_tokens "
                     f"(model='{request.model}', finish_reason='length', prompt_tokens={current_tokens}, "
                     f"completion_tokens={completion_tokens}, context_limit={limit})."
                 )
             else:
                 logger.info(
-                    f"KernelAdapter: Stream completed in {duration:.2f}s "
+                    f"LLMAdapter: Stream completed in {duration:.2f}s "
                     f"(model='{request.model}', finish_reason='{last_finish_reason}', "
                     f"prompt_tokens={current_tokens}, completion_tokens={completion_tokens})."
                 )
@@ -501,3 +501,4 @@ class KernelAdapter:
         except Exception as e:
             err_str = str(e)
             raise Exception(f"LiteLLM Transport Failure: {err_str}")
+

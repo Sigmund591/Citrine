@@ -6,9 +6,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from src.agents.prompt_builder import PromptBuilder
 from src.agents.session_log import SessionLog
 from src.agents.turn_bootstrap import bootstrap_turn
-from src.kernel.prompt_builder import PromptBuilder
 
 
 @pytest.mark.asyncio

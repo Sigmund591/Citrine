@@ -46,7 +46,7 @@ async def test_raw_websocket_busy_approval_diff_and_disk_reconnect(
         def __init__(self, session_id=None):
             self.session_id = session_id or "raw_reconnect"
             self.bridge = WebUIBridge()
-            self.kernel = cast(Any, SimpleNamespace(config={}, backend="mock"))
+            self.llm = cast(Any, SimpleNamespace(config={}, backend="mock"))
             self.disabled_tools = self.disabled_skills = set()
             self.tool_registry = cast(Any, SimpleNamespace(disabled_tools=set()))
             self._active_task = self._initialization_task = self._shutdown_task = None

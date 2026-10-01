@@ -21,11 +21,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from src.agents.prompt_builder import PromptBuilder
 from src.agents.session_log import SessionLog
 from src.core import config as citrine_config
 from src.core import workspace_manifest
 from src.core.workspace import WorkspaceManager
-from src.kernel.prompt_builder import PromptBuilder
 from src.memory.memory_scribe import MemoryScribe
 from src.memory.session_store import (
     clear_session_title_cache,
@@ -70,7 +70,7 @@ async def run_workload(iterations: int = 3):
 
         print("[5/8] Running AST code outline on high-complexity modules...")
         ast_mgr = ASTManager(ROOT)
-        for target in ("src/agents/agent_loop.py", "src/kernel/kernel_adapter.py", "src/tools/registry.py"):
+        for target in ("src/agents/agent_loop.py", "src/agents/llm_adapter.py", "src/tools/registry.py"):
             outline = ast_mgr.get_file_outline(rel_path=target)
             assert len(outline) > 0
 

@@ -34,8 +34,8 @@ class StatusBar(Widget):
         from src.core import config as citrine_config
 
         app = cast(Any, self.app)
-        kernel_cfg = app.kernel.config if hasattr(app, "kernel") and app.kernel else None
-        model_name = citrine_config.get_active_model(kernel_cfg)
+        llm_cfg = app.llm.config if hasattr(app, "llm") and app.llm else None
+        model_name = citrine_config.get_active_model(llm_cfg)
 
         # Trim model name to keep the bar compact
         display_name = model_name

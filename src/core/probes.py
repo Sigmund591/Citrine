@@ -177,12 +177,15 @@ async def get_pulled_models() -> list[dict[str, Any]]:
 
     citrine_config.reload()
     current_model = citrine_config.get_active_model()
-    active_backend = citrine_config.get("kernel.active_backend") or citrine_config.get("kernel.backend", "ollama")
+    active_backend = (
+        citrine_config.get("llm.active_backend")
+        or citrine_config.get("llm.backend", "ollama")
+    )
     models: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()
 
     # 1. Configured backends models
-    backends_cfg = citrine_config.get("kernel.backends", {})
+    backends_cfg = citrine_config.get("llm.backends", {})
     if isinstance(backends_cfg, dict):
         for backend_name, b_info in backends_cfg.items():
             if not isinstance(b_info, dict):

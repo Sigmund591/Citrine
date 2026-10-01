@@ -1,5 +1,5 @@
 # Citrine v0.5.0
-# src/kernel/prompt_builder.py
+# src/agents/prompt_builder.py
 # Purpose: Assembles the master system prompt from .citrine/prompts/ files.
 #
 
@@ -11,7 +11,7 @@ from src.core.paths import get_citrine_dir, get_memory_dir, get_prompts_dir
 
 
 class PromptBuilder:
-    # Terminal-contract safety net (see tests/kernel/test_terminal_contract.py
+    # Terminal-contract safety net (see tests/agents/test_terminal_contract.py
     # and AGENTS.md "Terminal Contracts & Think Channels"): the final_answer
     # instruction MUST reach the model even if an operator's
     # `.citrine/prompts/success_criteria*.md` is missing or misconfigured.

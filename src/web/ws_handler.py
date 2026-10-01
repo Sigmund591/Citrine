@@ -93,8 +93,8 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
         await ws.send_json({
             "type": "session_init",
             "session_id": session.session_id,
-            "model": session.kernel.config.get("citrine_model", "unknown"),
-            "backend": session.kernel.backend,
+            "model": session.llm.config.get("citrine_model", "unknown"),
+            "backend": session.llm.backend,
             "commands": [
                 {
                     "name": cmd.name,
@@ -193,7 +193,7 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
                         await ws.send_json({
                             "type": "model_changed",
                             "model": model_name,
-                            "backend": session.kernel.backend,
+                            "backend": session.llm.backend,
                         })
 
                 elif msg_type == "toggle_tool":

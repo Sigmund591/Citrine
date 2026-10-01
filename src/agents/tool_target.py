@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Any
 
-from src.kernel.tool_parser import unwrap_tool_call
+from src.tools.tool_parser import unwrap_tool_call
 
 if TYPE_CHECKING:
     from src.agents.interfaces import AgentUIBridge

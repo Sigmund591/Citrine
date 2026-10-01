@@ -14,7 +14,7 @@ def test_thought_failure_unreachable():
     """Bug 1: Proves thought_failure logic is unreachable."""
     # Setup mock agent
     agent = ReActAgent(
-        kernel=Mock(config={"citrine_model": "test", "chat_temperature": 0}),
+        llm=Mock(config={"citrine_model": "test", "chat_temperature": 0}),
         ui=Mock(),
         scribe=Mock(),
         tool_registry=Mock()
@@ -37,7 +37,7 @@ def test_thought_failure_unreachable():
 def test_smart_polling_interleaved_tools_blind_spot():
     """Bug 2: Proves the smart loop detector is blind to interleaved repeating multi-tool calls."""
     agent = ReActAgent(
-        kernel=Mock(config={"citrine_model": "test"}),
+        llm=Mock(config={"citrine_model": "test"}),
         ui=Mock(),
         scribe=Mock(),
         tool_registry=Mock()

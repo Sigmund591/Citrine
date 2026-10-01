@@ -34,11 +34,11 @@ graph TD
 
     subgraph Core ["Citrine Core (src/)"]
         Agent[ReActAgent]
-        Kernel[KernelAdapter]
+        LLM[LLMAdapter]
         Scribe[MemoryScribe]
         Executor[ToolExecutor]
         WS_Handler --> Agent
-        Agent --> Kernel
+        Agent --> LLM
         Agent --> Scribe
         Agent --> Executor
     end

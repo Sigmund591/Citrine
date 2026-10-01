@@ -15,12 +15,12 @@ from src.agents.turn_budget import TurnBudget
 
 def _make_agent() -> ReActAgent:
     from unittest.mock import AsyncMock
-    kernel = MagicMock()
-    kernel.config = {"citrine_model": "test-model"}
+    llm = MagicMock()
+    llm.config = {"citrine_model": "test-model"}
     scribe = MagicMock()
     scribe.log_raw_response = AsyncMock()
     return ReActAgent(
-        kernel=kernel, ui=MagicMock(), scribe=scribe, tool_registry=MagicMock()
+        llm=llm, ui=MagicMock(), scribe=scribe, tool_registry=MagicMock()
     )
 
 

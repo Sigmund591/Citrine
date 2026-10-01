@@ -97,13 +97,13 @@ def test_api_tts_stream_success(client):
 
 def test_react_agent_enable_tts_false():
     """ReActAgent with enable_tts=False does not configure stream TTS and never speaks."""
-    kernel = MagicMock()
-    kernel.config = {"citrine_model": "test-model"}
+    llm = MagicMock()
+    llm.config = {"citrine_model": "test-model"}
     ui = MagicMock()
     scribe = MagicMock()
 
     agent = ReActAgent(
-        kernel=kernel,
+        llm=llm,
         ui=ui,
         scribe=scribe,
         tool_registry=MagicMock(),
@@ -136,8 +136,8 @@ async def test_web_session_initializes_agent_with_tts_false(tmp_path):
     from src.web.session import WebSession
 
     sess = WebSession(session_id="20260905_120000")
-    sess.kernel = MagicMock()
-    sess.kernel.config = {"citrine_model": "test-model"}
+    sess.llm = MagicMock()
+    sess.llm.config = {"citrine_model": "test-model"}
     sess.bridge = MagicMock()
     sess.scribe = MagicMock()
     sess.scribe.turns_dir = tmp_path

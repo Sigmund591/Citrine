@@ -29,11 +29,11 @@ def isolated_state(monkeypatch):
 
 @pytest.fixture
 def session(tmp_path):
-    # Bypass the real constructor: registry discovery and kernel boot are unrelated.
+    # Bypass the real constructor: registry discovery and LLM adapter boot are unrelated.
     sess = WebSession.__new__(WebSession)
     sess.session_id = "test_shutdown_barrier"
     sess.bridge = WebUIBridge()
-    sess.kernel = cast(Any, SimpleNamespace(config={}, backend="mock"))
+    sess.llm = cast(Any, SimpleNamespace(config={}, backend="mock"))
     sess.disabled_tools = set()
     sess.disabled_skills = set()
     sess._active_task = None

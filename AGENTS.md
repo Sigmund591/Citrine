@@ -31,7 +31,7 @@ Read these before modifying subsystems:
 - **UI:** `docs/ui/ui_conventions.md` & `docs/ui/web_architecture.md`
 - **Memory:** `docs/core/memory_system.md`
 - **Tools:** `docs/tools/tool_system.md`
-- **Kernel/Config:** `docs/core/kernel.md` & `docs/ops/config.md`
+- **LLM/Config:** `docs/ops/config.md`
 - **Audio:** `docs/audio/tts_conventions.md` & `docs/audio/stt_engine.md`
 </documentation_pointers>
 
@@ -40,7 +40,7 @@ Read these before modifying subsystems:
 ## CORE DEVELOPMENT & REFACTORING
 
 1. **Tool Creation:** Use `@toolbox.tool()` from `src.tools.tool_executor` with Pydantic-compatible type annotations.
-2. **API Stability:** Preserve external signatures in core modules (`kernel_adapter.py`, `agent_loop.py`).
+2. **API Stability:** Preserve external signatures in core modules (`llm_adapter.py`, `agent_loop.py`).
 3. **Prompts:** Isolate boundaries into `<success_criteria>` and `<failure_conditions>`.
 4. **Testing:** `pytest` mirroring `src/`. Heavily mock LLM/Network/FS.
 5. **Evals:** Test core loop changes via `evals/run_evals.py <model>`. Keep `MockUI`/`MockScribe` stubs strictly synchronous.
@@ -60,7 +60,7 @@ Read these before modifying subsystems:
 
 ## ARCHITECTURAL GUARDRAILS
 
-- **Tokens:** Route per-message token estimation via `src/utils/llm_utils.estimate_tokens()` (except kernel telemetry).
+- **Tokens:** Route per-message token estimation via `src/utils/llm_utils.estimate_tokens()` (except LLM telemetry).
 - **Context:** Use `history.manage_context_budget()`. Evicting tool calls MUST atomically drop the assistant call and all sibling tool responses to prevent 400 Bad Request errors.
 - **XML Boundaries:** Use strictly static tags (`<tool_result>`, `<system_notice>`, `<evicted_history>`, `<context_document>`).
 - **Think Channel:** Use the `final_answer` tool for terminal responses. Recovery turns MUST pass `think=False` to the backend to lobotomy pure-thought loops.

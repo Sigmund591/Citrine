@@ -126,12 +126,12 @@ async def test_system_prompt_immutability_across_iterations(tmp_path: Path):
     telemetry = MagicMock()
 
 
-    kernel = MagicMock()
-    kernel.config = {"citrine_model": "test-model"}
+    llm = MagicMock()
+    llm.config = {"citrine_model": "test-model"}
     ui = MagicMock()
 
     agent = ReActAgent(
-        kernel=kernel,
+        llm=llm,
         ui=ui,
         scribe=scribe,
         tool_registry=registry,
@@ -139,8 +139,8 @@ async def test_system_prompt_immutability_across_iterations(tmp_path: Path):
 
     captured_requests = []
 
-    async def fake_stream_response(kernel_request):
-        captured_requests.append(kernel_request)
+    async def fake_stream_response(llm_request):
+        captured_requests.append(llm_request)
         if len(captured_requests) == 1:
             # Iteration 1: call update_working_memory
             tc = [

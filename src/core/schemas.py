@@ -1,17 +1,17 @@
 # Citrine v0.5.0
 # src/core/schemas.py
-# Purpose: Shared data schemas for kernel payloads and session event types.
-# Primary: KernelRequest, KernelResponse, TurnEvent
+# Purpose: Shared data schemas for LLM payloads and session event types.
+# Primary: LLMRequest, LLMResponse, TurnEvent
 
 from dataclasses import asdict, dataclass
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-# --- Kernel Adapter Types ---
+# --- LLM Adapter Types ---
 
 
-class KernelRequest(BaseModel):
+class LLMRequest(BaseModel):
     messages: list[dict[str, Any]]
     model: str
     max_output_tokens: int
@@ -24,7 +24,7 @@ class KernelRequest(BaseModel):
     tools: list[dict[str, Any]] | None = None
 
 
-class KernelResponse(BaseModel):
+class LLMResponse(BaseModel):
     text: str
     prompt_tokens: int | None = None
     completion_tokens: int | None = None

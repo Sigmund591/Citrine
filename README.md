@@ -34,6 +34,8 @@ src/
 │   ├── history.py               # Context budgeting, tool hollowing, and eviction
 │   ├── hitl.py                  # Human-in-the-Loop gating and diff confirmation
 │   ├── interfaces.py            # AgentUIBridge abstract interface
+│   ├── llm_adapter.py           # LiteLLM transport bridge, backend provider mapping, and think control
+│   ├── prompt_builder.py        # System prompt assembly with cache-friendly prefix layout
 │   ├── response_parser.py       # Leaked XML/JSON parameter sanitizer and next steps parser
 │   ├── session_log.py           # SSOT for conversation turns, events, and large tool archival
 │   ├── stagnation.py            # Loop detection via digit-stripped hashing
@@ -55,14 +57,10 @@ src/
 │   ├── config.py                # Dot-notation config loader, active model resolution, and backend deduction
 │   ├── paths.py                 # Canonical paths (install, workspace, sessions) and directory protection sets
 │   ├── probes.py                # Telemetry probes for hardware, memory metrics, and models
-│   ├── schemas.py               # Core Pydantic contracts (KernelRequest, TurnEvent, metrics)
+│   ├── schemas.py               # Core Pydantic contracts (LLMRequest, TurnEvent, metrics)
 │   ├── telemetry.py             # Session performance metrics and latency tracking
 │   ├── workspace.py             # Workspace root detection and FILE_TREE.md generator
 │   └── workspace_manifest.py    # Workspace manifest loader, skill file resolution, and tool policy parser
-├── kernel/                      # Model transport and tool parsing
-│   ├── kernel_adapter.py        # LiteLLM transport bridge with backend-specific payload shaping
-│   ├── prompt_builder.py        # System prompt assembly with cache-friendly prefix layout
-│   └── tool_parser.py           # 5-tier fallback parser and SSOT argument deserializer
 ├── memory/                      # Multi-tier memory, indexing, and persistence
 │   ├── database.py              # SQLite FTS5 database for cross-session transcript indexing
 │   ├── memory_scribe.py         # SSOT for .citrine/memory/ layout, MEMORY.md, and Git commits
@@ -87,6 +85,7 @@ src/
 │   ├── subprocess_utils.py      # Async subprocess runner with timeout enforcement
 │   ├── tool_allowlist.py        # SSOT for DEFAULT_UNLOCKED_TOOLS (11 baseline tools)
 │   ├── tool_executor.py         # Unified executor facade re-exporting registry and context
+│   ├── tool_parser.py           # 5-tier fallback parser and SSOT argument deserializer
 │   └── workspace_context.py     # Per-process workspace sandbox and path traversal blocker
 └── utils/                       # Shared low-level utilities
     ├── __init__.py
@@ -169,8 +168,7 @@ Detailed architectural specs live under `docs/`:
 ### Core System (`docs/core/`)
 
 - [Prompt Architecture](docs/core/prompt_architecture.md): Prefix cache stability, KV cache invariance via `call_tool`, XML boundary enforcement, and affirmative prompt framing.
-- [ReAct Loop & Execution](docs/core/react_loop.md): Modular execution engine (`TurnBudget`, `ToolApprovalGate`, `response_parser`), context budgeting, loop detection, and stuck-agent recovery.
-- [Kernel & Telemetry](docs/core/kernel.md): LiteLLM transport layer, backend-specific payload normalization (Ollama, llama.cpp, Gemini), 5-tier XML tool parsing, and token metering.
+- [ReAct Loop & Transport](docs/core/react_loop.md): Modular execution engine (`TurnBudget`, `ToolApprovalGate`, `LLMAdapter`), LiteLLM transport, backend provider normalization, context budgeting, and stuck-agent recovery.
 - [Memory System](docs/core/memory_system.md): 3-tier architecture: Level 0 system prompt injection (`FILE_TREE.md`, `MEMORY.md`), Level 1 SQLite FTS5 session search, and Level 2 instant memory (`USER.md`, `plan.md`). Unified session disk persistence (`session_store.py`) and Git auto-indexing (`MemoryScribe`).
 
 ### User Interface (`docs/ui/`)
@@ -185,7 +183,7 @@ Detailed architectural specs live under `docs/`:
 
 ### Tooling & Operations (`docs/tools/`, `docs/ops/`)
 
-- [Tool System](docs/tools/tool_system.md): `CitrineToolBox` registry, 11 baseline unlocked tools, `call_tool` meta-dispatcher, skill playbook resolution and unlocking, MCP stdio bridge, and path sandboxing.
+- [Tool System](docs/tools/tool_system.md): `CitrineToolBox` registry, 11 baseline unlocked tools, `call_tool` meta-dispatcher, 5-tier fallback XML parsing (`tool_parser.py`), skill playbook resolution and unlocking, MCP stdio bridge, and path sandboxing.
 - [Configuration Reference](docs/ops/config.md): Complete guide to `.citrine/config.yaml`, dot-notation access, model and backend resolution, runtime logging separation, and model tuning recommendations.
 - [Performance Audit](docs/ops/performance_audit.md): Import boundary verification, C-level string token estimation, O(1) eviction queues, memory leak guards, and flamegraph analysis.
 

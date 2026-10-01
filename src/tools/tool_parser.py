@@ -1,5 +1,5 @@
 # Citrine v0.5.0
-# src/kernel/tool_parser.py
+# src/tools/tool_parser.py
 # Purpose: Tool-call input validation and extraction.
 #
 # Provides defensive extraction and sanitization of LLM tool calls.

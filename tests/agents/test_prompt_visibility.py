@@ -6,8 +6,8 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).parent.parent.parent))
 
+from src.agents.prompt_builder import PromptBuilder
 from src.agents.session_log import SessionLog
-from src.kernel.prompt_builder import PromptBuilder
 from src.tools.tool_executor import discover_builtin_tools, registry
 
 

@@ -1,23 +1,23 @@
 # Citrine v0.5.0
-# tests/kernel/test_kernel_adapter_adversarial.py
+# tests/agents/test_llm_adapter_adversarial.py
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from src.core.schemas import KernelRequest
-from src.kernel.kernel_adapter import KernelAdapter
+from src.agents.llm_adapter import LLMAdapter
+from src.core.schemas import LLMRequest
 
 
 @pytest.fixture
-def kernel_adapter():
-    with patch("src.kernel.kernel_adapter.citrine_config.raw", return_value={"kernel": {"backend": "litellm"}}):
-        return KernelAdapter()
+def llm_adapter():
+    with patch("src.agents.llm_adapter.citrine_config.raw", return_value={"llm": {"backend": "litellm"}}):
+        return LLMAdapter()
 
 @pytest.mark.asyncio
-async def test_generate_stream_abrupt_disconnect(kernel_adapter):
+async def test_generate_stream_abrupt_disconnect(llm_adapter):
     """Simulate a network drop mid-stream (e.g. chunked transfer encoding error)."""
-    request = KernelRequest(model="test", messages=[{"role": "user", "content": "hi"}], temperature=0, max_output_tokens=100, context_window=4096)
+    request = LLMRequest(model="test", messages=[{"role": "user", "content": "hi"}], temperature=0, max_output_tokens=100, context_window=4096)
     
     async def mock_acompletion(*args, **kwargs):
         async def fake_stream():
@@ -26,8 +26,8 @@ async def test_generate_stream_abrupt_disconnect(kernel_adapter):
             raise ConnectionError("Remote end closed connection without response")
         return fake_stream()
 
-    with patch("src.kernel.kernel_adapter.litellm.acompletion", new=mock_acompletion):
-        stream_gen = kernel_adapter.generate_stream(request)
+    with patch("src.agents.llm_adapter.litellm.acompletion", new=mock_acompletion):
+        stream_gen = llm_adapter.generate_stream(request)
         chunks = []
         with pytest.raises(Exception, match="LiteLLM Transport Failure: Remote end closed connection without response"):
             async for chunk in stream_gen:
@@ -38,9 +38,9 @@ async def test_generate_stream_abrupt_disconnect(kernel_adapter):
         assert chunks[-1][1] == "chunk 1"
 
 @pytest.mark.asyncio
-async def test_malformed_tool_call_stream(kernel_adapter):
+async def test_malformed_tool_call_stream(llm_adapter):
     """Fuzzing tool call chunk construction with missing IDs and functions."""
-    request = KernelRequest(model="test", messages=[{"role": "user", "content": "hi"}], temperature=0, max_output_tokens=100, context_window=4096)
+    request = LLMRequest(model="test", messages=[{"role": "user", "content": "hi"}], temperature=0, max_output_tokens=100, context_window=4096)
     
     async def mock_acompletion(*args, **kwargs):
         async def fake_stream():
@@ -68,8 +68,8 @@ async def test_malformed_tool_call_stream(kernel_adapter):
             yield MagicMock(choices=[MagicMock(delta=MagicMock(tool_calls=[tc3], content=None, reasoning_content=None, thinking=None))])
         return fake_stream()
 
-    with patch("src.kernel.kernel_adapter.litellm.acompletion", new=mock_acompletion):
-        stream_gen = kernel_adapter.generate_stream(request)
+    with patch("src.agents.llm_adapter.litellm.acompletion", new=mock_acompletion):
+        stream_gen = llm_adapter.generate_stream(request)
         final_chunk = None
         async for chunk in stream_gen:
             if isinstance(chunk, dict) and "tool_calls" in chunk:
@@ -84,20 +84,20 @@ async def test_malformed_tool_call_stream(kernel_adapter):
         assert tc["function"]["arguments"] == "{\"x\": 1}"
 
 @pytest.mark.asyncio
-async def test_huge_context_token_counter_crash(kernel_adapter):
+async def test_huge_context_token_counter_crash(llm_adapter):
     """Test resilience when litellm.token_counter raises an exception due to unsupported model/huge context."""
-    request = KernelRequest(model="unknown_model_123", messages=[{"role": "user", "content": "A" * 100000}], temperature=0, max_output_tokens=100, context_window=4096)
+    request = LLMRequest(model="unknown_model_123", messages=[{"role": "user", "content": "A" * 100000}], temperature=0, max_output_tokens=100, context_window=4096)
     
     # generate doesn't crash, it uses len(str(messages)) / 4
-    with patch("src.kernel.kernel_adapter.litellm.token_counter", side_effect=Exception("Model not found")), \
-         patch("src.kernel.kernel_adapter.litellm.get_max_tokens", side_effect=Exception("Model not found")), \
-         patch("src.kernel.kernel_adapter.litellm.acompletion", new_callable=AsyncMock) as mock_acompletion:
+    with patch("src.agents.llm_adapter.litellm.token_counter", side_effect=Exception("Model not found")), \
+         patch("src.agents.llm_adapter.litellm.get_max_tokens", side_effect=Exception("Model not found")), \
+         patch("src.agents.llm_adapter.litellm.acompletion", new_callable=AsyncMock) as mock_acompletion:
          
          mock_response = MagicMock(choices=[MagicMock(message=MagicMock(content="ok", tool_calls=None))])
          mock_response.usage = None
          mock_acompletion.return_value = mock_response
          
-         response = await kernel_adapter.generate(request)
+         response = await llm_adapter.generate(request)
          assert response.text == "ok"
          # Should fall back to string length heuristic
          assert response.prompt_tokens > 100

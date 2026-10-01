@@ -30,7 +30,7 @@ Where tokens sit in the context window directly controls prompt caching and pref
 
 Local inference engines (Ollama, llama.cpp, vLLM) cache the key-value (KV) states of prompt tokens. Any change to token $N$ invalidates the cache for all tokens from $N$ to the end of the window.
 
-To guarantee maximum prefix cache hits across multi-turn sessions, Citrine enforces strict prefix invariance:
+To guarantee maximum prefix cache hits across multi-turn sessions, Citrine enforces strict prefix invariance assembled by `PromptBuilder` (`src/agents/prompt_builder.py`):
 
 1. **Stable Prefix (Token 0):** `messages[0]` contains the static system prompt: identity, core operational rules, and success criteria. This block is bit-for-bit immutable across iterations and turns.
 2. **Static Tool Schemas:** `ToolRegistry.get_litellm_tools()` emits an immutable schema array per session (the 11 baseline tools including `call_tool`). Loading skills does not mutate the LiteLLM tool definition array. Instead, dynamic tools run through the `call_tool` meta-dispatcher, keeping the prefix cache warm.

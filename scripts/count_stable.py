@@ -6,7 +6,7 @@ from pathlib import Path
 project_root = Path(__file__).parent.parent.resolve()
 sys.path.insert(0, str(project_root))
 
-from src.kernel.prompt_builder import PromptBuilder
+from src.agents.prompt_builder import PromptBuilder
 from src.tools.tool_executor import discover_builtin_tools, registry
 
 

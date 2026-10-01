@@ -19,6 +19,8 @@ from src.core.boot import setup_environment
 setup_environment(runtime="web")
 
 from src.agents.agent_loop import ReActAgent
+from src.agents.llm_adapter import LLMAdapter
+from src.agents.prompt_builder import PromptBuilder
 from src.agents.session_log import SessionLog
 from src.core import config as citrine_config
 from src.core.checkpoint import checkpoint_mgr
@@ -30,8 +32,6 @@ from src.core.commands import (
 )
 from src.core.paths import get_session_dir
 from src.core.probes import get_system_info
-from src.kernel.kernel_adapter import KernelAdapter
-from src.kernel.prompt_builder import PromptBuilder
 from src.memory.memory_scribe import MemoryScribe
 from src.web.bridge import WebUIBridge
 from src.web.session_store import CITRINE_INSTALL_DIR, WORKSPACE_ROOT, rollback_session
@@ -45,7 +45,7 @@ class WebSession:
     """Encapsulates all per-connection runtime state.
 
     Each browser tab that opens a WebSocket gets its own WebSession with
-    independent KernelAdapter, MemoryScribe, SessionLog, and ReActAgent.
+    independent LLMAdapter, MemoryScribe, SessionLog, and ReActAgent.
     This mirrors the TUI's single-session model but allows concurrency.
     """
 
@@ -53,11 +53,11 @@ class WebSession:
         self.session_id = session_id or datetime.now().strftime("%Y%m%d_%H%M%S")
         self.bridge = WebUIBridge()
 
-        self.kernel = KernelAdapter()
-        # KernelAdapter aliases the singleton for TUI compatibility. Web sessions
+        self.llm = LLMAdapter()
+        # LLMAdapter aliases the singleton for TUI compatibility. Web sessions
         # snapshot the entire tree so backend options cannot leak across tabs.
-        self.kernel.full_config = deepcopy(citrine_config.raw())
-        self.kernel.config = self.kernel.full_config.setdefault("kernel", {})
+        self.llm.full_config = deepcopy(citrine_config.raw())
+        self.llm.config = self.llm.full_config.setdefault("llm", {})
         self.prompt_builder = PromptBuilder()
         self.session_log = SessionLog()
         self.turn_count = 1
@@ -150,7 +150,7 @@ class WebSession:
         )
 
         self.agent = ReActAgent(
-            self.kernel,
+            self.llm,
             self.bridge,
             self.scribe,
             tool_registry=self.tool_registry,
@@ -352,16 +352,16 @@ class WebSession:
         return False
 
     def set_model(self, model_name: str, backend: str | None = None) -> None:
-        """Switch model/backend in this session's private kernel configuration."""
+        """Switch model/backend in this session's private LLM configuration."""
         from src.core.config import resolve_backend_for_model
 
         if not backend:
-            backend = resolve_backend_for_model(model_name, self.kernel.config)
+            backend = resolve_backend_for_model(model_name, self.llm.config)
 
         if backend:
-            self.kernel.set_backend(backend)
+            self.llm.set_backend(backend)
 
-        self.kernel.config["citrine_model"] = model_name
+        self.llm.config["citrine_model"] = model_name
         if self.agent:
             self.agent.citrine_model = model_name
             if hasattr(self.agent, "stream_handler"):
@@ -370,7 +370,7 @@ class WebSession:
             "WebSession %s switched model to %s (backend: %s)",
             self.session_id,
             model_name,
-            backend or self.kernel.backend,
+            backend or self.llm.backend,
         )
 
     def toggle_tool(self, name: str, enabled: bool) -> None:

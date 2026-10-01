@@ -19,6 +19,8 @@ The execution engine is split into dedicated, single-responsibility modules:
 | Module | Responsibility |
 | --- | --- |
 | `agent_loop.py` | Orchestrates the turn lifecycle, dispatches tools, and handles recovery turns. |
+| `llm_adapter.py` | LiteLLM transport client, backend provider parameter mapping, retries, and thinking-channel control. |
+| `prompt_builder.py` | Compiles the multi-mode system prompt from `.citrine/prompts/` with KV-cache prefix ordering. |
 | `turn_budget.py` | State machine tracking soft (15) and hard (30) tool budgets, turn iterations, and stranded limits. |
 | `hitl.py` | Human-in-the-Loop gating (`ToolApprovalGate`), unified diff generation, and confirmation polling. |
 | `response_parser.py` | Cleans leaked XML/JSON tool parameters from assistant text and parses suggested next steps. |
@@ -45,7 +47,7 @@ run_loop()                                ← Iteration driver (max 20 iteration
     │
     ├──► SessionLog.to_request()          ← Derives request messages and trims to context budget
     │
-    ├──► StreamHandler.stream_response()  ← Streams chunks to UI; calls KernelAdapter.generate_stream()
+    ├──► StreamHandler.stream_response()  ← Streams chunks to UI; calls LLMAdapter.generate_stream()
     │
     ├──► tool_target & response_parser    ← Unwraps call_tool, scrubs leaked XML tags, extracts next steps
     │
@@ -81,19 +83,34 @@ The core loop runs up to 20 iterations per turn, executing the following steps e
 
 #### 1. Context Budgeting & Compaction (`history.py`)
 
-Before calling the model, `manage_context_budget()` ensures the payload fits within `kernel.context_window`:
+Before calling the model, `manage_context_budget()` ensures the payload fits within `llm.context_window`:
 
 - **Tier 1 (Tool Hollowing):** Clears historical tool responses, leaving compact tombstones (`[Cleared | read_file | 50 lines | OK]`).
 - **Tier 2 (Atomic Eviction):** Drops the oldest message pairs, replacing them with a single-line summary inside `<evicted_history>`. Evictions drop the assistant call and its sibling tool results together to prevent orphaned tool responses that cause API rejections.
 - **Large Tool Result Archiving:** Outputs exceeding 12,000 characters are saved to disk under `turns/.../tool_results/`. The prompt receives a truncated excerpt with a path pointer.
 
-#### 2. Streaming & Tool Interception
+#### 2. Model Transport, Adaptation & Streaming (`llm_adapter.py`)
 
-The engine calls `KernelAdapter.generate_stream()`:
+The engine delegates network transport to `LLMAdapter.generate_stream()`:
 
-- Tokens are streamed live to UI widgets via `StreamHandler`.
-- Reasoning models emit `<think>` blocks into dedicated UI thought containers.
-- If a model outputs tool calls wrapped in XML instead of native JSON, `tool_parser.extract_xml_tools()` catches and parses them as fallback.
+- **Core Rule:** LiteLLM handles transport; Citrine handles agent policy. Payloads use strict Pydantic schemas (`LLMRequest`, `LLMResponse`) at the wire boundary.
+- **Provider Normalization:**
+  - **Ollama:** Strips `/v1` from base URLs and prefixes models with `ollama_chat/`. Resolves `keep_alive`, `num_keep`, and options. Fixes Ollama's duplicate `index=0` bug on parallel tool calls by re-indexing dynamically.
+  - **Llama.cpp (llama-server):** Prefixes models with `openai/`, points to port `8080/v1`, and forwards sampling parameters (`min_p`, `top_k`, jinja `think`) through LiteLLM's `extra_body`.
+  - **OpenAI & vLLM:** Supplies dummy API keys (`"dummy"`) for unauthenticated local endpoints so LiteLLM does not abort.
+  - **Gemini & OpenRouter:** Automatically resolves upstream API keys and injects `include_reasoning=True` where required.
+- **Thinking Channels:** Supports tri-state reasoning control:
+  - `True`: Test-time reasoning enabled (DeepSeek-R1, QwQ).
+  - `False`: Explicitly disabled during stuck recovery turns ("Think Lobotomy") to pull the model out of thought loops.
+  - `None`: Thinking unsupported by model architecture.
+- **Streaming Chunks:** Yields typed chunks to `StreamHandler`:
+  1. `("thinking", text)`: Reasoning tokens routed to UI thought panels.
+  2. `("agent", text)`: Visible prose flushed to the chat stream.
+  3. `dict`: Terminal telemetry packet reporting `finish_reason`, token counts, and generation duration.
+- **Network Resilience:**
+  - Transient errors (HTTP 429, socket timeouts) back off using `Retry-After` headers or exponential backoff (capped at 30 seconds).
+  - Drops after generation begins abort immediately; the adapter never retries mid-stream to avoid fragmented text output.
+- **Fallback Parsing:** If the model emits XML tags or markdown tool calls instead of native JSON, `tool_parser.extract_xml_tools()` intercepts them before dispatch.
 
 #### 3. Dynamic Tool Unwrapping (`tool_target.py`)
 

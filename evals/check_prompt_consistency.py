@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import litellm
 
-from src.kernel.prompt_builder import PromptBuilder
+from src.agents.prompt_builder import PromptBuilder
 
 
 async def check_consistency(model_name: str):

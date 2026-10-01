@@ -25,9 +25,8 @@ Citrine maintains strict architectural layering, zero circular imports, and zero
 
 Citrine enforces layer isolation with `import-linter`:
 
-1. `layered-architecture`: Core layers (`src.tui | src.web`, `src.agents`, `src.tools`, `src.memory | src.kernel | src.audio`, `src.utils`, `src.core`) follow a strict unidirectional DAG.
-2. `base-layers-must-not-import-higher-layers`: `src.core` and `src.utils` cannot import from `src.tui`, `src.web`, `src.agents`, `src.kernel`, `src.memory`, `src.tools`, or `src.audio`.
-3. `kernel-must-not-import-agents-tools-or-memory`: The kernel is strictly a transport bridge.
+1. `layered-architecture`: Core layers (`src.tui | src.web`, `src.agents`, `src.tools`, `src.memory | src.audio`, `src.utils`, `src.core`) follow a strict unidirectional DAG.
+2. `base-layers-must-not-import-higher-layers`: `src.core` and `src.utils` cannot import from `src.tui`, `src.web`, `src.agents`, `src.memory`, `src.tools`, or `src.audio`.
 
 Verification runs in CI and local checks:
 

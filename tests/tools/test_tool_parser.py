@@ -1,8 +1,8 @@
 # Citrine v0.5.0
-# tests/kernel/test_tool_parser.py
-# Purpose: Test tool call parser in src/kernel/tool_parser.py
+# tests/tools/test_tool_parser.py
+# Purpose: Test tool call parser in src/tools/tool_parser.py
 
-from src.kernel.tool_parser import extract_xml_tools
+from src.tools.tool_parser import extract_xml_tools
 
 
 def test_extract_xml_tools_json_wrapper():

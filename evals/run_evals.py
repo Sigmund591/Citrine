@@ -14,9 +14,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.agents.agent_loop import ReActAgent
+from src.agents.llm_adapter import LLMAdapter
+from src.agents.prompt_builder import PromptBuilder
 from src.agents.session_log import SessionLog
-from src.kernel.kernel_adapter import KernelAdapter
-from src.kernel.prompt_builder import PromptBuilder
 from src.tools.tool_executor import discover_builtin_tools, registry
 
 # Load tools into registry
@@ -191,27 +191,27 @@ async def run_task(task_obj: dict, model_name: str | None = None) -> dict:
         # Setup harness
         ui = MockUI()
         scribe = MockScribe(temp_dir)
-        kernel = KernelAdapter()
+        llm = LLMAdapter()
 
         if model_name:
-            kernel.config["citrine_model"] = model_name
+            llm.config["citrine_model"] = model_name
 
             # Force Ollama backend for local models (the user's config.yaml
             # may have backend=openrouter, which rejects local model names).
             if any(tag in model_name for tag in ("citrine:", "ornith", "gemma4", "qwen")):
-                kernel.config["backend"] = "ollama"
-                kernel.backend = "ollama"
-                kernel.config["base_url"] = "http://127.0.0.1:11434"
-                kernel.base_url = "http://127.0.0.1:11434"
-                kernel.config["enable_model_thinking"] = True
+                llm.config["backend"] = "ollama"
+                llm.backend = "ollama"
+                llm.config["base_url"] = "http://127.0.0.1:11434"
+                llm.base_url = "http://127.0.0.1:11434"
+                llm.config["enable_model_thinking"] = True
 
         # Conservative budgets for evals
-        kernel.config["turn_max_iterations"] = 10
-        kernel.config["turn_tool_budget"] = 8
-        kernel.config["turn_hard_tool_budget"] = 16
+        llm.config["turn_max_iterations"] = 10
+        llm.config["turn_tool_budget"] = 8
+        llm.config["turn_hard_tool_budget"] = 16
 
         agent = ReActAgent(
-            kernel=kernel,
+            llm=llm,
             ui=ui,
             scribe=scribe, # type: ignore
             tool_registry=registry
