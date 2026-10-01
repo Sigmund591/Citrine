@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from main import CitrineOS
+    from src.tui.app import CitrineOS
 
 logger = logging.getLogger("citrine.memory_status")
 

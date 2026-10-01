@@ -12,7 +12,7 @@ from src.core.boot import is_stt_available
 if TYPE_CHECKING:
     from textual.widgets import Button
 
-    from main import CitrineOS
+    from src.tui.app import CitrineOS
 
 logger = logging.getLogger("citrine.stt")
 

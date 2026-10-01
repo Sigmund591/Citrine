@@ -13,6 +13,7 @@ from src.core.probes import (
     get_pulled_models,
     get_system_info,
     is_ast_available,
+    is_tui_available,
     is_web_available,
     load_murmurs,
 )
@@ -102,6 +103,7 @@ def test_web_system_telemetry_shim():
     assert shim.get_system_info is get_system_info
     assert shim.get_pulled_models is get_pulled_models
     assert shim.is_ast_available is is_ast_available
+    assert shim.is_tui_available is is_tui_available
     assert shim.is_web_available is is_web_available
     assert shim.load_murmurs is load_murmurs
 
@@ -110,8 +112,9 @@ def test_is_ast_available():
     """Verify is_ast_available detects tree-sitter installation and handles missing spec."""
     import importlib.util
 
-    # Live check in current venv (tree_sitter is installed)
-    assert is_ast_available() is True
+    # Dynamic check against current venv
+    expected = importlib.util.find_spec("tree_sitter") is not None
+    assert is_ast_available() is expected
 
     # Mocked check when tree_sitter is not installed
     with patch.object(importlib.util, "find_spec", return_value=None):
@@ -122,12 +125,34 @@ def test_is_ast_available():
         assert is_ast_available() is False
 
 
+def test_is_tui_available():
+    """Verify is_tui_available detects textual installation and handles missing spec."""
+    import importlib.util
+
+    # Dynamic check against current venv
+    expected = importlib.util.find_spec("textual") is not None
+    assert is_tui_available() is expected
+
+    # Mocked check when textual is not installed
+    with patch.object(importlib.util, "find_spec", return_value=None):
+        assert is_tui_available() is False
+
+    # Mocked check when find_spec raises an exception
+    with patch.object(importlib.util, "find_spec", side_effect=ImportError("broken")):
+        assert is_tui_available() is False
+
+
 def test_is_web_available():
     """Verify is_web_available detects web dependencies and handles missing specs."""
     import importlib.util
 
-    # Live check in current venv (fastapi, uvicorn, websockets are installed)
-    assert is_web_available() is True
+    # Dynamic check against current venv
+    expected = bool(
+        importlib.util.find_spec("fastapi") is not None
+        and importlib.util.find_spec("uvicorn") is not None
+        and importlib.util.find_spec("websockets") is not None
+    )
+    assert is_web_available() is expected
 
     # Mocked check when fastapi is missing
     def mock_find_spec_no_fastapi(name: str):

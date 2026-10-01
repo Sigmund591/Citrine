@@ -27,6 +27,7 @@ __all__ = [
     "get_pulled_models",
     "get_system_info",
     "is_ast_available",
+    "is_tui_available",
     "is_web_available",
     "load_murmurs",
 ]
@@ -38,6 +39,16 @@ def is_ast_available() -> bool:
 
     try:
         return importlib.util.find_spec("tree_sitter") is not None
+    except (ImportError, AttributeError, ValueError):
+        return False
+
+
+def is_tui_available() -> bool:
+    """Check if Textual UI dependencies are installed without importing them."""
+    import importlib.util
+
+    try:
+        return importlib.util.find_spec("textual") is not None
     except (ImportError, AttributeError, ValueError):
         return False
 

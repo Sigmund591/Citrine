@@ -28,7 +28,7 @@ from src.memory.rollback import rollback_turn_state
 from src.tui import theme
 
 if TYPE_CHECKING:
-    from main import CitrineOS
+    from src.tui.app import CitrineOS
 
 logger = logging.getLogger("citrine.commands")
 

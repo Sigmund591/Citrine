@@ -14,7 +14,7 @@ from src.core.paths import WORKSPACE_ROOT
 from src.core.workspace import WorkspaceManager
 
 if TYPE_CHECKING:
-    from main import CitrineOS
+    from src.tui.app import CitrineOS
 
 logger = logging.getLogger("citrine.bootstrap")
 
