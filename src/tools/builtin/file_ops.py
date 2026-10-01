@@ -31,7 +31,7 @@ def _is_system_prompt(path: str | Path) -> bool:
 # Read-only workspace rules and internal metadata:
 # The agent may read AGENTS.md for explicit rule discovery and inspect .git for repository
 # state, but must NEVER overwrite project operating constraints or tamper with git metadata.
-from src.utils.file_utils import PROTECTED_READ_ONLY_DIRS
+from src.core.paths import PROTECTED_READ_ONLY_DIRS
 
 READ_ONLY_FILES = {"AGENTS.md"}
 READ_ONLY_DIRS = set(PROTECTED_READ_ONLY_DIRS)
