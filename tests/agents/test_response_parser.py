@@ -5,7 +5,6 @@
 
 from src.agents.response_parser import (
     _parse_list_payload,
-    extract_suggested_next_steps,
     extract_suggested_next_steps_and_clean,
 )
 
@@ -14,7 +13,6 @@ def test_empty_input():
     cleaned, steps = extract_suggested_next_steps_and_clean("")
     assert cleaned == ""
     assert steps == []
-    assert extract_suggested_next_steps("") == []
 
 
 def test_fenced_final_answer_json():

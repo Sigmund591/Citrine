@@ -10,7 +10,6 @@ import json
 import re
 
 __all__ = [
-    "extract_suggested_next_steps",
     "extract_suggested_next_steps_and_clean",
 ]
 
@@ -220,12 +219,3 @@ def extract_suggested_next_steps_and_clean(text: str) -> tuple[str, list[str]]:
 
     return cleaned.strip(), extracted[:3]
 
-
-def extract_suggested_next_steps(text: str) -> list[str]:
-    """Extract actionable next steps or suggestions from raw model text.
-
-    Used when models breach the terminal contract by emitting conversational
-    text without explicitly calling the final_answer tool.
-    """
-    _, steps = extract_suggested_next_steps_and_clean(text)
-    return steps

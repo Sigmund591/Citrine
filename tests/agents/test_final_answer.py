@@ -88,17 +88,18 @@ def test_final_answer_chronology_visibility():
 
 
 def test_extract_suggested_next_steps_question():
-    from src.agents.response_parser import extract_suggested_next_steps
+    from src.agents.response_parser import extract_suggested_next_steps_and_clean
     text = (
         "Yes! The most recent session we had together was a deep dive into No Man's Sky.\n\n"
         "Want to pick up any of those threads, or dive into something new?"
     )
-    steps = extract_suggested_next_steps(text)
+    cleaned, steps = extract_suggested_next_steps_and_clean(text)
+    assert cleaned == text
     assert steps == ["Pick up any of those threads", "Dive into something new"]
 
 
 def test_extract_suggested_next_steps_bullets():
-    from src.agents.response_parser import extract_suggested_next_steps
+    from src.agents.response_parser import extract_suggested_next_steps_and_clean
     text = (
         "I have finished refactoring the module.\n\n"
         "### Next Steps:\n"
@@ -106,7 +107,8 @@ def test_extract_suggested_next_steps_bullets():
         "- Commit changes to git\n"
         "- Deploy to staging\n"
     )
-    steps = extract_suggested_next_steps(text)
+    cleaned, steps = extract_suggested_next_steps_and_clean(text)
+    assert cleaned == text.strip()
     assert steps == ["Run the test suite", "Commit changes to git", "Deploy to staging"]
 
 
@@ -115,13 +117,13 @@ def test_raw_text_fallback_preserves_invariants_and_calls_ui():
     synthesizes a final_answer protocol pair and presents to the UI with next_steps."""
     import uuid
 
-    from src.agents.response_parser import extract_suggested_next_steps
+    from src.agents.response_parser import extract_suggested_next_steps_and_clean
 
     agent = _make_agent()
     log = SessionLog()
 
     raw_text = "Analysis complete. Would you like to run tests, or inspect diffs?"
-    next_steps = extract_suggested_next_steps(raw_text)
+    _, next_steps = extract_suggested_next_steps_and_clean(raw_text)
     assert next_steps == ["Run tests", "Inspect diffs"]
 
     # Emulate the loop's fallback logic
