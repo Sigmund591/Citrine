@@ -13,6 +13,7 @@ from src.core.probes import (
     get_pulled_models,
     get_system_info,
     is_ast_available,
+    is_web_available,
     load_murmurs,
 )
 
@@ -101,6 +102,7 @@ def test_web_system_telemetry_shim():
     assert shim.get_system_info is get_system_info
     assert shim.get_pulled_models is get_pulled_models
     assert shim.is_ast_available is is_ast_available
+    assert shim.is_web_available is is_web_available
     assert shim.load_murmurs is load_murmurs
 
 
@@ -118,6 +120,45 @@ def test_is_ast_available():
     # Mocked check when find_spec raises an exception
     with patch.object(importlib.util, "find_spec", side_effect=ImportError("broken")):
         assert is_ast_available() is False
+
+
+def test_is_web_available():
+    """Verify is_web_available detects web dependencies and handles missing specs."""
+    import importlib.util
+
+    # Live check in current venv (fastapi, uvicorn, websockets are installed)
+    assert is_web_available() is True
+
+    # Mocked check when fastapi is missing
+    def mock_find_spec_no_fastapi(name: str):
+        if name == "fastapi":
+            return None
+        return MagicMock()
+
+    with patch.object(importlib.util, "find_spec", side_effect=mock_find_spec_no_fastapi):
+        assert is_web_available() is False
+
+    # Mocked check when uvicorn is missing
+    def mock_find_spec_no_uvicorn(name: str):
+        if name == "uvicorn":
+            return None
+        return MagicMock()
+
+    with patch.object(importlib.util, "find_spec", side_effect=mock_find_spec_no_uvicorn):
+        assert is_web_available() is False
+
+    # Mocked check when websockets is missing
+    def mock_find_spec_no_websockets(name: str):
+        if name == "websockets":
+            return None
+        return MagicMock()
+
+    with patch.object(importlib.util, "find_spec", side_effect=mock_find_spec_no_websockets):
+        assert is_web_available() is False
+
+    # Mocked check when find_spec raises an exception
+    with patch.object(importlib.util, "find_spec", side_effect=ImportError("broken")):
+        assert is_web_available() is False
 
 
 def test_get_active_model_and_resolve_backend():

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 import time
 import traceback
 from collections import deque
@@ -540,6 +541,27 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
 
 
 def main() -> None:
+    if len(sys.argv) > 1:
+        cmd = sys.argv[1].lower().strip()
+        if cmd in ("web", "serve", "server"):
+            from src.core.probes import is_web_available
+            from src.web import WEB_DISABLED_NOTICE
+
+            if not is_web_available():
+                print(WEB_DISABLED_NOTICE, file=sys.stderr)
+                sys.exit(1)
+            from src.web.server import main as run_web
+
+            run_web()
+            return
+        if cmd in ("--help", "-h", "help"):
+            print("Citrine: Unified Agentic System for local LLMs\n")
+            print("Usage:")
+            print("  citrine            Launch interactive TUI (default)")
+            print("  citrine web        Launch web server (FastAPI + React)")
+            print("  citrine --help     Show this help message")
+            return
+
     CitrineOS().run()
 
     # Forcefully terminate to ensure all background threads (e.g. anyio, sounddevice, KokoroTTS)

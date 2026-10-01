@@ -10,6 +10,15 @@ import threading
 from contextlib import asynccontextmanager
 
 from src.core.boot import setup_environment
+from src.web import WEB_DISABLED_NOTICE, is_web_available
+
+if not is_web_available():
+    if __name__ == "__main__":
+        import sys
+
+        print(WEB_DISABLED_NOTICE, file=sys.stderr)
+        sys.exit(1)
+    raise ImportError(WEB_DISABLED_NOTICE)
 
 setup_environment(runtime="web")
 
@@ -47,8 +56,10 @@ __all__ = [
     "citrine_config",
     "get_active_session",
     "is_allowed_origin",
+    "is_web_available",
     "main",
     "validate_origin_middleware",
+    "WEB_DISABLED_NOTICE",
 ]
 
 
@@ -160,6 +171,11 @@ if FRONTEND_DIST.exists():
 
 def main():
     """Run the web server. Usage: PYTHONPATH=. python -m src.web.server"""
+    if not is_web_available():
+        import sys
+
+        print(WEB_DISABLED_NOTICE, file=sys.stderr)
+        sys.exit(1)
     uvicorn.run(
         "src.web.server:app",
         host="127.0.0.1",

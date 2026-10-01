@@ -27,6 +27,7 @@ __all__ = [
     "get_pulled_models",
     "get_system_info",
     "is_ast_available",
+    "is_web_available",
     "load_murmurs",
 ]
 
@@ -37,6 +38,20 @@ def is_ast_available() -> bool:
 
     try:
         return importlib.util.find_spec("tree_sitter") is not None
+    except (ImportError, AttributeError, ValueError):
+        return False
+
+
+def is_web_available() -> bool:
+    """Check if FastAPI, Uvicorn, and WebSockets dependencies are installed without importing them."""
+    import importlib.util
+
+    try:
+        return (
+            importlib.util.find_spec("fastapi") is not None
+            and importlib.util.find_spec("uvicorn") is not None
+            and importlib.util.find_spec("websockets") is not None
+        )
     except (ImportError, AttributeError, ValueError):
         return False
 
