@@ -24,7 +24,7 @@ graph TD
         WS_Handler[ws_handler.py]
         REST[api_router.py]
         State[state.py: ACTIVE_SESSIONS]
-        Store[session_store.py: SessionStore]
+        Store[session_store.py: Web Session Store]
         Sec[security.py: CORS & Sec-Fetch-Site]
         AudioSvc[audio_service.py: Kokoro Cache]
         WS_Client <-->|JSON frames| WS_Handler
@@ -60,13 +60,20 @@ The web backend is decomposed into domain-specific modules:
 | `server.py` | Thin FastAPI application orchestrator. Configures security middleware, mounts routers, and serves compiled SPA static assets. |
 | `state.py` | Single authority for active sessions (`ACTIVE_SESSIONS: dict[str, WebSession]`). Shared across REST routers and WebSocket handlers without circular imports. |
 | `security.py` | Origin verification (`is_allowed_origin`) and CSRF/CSWSH mitigation via `validate_origin_middleware` inspecting `Sec-Fetch-Site: cross-site`. |
-| `session_store.py` | Disk persistence authority. Handles session queries (`list_sessions`), metadata extraction, and title caching; delegates turn rollback to `src.memory.rollback.rollback_turn_state`. |
+| `session_store.py` | Web session orchestrator. Merges in-memory active sessions (`ACTIVE_SESSIONS`) with disk metadata from `src.memory.session_store`, drives turn reconstruction, and coordinates HTTP/WebSocket payloads. |
 | `session.py` | Manages live `WebSession` lifecycle, owning runtime instances of `ReActAgent`, `MemoryScribe`, and `ToolExecutor`. |
 | `ws_handler.py` | WebSocket lifecycle: validates origin headers, emits `session_init` handshakes, runs the background event drainer, and routes client actions. |
 | `api_router.py` | REST endpoints for session CRUD, capabilities management, model discovery, and system telemetry. |
 | `audio_service.py` | Server-side TTS endpoint streaming chunked base64 WAV frames via NDJSON, backed by `src.audio.tts_engine` LRU cache. |
 | `system_telemetry.py` | Telemetry forwarder querying canonical `src.core.probes`. |
 | `reconstruction.py` | Pure-function ViewModel projection: transforms raw `SessionLog` events into nested turn JSON for React. |
+
+### Session Store Architecture
+
+Session operations divide responsibilities between core disk persistence and web runtime orchestration:
+
+- **`src/memory/session_store.py`:** Core disk persistence authority. Manages disk queries (`list_disk_sessions`), title caching (`_SESSION_TITLE_CACHE`), relative timestamp calculations (`relative_time`), and atomic presentation snapshots.
+- **`src/web/session_store.py`:** Web runtime orchestrator. Merges live memory sessions (`ACTIVE_SESSIONS`) with on-disk records, coordinates turn reconstruction for frontend view models, and handles HTTP/WebSocket payloads.
 
 ---
 

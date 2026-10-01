@@ -70,6 +70,18 @@ When the agent calls `load_skill("terminal-ops")`, the skill's markdown playbook
 
 Because the LiteLLM tool schema array is never modified, the local engine's prompt prefix cache remains 100% warm.
 
+### Skill File Resolution Hierarchy
+
+When the agent invokes `load_skill`, the tool delegates path resolution to `src.core.workspace_manifest.resolve_skill_file()`. Citrine evaluates skill file locations in strict fallback order:
+
+1. **Absolute path:** Used directly if specified and exists on disk.
+2. **Workspace skill folder:** `<workspace_root>/.citrine/skills/<path>`
+3. **Workspace relative path:** `<workspace_root>/<path>`
+4. **Install skill folder:** `<install_dir>/skills/<path>`
+5. **Install relative path:** `<install_dir>/<path>`
+
+Once resolved, Citrine reads the playbook, parses the `allowed-tools` YAML frontmatter to unlock runtime tools in `ToolRegistry`, and returns the markdown instructions directly into agent context.
+
 ---
 
 ## File Operations & Diff Simulation (`file_ops.py`)

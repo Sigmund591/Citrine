@@ -38,6 +38,8 @@ temp = citrine_config.get("kernel.chat_temperature", 0.5)
 | `get(dotpath, default=None)` | Traverses nested dictionaries using dot notation. Returns `default` if the key is missing. |
 | `raw()` | Returns the complete parsed configuration dictionary. |
 | `reload()` | Clears in-memory caches and re-reads `.citrine/config.yaml` from disk. |
+| `get_active_model(override_cfg=None)` | Canonical active model resolver. Evaluates `override_cfg`, `kernel.citrine_model`, `citrine_model`, and system fallback defaults. |
+| `resolve_backend_for_model(model_name, override_cfg=None)` | Deduces backend provider (`openai`, `anthropic`, `google`, `ollama`) from model name prefixes or configured `kernel.backends` profiles. |
 
 ---
 
@@ -205,6 +207,17 @@ agent:
   max_thinking_chars: 2000
   max_tool_result_chars: 6000
 ```
+
+---
+
+## Runtime Logging Separation (`src/core/boot.py`)
+
+Citrine isolates diagnostic log streams by runtime:
+
+- **Initialization:** `src.core.boot.setup_environment(runtime="tui"|"web")` configures root file handlers, mutes ALSA audio driver errors, and strips verbose stdout handlers from third-party loggers (LiteLLM, Pydantic).
+- **Log Targets:** Output writes to `.citrine/logs/<runtime>.log`:
+  - Web server runs write to `.citrine/logs/web.log`.
+  - TUI sessions write to `.citrine/logs/tui.log`.
 
 ---
 
