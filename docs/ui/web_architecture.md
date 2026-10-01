@@ -124,6 +124,8 @@ When clicking "Read" on an agent response:
 
 ## 5. Running the Web Interface
 
+The web stack is an optional extra. Install it with `pip install -e ".[web]"` (or `pip install "citrine[web]"`). Running the server without it prints `WEB_DISABLED_NOTICE` and exits 1 instead of throwing `ModuleNotFoundError`; `src/core/probes.is_web_available()` drives that check.
+
 ### Production Mode
 
 FastAPI serves the precompiled SPA directly from `src/web/frontend/dist`:
@@ -134,8 +136,9 @@ cd src/web/frontend
 npm install && npm run build
 cd ../..
 
-# Run FastAPI production server
-uv run python -m src.web
+# Run FastAPI production server (either entrypoint works)
+citrine web
+# or: uv run python -m src.web
 ```
 
 Open **`http://127.0.0.1:8000`**.

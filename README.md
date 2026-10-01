@@ -92,7 +92,7 @@ src/
 │   └── workspace_context.py     # Per-process workspace sandbox and path traversal blocker
 └── utils/                       # Shared low-level utilities
     ├── __init__.py
-    ├── file_utils.py            # Safe atomic writes and path sanity helpers
+    ├── file_utils.py            # Single-pass workspace file walker and Python AST tree iterator
     └── llm_utils.py             # C-level str.translate token estimation (SSOT)
 ```
 
@@ -100,6 +100,9 @@ src/
 
 ```text
 src/tui/
+├── __init__.py                  # Package facade: TUI_DISABLED_NOTICE, lazy CitrineOS/run_tui exports
+├── __main__.py                  # Dependency-gated entrypoint for `python -m src.tui`
+├── app.py                       # CitrineOS app (extracted from main.py) and run_tui launcher
 ├── bridge.py                    # Textual TUI implementation of AgentUIBridge
 ├── command_provider.py          # Textual Command Palette integration (ctrl+p)
 ├── controllers/
@@ -189,31 +192,37 @@ Detailed architectural specs live under `docs/`:
 - [Configuration Reference](docs/ops/config.md): Complete guide to `.citrine/config.yaml`, dot-notation access, model and backend resolution, runtime logging separation, and model tuning recommendations.
 - [Performance Audit](docs/ops/performance_audit.md): Import boundary verification, C-level string token estimation, O(1) eviction queues, memory leak guards, and flamegraph analysis.
 - [v0.6.0 Modular Roadmap](docs/ops/v0.6.0_roadmap.md): Strategy and migration path for decoupling Citrine into standalone sub-packages and optional extras (`citrine[intelligence]`, `citrine[web]`, `citrine[voice]`, `citrine[tui]`).
+- [v0.6.0 Release Notes](docs/ops/release_notes_v0.6.0.md): What shipped in the modularization release, extra-by-extra install guide, and packaging guardrails.
+- [Standalone Sub-Packages](docs/ops/standalone_subpackages.md): Embedding `src.core`, `src.intelligence`, `src.tools`, or `src.memory` as libraries in external applications without pulling UI or heavy wheels.
 
 ---
 
 ## Running Citrine
 
-### Terminal TUI
+Install the capabilities you need; the core engine is 12 lightweight packages (~45MB) and each UI adds its own extra:
 
 ```bash
-# Launch interactive TUI
-python3 main.py
-
-# Launch in specific mode
-python3 main.py --mode chat
-python3 main.py --mode plan
+pip install -e .                # headless core (CLI router, agent loop, tools)
+pip install -e ".[tui]"         # + Textual terminal UI
+pip install -e ".[web]"         # + FastAPI/React browser interface
+pip install -e ".[all]"         # everything, including intelligence and voice
 ```
 
-### Web Interface
+`main.py` is a thin CLI router. It imports Textual, FastAPI, or tree-sitter only when the matching subcommand needs them, so headless installs never crash on missing UI wheels.
 
 ```bash
-# Launch FastAPI web backend (serves built React SPA on http://127.0.0.1:8000)
-python3 -m web
+# Interactive TUI (default; requires citrine[tui])
+citrine
+citrine tui
 
-# Or run frontend dev server with hot reload:
+# Web server, FastAPI + React SPA on http://127.0.0.1:8000 (requires citrine[web])
+citrine web
+
+# Frontend dev server with hot reload
 cd src/web/frontend && npm run dev
 ```
+
+Switch chat and plan modes with the `/chat` and `/plan` slash commands inside either UI. Run `citrine --help` for the full usage blurb. Missing extras print an install hint (e.g. `pip install "citrine[tui]"`) instead of a `ModuleNotFoundError` traceback.
 
 ---
 

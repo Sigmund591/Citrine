@@ -106,7 +106,8 @@ The engine delegates network transport to `LLMAdapter.generate_stream()`:
 - **Streaming Chunks:** Yields typed chunks to `StreamHandler`:
   1. `("thinking", text)`: Reasoning tokens routed to UI thought panels.
   2. `("agent", text)`: Visible prose flushed to the chat stream.
-  3. `dict`: Terminal telemetry packet reporting `finish_reason`, token counts, and generation duration.
+  3. `dict`: Terminal telemetry packet reporting `finish_reason`, token counts, generation duration, and authoritative `tps`. When a provider strips usage chunks, `tps` falls back to estimated output tokens over elapsed time.
+- **Live Rate Gauges:** `StreamHandler` estimates tokens from streamed text (`estimate_tokens()`) instead of counting SSE deltas. Routers like OpenRouter batch many tokens per delta, so chunk counting under-reports tok/s on exactly the backends that need the gauge most.
 - **Network Resilience:**
   - Transient errors (HTTP 429, socket timeouts) back off using `Retry-After` headers or exponential backoff (capped at 30 seconds).
   - Drops after generation begins abort immediately; the adapter never retries mid-stream to avoid fragmented text output.

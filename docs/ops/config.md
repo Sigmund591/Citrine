@@ -124,7 +124,7 @@ Configures turn limits, context safety margins, and Human-in-the-Loop gating:
 | `max_thinking_chars` | int | `8000` | `agent_loop.py` | Maximum characters preserved from thinking blocks during recovery turns. |
 | `max_tool_result_chars` | int | `12000` | `SessionLog` | Maximum characters for tool output before archiving to disk. |
 | `stream_flush_ms` | int | `150` | `StreamHandler` | Minimum interval (ms) between UI screen updates during streaming. |
-| `stream_telemetry_interval` | int | `10` | `StreamHandler` | Recalculates tokens-per-second every N chunks. |
+| `stream_telemetry_interval` | int | `10` | `StreamHandler` | Recomputes the live tokens-per-second gauge every N chunks. The rate itself comes from estimated tokens of streamed text, not chunk counts. |
 | `payload_token_threshold` | int | `2000` | `history.py` | Inputs exceeding this token size are wrapped in `<context_document>` tags. |
 | `gap_annotation_threshold_seconds` | int | `900` | `turn_bootstrap.py` | Idle time before annotating the prompt with elapsed time. |
 | `block_python_network` | bool | `true` | `sys_ops.py` | Sandboxes `run_python_snippet` with network isolation (`unshare -rn`). |

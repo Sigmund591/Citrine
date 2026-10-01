@@ -91,8 +91,8 @@ Structural code exploration tools (`get_project_outline`, `get_file_outline`, `r
 ### Architecture & Engine Delegation
 Tool bindings in `src/tools/builtin/code_ops.py` are thin async facades that dispatch via `asyncio.to_thread` directly into `WorkspaceContext.ast_manager` (`src.intelligence.ASTManager`).
 
-- **Python stdlib AST:** Python files parse through Python's built-in `ast` module with zero external dependencies.
-- **Polyglot Tree-Sitter Engine:** JavaScript, TypeScript, Rust, Go, and C/C++ parse via `src.intelligence.tree_sitter_parser`. When language packs are missing, the engine degrades gracefully to Python-only mode without runtime errors.
+- **Python stdlib AST:** Python files parse through Python's built-in `ast` module with zero external dependencies, in every install including the lean core.
+- **Polyglot Tree-Sitter Engine:** JavaScript, TypeScript, Rust, Go, and C/C++ parse via `src.intelligence.tree_sitter_parser`, gated by the `citrine[intelligence]` extra. `is_ast_available()` in `src.core.probes` checks for the wheels with `importlib.util.find_spec`, no import side effects. Missing tree-sitter degrades in two layers, both returning the `AST_DISABLED_NOTICE` contract (`[TOOL DISABLED] AST code intelligence requires tree-sitter. Install via: pip install citrine[intelligence]`): `code_ops` tools bail out when `WorkspaceContext` has no `ast_manager`, and `ASTManager` answers per-file for non-Python sources. No stray `ast.parse()` `SyntaxError` leaks to the model.
 - **Thread-Local Parser Cache:** Tree-sitter parsers are cached in thread-local storage (`threading.local`), reusing initialized C parser structs across workspace files without lock contention or thread collisions.
 - **Single-Pass Extraction:** Reference searches traverse syntax trees in a single pass, extracting definitions, call sites, and inheritance relationships concurrently.
 - **Context Bounding:** Outlines cap output at 8,000 characters using `llm_utils.truncate_lines_middle()`, preserving head and tail signatures while injecting actionable hints to drill down into specific directories.

@@ -4,10 +4,11 @@ Architecture and engineering patterns for Citrine's Textual Terminal User Interf
 
 ## Framework & Directory Layout
 
-The terminal interface runs on [Textual](https://textual.textualize.io/). Widgets handle display and user events; controllers manage domain state and dispatch.
+The terminal interface runs on [Textual](https://textual.textualize.io/). Widgets handle display and user events; controllers manage domain state and dispatch. Textual itself is an optional extra (`citrine[tui]`): `src/tui/__init__.py` lazily re-exports `CitrineOS` and `run_tui`, raising an `ImportError` with `TUI_DISABLED_NOTICE` when the wheel is absent, so the rest of the codebase never imports Textual eagerly.
 
 ```text
 src/tui/
+├── app.py                      ← CitrineOS Textual app and run_tui launcher (extracted from main.py)
 ├── bridge.py                   ← AgentUIBridge implementation for Textual
 ├── command_provider.py         ← Command Palette integration (ctrl+p)
 ├── messages.py                 ← Internal Textual message types
@@ -36,7 +37,7 @@ src/tui/
 
 ## Controllers as Domain Authorities
 
-`main.py` is an orchestrator. Domain logic belongs in dedicated controllers:
+`src/tui/app.py` (`CitrineOS`) is a thin composition root. Domain logic belongs in dedicated controllers:
 
 - **`BootstrapController`:** Coordinates boot and teardown: workspace initialization, markdown syntax prewarming (`prewarm_markdown_highlighters`), and safe shutdown.
 - **`CommandController`:** Routes slash commands through `src.core.commands` (`COMMAND_REGISTRY`, `resolve_command`, `CommandAction`). For `/undo`, it delegates state pruning directly to `src.memory.rollback.rollback_turn_state`.

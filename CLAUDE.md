@@ -13,11 +13,11 @@ A local-first, terminal-based autonomous agent environment (Python 3.11+). A Tex
 ```bash
 # Setup
 python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt          # runtime deps
-pip install -e ".[dev]"                  # adds pytest, ruff, textual-dev
-pip install -r requirements-voice.txt    # optional TTS/STT (~1.5GB torch)
+pip install -e ".[tui,dev]"              # core + TUI + pytest, ruff, textual-dev
+pip install -e ".[all]"                  # adds web, intelligence, and voice extras
+pip install -r requirements-voice.txt    # alternative: TTS/STT only (~1.5GB torch)
 
-# Run the TUI
+# Run the TUI (or: citrine / citrine web, via the console script)
 python main.py
 
 # Tests (pytest; tests/ mirrors src/ structure)
@@ -38,7 +38,7 @@ Testing conventions: mock all LLM network calls (`litellm.acompletion`) and file
 
 ## Architecture
 
-The system is three concentric layers wired together in `main.py` (`CitrineOS`), which is a deliberately thin orchestrator (~800 LOC cap; self-contained features get extracted into mixins under `src/tui/mixins/`):
+The system is three concentric layers. `main.py` is a ~70-line CLI router (`citrine`, `citrine tui`, `citrine web`) that imports no UI or server wheels eagerly; the Textual app itself lives in `src/tui/app.py` (`CitrineOS`), a deliberately thin composition root (~800 LOC cap; self-contained features get extracted into mixins under `src/tui/mixins/`). Optional subsystems (`src.tui`, `src.web`, `src.intelligence`, `src.audio`) gate on `src.core.probes` availability checks and degrade with install notices instead of `ModuleNotFoundError`.
 
 **1. TUI layer (`src/tui/`)** — Textual async TUI. The critical rule: never block the event loop. All UI updates from background threads route through `src/tui/bridge.py` (`self.ui._invoke()`); heavy I/O goes through `asyncio.to_thread()` or `@work(thread=True)`. Widgets live in `src/tui/widgets/`; `agent_panel.py` is a pure renderer fed by `memory_status_mixin.py`.
 
