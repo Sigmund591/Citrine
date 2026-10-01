@@ -28,7 +28,12 @@ from src.agents.tool_target import render_special_tool_ui, resolve_target
 from src.agents.turn_bootstrap import bootstrap_turn
 from src.agents.turn_budget import TurnBudget
 from src.core import config
-from src.core.schemas import LLMRequest, SanitizedToolCall, ToolCall
+from src.core.schemas import (
+    LLMRequest,
+    SanitizedToolCall,
+    ToolCall,
+    ToolExecutionResult,
+)
 from src.core.telemetry import TelemetryEmitter
 from src.memory.memory_scribe import MemoryScribe
 from src.tools.tool_executor import registry
@@ -719,29 +724,21 @@ class ReActAgent:
                     budget_blown = True
                     continue
 
-                (
-                    result_raw,
-                    unlocked_now,
-                    is_error,
-                    target,
-                    elapsed_ms,
-                ) = await self._execute_single_tool_call(
+                exec_res = await self._execute_single_tool_call(
                     tc, tool_name, args, budget, stagnation, telemetry, turn_id
                 )
 
-                if is_error:
+                if exec_res.is_error:
                     any_errors = True
 
                 await session_log.append_tool_result(
                     tool_name=tool_name,
-                    result=result_raw,
+                    result=exec_res,
                     timestamp=timestamp,
                     turn=current_turn,
                     formatter=tool_result_formatter,
                     name=tool_name,
                     tool_call_id=tc.get("id"),
-                    unlocked_tools=unlocked_now or None,
-                    elapsed_ms=elapsed_ms,
                 )
                 executed_call_ids.add(tc_id)
         finally:
@@ -786,14 +783,14 @@ class ReActAgent:
         stagnation: StagnationDetector,
         telemetry: TelemetryEmitter | None,
         turn_id: str,
-    ) -> tuple[str, list[str], bool, str, int]:
+    ) -> ToolExecutionResult:
         """Dispatch one non-final_answer tool call end-to-end.
 
         Registry dispatch, UI lifecycle updates, unlock draining, special-
         tool UI (skill/tree), telemetry, stagnation recording. Returns
-        (result_raw, unlocked_now, is_error, target, elapsed_ms). The caller
-        (SessionLog via ToolResultFormatter) decides whether the raw result is
-        archived before persistence.
+        ToolExecutionResult(result, unlocked_tools, is_error, target, elapsed_ms).
+        The caller (SessionLog via ToolResultFormatter) decides whether the raw
+        result is archived before persistence.
 
         `args` is the tool-call arguments already parsed once by
         `tool_parser.sanitize_json_arguments` — reused here instead of
@@ -818,12 +815,12 @@ class ReActAgent:
                 telemetry=telemetry,
             )
             if not approved:
-                return (
-                    abort_msg or "[TOOL SKIPPED] User rejected execution.",
-                    [],
-                    True,
-                    target,
-                    0,
+                return ToolExecutionResult(
+                    result=abort_msg or "[TOOL SKIPPED] User rejected execution.",
+                    unlocked_tools=[],
+                    is_error=True,
+                    target=target,
+                    elapsed_ms=0,
                 )
 
         start_time = time.perf_counter()
@@ -872,7 +869,13 @@ class ReActAgent:
                 output_char_count=len(tool_result),
             )
 
-        return tool_result, unlocked_now, is_error, target, elapsed_ms
+        return ToolExecutionResult(
+            result=tool_result,
+            unlocked_tools=unlocked_now,
+            is_error=is_error,
+            target=target,
+            elapsed_ms=elapsed_ms,
+        )
 
     def _append_tool_error(
         self,

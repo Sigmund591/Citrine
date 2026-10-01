@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from src.core.schemas import ToolExecutionResult
 from src.tools.registry import (
     CitrineToolBox,
     ToolRegistry,
@@ -24,6 +25,7 @@ from src.tools.workspace_context import (
 
 __all__ = [
     "CitrineToolBox",
+    "ToolExecutionResult",
     "ToolExecutor",
     "ToolRegistry",
     "WorkspaceContext",

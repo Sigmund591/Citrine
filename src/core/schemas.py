@@ -3,7 +3,7 @@
 # Purpose: Shared data schemas for LLM payloads and session event types.
 # Primary: LLMRequest, LLMResponse, TurnEvent, ToolCall
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from typing import Any, Literal, TypedDict
 
 from pydantic import BaseModel, Field
@@ -42,6 +42,33 @@ class SanitizedToolCall(ToolCall, total=False):
     """
     _parsed_arguments: dict[str, Any]
     _citrine_error: str
+
+
+@dataclass
+class ToolExecutionResult:
+    """Structured execution output from ReAct loop tool dispatch.
+
+    Replaces the legacy 5-element return tuple:
+    (result_raw, unlocked_tools, is_error, target, elapsed_ms).
+    """
+
+    result: str
+    unlocked_tools: list[str] = field(default_factory=list)
+    is_error: bool = False
+    target: str = ""
+    elapsed_ms: int = 0
+
+    def __iter__(self):
+        """Allow tuple unpacking (result, unlocked_tools, is_error, target, elapsed_ms) for backward compatibility."""
+        return iter(
+            (
+                self.result,
+                self.unlocked_tools,
+                self.is_error,
+                self.target,
+                self.elapsed_ms,
+            )
+        )
 
 
 # --- LLM Adapter Types ---

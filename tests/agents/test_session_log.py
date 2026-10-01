@@ -442,5 +442,123 @@ async def test_append_tool_result_without_formatter_stores_raw_result():
     assert log.events[0].content == "raw output"
 
 
+def test_tool_execution_result_dataclass_and_unpacking():
+    """ToolExecutionResult supports attribute access and backward-compatible tuple unpacking."""
+    from src.core.schemas import ToolExecutionResult as CoreResult
+    from src.tools.tool_executor import ToolExecutionResult
+
+    assert ToolExecutionResult is CoreResult
+
+    exec_res = ToolExecutionResult(
+        result="output text",
+        unlocked_tools=["tool_a", "tool_b"],
+        is_error=False,
+        target="path/to/file.py",
+        elapsed_ms=42,
+    )
+
+    assert exec_res.result == "output text"
+    assert exec_res.unlocked_tools == ["tool_a", "tool_b"]
+    assert exec_res.is_error is False
+    assert exec_res.target == "path/to/file.py"
+    assert exec_res.elapsed_ms == 42
+
+    # Verify tuple unpacking behavior
+    res, unlocked, is_err, tgt, elapsed = exec_res
+    assert res == "output text"
+    assert unlocked == ["tool_a", "tool_b"]
+    assert is_err is False
+    assert tgt == "path/to/file.py"
+    assert elapsed == 42
+
+
+@pytest.mark.asyncio
+async def test_tool_result_formatter_with_tool_execution_result():
+    """ToolResultFormatter applies archival policy when passed a ToolExecutionResult."""
+    from src.tools.tool_executor import ToolExecutionResult
+
+    archived = []
+
+    async def fake_archiver(tool_name: str, result: str, output_folder: str, max_chars: int) -> str:
+        archived.append((tool_name, result, output_folder, max_chars))
+        return f"[ARCHIVED] {result[:max_chars]}"
+
+    formatter = ToolResultFormatter(
+        output_folder="/tmp/arch",
+        max_chars=10,
+        archiver=fake_archiver,
+    )
+
+    # Under threshold
+    small_res = ToolExecutionResult(result="tiny", unlocked_tools=[], is_error=False)
+    assert await formatter.format("read_file", small_res) == "tiny"
+    assert archived == []
+
+    # Over threshold
+    large_res = ToolExecutionResult(result="very long tool output that exceeds limit", is_error=False)
+    formatted = await formatter.format("read_file", large_res)
+    assert formatted == "[ARCHIVED] very long "
+    assert len(archived) == 1
+    assert archived[0] == ("read_file", "very long tool output that exceeds limit", "/tmp/arch", 10)
+
+
+@pytest.mark.asyncio
+async def test_append_tool_result_with_tool_execution_result():
+    """SessionLog.append_tool_result populates unlocked_tools and elapsed_ms from ToolExecutionResult."""
+    from src.tools.tool_executor import ToolExecutionResult
+
+    log = SessionLog()
+    exec_res = ToolExecutionResult(
+        result="git status clean",
+        unlocked_tools=["commit", "push"],
+        is_error=False,
+        target="git",
+        elapsed_ms=120,
+    )
+
+    event = await log.append_tool_result(
+        tool_name="git_status",
+        result=exec_res,
+        timestamp=_ts(),
+        turn=2,
+        name="git_status",
+        tool_call_id="call_42",
+    )
+
+    assert event.kind == "tool"
+    assert event.content == "git status clean"
+    assert event.name == "git_status"
+    assert event.tool_call_id == "call_42"
+    assert event.unlocked_tools == ["commit", "push"]
+    assert event.elapsed_ms == 120
+
+
+@pytest.mark.asyncio
+async def test_append_tool_result_kwargs_precedence_over_execution_result():
+    """Explicit kwargs in append_tool_result override fields in ToolExecutionResult."""
+    from src.tools.tool_executor import ToolExecutionResult
+
+    log = SessionLog()
+    exec_res = ToolExecutionResult(
+        result="some output",
+        unlocked_tools=["from_res"],
+        is_error=False,
+        elapsed_ms=10,
+    )
+
+    event = await log.append_tool_result(
+        tool_name="custom_tool",
+        result=exec_res,
+        timestamp=_ts(),
+        turn=1,
+        unlocked_tools=["from_kwargs"],
+        elapsed_ms=99,
+    )
+
+    assert event.unlocked_tools == ["from_kwargs"]
+    assert event.elapsed_ms == 99
+
+
+
 
 

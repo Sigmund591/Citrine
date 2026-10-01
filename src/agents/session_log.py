@@ -13,7 +13,7 @@ from typing import Any, Literal, Self, TypedDict
 import orjson
 import yaml
 
-from src.core.schemas import ToolCall, TurnEvent
+from src.core.schemas import ToolCall, ToolExecutionResult, TurnEvent
 
 
 class _PipelineMsg(TypedDict, total=False):
@@ -49,11 +49,12 @@ class ToolResultFormatter:
         self.max_chars = max_chars
         self.archiver = archiver
 
-    async def format(self, tool_name: str, result: str) -> str:
-        """Apply the archival policy to a raw tool result."""
-        if len(result) <= self.max_chars:
-            return result
-        return await self.archiver(tool_name, result, self.output_folder, self.max_chars)
+    async def format(self, tool_name: str, result: str | ToolExecutionResult) -> str:
+        """Apply the archival policy to a raw tool result or ToolExecutionResult."""
+        raw_text = result.result if isinstance(result, ToolExecutionResult) else result
+        if len(raw_text) <= self.max_chars:
+            return raw_text
+        return await self.archiver(tool_name, raw_text, self.output_folder, self.max_chars)
 
 
 class SessionLog:
@@ -87,7 +88,7 @@ class SessionLog:
     async def append_tool_result(
         self,
         tool_name: str,
-        result: str,
+        result: str | ToolExecutionResult,
         timestamp: str,
         turn: int,
         formatter: ToolResultFormatter | None = None,
@@ -98,10 +99,20 @@ class SessionLog:
         This is the single entry point for persisting raw tool output. The
         formatter (if provided) decides whether the result is archived to disk
         and replaced with a compact excerpt; SessionLog stores the final form.
+        Accepts either a raw string or a structured ToolExecutionResult.
         """
-        stored_result = result
+        if isinstance(result, ToolExecutionResult):
+            raw_text = result.result
+            if "unlocked_tools" not in kwargs:
+                kwargs["unlocked_tools"] = result.unlocked_tools or None
+            if "elapsed_ms" not in kwargs:
+                kwargs["elapsed_ms"] = result.elapsed_ms
+        else:
+            raw_text = result
+
+        stored_result = raw_text
         if formatter is not None:
-            stored_result = await formatter.format(tool_name, result)
+            stored_result = await formatter.format(tool_name, raw_text)
         return self.append("tool", stored_result, timestamp, turn, **kwargs)
 
     def to_disk(self) -> dict:
