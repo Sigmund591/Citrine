@@ -39,17 +39,6 @@ def _scribe_session_dir(scribe: Any) -> Path | None:
     return None
 
 
-def _legacy_session_dir(scribe: Any) -> Path | None:
-    """Fallback for older scribes without a session_dir attribute."""
-    workspace_root = getattr(scribe, "workspace_root", None)
-    session_id = getattr(scribe, "session_id", None)
-    if isinstance(session_id, str):
-        if isinstance(workspace_root, (str, Path)):
-            return get_session_dir(session_id, workspace_root=workspace_root)
-        return get_session_dir(session_id)
-    return None
-
-
 def get_working_memory_path(
     scribe: MemoryScribe | Any | None = None,
     session_dir: Path | str | None = None,
@@ -60,15 +49,13 @@ def get_working_memory_path(
     Resolution order:
       1. Explicit ``session_dir`` if provided.
       2. ``scribe.session_dir`` if a scribe-like object is provided.
-      3. Legacy fallback from ``scribe.workspace_root`` + ``scribe.session_id``.
 
     Callers in higher layers (e.g. ``src.agents``) that need a fallback to the
     active tool executor's session directory should combine this helper with
     ``src.tools.workspace_context.get_executor()`` in their own layer.
 
     Args:
-        scribe: A MemoryScribe instance or any object exposing ``session_dir``,
-            ``workspace_root``, and/or ``session_id``.
+        scribe: A MemoryScribe instance or any object exposing ``session_dir``.
         session_dir: Optional explicit session directory. Takes precedence over
             the scribe-derived directory.
         ensure_parent: If True, create the parent directory if it does not exist.
@@ -82,8 +69,6 @@ def get_working_memory_path(
         resolved = Path(session_dir)
     elif scribe is not None:
         resolved = _scribe_session_dir(scribe)
-        if resolved is None:
-            resolved = _legacy_session_dir(scribe)
 
     if resolved is None:
         return None
