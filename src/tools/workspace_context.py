@@ -147,28 +147,12 @@ class WorkspaceContext:
             pass
         return ""
 
-    def resolve_existing(self, rel_path: str) -> Path:
-        """Resolve a path and ensure it exists."""
-        resolved = self._resolve_path(rel_path)
-        if not resolved.exists():
-            hint = self.get_path_hint(rel_path)
-            raise FileNotFoundError(f"[ERROR] Path not found: {rel_path}.{hint}")
-        return resolved
-
     def resolve_file(self, rel_path: str) -> Path:
         """Resolve a path and ensure it is a file."""
         resolved = self._resolve_path(rel_path)
         if not resolved.is_file():
             hint = self.get_path_hint(rel_path)
             raise FileNotFoundError(f"[ERROR] File not found: {rel_path}.{hint}")
-        return resolved
-
-    def resolve_directory(self, rel_path: str) -> Path:
-        """Resolve a path and ensure it is a directory."""
-        resolved = self._resolve_path(rel_path)
-        if not resolved.is_dir():
-            hint = self.get_path_hint(rel_path)
-            raise FileNotFoundError(f"[ERROR] Directory not found: {rel_path}.{hint}")
         return resolved
 
     def resolve_for_write(self, rel_path: str) -> Path:
