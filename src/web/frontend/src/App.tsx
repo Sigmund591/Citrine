@@ -5,7 +5,7 @@ import { useReducer, useCallback, useState, useEffect, useRef } from 'react'
 import { sessionReducer, initialState } from './reducer'
 import { useSocket } from './hooks/useSocket'
 import ChatTimeline from './components/ChatTimeline'
-import PromptBar from './components/PromptBar'
+import PromptBar, { type PromptBarRef } from './components/PromptBar'
 import StatusBar from './components/StatusBar'
 import SessionSidebar from './components/SessionSidebar'
 import CommandPalette from './components/CommandPalette'
@@ -204,16 +204,14 @@ export default function App() {
     [send],
   )
 
-  const [promptInitialValue, setPromptInitialValue] = useState<string | undefined>(undefined)
-  const [promptInputKey, setPromptInputKey] = useState(0)
+  const promptBarRef = useRef<PromptBarRef>(null)
 
   const handleRewind = useCallback(
     (turnNumber: number, content: string) => {
       stopAllTTS()
       dispatch({ type: 'ROLLBACK_TURN', targetTurn: turnNumber })
       send({ type: 'rollback_turn', turn_number: turnNumber })
-      setPromptInitialValue(content)
-      setPromptInputKey((k) => k + 1)
+      promptBarRef.current?.setValue(content)
     },
     [send],
   )
@@ -377,13 +375,12 @@ export default function App() {
 
         {/* Prompt bar with integrated slash hints */}
         <PromptBar
+          ref={promptBarRef}
           onSubmit={handleSubmit}
           onAbort={handleAbort}
           disabled={!state.connected || state.agentBusy}
           agentBusy={state.agentBusy}
           commands={state.commands}
-          initialValue={promptInitialValue}
-          inputKey={promptInputKey}
         />
       </div>
 
@@ -409,6 +406,7 @@ export default function App() {
         onNewSession={handleNewSession}
         onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
         onToggleInspector={inSession ? () => setInspectorOpen((prev) => !prev) : undefined}
+        onSelectModel={handleSelectModel}
       />
     </div>
   )

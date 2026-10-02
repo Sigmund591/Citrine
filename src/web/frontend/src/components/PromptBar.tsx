@@ -1,6 +1,11 @@
-import { useState, useRef, useCallback, useEffect } from 'react'
+import { useState, useRef, useCallback, useEffect, useImperativeHandle, forwardRef } from 'react'
 import SlashHints from './SlashHints'
 import type { SlashCommandDef } from '../types'
+
+export interface PromptBarRef {
+  setValue: (value: string) => void
+  focus: () => void
+}
 
 interface PromptBarProps {
   onSubmit: (message: string) => void
@@ -8,35 +13,40 @@ interface PromptBarProps {
   disabled: boolean
   agentBusy: boolean
   commands?: SlashCommandDef[]
-  initialValue?: string
-  inputKey?: number
 }
 
-export default function PromptBar({
-  onSubmit,
-  onAbort,
-  disabled,
-  agentBusy,
-  commands = [],
-  initialValue,
-  inputKey,
-}: PromptBarProps) {
-  const [value, setValue] = useState(initialValue || '')
+const PromptBar = forwardRef<PromptBarRef, PromptBarProps>(function PromptBar(
+  {
+    onSubmit,
+    onAbort,
+    disabled,
+    agentBusy,
+    commands = [],
+  }: PromptBarProps,
+  ref,
+) {
+  const [value, setValue] = useState('')
   const [hintsVisible, setHintsVisible] = useState(false)
   const [selectedIndex, setSelectedIndex] = useState(0)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
-  // Populate and focus prompt when initialValue / inputKey changes (e.g. on rewind)
-  useEffect(() => {
-    if (initialValue !== undefined) {
-      setValue(initialValue)
-      if (textareaRef.current) {
-        textareaRef.current.focus()
-        textareaRef.current.style.height = 'auto'
-        textareaRef.current.style.height = Math.min(textareaRef.current.scrollHeight, 200) + 'px'
-      }
-    }
-  }, [initialValue, inputKey])
+  useImperativeHandle(
+    ref,
+    () => ({
+      setValue: (newValue: string) => {
+        setValue(newValue)
+        if (textareaRef.current) {
+          textareaRef.current.focus()
+          textareaRef.current.style.height = 'auto'
+          textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 200)}px`
+        }
+      },
+      focus: () => {
+        textareaRef.current?.focus()
+      },
+    }),
+    [],
+  )
 
   // Show/hide hints when typing starts with '/'
   useEffect(() => {
@@ -183,4 +193,6 @@ export default function PromptBar({
       )}
     </div>
   )
-}
+})
+
+export default PromptBar

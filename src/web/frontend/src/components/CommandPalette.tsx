@@ -4,6 +4,7 @@
 import { useState, useEffect, useRef, useMemo, type KeyboardEvent } from 'react'
 import type { SlashCommandDef } from '../types'
 import { THEME_LIST, applyTheme } from '../themes'
+import { useModelsCache } from '../hooks/useModelsCache'
 
 interface PaletteItem {
   id: string
@@ -22,6 +23,7 @@ interface CommandPaletteProps {
   onNewSession: () => void
   onToggleSidebar: () => void
   onToggleInspector?: () => void
+  onSelectModel?: (modelName: string, backend?: string) => void
 }
 
 export default function CommandPalette({
@@ -32,10 +34,12 @@ export default function CommandPalette({
   onNewSession,
   onToggleSidebar,
   onToggleInspector,
+  onSelectModel,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState('')
   const [selectedIndex, setSelectedIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
+  const { models } = useModelsCache({ enabled: isOpen })
 
   useEffect(() => {
     if (isOpen) {
@@ -152,8 +156,25 @@ export default function CommandPalette({
       })
     }
 
+    // Add model switching actions from hoisted models cache
+    if (onSelectModel) {
+      for (const m of models) {
+        const descParts = [m.family || m.backend, m.size, m.quantization].filter(Boolean)
+        list.push({
+          id: `model_${m.backend || 'ollama'}_${m.name}`,
+          label: `Switch Model: ${m.name}`,
+          description: descParts.length > 0 ? descParts.join(' • ') : 'Model',
+          category: 'Actions',
+          action: () => {
+            onSelectModel(m.name, m.backend)
+            onClose()
+          },
+        })
+      }
+    }
+
     return list
-  }, [commands, onNewSession, onToggleSidebar, onRunCommand, onClose])
+  }, [commands, onNewSession, onToggleSidebar, onToggleInspector, onRunCommand, onClose, onSelectModel, models])
 
   const filteredItems = useMemo(() => {
     const q = query.toLowerCase().trim()

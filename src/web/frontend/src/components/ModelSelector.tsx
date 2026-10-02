@@ -3,8 +3,9 @@
 // 1. Provider selector chooses the active backend (OpenRouter, Gemini, OpenAI, Ollama, etc.)
 // 2. Model selector strictly displays models belonging to the selected backend.
 
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import type { ModelInfo } from '../types'
+import { useModelsCache } from '../hooks/useModelsCache'
 
 interface ModelSelectorProps {
   currentModel: string
@@ -29,58 +30,36 @@ export default function ModelSelector({
 }: ModelSelectorProps) {
   const [isProviderOpen, setIsProviderOpen] = useState(false)
   const [isModelOpen, setIsModelOpen] = useState(false)
-  const [models, setModels] = useState<ModelInfo[]>([])
-  const [selectedBackend, setSelectedBackend] = useState<string>(currentBackend || 'ollama')
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
 
-  // Keep selectedBackend in sync with incoming currentBackend prop
-  useEffect(() => {
+  const {
+    models,
+    activeBackend: cachedActiveBackend,
+    loading,
+    error,
+    refetch,
+  } = useModelsCache()
+
+  // Derive the active backend directly from currentBackend prop, matching model, or cache
+  const activeBackend = useMemo(() => {
     if (currentBackend) {
-      setSelectedBackend(currentBackend.toLowerCase())
+      return currentBackend.toLowerCase()
     }
-  }, [currentBackend])
-
-  const fetchModels = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const res = await fetch('/api/models')
-      if (res.ok) {
-        const data = await res.json()
-        const fetchedModels: ModelInfo[] = data.models || []
-        setModels(fetchedModels)
-
-        // If backend isn't explicitly set yet, determine from response or active model
-        if (!currentBackend) {
-          if (data.active_backend) {
-            setSelectedBackend(data.active_backend.toLowerCase())
-          } else if (currentModel) {
-            const found = fetchedModels.find(
-              (m) =>
-                m.name === currentModel ||
-                m.name.replace(/:latest$/, '') === currentModel.replace(/:latest$/, '')
-            )
-            if (found && found.backend) {
-              setSelectedBackend(found.backend.toLowerCase())
-            }
-          }
-        }
-      } else {
-        setError('Failed to load models')
+    if (currentModel) {
+      const found = models.find(
+        (m) =>
+          m.name === currentModel ||
+          m.name.replace(/:latest$/, '') === currentModel.replace(/:latest$/, '')
+      )
+      if (found?.backend) {
+        return found.backend.toLowerCase()
       }
-    } catch {
-      setError('Model registry unavailable')
-    } finally {
-      setLoading(false)
     }
-  }, [currentBackend, currentModel])
-
-  // Fetch models on mount
-  useEffect(() => {
-    fetchModels()
-  }, [fetchModels])
+    if (cachedActiveBackend) {
+      return cachedActiveBackend.toLowerCase()
+    }
+    return 'ollama'
+  }, [currentBackend, currentModel, models, cachedActiveBackend])
 
   // Close when clicking outside or pressing Escape
   useEffect(() => {
@@ -107,19 +86,13 @@ export default function ModelSelector({
 
   const handleToggleProvider = () => {
     if (disabled) return
-    if (!isProviderOpen) {
-      fetchModels()
-      setIsModelOpen(false)
-    }
+    setIsModelOpen(false)
     setIsProviderOpen((prev) => !prev)
   }
 
   const handleToggleModel = () => {
     if (disabled) return
-    if (!isModelOpen) {
-      fetchModels()
-      setIsProviderOpen(false)
-    }
+    setIsProviderOpen(false)
     setIsModelOpen((prev) => !prev)
   }
 
@@ -150,7 +123,7 @@ export default function ModelSelector({
 
   // Current provider metadata
   const currentProviderMeta = useMemo(() => {
-    const key = (selectedBackend || 'ollama').toLowerCase()
+    const key = activeBackend
     return (
       BACKEND_METADATA[key] || {
         label: key.charAt(0).toUpperCase() + key.slice(1),
@@ -158,17 +131,15 @@ export default function ModelSelector({
         badgeColor: 'text-dim border-rule-subtle',
       }
     )
-  }, [selectedBackend])
+  }, [activeBackend])
 
   // Models strictly for the selected backend
   const modelsForSelectedBackend = useMemo(() => {
-    const b = (selectedBackend || 'ollama').toLowerCase()
-    return grouped[b] || []
-  }, [grouped, selectedBackend])
+    return grouped[activeBackend] || []
+  }, [grouped, activeBackend])
 
   const handleSelectProvider = (backendKey: string) => {
     const normKey = backendKey.toLowerCase()
-    setSelectedBackend(normKey)
     setIsProviderOpen(false)
 
     // If current model is not part of this backend, auto-select first model
@@ -182,13 +153,13 @@ export default function ModelSelector({
     if (!currentInBackend && backendModels.length > 0) {
       const nextModel = backendModels[0].name
       onSelectModel(nextModel, normKey)
-    } else if (normKey !== (currentBackend || '').toLowerCase()) {
+    } else if (normKey !== activeBackend) {
       onSelectModel(currentModel, normKey)
     }
   }
 
   const handleSelectModel = (modelName: string, backend?: string) => {
-    const targetBackend = backend || selectedBackend
+    const targetBackend = backend || activeBackend
     onSelectModel(modelName, targetBackend)
     setIsModelOpen(false)
   }
@@ -250,7 +221,7 @@ export default function ModelSelector({
                     badgeColor: 'text-dim border-rule-subtle',
                   }
                   const count = (grouped[b] || []).length
-                  const isSelected = b.toLowerCase() === selectedBackend.toLowerCase()
+                  const isSelected = b.toLowerCase() === activeBackend
 
                   return (
                     <button
@@ -329,7 +300,7 @@ export default function ModelSelector({
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation()
-                    fetchModels()
+                    refetch()
                   }}
                   title="Refresh models"
                   className="text-dim hover:text-text-bright transition-colors p-0.5 cursor-pointer"
@@ -348,10 +319,10 @@ export default function ModelSelector({
                 </div>
               ) : error ? (
                 <div className="py-4 px-3 text-center text-danger text-[11px]">
-                  {error}
+                  {error.message || 'Model registry unavailable'}
                   <button
                     type="button"
-                    onClick={fetchModels}
+                    onClick={() => refetch()}
                     className="block mx-auto mt-1.5 text-accent hover:underline text-[10px] cursor-pointer"
                   >
                     Retry
@@ -369,9 +340,9 @@ export default function ModelSelector({
 
                   return (
                     <button
-                      key={`${selectedBackend}:${m.name}`}
+                      key={`${activeBackend}:${m.name}`}
                       type="button"
-                      onClick={() => handleSelectModel(m.name, m.backend || selectedBackend)}
+                      onClick={() => handleSelectModel(m.name, m.backend || activeBackend)}
                       className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded text-left transition-colors cursor-pointer ${
                         isSelected
                           ? 'bg-accent/15 text-accent-bright font-semibold'
@@ -388,7 +359,7 @@ export default function ModelSelector({
                         </span>
                         <div className="truncate">
                           <div className="truncate text-xs font-mono">{m.name}</div>
-                          {m.family && m.family !== selectedBackend && (
+                          {m.family && m.family !== activeBackend && (
                             <div className="text-[10px] text-dim/80 flex items-center gap-1.5">
                               <span>{m.family}</span>
                               {m.quantization && <span>• {m.quantization}</span>}
@@ -413,3 +384,4 @@ export default function ModelSelector({
     </div>
   )
 }
+
