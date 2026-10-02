@@ -375,6 +375,9 @@
 .markdown-content pre {
   @apply bg-bg/90 rounded-lg p-3 sm:p-4 my-2 overflow-x-auto border border-rule-subtle whitespace-pre;
 }
+.markdown-content .code-block-wrapper pre {
+  @apply bg-transparent border-0 m-0 rounded-none p-3 sm:p-4 pr-10 sm:pr-12;
+}
 .markdown-content pre code {
   @apply text-sm font-mono leading-normal;
 }

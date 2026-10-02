@@ -8,6 +8,7 @@ import rehypeHighlight from 'rehype-highlight'
 import InteractiveWidget from './InteractiveWidget'
 import ChartWidget from './ChartWidget'
 import WidgetErrorBoundary from './WidgetErrorBoundary'
+import CodeBlock from './CodeBlock'
 
 interface StreamingAgentBlockProps {
   content: string
@@ -77,7 +78,7 @@ export default function StreamingAgentBlock({ content, title, finalized }: Strea
                 return <div className="not-prose my-1">{children}</div>
               }
 
-              return <pre {...props}>{children}</pre>
+              return <CodeBlock {...props}>{children}</CodeBlock>
             },
             code: ({ node, className, children, ...props }: any) => {
               const codeString = extractTextFromChildren(children).replace(/\n$/, '')

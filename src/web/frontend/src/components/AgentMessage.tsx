@@ -9,6 +9,7 @@ import rehypeHighlight from 'rehype-highlight'
 import InteractiveWidget from './InteractiveWidget'
 import ChartWidget from './ChartWidget'
 import WidgetErrorBoundary from './WidgetErrorBoundary'
+import CodeBlock from './CodeBlock'
 import { useTextToSpeech } from '../hooks/useTextToSpeech'
 
 function extractTextFromChildren(children: any): string {
@@ -108,7 +109,7 @@ export default function AgentMessage({
               pre: ({ node, children, ...props }: any) => {
                 const codeChild = Array.isArray(children) ? children[0] : children
                 const className = codeChild?.props?.className || ''
-                const codeText = String(codeChild?.props?.children || '')
+                const codeText = extractTextFromChildren(codeChild?.props?.children)
 
                 const isWidget =
                   className.includes('language-widget') ||
@@ -123,7 +124,7 @@ export default function AgentMessage({
                   return <div className="not-prose my-1">{children}</div>
                 }
 
-                return <pre {...props}>{children}</pre>
+                return <CodeBlock {...props}>{children}</CodeBlock>
               },
               code: ({ node, className, children, ...props }: any) => {
                 const codeString = extractTextFromChildren(children).replace(/\n$/, '')
