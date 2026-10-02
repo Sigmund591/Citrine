@@ -1,7 +1,5 @@
 # UI Conventions
 
-Architecture and engineering patterns for Citrine's Textual Terminal User Interface (TUI).
-
 ## Framework & Directory Layout
 
 The terminal interface runs on [Textual](https://textual.textualize.io/). Widgets handle display and user events; controllers manage domain state and dispatch. Textual itself is an optional extra (`citrine[tui]`): `src/tui/__init__.py` lazily re-exports `CitrineOS` and `run_tui`, raising an `ImportError` with `TUI_DISABLED_NOTICE` when the wheel is absent, so the rest of the codebase never imports Textual eagerly.

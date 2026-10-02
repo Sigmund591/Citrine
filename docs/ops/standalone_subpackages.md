@@ -17,38 +17,60 @@ pip install citrine
 ### Headless Agent Execution
 
 ```python
+import asyncio
+from datetime import datetime
 from pathlib import Path
-from src.agents import LLMAdapter, ReActAgent, TurnBudget
+from src.agents import LLMAdapter, ReActAgent
 from src.agents.interfaces import AgentUIBridge
-from src.core.paths import WORKSPACE_ROOT
+from src.agents.prompt_builder import PromptBuilder
+from src.agents.session_log import SessionLog
+from src.core.paths import WORKSPACE_ROOT, CITRINE_INSTALL_DIR
 from src.memory import MemoryScribe
-from src.tools import ToolRegistry, discover_builtin_tools
+from src.tools.tool_executor import discover_builtin_tools, registry
+
+# Register built-in tools into the global registry
+discover_builtin_tools()
+
 
 class HeadlessBridge(AgentUIBridge):
-    """Minimal synchronous event sink for headless or CI runs."""
+    """Minimal event sink for headless or CI runs."""
     def info(self, msg: str) -> None: print(f"[INFO] {msg}")
     def warn(self, msg: str) -> None: print(f"[WARN] {msg}")
     def error(self, msg: str) -> None: print(f"[ERROR] {msg}")
     def update_status(self, state=None, tps=None) -> None: pass
     def set_turn(self, turn_id: str, skill: str) -> None: pass
     def update_tool_budget(self, used: int, total: int) -> None: pass
+    def prepare_turn(self, turn_number: int = 0) -> None: pass
+    def present_turn_response(self, content: str, title: str = "Agent", next_steps=None, telemetry=None) -> None:
+        print(content)
+    def end_work_group(self) -> None: pass
 
-workspace = Path("/path/to/project")
-scribe = MemoryScribe(workspace, session_id="headless_run_01")
-registry = ToolRegistry()
-discover_builtin_tools(registry)
 
+scribe = MemoryScribe(WORKSPACE_ROOT, session_id="headless_run_01")
 llm = LLMAdapter()
-agent = ReActAgent(
-    llm=llm,
-    ui=HeadlessBridge(),
-    scribe=scribe,
-    tool_registry=registry,
+agent = ReActAgent(llm=llm, ui=HeadlessBridge(), scribe=scribe, tool_registry=registry)
+
+# Build session log and append the user prompt
+session_log = SessionLog()
+session_log.append(
+    "user",
+    "Audit src/core/paths.py for hardcoded paths",
+    datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    1,
 )
 
-# Run turn
-result = agent.run_turn("Audit src/core/paths.py for hardcoded paths")
-print(result)
+
+async def run():
+    await agent.execute_turn(
+        session_log=session_log,
+        prompt_builder=PromptBuilder(),
+        turn_count=1,
+        workspace_root=WORKSPACE_ROOT,
+        install_dir=CITRINE_INSTALL_DIR,
+    )
+
+
+asyncio.run(run())
 ```
 
 ---
@@ -71,14 +93,14 @@ from src.intelligence import ASTManager
 
 manager = ASTManager(workspace_root=Path("./"))
 
-# Find references across polyglot codebase
-refs = manager.find_references("ToolRegistry")
-for ref in refs:
-    print(f"{ref.file}:{ref.line} -> {ref.context}")
+# Find all call sites for a function across the codebase
+print(manager.find_function_references("ToolRegistry"))
 
-# Outline symbols in a specific source file
-outline = manager.get_outline("src/core/probes.py")
-print(outline)
+# Outline all symbols in a specific source file
+print(manager.get_file_outline("src/core/probes.py"))
+
+# Whole-project overview (caps at 8,000 chars)
+print(manager.get_project_outline())
 ```
 
 ---
@@ -88,25 +110,21 @@ print(outline)
 Register custom functions into Citrine's rigid XML/JSON tool validation and execution sandbox.
 
 ```python
-from pydantic import BaseModel, Field
-from src.tools import ToolRegistry, toolbox
+from typing import Annotated
+from pydantic import Field
+from src.tools import toolbox
 
-registry = ToolRegistry()
-
-class DeployParams(BaseModel):
-    environment: str = Field(description="Target environment: staging or prod")
-    dry_run: bool = Field(default=True, description="Dry run mode flag")
-
+# @toolbox.tool() registers directly to the global toolbox.
+# Schema derives from Annotated type hints on the function signature.
 @toolbox.tool(
     name="deploy_service",
     description="Deploy microservice to cluster",
-    parameters=DeployParams,
 )
-def deploy_service(environment: str, dry_run: bool = True) -> str:
+async def deploy_service(
+    environment: Annotated[str, Field(description="Target environment: staging or prod")],
+    dry_run: Annotated[bool, Field(description="Dry run mode flag")] = True,
+) -> str:
     return f"Deployed to {environment} (dry_run={dry_run})"
-
-# Discover and register
-registry.register("deploy_service", deploy_service)
 ```
 
 ---

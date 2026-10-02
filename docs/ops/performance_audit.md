@@ -32,7 +32,7 @@ Verification runs in CI and local checks:
 
 ```bash
 uv run lint-imports
-# Output: Analyzed 97 files, 195 dependencies. Contracts: 3 kept, 0 broken.
+# Output: Analyzed 85 files, 240 dependencies. Contracts: 2 kept, 0 broken.
 ```
 
 ---
@@ -73,8 +73,6 @@ Polling session lists previously inspected every turn directory and re-read tran
 
 ## 4. Automated Performance Regressions (`tests/test_performance_regression.py`)
 
-Automated tests guard performance ceilings:
-
 ```python
 def test_token_estimation_throughput():
     # 1,000 full context evaluations must complete in under 0.15s
@@ -97,10 +95,8 @@ def test_zero_ruff_perf_regressions():
 
 ## 5. Verification Commands
 
-Run the full test suite and performance verifications:
-
 ```bash
-# Full test suite (722 passing tests)
+# Full test suite (847 collected tests)
 uv run pytest -q
 
 # Layered import contract verification

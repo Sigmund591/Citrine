@@ -1,7 +1,5 @@
 # Web Architecture
 
-Architecture and operational design of the Citrine browser interface (`src/web/` and `src/web/frontend/`).
-
 ---
 
 ## 1. Overview
@@ -53,8 +51,6 @@ graph TD
 
 ## 2. Backend Domain Modules (`src/web/`)
 
-The web backend is decomposed into domain-specific modules:
-
 | Module | Responsibility |
 | --- | --- |
 | `server.py` | Thin FastAPI application orchestrator. Configures security middleware, mounts routers, and serves compiled SPA static assets. |
@@ -70,7 +66,7 @@ The web backend is decomposed into domain-specific modules:
 
 ### Session Store Architecture
 
-Session operations divide responsibilities between core disk persistence and web runtime orchestration:
+Two modules split session responsibilities:
 
 - **`src/memory/session_store.py`:** Core disk persistence authority. Manages disk queries (`list_disk_sessions`), title caching (`_SESSION_TITLE_CACHE`), relative timestamp calculations (`relative_time`), and atomic presentation snapshots.
 - **`src/web/session_store.py`:** Web runtime orchestrator. Merges live memory sessions (`ACTIVE_SESSIONS`) with on-disk records, coordinates turn reconstruction for frontend view models, and handles HTTP/WebSocket payloads.
@@ -118,7 +114,7 @@ When clicking "Read" on an agent response:
 1. Active audio playback cancels immediately.
 2. The browser initiates a streaming request to `POST /api/tts/stream`.
 3. The server synthesizes sentences incrementally and streams base64 WAV frames over NDJSON.
-4. The frontend feeds chunks into the browser's `AudioContext` queue, starting playback in ~350ms.
+4. The frontend feeds chunks into the browser's `AudioContext` queue, starting playback in ~400ms.
 
 ---
 

@@ -134,11 +134,11 @@ Tools that mutate state or run code (`run_bash_command`, `run_python_snippet`, `
 
 #### 6. Loop & Stagnation Detection (`stagnation.py`)
 
-The engine tracks the last 4 tool invocations. If the same tool produces identical output twice (with numbers stripped to catch recurring failures across changing timestamps or line numbers), it injects a high-priority `<system_notice>` warning: `STAGNANT LOOP DETECTED`.
+`StagnationDetector` tracks the last 4 iterations using a sliding window. After each iteration, it hashes the entire sequence of tool calls and their outputs (with digits stripped to tolerate changing timestamps or line numbers). If the same sequence repeats twice consecutively, it injects a high-priority `<system_notice>`: `STAGNANT LOOP DETECTED`. Detection resets after firing so a single false positive does not cascade.
 
 #### 7. Stuck-Agent Recovery
 
-- **Zero Output:** If the model yields no text and no tools for 3 consecutive iterations, the turn terminates with an error notice.
+- **Zero Output:** If the model yields no text and no tools and `stranded_count` exceeds 3 (i.e., after 4 or more stranded iterations), the turn terminates with an error notice.
 - **Think Lobotomy:** If a reasoning model gets stuck looping inside its thought channel without executing actions, the engine sets `enable_thinking=False` on the subsequent turn to force immediate plain-text or tool generation.
 
 ### Phase 3: Finalization
