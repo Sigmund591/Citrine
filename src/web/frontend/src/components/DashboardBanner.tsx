@@ -3,8 +3,9 @@
 // capabilities summary, quick-action prompts, and keyboard shortcut reference.
 // Mirrors src/tui/widgets/banner.py from the Textual TUI.
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import type { SystemInfo } from '../types'
+import { useTextToSpeech } from '../hooks/useTextToSpeech'
 
 
 
@@ -57,6 +58,7 @@ interface DashboardBannerProps {
 export default function DashboardBanner({ onSelectPrompt }: DashboardBannerProps) {
   const [info, setInfo] = useState<SystemInfo | null>(null)
   const [murmurIndex, setMurmurIndex] = useState(0)
+  const { state: murmurTtsState, toggle: toggleMurmurTTS, stop: stopMurmurTTS } = useTextToSpeech()
 
   useEffect(() => {
     let mounted = true
@@ -83,9 +85,20 @@ export default function DashboardBanner({ onSelectPrompt }: DashboardBannerProps
 
   const handleNextMurmur = () => {
     if (info?.murmurs && info.murmurs.length > 1) {
+      // Cycling to a new murmur while the old one is being read aloud would
+      // leave the spoken text out of sync with what's displayed — stop it.
+      if (murmurTtsState !== 'idle') stopMurmurTTS()
       setMurmurIndex((prev) => (prev + 1) % info.murmurs.length)
     }
   }
+
+  const handleSpeakMurmur = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation()
+      toggleMurmurTTS(currentMurmur)
+    },
+    [toggleMurmurTTS, currentMurmur],
+  )
 
   return (
     <div className="flex flex-col items-center justify-center min-h-full py-8 px-4 max-w-4xl mx-auto animate-fade-in text-text">
@@ -129,26 +142,66 @@ export default function DashboardBanner({ onSelectPrompt }: DashboardBannerProps
         </span>
       </div>
 
-      {/* Ambient Murmur Quote Card */}
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={handleNextMurmur}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') handleNextMurmur()
-        }}
-        title="Click to cycle ambient murmur"
-        className="group cursor-pointer w-full max-w-xl px-4 py-2.5 rounded-lg bg-surface/70 hover:bg-surface border border-rule/80 hover:border-accent/40 transition-all flex items-center justify-between gap-3 text-xs shadow-xs mb-6"
-      >
-        <span className="text-accent/70 group-hover:text-accent transition-colors select-none text-sm">
-          ✦
-        </span>
-        <span className="italic flex-1 text-center font-serif text-xs sm:text-sm text-text-bright/90">
-          “{currentMurmur}”
-        </span>
-        <span className="text-dim/60 group-hover:text-dim text-[11px] font-mono select-none transition-transform group-hover:rotate-45">
-          ↻
-        </span>
+      {/* Ambient Murmur Quote Card + Speaker TTS Button */}
+      <div className="flex items-center gap-2 w-full max-w-xl mb-6">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={handleNextMurmur}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') handleNextMurmur()
+          }}
+          title="Click to cycle ambient murmur"
+          className="group cursor-pointer flex-1 min-w-0 px-4 py-2.5 rounded-lg bg-surface/70 hover:bg-surface border border-rule/80 hover:border-accent/40 transition-all flex items-center justify-between gap-3 text-xs shadow-xs"
+        >
+          <span className="text-accent/70 group-hover:text-accent transition-colors select-none text-sm">
+            ✦
+          </span>
+          <span className="italic flex-1 text-center font-serif text-xs sm:text-sm text-text-bright/90">
+            “{currentMurmur}”
+          </span>
+          <span className="text-dim/60 group-hover:text-dim text-[11px] font-mono select-none transition-transform group-hover:rotate-45">
+            ↻
+          </span>
+        </div>
+
+        {/* Speaker button — reads the current murmur aloud via TTS */}
+        <button
+          type="button"
+          onClick={handleSpeakMurmur}
+          title={
+            murmurTtsState === 'loading'
+              ? 'Generating speech…'
+              : murmurTtsState === 'playing'
+              ? 'Stop reading'
+              : 'Hear this murmur'
+          }
+          aria-label="Read murmur aloud"
+          className={`shrink-0 flex items-center justify-center w-9 h-9 rounded-lg border transition-all duration-150 cursor-pointer select-none ${
+            murmurTtsState === 'playing'
+              ? 'text-accent bg-accent/15 border-accent/30 shadow-sm'
+              : murmurTtsState === 'loading'
+              ? 'text-primary bg-primary/10 border-primary/20'
+              : 'text-dim hover:text-text-bright hover:bg-surface-hover border-rule/80 hover:border-accent/40 bg-surface/70'
+          }`}
+        >
+          {murmurTtsState === 'loading' ? (
+            <svg className="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+            </svg>
+          ) : murmurTtsState === 'playing' ? (
+            <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
+              <rect x="6" y="6" width="12" height="12" rx="2" />
+            </svg>
+          ) : (
+            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+            </svg>
+          )}
+        </button>
       </div>
 
       {/* Capabilities Overview Strip */}

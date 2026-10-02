@@ -11,7 +11,7 @@ import SessionSidebar from './components/SessionSidebar'
 import CommandPalette from './components/CommandPalette'
 import AgentStatePanel from './components/AgentStatePanel'
 import ThemeSelector from './components/ThemeSelector'
-import { stopAllTTS } from './components/AgentMessage'
+import { stopAllTTS } from './hooks/useTextToSpeech'
 import type { SessionAction } from './types'
 
 export default function App() {
