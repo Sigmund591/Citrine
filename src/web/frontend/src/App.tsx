@@ -12,6 +12,7 @@ import CommandPalette from './components/CommandPalette'
 import AgentStatePanel from './components/AgentStatePanel'
 import ThemeSelector from './components/ThemeSelector'
 import { stopAllTTS } from './hooks/useTextToSpeech'
+import { invalidateSessionsCache } from './hooks/useSessionsCache'
 import type { SessionAction } from './types'
 
 function getSessionIdFromUrl(): string | undefined {
@@ -51,20 +52,16 @@ export default function App() {
   // In a session if a session_id exists in the URL; otherwise on Home view
   const inSession = Boolean(urlSessionId)
 
-  // Sidebar refresh trigger
-  const [sidebarRefreshKey, setSidebarRefreshKey] = useState(0)
-  const refreshSidebar = useCallback(() => {
-    setSidebarRefreshKey((k) => k + 1)
-  }, [])
-
-  // Socket events, not optimistic edits or token chunks, invalidate metadata.
-  // This local state signal needs no reducer/type API changes.
+  // Socket events: strictly authoritative server events invalidate the session cache.
   const socketDispatch = useCallback((action: SessionAction) => {
     dispatch(action)
-    if (action.type === 'SERVER_EVENT' && [
-      'session_init', 'user_message', 'turn_complete', 'capabilities_updated', 'model_changed',
-    ].includes(action.event.type)) refreshSidebar()
-  }, [refreshSidebar])
+    if (
+      action.type === 'SERVER_EVENT' &&
+      (action.event.type === 'session_init' || action.event.type === 'turn_complete')
+    ) {
+      invalidateSessionsCache()
+    }
+  }, [])
 
   const adoptedSessionRef = useRef<string | undefined>(undefined)
   const handleSessionInit = useCallback((sessionId: string) => {
@@ -280,7 +277,6 @@ export default function App() {
         activeSessionId={urlSessionId || adoptedSessionRef.current || null}
         onSelectSession={handleSelectSession}
         onNewSession={handleNewSession}
-        refreshTrigger={sidebarRefreshKey}
       />
 
       {/* Main chat column */}

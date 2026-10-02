@@ -1,7 +1,13 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { useSocket } from '@src/hooks/useSocket'
-import { expect, it, vi } from 'vitest'
+import { expect, it, vi, beforeEach } from 'vitest'
+import { _resetSessionsCache } from '@src/hooks/useSessionsCache'
 import App from '@src/App'
+
+beforeEach(() => {
+  _resetSessionsCache()
+  vi.restoreAllMocks()
+})
 
 vi.mock('@src/components/ChatTimeline', () => ({
   default: ({ onNextStep }: { onNextStep: (step: string) => void }) =>
@@ -55,13 +61,13 @@ it('does not let a stale create overwrite a later session selection', async () =
   expect(window.location.search).toBe('?session_id=b')
 })
 
-it('refreshes for authoritative events, not streamed chunks', async () => {
+it('refreshes for authoritative events, not streamed chunks or non-authoritative updates', async () => {
   window.history.replaceState(null, '', '/?session_id=a')
   const fetch = vi.fn().mockResolvedValue(ok({ sessions: [] }))
   vi.stubGlobal('fetch', fetch)
   render(<App />)
   await act(async () => {})
-  for (const type of ['session_init', 'user_message', 'turn_complete', 'capabilities_updated', 'model_changed']) {
+  for (const type of ['session_init', 'turn_complete']) {
     const before = fetch.mock.calls.length
     const options = vi.mocked(useSocket).mock.calls.at(-1)![0]
     await act(async () => options.dispatch({ type: 'SERVER_EVENT', event: {
@@ -69,9 +75,13 @@ it('refreshes for authoritative events, not streamed chunks', async () => {
     } as never }))
     expect(fetch.mock.calls.length, type).toBeGreaterThan(before)
   }
-  const before = fetch.mock.calls.length
-  await act(async () => vi.mocked(useSocket).mock.calls.at(-1)![0].dispatch({ type: 'SERVER_EVENT', event: { type: 'chunk', text: 'x' } }))
-  expect(fetch).toHaveBeenCalledTimes(before)
+  for (const type of ['chunk', 'user_message', 'capabilities_updated', 'model_changed']) {
+    const before = fetch.mock.calls.length
+    await act(async () => vi.mocked(useSocket).mock.calls.at(-1)![0].dispatch({ type: 'SERVER_EVENT', event: {
+      type, text: 'x', model: 'test', content: 'msg', disabled_tools: [], disabled_skills: [],
+    } as never }))
+    expect(fetch).toHaveBeenCalledTimes(before)
+  }
 })
 
 async function handshake(sessionId = 'implicit') {
