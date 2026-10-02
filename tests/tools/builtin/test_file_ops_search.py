@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/tools/builtin/test_file_ops_search.py
 # Purpose: Unit tests for atomic read_file (slicing, line numbering) and write_file.
 

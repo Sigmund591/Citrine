@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/tools/tool_parser.py
 # Purpose: Tool-call input validation and extraction.
 #

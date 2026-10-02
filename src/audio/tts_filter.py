@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/audio/tts_filter.py
 # Purpose: Stateful per-stream chunk filters for the TTS pipeline.
 #

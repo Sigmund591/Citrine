@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/agents/test_llm_adapter_backends.py
 # Purpose: Verify LLMAdapter active_backend, backends configuration hierarchy,
 #          and LiteLLM kwargs preparation across all supported providers.

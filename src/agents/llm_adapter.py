@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/agents/llm_adapter.py
 # Purpose: Sends validated generation requests to the configured model backend.
 # Primary: LLMAdapter - Loads model config and normalizes responses into LLMResponse using LiteLLM.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Citrine v0.5.0
+# Citrine
 # evals/check_prompt_consistency.py
 # Purpose: Assembles the L0 system prompt and uses a strong model to detect contradictions.
 

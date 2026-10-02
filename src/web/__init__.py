@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/web/__init__.py
 # Citrine Web UI Backend
 

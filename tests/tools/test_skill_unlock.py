@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/tools/test_skill_unlock.py
 # Purpose: Verify structured skill unlocking — registry unlock events and the
 #          unlocked_tools history field — replacing the old text-marker parsing.

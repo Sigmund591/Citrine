@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/memory/paths.py
 # Purpose: Canonical path resolution for memory/session artifacts.
 # Owns: session filesystem paths derived from MemoryScribe or an explicit

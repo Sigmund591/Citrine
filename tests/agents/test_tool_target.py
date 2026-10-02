@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/agents/test_tool_target.py
 # Purpose: Unit tests for tool target label formatting, skill detection,
 #          and special UI decoration.

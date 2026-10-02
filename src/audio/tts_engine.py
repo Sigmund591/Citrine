@@ -1,4 +1,4 @@
-# Citrine v0.6.1
+# Citrine
 # src/audio/tts_engine.py
 # Purpose: Handles text-to-speech using Kokoro, with lazy initialization,
 #          interrupt/flush support, incremental audio streaming, and robust

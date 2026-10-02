@@ -1,2 +1,2 @@
-# Citrine v0.5.0
+# Citrine
 # tests/core/__init__.py

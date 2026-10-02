@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/tui/test_command_provider.py
 # Purpose: Unit tests for SlashCommandProvider command palette integration.
 

@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/agents/streaming.py
 # Purpose: Stream lifecycle manager — consumes LLM chunks and routes them
 #          to UI panels with batched flushing.

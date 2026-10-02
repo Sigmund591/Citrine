@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/tui/controllers/stt_controller.py
 # Purpose: Speech-to-Text (STT) recording state and transcription handling controller.
 

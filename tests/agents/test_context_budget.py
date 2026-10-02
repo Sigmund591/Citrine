@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/test_context_budget.py
 # Tests for the unified manage_context_budget function in history.py
 #

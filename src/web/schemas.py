@@ -1,4 +1,4 @@
-# Citrine v0.6.1
+# Citrine
 # src/web/schemas.py
 # Purpose: Strict Pydantic data contracts for Web subsystem (WebSocket & REST API).
 

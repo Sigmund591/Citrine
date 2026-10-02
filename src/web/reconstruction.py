@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/web/reconstruction.py
 # Purpose: Reconstructs high-level Web UI turns from raw SessionLog/TurnEvent streams.
 #

@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/memory/session_store.py
 # Purpose: Single source of truth for session disk persistence, metadata queries,
 #          session listing, presentation snapshots, and log loading across TUI and Web.

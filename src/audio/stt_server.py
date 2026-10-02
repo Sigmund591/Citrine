@@ -1,4 +1,4 @@
-# Citrine v0.6.1
+# Citrine
 # src/audio/stt_server.py
 # Purpose: Daemon process for RealtimeSTT to prevent GIL blocking the main asyncio loop.
 

@@ -1,3 +1,3 @@
-# Citrine v0.5.0
+# Citrine
 # tests/web/__init__.py
 # tests/web package marker

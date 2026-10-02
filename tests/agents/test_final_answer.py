@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/agents/test_final_answer.py
 # Purpose: Regression tests for final_answer persistence. The final text must
 #          enter the session log (restore/copy-last/dream chronology read it)

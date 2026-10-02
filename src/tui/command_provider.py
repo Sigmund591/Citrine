@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/tui/command_provider.py
 # Purpose: Bridge the app's slash-command registry into Textual's native
 #          Command Palette (ctrl+p), so command discovery has one source

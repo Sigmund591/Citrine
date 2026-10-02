@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/agents/test_working_memory_loop.py
 # Purpose: End-to-end tests for working memory per-iteration injection,
 #          tool budget exemption, and lifecycle wiping.

@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/conftest.py
 # Purpose: Shared pytest configuration and cleanup fixtures.
 

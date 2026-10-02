@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/core/workspace.py
 # Purpose: Manages non-UI filesystem operations including critical file backups, local indexing, and master registry.
 #

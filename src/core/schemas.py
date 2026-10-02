@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/core/schemas.py
 # Purpose: Shared data schemas for LLM payloads and session event types.
 # Primary: LLMRequest, LLMResponse, TurnEvent, ToolCall

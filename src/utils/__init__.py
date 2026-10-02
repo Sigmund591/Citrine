@@ -1,2 +1,2 @@
-# Citrine v0.5.0
+# Citrine
 # src/utils/__init__.py

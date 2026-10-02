@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/agents/agent_loop.py
 # Purpose: Bounded ReAct execution loop — iterates LLM ↔ tool dispatch until
 #          the model calls `final_answer` or the budget is exhausted.

@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/test_performance_regression.py
 # Purpose: Guard against performance regressions, memory leaks, and PERF anti-patterns.
 

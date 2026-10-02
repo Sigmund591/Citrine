@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/tools/builtin/memory_ops.py
 # Purpose: Tools for interacting with Citrine's persistent memory and past sessions.
 

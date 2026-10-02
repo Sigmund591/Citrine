@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/tools/tool_executor.py
 # Purpose: Backward-compatibility facade re-exporting ToolRegistry and WorkspaceContext.
 

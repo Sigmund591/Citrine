@@ -1,4 +1,4 @@
-# Citrine v0.6.1
+# Citrine
 # src/audio/__init__.py
 # Purpose: Audio domain package facade — STT/TTS contracts and engine lifecycles.
 

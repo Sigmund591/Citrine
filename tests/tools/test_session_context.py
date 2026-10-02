@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/tools/test_session_context.py
 # Purpose: Unit tests for ContextVar-backed session scoping and concurrent session isolation.
 

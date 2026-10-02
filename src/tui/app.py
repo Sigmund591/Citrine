@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/tui/app.py
 # Purpose: Textual TUI Application class (CitrineOS) and interactive runner.
 #

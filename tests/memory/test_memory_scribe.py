@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/memory/test_memory_scribe.py
 # Purpose: Unit tests for MemoryScribe, focusing on OKF frontmatter parsing,
 #          MEMORY.md index generation, and OKF conformance validation.

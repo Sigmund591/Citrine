@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/web/test_bridge.py
 # Purpose: Verify that WebUIBridge translates every AgentUIBridge method
 #          into the correct JSON event shape.

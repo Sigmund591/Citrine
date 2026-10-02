@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/intelligence/tree_sitter_parser.py
 # Purpose: Tree-sitter parsing engine for non-Python languages (JS/TS/Rust/Go/C/C++).
 # Owns: Language registry, thread-local parser lifecycle, symbol definitions, and single-pass reference extraction.

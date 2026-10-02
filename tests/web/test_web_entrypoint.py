@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/web/test_web_entrypoint.py
 # Purpose: Unit tests for web availability guards, degradation notices, and CLI entrypoint.
 

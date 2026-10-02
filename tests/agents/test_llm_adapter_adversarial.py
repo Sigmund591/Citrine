@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/agents/test_llm_adapter_adversarial.py
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch

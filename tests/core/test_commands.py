@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/core/test_commands.py
 # Purpose: Unit tests for core slash-command registry, resolution, scoping, and help formatting.
 

@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/tui/theme.py
 # Purpose: Centralized design tokens for the Textual TUI and Rich markup.
 #          All color values live here — widgets and TCSS reference these tokens.

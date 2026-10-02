@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/core/workspace_manifest.py
 # Purpose: Single reader for .citrine/workspace.yaml — the per-workspace
 #          capability manifest that declares skills, MCP servers, and tool policies.

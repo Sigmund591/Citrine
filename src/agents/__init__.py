@@ -1,4 +1,4 @@
-# Citrine v0.6.0
+# Citrine
 # src/agents/__init__.py
 # Purpose: Agentic runtime package facade — ReAct loop, turn budget, and LLM adapter.
 

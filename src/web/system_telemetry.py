@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/web/system_telemetry.py
 # Purpose: Backward-compatibility re-export shim forwarding to src.core.probes.
 

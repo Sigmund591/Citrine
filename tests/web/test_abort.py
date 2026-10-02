@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/web/test_abort.py
 # Purpose: Unit and integration tests for WebSession abort semantics and event cleanliness.
 

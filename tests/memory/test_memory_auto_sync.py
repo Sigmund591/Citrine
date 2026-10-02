@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/memory/test_memory_auto_sync.py
 # Purpose: Regression and contract tests for MemoryScribe memory synchronization,
 #          index rebuilding, Git versioning, and file_ops decoupling.

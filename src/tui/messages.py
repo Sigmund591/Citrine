@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/tui/messages.py
 
 from textual.message import Message

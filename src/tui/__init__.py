@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/tui/__init__.py
 # Purpose: Interactive terminal user interface package.
 

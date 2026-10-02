@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/tui/test_bootstrap_controller.py
 # Purpose: Unit tests for BootstrapController lifecycle startup and teardown.
 

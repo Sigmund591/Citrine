@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/tools/builtin/test_call_tool.py
 # Purpose: Unit tests for the call_tool meta-tool dispatcher and schema invariance.
 

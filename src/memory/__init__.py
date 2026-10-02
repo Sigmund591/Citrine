@@ -1,4 +1,4 @@
-# Citrine v0.6.0
+# Citrine
 # src/memory/__init__.py
 # Purpose: Memory domain package facade — persistence, session store, rollback engine, and SQLite index.
 

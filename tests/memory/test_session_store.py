@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/memory/test_session_store.py
 # Purpose: Regression and unit tests for src.memory.session_store (SSOT).
 

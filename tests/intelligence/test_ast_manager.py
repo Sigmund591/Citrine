@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/intelligence/test_ast_manager.py
 # Purpose: Multi-language ASTManager test suite (Python stdlib ast, tree-sitter polyglot parsing).
 

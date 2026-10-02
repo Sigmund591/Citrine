@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/core/paths.py
 # Purpose: Single source of truth for Citrine's installation and workspace paths.
 #

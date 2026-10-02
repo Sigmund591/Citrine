@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/tools/builtin/test_file_ops_readonly.py
 # Purpose: AGENTS.md is readable for rule discovery but must never be writable.
 

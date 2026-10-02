@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/core/probes.py
 # Purpose: System, hardware, memory metrics, murmurs, and model discovery probes.
 #
@@ -19,6 +19,7 @@ import yaml
 
 from src.core import config as citrine_config
 from src.core.paths import INSTALL_DIR, WORKSPACE_ROOT, get_memory_dir, get_murmurs_path
+from src.core.version import __version__
 
 logger = logging.getLogger("citrine.core.probes")
 
@@ -196,6 +197,7 @@ def get_system_info(
     model = citrine_config.get_active_model()
 
     return {
+        "version": __version__,
         "model": model,
         "workspace": str(root),
         "workspace_name": root.name,

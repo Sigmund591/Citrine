@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/tools/tool_allowlist.py
 # Purpose: Single source of truth for the default set of unlocked tools.
 #

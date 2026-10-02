@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/core/test_boot.py
 # Purpose: Unit tests for boot routines and markdown prewarming.
 

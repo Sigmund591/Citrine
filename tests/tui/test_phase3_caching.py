@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/tui/test_phase3_caching.py
 import sys
 from pathlib import Path

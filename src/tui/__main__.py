@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/tui/__main__.py
 # Purpose: Allow `python -m src.tui` to launch the interactive terminal UI with missing-dependency handling.
 

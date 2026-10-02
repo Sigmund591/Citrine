@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/memory/test_paths.py
 # Purpose: Regression tests for canonical memory/session path resolution.
 

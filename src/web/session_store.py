@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/web/session_store.py
 # Purpose: Single source of truth for all session disk persistence.
 #          Moved from src/web/session.py to eliminate duplicated rollback logic

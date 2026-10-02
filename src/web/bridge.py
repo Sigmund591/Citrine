@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/web/bridge.py
 # Purpose: Session-local presentation projection and sequenced socket fan-out.
 # Does NOT own: canonical persisted history, approval policy, session retention.

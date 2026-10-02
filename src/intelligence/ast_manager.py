@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/intelligence/ast_manager.py
 # Purpose: Structural codebase awareness and AST manager for Python and tree-sitter languages.
 # Primary: ASTManager — parses ASTs to provide outline, references, and symbol definitions without reading full files.

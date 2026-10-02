@@ -1,4 +1,4 @@
-# Citrine v0.6.1
+# Citrine
 # tests/web/test_ws_schemas.py
 # Purpose: Comprehensive unit and integration tests for Web WebSocket schemas,
 #          discriminated unions, inbound validation, and error reporting.

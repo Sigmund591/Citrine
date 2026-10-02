@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/tui/widgets/slash_hints.py
 # Purpose: Dropdown showing matching slash commands as the user types.
 #          Improved visual styling with consistent theme tokens.

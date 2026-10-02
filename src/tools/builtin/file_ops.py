@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/tools/builtin/file_ops.py
 # Purpose: Built-in tools for file system operations.
 

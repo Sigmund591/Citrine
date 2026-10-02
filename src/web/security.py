@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/web/security.py
 # Purpose: Origin validation and CSRF/CSWSH defense middleware for Web UI.
 

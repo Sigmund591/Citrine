@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/tools/builtin/test_query_past_sessions.py
 # Purpose: Unit tests for atomic past session tools: read_past_session, list_past_sessions, search_past_sessions.
 

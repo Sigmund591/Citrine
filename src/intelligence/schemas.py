@@ -1,4 +1,4 @@
-# Citrine v0.6.1
+# Citrine
 # src/intelligence/schemas.py
 # Purpose: Strict data contracts for AST symbol resolution, symbol graphs, and syntax verification.
 

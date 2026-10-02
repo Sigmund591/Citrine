@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/tools/subprocess_utils.py
 # Purpose: Provides utilities for running subprocesses asynchronously with timeout handling, supporting both shell and non-shell execution.
 

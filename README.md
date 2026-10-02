@@ -1,4 +1,4 @@
-# Citrine (v0.6.0)
+# Citrine
 
 A local-first, terminal-based autonomous agent environment engineered for local reasoning models.
 

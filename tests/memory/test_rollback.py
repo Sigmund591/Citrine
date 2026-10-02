@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/memory/test_rollback.py
 # Purpose: Unit tests for canonical rollback engine and working memory scrubbing.
 

@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/agents/test_llm_adapter_retries.py
 from unittest.mock import AsyncMock, MagicMock, patch
 

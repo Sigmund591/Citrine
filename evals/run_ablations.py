@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # evals/run_ablations.py
 import asyncio
 import copy

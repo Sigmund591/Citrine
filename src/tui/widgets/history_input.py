@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/tui/widgets/history_input.py
 # Purpose: Input widget with persistent file-backed history navigation.
 #

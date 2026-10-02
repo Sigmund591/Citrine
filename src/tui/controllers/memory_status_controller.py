@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/tui/controllers/memory_status_controller.py
 # Purpose: Periodic memory-status polling and AgentStatePanel update controller.
 

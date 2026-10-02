@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/tools/builtin/test_symlink_security.py
 # Purpose: Empirical security tests verifying symlink path traversal and read-only protections.
 

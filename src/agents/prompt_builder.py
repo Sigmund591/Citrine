@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/agents/prompt_builder.py
 # Purpose: Assembles the master system prompt from .citrine/prompts/ files.
 #

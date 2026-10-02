@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/agents/test_hitl.py
 # Purpose: Unit tests for ToolApprovalGate and is_gated_tool policy evaluation.
 

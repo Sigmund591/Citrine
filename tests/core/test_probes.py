@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/core/test_probes.py
 # Purpose: Unit tests for hardware, OS, memory, and model discovery probes in src.core.probes.
 

@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/web/server.py
 # Purpose: FastAPI application orchestrator — mounts routes, security middleware,
 #          and the WebSocket channel bridging the ReActAgent to the browser frontend.
@@ -36,6 +36,7 @@ from src.audio.tts_engine import (
 )
 from src.core import config as citrine_config
 from src.core.paths import INSTALL_DIR
+from src.core.version import __version__
 from src.web import state
 from src.web.api_router import router as api_router
 from src.web.audio_service import (
@@ -131,7 +132,7 @@ async def lifespan(app: FastAPI):
             raise
 
 
-app = FastAPI(title="Citrine Web UI", version="0.6.0", lifespan=lifespan)
+app = FastAPI(title="Citrine Web UI", version=__version__, lifespan=lifespan)
 
 
 # ── Middleware & Routers ──────────────────────────────────────────────────

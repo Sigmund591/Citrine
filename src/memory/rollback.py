@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/memory/rollback.py
 # Purpose: Canonical session state rollback and turn pruning engine.
 # Primary: rollback_turn_state

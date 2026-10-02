@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/tui/test_tui_entrypoint.py
 # Purpose: Unit tests for TUI availability guards, degradation notices, lazy imports, and CLI entrypoint.
 

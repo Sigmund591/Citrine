@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/tui/controllers/murmur_controller.py
 # Purpose: Ambient murmur UI logic and optional TTS controller.
 

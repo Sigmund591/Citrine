@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/tools/test_tool_parser.py
 # Purpose: Test tool call parser in src/tools/tool_parser.py
 

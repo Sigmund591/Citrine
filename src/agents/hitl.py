@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/agents/hitl.py
 # Purpose: Human-in-the-Loop (HITL) approval gating, diff preview generation,
 #          and user decision resolution for tool execution.

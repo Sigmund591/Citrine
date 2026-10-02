@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/tui/test_bridge_adversarial.py
 import threading
 from typing import Any

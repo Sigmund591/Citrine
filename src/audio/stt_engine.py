@@ -1,4 +1,4 @@
-# Citrine v0.6.1
+# Citrine
 # src/audio/stt_engine.py
 # Purpose: Handles speech-to-text using Whisper, running in a separate daemon
 #          process to prevent GIL blocking.

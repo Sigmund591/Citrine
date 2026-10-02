@@ -1,4 +1,4 @@
-# Citrine v0.6.0
+# Citrine
 # src/tools/__init__.py
 # Purpose: Tool execution engine, registry, and sandbox isolation facade.
 

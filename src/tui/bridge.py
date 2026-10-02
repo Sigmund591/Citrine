@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/tui/bridge.py
 # Purpose: UI Bridge Mixin — thread-safe UI update routing from the agent
 #          worker thread to the Textual event loop.

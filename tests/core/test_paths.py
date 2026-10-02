@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/core/test_paths.py
 # Purpose: Unit tests for canonical path definitions in src/core/paths.py.
 

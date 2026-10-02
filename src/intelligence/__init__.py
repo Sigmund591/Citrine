@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/intelligence/__init__.py
 # Purpose: Code intelligence domain package — AST indexing, symbol resolution, and multi-language syntax parsing.
 

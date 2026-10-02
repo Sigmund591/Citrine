@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/test_tools_schema.py
 import json
 

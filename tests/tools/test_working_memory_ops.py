@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/tools/test_working_memory_ops.py
 # Purpose: Unit tests for update_working_memory tool operations, truncation,
 #          session handling, and mode switching.

@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/tools/builtin/test_code_ops.py
 # Purpose: Unit tests for AST code intelligence tools and tree-sitter graceful degradation.
 

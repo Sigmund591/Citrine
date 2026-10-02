@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/tui/widgets/session_panel.py
 # Purpose: Session panel with active session indicator, relative timestamps,
 #          improved click handling, and empty state design.

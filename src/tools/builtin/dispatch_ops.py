@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/tools/builtin/dispatch_ops.py
 # Purpose: Meta-tool dispatcher providing unified dynamic tool execution
 #          while preserving static KV cache invariance for LiteLLM.

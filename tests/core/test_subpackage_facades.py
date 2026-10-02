@@ -1,4 +1,4 @@
-# Citrine v0.6.0
+# Citrine
 # tests/core/test_subpackage_facades.py
 # Purpose: Regression tests ensuring all Citrine sub-packages export standardized public facades via __all__.
 

@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/tui/mixins/message_handlers_mixin.py
 
 import time

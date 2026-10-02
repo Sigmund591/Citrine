@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 from src.agents.stagnation import StagnationDetector, _sig
 
 

@@ -1,6 +1,6 @@
-# Citrine v0.6.0
+# Citrine
 # src/core/__init__.py
-# Purpose: Core engine package facade — paths, config, schemas, probes, and commands.
+# Purpose: Core engine package facade — paths, config, schemas, probes, commands, and version.
 
 from src.core import config
 from src.core.checkpoint import WorkspaceCheckpointManager, checkpoint_mgr
@@ -31,6 +31,7 @@ from src.core.probes import (
     load_murmurs,
 )
 from src.core.schemas import LLMRequest, LLMResponse, TurnEvent
+from src.core.version import VERSION, __version__
 
 __all__ = [
     "CITRINE_SUBDIR",
@@ -41,8 +42,10 @@ __all__ = [
     "LLMRequest",
     "LLMResponse",
     "TurnEvent",
+    "VERSION",
     "WORKSPACE_ROOT",
     "WorkspaceCheckpointManager",
+    "__version__",
     "checkpoint_mgr",
     "config",
     "get_active_model",

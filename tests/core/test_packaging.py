@@ -1,10 +1,26 @@
-# Citrine v0.6.0
+# Citrine
 # tests/core/test_packaging.py
-# Purpose: Regression tests for v0.6.0 pyproject.toml packaging and optional dependency boundaries.
+# Purpose: Regression tests for pyproject.toml packaging, versioning SSOT, and optional dependency boundaries.
 
 import tomllib
 
 from src.core.paths import INSTALL_DIR
+
+
+def test_package_version_ssot():
+    """Verify that src.core.__version__ matches pyproject.toml."""
+    from src.core import VERSION, __version__
+
+    pyproject_path = INSTALL_DIR / "pyproject.toml"
+    assert pyproject_path.exists(), f"pyproject.toml not found at {pyproject_path}"
+
+    with open(pyproject_path, "rb") as f:
+        data = tomllib.load(f)
+
+    expected_version = data.get("project", {}).get("version")
+    assert expected_version is not None, "pyproject.toml must define project.version"
+    assert __version__ == expected_version
+    assert VERSION == expected_version
 
 
 def test_pyproject_dependencies_decoupling():

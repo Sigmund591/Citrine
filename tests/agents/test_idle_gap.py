@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/agents/test_idle_gap.py
 # Purpose: Regression tests for the environment-anchor idle-gap phrase
 #          (_humanize_idle_gap). Models perceive elapsed time from token

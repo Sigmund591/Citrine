@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/tui/controllers/__init__.py
 # Purpose: UI composition controllers for CitrineOS.
 

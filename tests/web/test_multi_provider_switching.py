@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/web/test_multi_provider_switching.py
 # Purpose: Simulate multi-turn conversations where the user switches models and backends
 #          between turns, verifying LiteLLM kwargs, conversation history, and backend routing.

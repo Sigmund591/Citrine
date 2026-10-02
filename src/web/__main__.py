@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/web/__main__.py
 # Purpose: Allow `python -m src.web` to start the web server with missing-dependency handling.
 

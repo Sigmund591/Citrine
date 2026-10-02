@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/web/api_router.py
 # Purpose: REST API endpoints for sessions, commands, models, and capabilities.
 

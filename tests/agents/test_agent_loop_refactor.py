@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # tests/agents/test_agent_loop_refactor.py
 # Purpose: Regression tests for agent loop error finalization, hot path imports,
 #          UI budget synchronization, and mid-batch final_answer precedence.

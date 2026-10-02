@@ -1,4 +1,4 @@
-# Citrine v0.6.1
+# Citrine
 # src/web/audio_service.py
 # Purpose: On-demand and streaming TTS endpoints with in-memory LRU caching.
 

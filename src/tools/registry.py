@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/tools/registry.py
 # Purpose: In-process tool registry, schema generator, and dispatch engine.
 

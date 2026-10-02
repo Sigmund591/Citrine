@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # src/tui/controllers/bootstrap_controller.py
 # Purpose: One-shot application startup sequence.
 #          Extracted from CitrineOS.on_mount() so the 50+ line init block

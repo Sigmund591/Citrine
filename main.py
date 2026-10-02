@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine
 # main.py
 # Purpose: Unified CLI entrypoint and subcommand router for Citrine.
 
@@ -35,12 +35,18 @@ def run_tui() -> None:
 def main() -> None:
     if len(sys.argv) > 1:
         cmd = sys.argv[1].lower().strip()
+        if cmd in ("--version", "-v", "version"):
+            from src.core.version import __version__
+
+            print(f"Citrine v{__version__}")
+            return
         if cmd in ("--help", "-h", "help"):
             print("Citrine: Unified Agentic System for local LLMs\n")
             print("Usage:")
             print("  citrine            Launch interactive TUI (default)")
             print("  citrine tui        Launch interactive TUI")
             print("  citrine web        Launch web server (FastAPI + React)")
+            print("  citrine --version  Show version information")
             print("  citrine --help     Show this help message")
             return
         if cmd in ("web", "serve", "server"):
