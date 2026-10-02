@@ -316,10 +316,15 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
       })
       const nextState = updateCurrentTurn(state, (turn) => {
         let toolMatched = false
+        const toolPatch = {
+          status: event.status === 'success' ? ('success' as const) : ('error' as const),
+          ...(event.tps !== undefined ? { tps: event.tps } : {}),
+          ...(event.elapsed_ms !== undefined ? { elapsedMs: event.elapsed_ms } : {}),
+        }
         const blocks = turn.workGroup.blocks.map((b) => {
           if (b.kind === 'tool' && event.tool_call_id && b.toolCallId === event.tool_call_id) {
             toolMatched = true
-            return { ...b, status: event.status === 'success' ? ('success' as const) : ('error' as const) }
+            return { ...b, ...toolPatch }
           }
           return b
         })
@@ -327,7 +332,7 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
           for (let i = blocks.length - 1; i >= 0; i--) {
             const b = blocks[i]
             if (b.kind === 'tool' && b.name === event.name && b.status === 'running') {
-              blocks[i] = { ...b, status: event.status === 'success' ? ('success' as const) : ('error' as const) }
+              blocks[i] = { ...b, ...toolPatch }
               break
             }
           }
@@ -399,6 +404,8 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
             content: event.content,
             title: event.title,
             nextSteps: event.next_steps || [],
+            ...(event.tps !== undefined ? { tps: event.tps } : {}),
+            ...(event.telemetry !== undefined ? { telemetry: event.telemetry } : {}),
           },
         }
       })

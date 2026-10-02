@@ -233,6 +233,8 @@ class WSTurnResponseEvent(BaseWSEvent):
     content: str
     title: str = "Agent"
     next_steps: list[str] = Field(default_factory=list)
+    tps: float | None = None
+    telemetry: dict[str, Any] | None = None
     seq: int | None = None
 
 
@@ -290,6 +292,8 @@ class WSToolEndEvent(BaseWSEvent):
     target: str = ""
     status: str = "success"
     tool_call_id: str = ""
+    tps: float | None = None
+    elapsed_ms: int | None = None
     seq: int | None = None
 
 

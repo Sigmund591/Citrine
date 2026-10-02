@@ -30,6 +30,8 @@ export interface ToolTerminalProps {
   approval?: ToolApprovalInfo
   onApprovalDecision?: (toolCallId: string, decision: 'approve' | 'reject') => void
   truncatedFiles?: ReadonlySet<string>
+  tps?: number
+  elapsedMs?: number
 }
 
 export default function ToolTerminal({
@@ -41,6 +43,8 @@ export default function ToolTerminal({
   approval,
   onApprovalDecision,
   truncatedFiles,
+  tps,
+  elapsedMs,
 }: ToolTerminalProps) {
   // If an approval is pending, directly show the interactive review card
   if (approval?.decision === 'pending') {
@@ -247,11 +251,30 @@ export default function ToolTerminal({
             </span>
           )}
           {statusBadge}
-          {diffStats && (
-            <span className="flex items-center gap-1.5 ml-auto text-[10px] font-mono font-semibold">
-              <span className="text-success font-semibold">+{diffStats.additions}</span>
-              <span className="text-danger font-semibold">-{diffStats.deletions}</span>
-            </span>
+          {(diffStats || (tps !== undefined && tps > 0) || (elapsedMs !== undefined && elapsedMs > 0)) && (
+            <div className="flex items-center gap-2.5 ml-auto shrink-0 select-none">
+              {diffStats && (
+                <span className="flex items-center gap-1.5 text-[10px] font-mono font-semibold">
+                  <span className="text-success font-semibold">+{diffStats.additions}</span>
+                  <span className="text-danger font-semibold">-{diffStats.deletions}</span>
+                </span>
+              )}
+              {((tps !== undefined && tps > 0) || (elapsedMs !== undefined && elapsedMs > 0)) && (
+                <span className="text-[10px] font-mono text-dim/75 flex items-center gap-1.5">
+                  {tps !== undefined && tps > 0 && (
+                    <span>
+                      {tps.toFixed(1)} <span className="text-rule">tok/s</span>
+                    </span>
+                  )}
+                  {tps !== undefined && tps > 0 && elapsedMs !== undefined && elapsedMs > 0 && (
+                    <span className="text-rule">·</span>
+                  )}
+                  {elapsedMs !== undefined && elapsedMs > 0 && (
+                    <span>{elapsedMs < 1000 ? `${elapsedMs}ms` : `${(elapsedMs / 1000).toFixed(1)}s`}</span>
+                  )}
+                </span>
+              )}
+            </div>
           )}
         </button>
       </Collapsible.Trigger>

@@ -77,11 +77,6 @@ export default function StatusBar({
 
       {/* Right: telemetry */}
       <div className="flex items-center gap-4">
-        {status.tps > 0 && (
-          <span className="text-dim">
-            {status.tps.toFixed(1)} <span className="text-rule">tok/s</span>
-          </span>
-        )}
         {status.ctxPct > 0 && (
           <span className={status.ctxPct > 85 ? 'text-danger' : status.ctxPct > 60 ? 'text-warning' : 'text-dim'}>
             ctx {status.ctxPct.toFixed(0)}%

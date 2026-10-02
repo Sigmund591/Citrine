@@ -90,6 +90,7 @@ class PersistedEvent(BaseModel):
     tool_call_id: str | None = None
     unlocked_tools: list[str] | None = None
     elapsed_ms: int | None = None
+    tps: float | None = None
     thinking: str | None = None
     turn_context: dict[str, Any] | None = None
 
@@ -110,6 +111,7 @@ class PersistedEvent(BaseModel):
             tool_call_id=self.tool_call_id,
             unlocked_tools=self.unlocked_tools,
             elapsed_ms=self.elapsed_ms,
+            tps=self.tps,
             thinking=self.thinking,
             turn_context=self.turn_context,
         )
@@ -127,6 +129,7 @@ class PersistedEvent(BaseModel):
             tool_call_id=ev.tool_call_id,
             unlocked_tools=ev.unlocked_tools,
             elapsed_ms=ev.elapsed_ms,
+            tps=ev.tps,
             thinking=ev.thinking,
             turn_context=ev.turn_context,
         )
@@ -197,6 +200,7 @@ def migrate_persisted_events(data: Any) -> list[PersistedEvent]:
                                 tool_call_id=item.get("tool_call_id"),
                                 unlocked_tools=item.get("unlocked_tools"),
                                 elapsed_ms=item.get("elapsed_ms"),
+                                tps=item.get("tps"),
                                 thinking=item.get("thinking"),
                                 turn_context=item.get("turn_context"),
                             )
@@ -260,6 +264,7 @@ def migrate_persisted_events(data: Any) -> list[PersistedEvent]:
                         tool_call_id=msg.get("tool_call_id"),
                         unlocked_tools=msg.get("unlocked_tools"),
                         elapsed_ms=msg.get("elapsed_ms"),
+                        tps=msg.get("tps"),
                         thinking=msg.get("thinking"),
                         turn_context=msg.get("turn_context"),
                     )

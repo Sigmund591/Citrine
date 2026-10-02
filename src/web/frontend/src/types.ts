@@ -80,9 +80,9 @@ export type ServerEvent = ({ seq?: number } & (
   | { type: 'block_end' }
   | { type: 'tool_start'; tool_call_id: string; name: string; target: string }
   | { type: 'tool_stdout'; tool_call_id: string; text: string }
-  | { type: 'tool_end'; name: string; target: string; status: string; tool_call_id: string }
+  | { type: 'tool_end'; name: string; target: string; status: string; tool_call_id: string; tps?: number; elapsed_ms?: number }
   | { type: 'turn_start'; turn_number: number }
-  | { type: 'turn_response'; content: string; title: string; next_steps: string[] }
+  | { type: 'turn_response'; content: string; title: string; next_steps: string[]; tps?: number; telemetry?: Record<string, unknown> }
   | { type: 'turn_complete' }
   | { type: 'work_group_end' }
   | { type: 'notice'; text: string; level: 'info' | 'warning' | 'error' }
@@ -160,6 +160,8 @@ export interface ToolBlock {
   stdout: string
   status: 'running' | 'success' | 'error'
   approval?: ToolApprovalInfo
+  tps?: number
+  elapsedMs?: number
 }
 
 export interface NoticeBlock {
@@ -194,6 +196,14 @@ export interface Turn {
     content: string
     title: string
     nextSteps: string[]
+    tps?: number
+    telemetry?: {
+      duration?: number
+      completion_tokens?: number
+      prompt_tokens?: number
+      tps?: number
+      [key: string]: unknown
+    }
   } | null
 }
 

@@ -122,6 +122,8 @@ export default function WorkGroup({
                     approval={block.approval}
                     onApprovalDecision={onApprovalDecision}
                     truncatedFiles={precedingTruncatedFiles[i]}
+                    tps={block.tps}
+                    elapsedMs={block.elapsedMs}
                   />
                 )
               case 'notice':

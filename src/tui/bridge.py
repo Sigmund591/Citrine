@@ -58,7 +58,13 @@ class UIBridgeMixin(BaseClass):
         """Signal the start of a new turn's work phase."""
         self._begin_work_group(turn_number=turn_number)
 
-    def present_turn_response(self, content: str, title: str = "Agent", next_steps: list[str] | None = None) -> None:
+    def present_turn_response(
+        self,
+        content: str,
+        title: str = "Agent",
+        next_steps: list[str] | None = None,
+        telemetry: dict | None = None,
+    ) -> None:
         """Signal the end of a turn with a final response to display."""
         self.post_message(TurnResponse(content, title, next_steps))
 
@@ -114,6 +120,8 @@ class UIBridgeMixin(BaseClass):
         target: str,
         status: str = "success",
         tool_call_id: str = "",
+        tps: float | None = None,
+        elapsed_ms: int | None = None,
     ) -> None:
         self.post_message(ToolCallComplete(tool_name, target, status, tool_call_id))
 

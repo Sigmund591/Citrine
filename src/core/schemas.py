@@ -203,6 +203,7 @@ class TurnEvent:
     tool_call_id: str | None = None
     unlocked_tools: list[str] | None = None
     elapsed_ms: int | None = None
+    tps: float | None = None
     thinking: str | None = None
     turn_context: dict[str, Any] | None = None
 

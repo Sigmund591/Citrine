@@ -137,13 +137,24 @@ class WebUIBridge:
     def prepare_turn(self, turn_number: int = 0) -> None:
         self._put({"type": "turn_start", "turn_number": turn_number})
 
-    def present_turn_response(self, content: str, title: str = "Agent", next_steps: list[str] | None = None) -> None:
-        self._put({
+    def present_turn_response(
+        self,
+        content: str,
+        title: str = "Agent",
+        next_steps: list[str] | None = None,
+        telemetry: dict | None = None,
+    ) -> None:
+        event: dict[str, Any] = {
             "type": "turn_response",
             "content": content,
             "title": title,
             "next_steps": next_steps or [],
-        })
+        }
+        if telemetry:
+            event["telemetry"] = telemetry
+            if "tps" in telemetry and telemetry["tps"] is not None:
+                event["tps"] = round(float(telemetry["tps"]), 1)
+        self._put(event)
 
     # ── Telemetry ────────────────────────────────────────────────────────
 
@@ -173,14 +184,21 @@ class WebUIBridge:
         target: str,
         status: str = "success",
         tool_call_id: str = "",
+        tps: float | None = None,
+        elapsed_ms: int | None = None,
     ) -> None:
-        self._put({
+        event: dict[str, Any] = {
             "type": "tool_end",
             "name": tool_name,
             "target": target,
             "status": status,
             "tool_call_id": tool_call_id,
-        })
+        }
+        if tps is not None:
+            event["tps"] = round(float(tps), 1)
+        if elapsed_ms is not None:
+            event["elapsed_ms"] = elapsed_ms
+        self._put(event)
 
     # ── Directory tree ───────────────────────────────────────────────────
 

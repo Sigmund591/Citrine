@@ -45,7 +45,7 @@ class MockUI:
     # ── Turn lifecycle ───────────────────────────────────────────────────
     def prepare_turn(self, turn_number: int = 0) -> None: pass
 
-    def present_turn_response(self, content: str, title: str = "Agent", next_steps=None) -> None:
+    def present_turn_response(self, content: str, title: str = "Agent", next_steps=None, telemetry=None) -> None:
         self.trace.append(f"AI RESPONSE: {content}")
         print(f"AI RESPONSE: {content[:200]}...")
 
@@ -71,7 +71,7 @@ class MockUI:
         display = text[:150] + "..." if len(text) > 150 else text
         print(f"  TOOL RESULT [{tool_call_id}]: {display}")
 
-    def print_tool_call(self, tool_name: str, target: str, status: str = "success", tool_call_id: str = "") -> None: pass
+    def print_tool_call(self, tool_name: str, target: str, status: str = "success", tool_call_id: str = "", tps=None, elapsed_ms=None) -> None: pass
 
     # ── Directory tree ───────────────────────────────────────────────────
     def print_directory_tree(self, path: str, content: str) -> None: pass

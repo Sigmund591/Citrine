@@ -410,6 +410,7 @@ class ReActAgent:
                         turn_id,
                         telemetry,
                         thinking=thinking,
+                        generation_telemetry=response_telemetry,
                     )
 
                     if is_final_answer or budget_blown:
@@ -499,6 +500,11 @@ class ReActAgent:
                     )
 
                     # 1. Append assistant turn carrying synthetic tool call to satisfy protocol invariants
+                    synth_tps = (
+                        round(response_telemetry["tps"], 1)
+                        if response_telemetry and "tps" in response_telemetry and response_telemetry["tps"] is not None
+                        else None
+                    )
                     session_log.append(
                         "assistant",
                         "",
@@ -520,6 +526,7 @@ class ReActAgent:
                             }
                         ],
                         thinking=thinking or None,
+                        tps=synth_tps,
                     )
                     # 2. Handle through standard final_answer delivery path (closes tool call,
                     # presents to UI with interactive next_steps buttons, invokes TTS)
@@ -529,6 +536,7 @@ class ReActAgent:
                         timestamp,
                         current_turn,
                         tool_call_id=synthetic_call_id,
+                        generation_telemetry=response_telemetry,
                     )
                     if telemetry:
                         telemetry.emit("FINAL_ANSWER_SYNTHESIZED", turn=current_turn)
@@ -597,6 +605,7 @@ class ReActAgent:
         turn_id: str,
         telemetry: TelemetryEmitter | None = None,
         thinking: str = "",
+        generation_telemetry: dict[str, Any] | None = None,
     ) -> tuple[bool, bool, bool]:
         """Dispatch a list of tool calls, updating budget, stagnation, and session log.
 
@@ -655,6 +664,11 @@ class ReActAgent:
                 if not isinstance(args, dict):
                     args = {}
 
+                iter_tps = (
+                    generation_telemetry.get("tps")
+                    if generation_telemetry
+                    else None
+                )
                 if tc.get("_citrine_error"):
                     tool_result = tc["_citrine_error"]
                     if (
@@ -663,11 +677,11 @@ class ReActAgent:
                     ):
                         budget.use_tool()
                     self._render_tool_error(
-                        tc.get("id", ""), tool_name, "JSON Parse", tool_result, budget
+                        tc.get("id", ""), tool_name, "JSON Parse", tool_result, budget, tps=iter_tps
                     )
                     any_errors = True
                     self._append_tool_error(
-                        session_log, tc, tool_name, tool_result, timestamp, current_turn
+                        session_log, tc, tool_name, tool_result, timestamp, current_turn, tps=iter_tps
                     )
                     executed_call_ids.add(tc_id)
                     continue
@@ -680,11 +694,11 @@ class ReActAgent:
                     ):
                         budget.use_tool()
                     self._render_tool_error(
-                        tc.get("id", ""), tool_name, "Syntax", tool_result, budget
+                        tc.get("id", ""), tool_name, "Syntax", tool_result, budget, tps=iter_tps
                     )
                     any_errors = True
                     self._append_tool_error(
-                        session_log, tc, tool_name, tool_result, timestamp, current_turn
+                        session_log, tc, tool_name, tool_result, timestamp, current_turn, tps=iter_tps
                     )
                     executed_call_ids.add(tc_id)
                     continue
@@ -702,6 +716,7 @@ class ReActAgent:
                         skipped_tool_calls=sanitized[idx + 1 :],
                         telemetry=telemetry,
                         executed_call_ids=executed_call_ids,
+                        generation_telemetry=generation_telemetry,
                     )
                     is_final_answer = True
                     break
@@ -718,6 +733,8 @@ class ReActAgent:
                         current_turn,
                         name=tool_name,
                         tool_call_id=tc.get("id"),
+                        elapsed_ms=0,
+                        tps=round(iter_tps, 1) if iter_tps is not None else None,
                     )
                     executed_call_ids.add(tc_id)
                     any_errors = True
@@ -725,7 +742,8 @@ class ReActAgent:
                     continue
 
                 exec_res = await self._execute_single_tool_call(
-                    tc, tool_name, args, budget, stagnation, telemetry, turn_id
+                    tc, tool_name, args, budget, stagnation, telemetry, turn_id,
+                    generation_telemetry=generation_telemetry,
                 )
 
                 if exec_res.is_error:
@@ -739,6 +757,7 @@ class ReActAgent:
                     formatter=tool_result_formatter,
                     name=tool_name,
                     tool_call_id=tc.get("id"),
+                    tps=round(iter_tps, 1) if iter_tps is not None else None,
                 )
                 executed_call_ids.add(tc_id)
         finally:
@@ -783,6 +802,7 @@ class ReActAgent:
         stagnation: StagnationDetector,
         telemetry: TelemetryEmitter | None,
         turn_id: str,
+        generation_telemetry: dict[str, Any] | None = None,
     ) -> ToolExecutionResult:
         """Dispatch one non-final_answer tool call end-to-end.
 
@@ -868,8 +888,18 @@ class ReActAgent:
         unlocked_now: list[str] = self.tool_registry.drain_unlock_events()
 
         self.ui.stream_to_terminal(tc.get("id", ""), display_text)
+        tps_val = (
+            generation_telemetry.get("tps")
+            if generation_telemetry
+            else None
+        )
         self.ui.print_tool_call(
-            effective_tool, target, status, tool_call_id=tc.get("id", "")
+            effective_tool,
+            target,
+            status,
+            tool_call_id=tc.get("id", ""),
+            tps=tps_val,
+            elapsed_ms=elapsed_ms,
         )
         self.ui.update_tool_budget(budget.tools_used, budget.soft_limit)
         for t_name in unlocked_now:
@@ -902,6 +932,7 @@ class ReActAgent:
         result: str,
         timestamp: str,
         current_turn: int,
+        tps: float | None = None,
     ):
         session_log.append(
             "tool",
@@ -910,6 +941,8 @@ class ReActAgent:
             current_turn,
             name=tool_name,
             tool_call_id=tc.get("id"),
+            elapsed_ms=0,
+            tps=round(tps, 1) if tps is not None else None,
         )
 
     def _speak(self, text: str) -> None:
@@ -945,6 +978,7 @@ class ReActAgent:
         skipped_tool_calls: list[SanitizedToolCall] | None = None,
         telemetry: Optional["TelemetryEmitter"] = None,
         executed_call_ids: set[str | None] | None = None,
+        generation_telemetry: dict[str, Any] | None = None,
     ) -> None:
         """Parse, persist, and present a final_answer response.
 
@@ -1037,11 +1071,22 @@ class ReActAgent:
                     )
 
         # Third: Persist the assistant message containing the final response
-        session_log.append("assistant", final_text, timestamp, current_turn)
+        final_tps = (
+            round(generation_telemetry["tps"], 1)
+            if generation_telemetry and "tps" in generation_telemetry and generation_telemetry["tps"] is not None
+            else None
+        )
+        session_log.append("assistant", final_text, timestamp, current_turn, tps=final_tps)
 
         # 3. Present in UI & TTS
+        kwargs = {}
+        if generation_telemetry is not None:
+            kwargs["telemetry"] = generation_telemetry
         self.ui.present_turn_response(
-            final_text, title=self.citrine_model, next_steps=next_steps
+            final_text,
+            title=self.citrine_model,
+            next_steps=next_steps,
+            **kwargs,
         )
         if self.enable_tts:
             self._speak(final_text)
@@ -1053,9 +1098,12 @@ class ReActAgent:
         target: str,
         result_text: str,
         budget: TurnBudget,
+        tps: float | None = None,
     ) -> None:
         """Give a failed/unparseable tool call its own terminal widget."""
         self.ui.create_streaming_terminal(call_id, tool_name, target)
         self.ui.stream_to_terminal(call_id, result_text)
-        self.ui.print_tool_call(tool_name, target, "error", tool_call_id=call_id)
+        self.ui.print_tool_call(
+            tool_name, target, "error", tool_call_id=call_id, tps=tps, elapsed_ms=0
+        )
         self.ui.update_tool_budget(budget.tools_used, budget.soft_limit)

@@ -59,6 +59,8 @@ export default function ChatTimeline({ turns, onNextStep, onApprovalDecision, on
               title={turn.response.title}
               nextSteps={turn.response.nextSteps}
               onNextStep={onNextStep}
+              tps={turn.response.tps}
+              telemetry={turn.response.telemetry}
             />
           )}
         </div>

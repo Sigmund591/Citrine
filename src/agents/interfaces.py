@@ -53,7 +53,13 @@ class AgentUIBridge(Protocol):
         """
         ...
 
-    def present_turn_response(self, content: str, title: str = "Agent", next_steps: list[str] | None = None) -> None:
+    def present_turn_response(
+        self,
+        content: str,
+        title: str = "Agent",
+        next_steps: list[str] | None = None,
+        telemetry: dict | None = None,
+    ) -> None:
         """Signal the end of a turn with a final response to display.
 
         The bridge handles all presentation concerns: closing intermediate
@@ -79,6 +85,8 @@ class AgentUIBridge(Protocol):
         target: str,
         status: str = "success",
         tool_call_id: str = "",
+        tps: float | None = None,
+        elapsed_ms: int | None = None,
     ) -> None:
         ...
 

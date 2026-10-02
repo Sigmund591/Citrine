@@ -126,10 +126,12 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict[str, Any]]:
                         "finalized": True,
                     })
             elif content.strip() and has_final_answer and turn["response"] is None:
+                ev_tps = event.get("tps") if isinstance(event, dict) else getattr(event, "tps", None)
                 turn["response"] = {
                     "content": content,
                     "title": "Citrine",
                     "nextSteps": [],
+                    **({"tps": ev_tps} if ev_tps is not None else {}),
                 }
 
         elif kind == "tool":
@@ -137,6 +139,8 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict[str, Any]]:
             t_name = event.get("name")
             if t_name != "final_answer":
                 matched = False
+                ev_tps = event.get("tps") if isinstance(event, dict) else getattr(event, "tps", None)
+                ev_elapsed = event.get("elapsed_ms") if isinstance(event, dict) else getattr(event, "elapsed_ms", None)
                 for b in turn["workGroup"]["blocks"]:
                     if b.get("kind") == "tool" and b.get("toolCallId") == tc_id:
                         b["stdout"] = content
@@ -148,6 +152,10 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict[str, Any]]:
                             "[TOOL SKIPPED]",
                         ))
                         b["status"] = "error" if is_err else "success"
+                        if ev_tps is not None:
+                            b["tps"] = ev_tps
+                        if ev_elapsed is not None:
+                            b["elapsedMs"] = ev_elapsed
 
                         tool_name = b.get("name") or t_name
                         if tool_name in ("write_file", "multi_edit", "run_bash_command", "run_python_snippet"):
@@ -193,6 +201,8 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict[str, Any]]:
                         "target": resolve_target(tool_args.get(tc_id, {}), tool_name=t_name),
                         "stdout": content,
                         "status": "error" if is_err else "success",
+                        **({"tps": ev_tps} if ev_tps is not None else {}),
+                        **({"elapsedMs": ev_elapsed} if ev_elapsed is not None else {}),
                     }
                     if t_name in ("write_file", "multi_edit", "run_bash_command", "run_python_snippet"):
                         is_rejected = stripped_content.startswith("[TOOL SKIPPED]")
@@ -319,6 +329,10 @@ class PresentationSnapshot:
                     tool["stdout"] += event["text"]
                 elif kind == "tool_end":
                     tool["status"] = "success" if event["status"] == "success" else "error"
+                    if "tps" in event and event["tps"] is not None:
+                        tool["tps"] = event["tps"]
+                    if "elapsed_ms" in event and event["elapsed_ms"] is not None:
+                        tool["elapsedMs"] = event["elapsed_ms"]
                 elif tool.get("approval"):
                     tool["approval"]["decision"] = event["decision"]
         elif kind == "turn_response" and self.turns:
@@ -326,7 +340,13 @@ class PresentationSnapshot:
             turn["workGroup"]["blocks"] = [b for b in turn["workGroup"]["blocks"] if
                 b["kind"] != "agent" or (b["content"].strip() != event["content"].strip() and "final_answer" not in b["content"].strip())]
             turn["workGroup"]["finalized"] = True
-            turn["response"] = {"content": event["content"], "title": event["title"], "nextSteps": event.get("next_steps", [])}
+            turn["response"] = {
+                "content": event["content"],
+                "title": event["title"],
+                "nextSteps": event.get("next_steps", []),
+                **({"tps": event["tps"]} if "tps" in event and event["tps"] is not None else {}),
+                **({"telemetry": event["telemetry"]} if "telemetry" in event and event["telemetry"] is not None else {}),
+            }
         elif kind in ("work_group_end", "turn_complete"):
             if kind == "turn_complete":
                 self.status["state"] = "Idle"
