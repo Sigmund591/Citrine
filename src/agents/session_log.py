@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any, Literal, Self, TypedDict
@@ -133,57 +132,22 @@ class SessionLog:
             return cls._from_v1(data)
 
         # v2 schema
-        schema_version = data.get("schema_version")
-        if schema_version == 2:
-            events = [TurnEvent(**e) for e in data.get("events", [])]
-            return cls(events)
+        schema_version = data.get("schema_version") if isinstance(data, dict) else None
+        if schema_version == 2 or (isinstance(data, dict) and "events" in data):
+            from src.memory.session_store import migrate_persisted_events
+
+            persisted = migrate_persisted_events(data)
+            return cls([e.to_turn_event() for e in persisted])
 
         raise ValueError(f"Unknown schema format in {path}")
 
     @classmethod
     def _from_v1(cls, chat_history: list[dict]) -> Self:
         """Migrate v1 flat list[dict] to v2 TurnEvents."""
-        events = []
-        for msg in chat_history:
-            role = msg.get("role", "unknown")
-            content = msg.get("content", "")
-            raw_content = msg.get("raw_content")
+        from src.memory.session_store import migrate_persisted_events
 
-            # 1. Determine kind
-            kind = role
-            # If user message starts with <system_notice>, it's a system_notice
-            if role == "user" and content.strip().startswith("<system_notice>"):
-                kind = "system_notice"
-
-            # 2. Extract clean content
-            clean_content = raw_content if raw_content is not None else content
-
-            # Strip metadata prefix if present.
-            clean_content = re.sub(r"^\[Metadata:[^\]]*\]\n", "", clean_content)
-
-            # Strip <tool_result> wrappers
-            if kind == "tool":
-                clean_content = re.sub(r"^<tool_result>\n", "", clean_content)
-                clean_content = re.sub(r"\n</tool_result>$", "", clean_content)
-
-            # Strip <system_notice> wrappers for notices
-            if kind == "system_notice":
-                clean_content = re.sub(r"^<system_notice>\n?", "", clean_content)
-                clean_content = re.sub(r"\n?</system_notice>$", "", clean_content)
-
-            event = TurnEvent(
-                kind=kind,
-                content=clean_content.strip() if kind == "system_notice" else clean_content,
-                timestamp=msg.get("timestamp", ""),
-                turn=msg.get("turn", 0),
-                name=msg.get("name"),
-                tool_calls=msg.get("tool_calls"),
-                tool_call_id=msg.get("tool_call_id"),
-                unlocked_tools=msg.get("unlocked_tools"),
-            )
-            events.append(event)
-
-        return cls(events)
+        persisted = migrate_persisted_events(chat_history)
+        return cls([e.to_turn_event() for e in persisted])
 
     def to_request(
         self,

@@ -35,6 +35,7 @@ import os
 
 from src.memory.session_store import (
     _SESSION_TITLE_CACHE,
+    SessionMetadata,
     _history_digest,
     _presentation_path,
     _relative_time,
@@ -47,6 +48,7 @@ from src.memory.session_store import (
 
 __all__ = [
     "CITRINE_INSTALL_DIR",
+    "SessionMetadata",
     "WORKSPACE_ROOT",
     "_SESSION_TITLE_CACHE",
     "_history_digest",
@@ -66,7 +68,7 @@ __all__ = [
 # ── Disk-level session queries ─────────────────────────────────────────────────
 
 
-def list_sessions(workspace_root: Path) -> list[dict]:
+def list_sessions(workspace_root: Path) -> list[SessionMetadata]:
     """List all available sessions with metadata, sorted newest first."""
     from src.web.state import ACTIVE_SESSIONS
 
@@ -74,7 +76,7 @@ def list_sessions(workspace_root: Path) -> list[dict]:
     sessions_dir = get_sessions_dir(workspace_root).resolve()
 
     seen_ids: set[str] = set()
-    result: list[dict] = []
+    result: list[SessionMetadata] = []
 
     # First, collect any active sessions in memory that have user prompt events and belong to this workspace
     for s_id, active in list(ACTIVE_SESSIONS.items()):
@@ -110,14 +112,16 @@ def list_sessions(workspace_root: Path) -> list[dict]:
                 except ValueError:
                     pass
                 is_busy = bool(active._active_task and not active._active_task.done())
-                result.append({
-                    "id": s_id,
-                    "title": title,
-                    "relative_time": _relative_time(s_id),
-                    "turn_count": max(1, active.turn_count),
-                    "created_at": created_at,
-                    "is_busy": is_busy,
-                })
+                result.append(
+                    SessionMetadata(
+                        id=s_id,
+                        title=title,
+                        relative_time=_relative_time(s_id),
+                        turn_count=max(1, active.turn_count),
+                        created_at=created_at,
+                        is_busy=is_busy,
+                    )
+                )
 
     for s_info in disk_sessions:
         s_id = s_info["id"]

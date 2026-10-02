@@ -13,11 +13,290 @@ import re
 import tempfile
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
 
 from src.core.paths import get_sessions_dir
+from src.core.schemas import TurnEvent
 
 logger = logging.getLogger("citrine.memory.session_store")
+
+
+# ── Schemas & Data Contracts ───────────────────────────────────────────────────
+
+
+class SessionMetadata(BaseModel):
+    """Pydantic model representing session metadata returned by session queries."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    id: str
+    title: str
+    relative_time: str
+    turn_count: int = 0
+    created_at: str
+    is_busy: bool = False
+
+    def __getitem__(self, item: str) -> Any:
+        return getattr(self, item)
+
+    def __setitem__(self, item: str, value: Any) -> None:
+        setattr(self, item, value)
+
+    def __contains__(self, item: str) -> bool:
+        return hasattr(self, item)
+
+    def get(self, item: str, default: Any = None) -> Any:
+        return getattr(self, item, default)
+
+    def keys(self):
+        return self.__class__.model_fields.keys()
+
+    def values(self):
+        return [getattr(self, k) for k in self.__class__.model_fields]
+
+    def items(self):
+        return [(k, getattr(self, k)) for k in self.__class__.model_fields]
+
+    def to_dict(self) -> dict[str, Any]:
+        return self.model_dump()
+
+
+def _normalize_tool_calls(tool_calls: Any) -> list[dict[str, Any]] | None:
+    if not tool_calls or not isinstance(tool_calls, list):
+        return None
+    normalized: list[dict[str, Any]] = []
+    for tc in tool_calls:
+        if isinstance(tc, dict):
+            item = dict(tc)
+            if "type" not in item:
+                item["type"] = "function"
+            normalized.append(item)
+    return normalized if normalized else None
+
+
+class PersistedEvent(BaseModel):
+    """Pydantic model representing an individual persisted session event on disk."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    kind: Literal["user", "assistant", "tool", "system_notice"]
+    content: str = ""
+    timestamp: str = ""
+    turn: int = 1
+    name: str | None = None
+    tool_calls: list[dict[str, Any]] | None = None
+    tool_call_id: str | None = None
+    unlocked_tools: list[str] | None = None
+    elapsed_ms: int | None = None
+    thinking: str | None = None
+    turn_context: dict[str, Any] | None = None
+
+    def to_turn_event(self) -> TurnEvent:
+        """Convert to TurnEvent dataclass used by SessionLog and runtime pipelines."""
+        return TurnEvent(
+            kind=self.kind,
+            content=self.content,
+            timestamp=self.timestamp,
+            turn=self.turn,
+            name=self.name,
+            tool_calls=self.tool_calls,  # type: ignore[arg-type]
+            tool_call_id=self.tool_call_id,
+            unlocked_tools=self.unlocked_tools,
+            elapsed_ms=self.elapsed_ms,
+            thinking=self.thinking,
+            turn_context=self.turn_context,
+        )
+
+    @classmethod
+    def from_turn_event(cls, ev: TurnEvent) -> PersistedEvent:
+        """Create a PersistedEvent from a TurnEvent dataclass."""
+        return cls(
+            kind=ev.kind,
+            content=ev.content,
+            timestamp=ev.timestamp,
+            turn=ev.turn,
+            name=ev.name,
+            tool_calls=_normalize_tool_calls(ev.tool_calls),
+            tool_call_id=ev.tool_call_id,
+            unlocked_tools=ev.unlocked_tools,
+            elapsed_ms=ev.elapsed_ms,
+            thinking=ev.thinking,
+            turn_context=ev.turn_context,
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize excluding None values for compact disk storage."""
+        return {k: v for k, v in self.model_dump().items() if v is not None}
+
+    def __getitem__(self, item: str) -> Any:
+        return getattr(self, item)
+
+    def get(self, item: str, default: Any = None) -> Any:
+        return getattr(self, item, default)
+
+
+class PersistedSessionHistory(BaseModel):
+    """Pydantic model representing the envelope of chat_history.json persisted on disk."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    schema_version: int = 2
+    events: list[PersistedEvent] = Field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize into canonical v2 disk structure."""
+        return {
+            "schema_version": self.schema_version,
+            "events": [e.to_dict() for e in self.events],
+        }
+
+
+# ── Migration & Persistence Utilities ──────────────────────────────────────────
+
+
+def migrate_persisted_events(data: Any) -> list[PersistedEvent]:
+    """Migrate legacy v1 list[dict] or validate modern v2 events into typed PersistedEvents.
+
+    Handles backward-compatibility migration:
+    - v1 flat lists of dicts with role/content/raw_content/metadata stamps
+    - v2 {"schema_version": 2, "events": [...]} envelopes
+    - Bare/unwrapped event dicts
+    - Gracefully recovers from malformed entries without failing
+    """
+    if not data:
+        return []
+
+    # If it's a v2 envelope dict or dictionary with "events"
+    if isinstance(data, dict):
+        raw_events = data.get("events")
+        if isinstance(raw_events, list):
+            events: list[PersistedEvent] = []
+            for item in raw_events:
+                if isinstance(item, PersistedEvent):
+                    events.append(item)
+                elif isinstance(item, dict):
+                    try:
+                        kind = item.get("kind") or item.get("role") or "user"
+                        if kind not in ("user", "assistant", "tool", "system_notice"):
+                            kind = "user"
+                        events.append(
+                            PersistedEvent(
+                                kind=kind,
+                                content=str(item.get("content", "")),
+                                timestamp=str(item.get("timestamp", "")),
+                                turn=int(item.get("turn", 1)),
+                                name=item.get("name"),
+                                tool_calls=_normalize_tool_calls(item.get("tool_calls")),
+                                tool_call_id=item.get("tool_call_id"),
+                                unlocked_tools=item.get("unlocked_tools"),
+                                elapsed_ms=item.get("elapsed_ms"),
+                                thinking=item.get("thinking"),
+                                turn_context=item.get("turn_context"),
+                            )
+                        )
+                    except Exception:
+                        continue
+            return events
+
+        # If data itself is a single event dict:
+        if "kind" in data or "role" in data:
+            data = [data]
+        else:
+            return []
+
+    # If data is a list (legacy v1 or list of events)
+    if isinstance(data, list):
+        events = []
+        for msg in data:
+            if not isinstance(msg, dict):
+                continue
+
+            role = msg.get("role") or msg.get("kind", "user")
+            content = msg.get("content", "")
+            raw_content = msg.get("raw_content")
+
+            # Determine kind
+            kind = role
+            if role == "user" and isinstance(content, str) and content.strip().startswith("<system_notice>"):
+                kind = "system_notice"
+            elif kind not in ("user", "assistant", "tool", "system_notice"):
+                kind = "user"
+
+            # Extract clean content
+            clean_content = raw_content if raw_content is not None else content
+            if not isinstance(clean_content, str):
+                clean_content = str(clean_content)
+
+            # Strip metadata prefix if present (e.g. [Metadata: ...]\n)
+            clean_content = re.sub(r"^\[Metadata:[^\]]*\]\n?", "", clean_content)
+
+            # Strip <tool_result> wrappers
+            if kind == "tool":
+                clean_content = re.sub(r"^<tool_result>\n?", "", clean_content)
+                clean_content = re.sub(r"\n?</tool_result>$", "", clean_content)
+
+            # Strip <system_notice> wrappers
+            if kind == "system_notice":
+                clean_content = re.sub(r"^<system_notice>\n?", "", clean_content)
+                clean_content = re.sub(r"\n?</system_notice>$", "", clean_content)
+                clean_content = clean_content.strip()
+
+            try:
+                events.append(
+                    PersistedEvent(
+                        kind=kind,
+                        content=clean_content,
+                        timestamp=str(msg.get("timestamp", "")),
+                        turn=int(msg.get("turn", 0)),
+                        name=msg.get("name"),
+                        tool_calls=_normalize_tool_calls(msg.get("tool_calls")),
+                        tool_call_id=msg.get("tool_call_id"),
+                        unlocked_tools=msg.get("unlocked_tools"),
+                        elapsed_ms=msg.get("elapsed_ms"),
+                        thinking=msg.get("thinking"),
+                        turn_context=msg.get("turn_context"),
+                    )
+                )
+            except Exception:
+                continue
+
+        return events
+
+    return []
+
+
+def load_persisted_session(path: Path) -> PersistedSessionHistory | None:
+    """Load and migrate/validate a chat_history.json file into a PersistedSessionHistory model."""
+    if not path.exists():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        events = migrate_persisted_events(data)
+        schema_version = data.get("schema_version", 2) if isinstance(data, dict) else 2
+        return PersistedSessionHistory(schema_version=schema_version, events=events)
+    except Exception as e:
+        logger.warning("Failed to load persisted session from %s: %s", path, e)
+        return None
+
+
+def save_persisted_session(path: Path, session_history: PersistedSessionHistory) -> None:
+    """Atomically save a PersistedSessionHistory model to disk."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = session_history.to_dict()
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
+            temporary = Path(stream.name)
+            json.dump(payload, stream, ensure_ascii=False, indent=2)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
 
 # ── Relative time calculation ───────────────────────────────────────────────────
 
@@ -132,7 +411,7 @@ def load_presentation_snapshot(
 # ── Disk-level session queries ─────────────────────────────────────────────────
 
 
-def list_disk_sessions(workspace_root: Path) -> list[dict]:
+def list_disk_sessions(workspace_root: Path) -> list[SessionMetadata]:
     """Scan disk for all available sessions with metadata, sorted newest first."""
     sessions_dir = get_sessions_dir(workspace_root).resolve()
     session_dirs: list[Path] = []
@@ -143,7 +422,7 @@ def list_disk_sessions(workspace_root: Path) -> list[dict]:
             reverse=True,
         )
 
-    result: list[dict] = []
+    result: list[SessionMetadata] = []
     for s in session_dirs:
         s_id = s.name
         turns_dir = s / "turns"
@@ -158,15 +437,16 @@ def list_disk_sessions(workspace_root: Path) -> list[dict]:
                 turns = sorted(list(turns_dir.glob("turn_*")))
                 turn_count = len(turns)
                 if turns:
-                    # 1. Primary: extract first user message from chat_history.json
+                    # 1. Primary: extract first user message from chat_history.json (v1 or v2)
                     for t in reversed(turns):
                         ch_file = t / "chat_history.json"
                         if ch_file.exists():
                             try:
                                 data = json.loads(ch_file.read_text(encoding="utf-8"))
-                                for ev in data.get("events", []):
-                                    if ev.get("kind") == "user" and ev.get("content"):
-                                        prompt_text = " ".join(ev["content"].strip().split())
+                                events = migrate_persisted_events(data)
+                                for ev in events:
+                                    if ev.kind == "user" and ev.content:
+                                        prompt_text = " ".join(ev.content.strip().split())
                                         if prompt_text and prompt_text.lower() != "chat":
                                             title = prompt_text[:60] + ("…" if len(prompt_text) > 60 else "")
                                             break
@@ -201,16 +481,18 @@ def list_disk_sessions(workspace_root: Path) -> list[dict]:
         except ValueError:
             pass
 
-        result.append({
-            "id": s_id,
-            "title": title,
-            "relative_time": relative_time(s_id),
-            "turn_count": turn_count,
-            "created_at": created_at,
-            "is_busy": False,
-        })
+        result.append(
+            SessionMetadata(
+                id=s_id,
+                title=title,
+                relative_time=relative_time(s_id),
+                turn_count=turn_count,
+                created_at=created_at,
+                is_busy=False,
+            )
+        )
 
-    result.sort(key=lambda x: x["id"], reverse=True)
+    result.sort(key=lambda x: x.id, reverse=True)
     return result
 
 
@@ -245,3 +527,24 @@ def load_session_log(workspace_root: Path, session_id: str) -> Any | None:
     except Exception as e:
         logger.error("Failed to load chat_history.json for %s: %s", session_id, e)
         return None
+
+
+__all__ = [
+    "PersistedEvent",
+    "PersistedSessionHistory",
+    "SessionMetadata",
+    "_SESSION_TITLE_CACHE",
+    "_history_digest",
+    "_presentation_path",
+    "_relative_time",
+    "clear_session_title_cache",
+    "list_disk_sessions",
+    "load_persisted_session",
+    "load_presentation_snapshot",
+    "load_session_log",
+    "migrate_persisted_events",
+    "relative_time",
+    "save_persisted_session",
+    "save_presentation_snapshot",
+]
+

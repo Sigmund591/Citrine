@@ -7,6 +7,8 @@ from pathlib import Path
 
 from src.memory.session_store import (
     _SESSION_TITLE_CACHE,
+    PersistedEvent,
+    SessionMetadata,
     clear_session_title_cache,
     list_disk_sessions,
     load_session_log,
@@ -118,4 +120,204 @@ def test_presentation_snapshot_save_and_load(tmp_path: Path):
     # History digest mismatch returns None
     modified_log = SimpleNamespace(to_disk=lambda: {"events": [{"turn": 2, "kind": "assistant"}]})
     assert load_presentation_snapshot(tmp_path, session_id, modified_log) is None
+
+
+def test_session_metadata_contract():
+    meta = SessionMetadata(
+        id="20261001_150000",
+        title="Test Session",
+        relative_time="just now",
+        turn_count=2,
+        created_at="2026-10-01T15:00:00",
+        is_busy=False,
+    )
+    # Attribute access
+    assert meta.id == "20261001_150000"
+    assert meta.title == "Test Session"
+    assert meta.turn_count == 2
+    assert not meta.is_busy
+
+    # Dict access
+    assert meta["id"] == "20261001_150000"
+    assert meta["title"] == "Test Session"
+    assert meta.get("turn_count") == 2
+    assert "created_at" in meta
+
+    # Mutation
+    meta.is_busy = True
+    assert meta.is_busy
+    assert meta["is_busy"]
+
+    # Mutate via dict key assignment
+    meta["title"] = "Updated Title"
+    assert meta["title"] == "Updated Title"
+    assert meta.title == "Updated Title"
+
+    # Dict unpacking and conversion
+    d = meta.to_dict()
+    assert d["id"] == "20261001_150000"
+    assert d["is_busy"] is True
+    assert dict(meta)["title"] == "Updated Title"
+
+    # Unpacking via dict / to_dict
+    def receiver(**kwargs):
+        return kwargs["id"]
+
+    assert receiver(**dict(meta)) == "20261001_150000"
+    assert receiver(**meta.to_dict()) == "20261001_150000"
+
+
+def test_persisted_event_contract():
+    from src.core.schemas import TurnEvent
+
+    ev = PersistedEvent(
+        kind="assistant",
+        content="Thinking...",
+        timestamp="2026-10-01T15:00:00Z",
+        turn=1,
+        tool_calls=[{"id": "c1", "function": {"name": "bash", "arguments": "{}"}}],
+        elapsed_ms=100,
+    )
+    assert ev.kind == "assistant"
+    assert ev["kind"] == "assistant"
+    assert ev.get("turn") == 1
+
+    # to_turn_event conversion
+    turn_ev = ev.to_turn_event()
+    assert isinstance(turn_ev, TurnEvent)
+    assert turn_ev.kind == "assistant"
+    assert turn_ev.content == "Thinking..."
+
+    # from_turn_event conversion
+    ev_back = PersistedEvent.from_turn_event(turn_ev)
+    assert ev_back.kind == "assistant"
+    assert ev_back.tool_calls is not None
+    assert ev_back.tool_calls[0]["type"] == "function"
+
+    # to_dict excludes None
+    d = ev.to_dict()
+    assert "thinking" not in d
+    assert d["turn"] == 1
+
+
+def test_persisted_session_persistence_roundtrip(tmp_path: Path):
+    from src.memory.session_store import (
+        PersistedSessionHistory,
+        load_persisted_session,
+        save_persisted_session,
+    )
+
+    history_file = tmp_path / "sessions" / "test_sess" / "turns" / "turn_001" / "chat_history.json"
+    events = [
+        PersistedEvent(kind="user", content="Hello", turn=1, timestamp="2026-10-01T10:00:00Z"),
+        PersistedEvent(kind="assistant", content="Hi!", turn=1, timestamp="2026-10-01T10:00:01Z"),
+    ]
+    history = PersistedSessionHistory(schema_version=2, events=events)
+    save_persisted_session(history_file, history)
+
+    loaded = load_persisted_session(history_file)
+    assert loaded is not None
+    assert loaded.schema_version == 2
+    assert len(loaded.events) == 2
+    assert loaded.events[0].kind == "user"
+    assert loaded.events[0].content == "Hello"
+    assert loaded.events[1].content == "Hi!"
+
+    # Non-existent file
+    assert load_persisted_session(tmp_path / "missing.json") is None
+
+    # Corrupt file
+    corrupt_file = tmp_path / "corrupt.json"
+    corrupt_file.write_text("not json content", encoding="utf-8")
+    assert load_persisted_session(corrupt_file) is None
+
+
+def test_migrate_persisted_events_v1():
+    from src.memory.session_store import migrate_persisted_events
+
+    v1_data = [
+        {
+            "role": "user",
+            "content": "What is the status?",
+            "timestamp": "2026-10-01T10:00:00Z",
+            "turn": 1,
+        },
+        {
+            "role": "user",
+            "content": "<system_notice>\nWarning: context limit nearing\n</system_notice>",
+            "timestamp": "2026-10-01T10:00:01Z",
+            "turn": 1,
+        },
+        {
+            "role": "assistant",
+            "content": "[Metadata: Time=2026-10-01 10:00:02 | Turn=1]\nRunning tool.",
+            "tool_calls": [{"id": "call_123", "function": {"name": "run_bash", "arguments": "{}"}}],
+            "timestamp": "2026-10-01T10:00:02Z",
+            "turn": 1,
+        },
+        {
+            "role": "tool",
+            "name": "run_bash",
+            "content": "<tool_result>\nsuccess output\n</tool_result>",
+            "tool_call_id": "call_123",
+            "timestamp": "2026-10-01T10:00:03Z",
+            "turn": 1,
+        },
+    ]
+
+    events = migrate_persisted_events(v1_data)
+    assert len(events) == 4
+    assert events[0].kind == "user"
+    assert events[0].content == "What is the status?"
+    assert events[1].kind == "system_notice"
+    assert events[1].content == "Warning: context limit nearing"
+    assert events[2].kind == "assistant"
+    assert events[2].content == "Running tool."
+    assert events[2].tool_calls is not None
+    assert events[2].tool_calls[0]["type"] == "function"
+    assert events[3].kind == "tool"
+    assert events[3].content == "success output"
+
+
+def test_migrate_persisted_events_malformed_tolerance():
+    from src.memory.session_store import migrate_persisted_events
+
+    corrupted_data = [
+        "not a dict",
+        {"role": "unknown_role", "content": "weird"},
+        {"role": "user"},
+        {"role": "tool", "content": 12345},
+    ]
+    events = migrate_persisted_events(corrupted_data)
+    assert len(events) == 3
+    assert events[0].kind == "user"
+    assert events[0].content == "weird"
+    assert events[1].kind == "user"
+    assert events[1].content == ""
+    assert events[2].kind == "tool"
+    assert events[2].content == "12345"
+
+    assert migrate_persisted_events(None) == []
+    assert migrate_persisted_events({}) == []
+    assert migrate_persisted_events("invalid string") == []
+
+
+def test_list_disk_sessions_v1_legacy_support(tmp_path: Path):
+    session_id = "20261001_160000"
+    session_dir = tmp_path / ".citrine" / "sessions" / session_id
+    turn_dir = session_dir / "turns" / "turn_001"
+    turn_dir.mkdir(parents=True, exist_ok=True)
+
+    v1_history = [
+        {"role": "user", "content": "Legacy migration test prompt"}
+    ]
+    (turn_dir / "chat_history.json").write_text(json.dumps(v1_history), encoding="utf-8")
+
+    clear_session_title_cache()
+    sessions = list_disk_sessions(tmp_path)
+    assert len(sessions) == 1
+    assert isinstance(sessions[0], SessionMetadata)
+    assert sessions[0].id == session_id
+    assert sessions[0].title == "Legacy migration test prompt"
+
 
