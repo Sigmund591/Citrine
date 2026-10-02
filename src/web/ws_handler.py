@@ -169,9 +169,19 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
                     session._active_task.add_done_callback(turn_finished)
 
                 elif msg_type == "approval_response":
-                    tool_call_id = data.get("tool_call_id", "")
-                    decision = data.get("decision", "reject")
-                    session.bridge.resolve_approval(tool_call_id, decision)
+                    tool_call_id = str(data.get("tool_call_id", ""))
+                    raw_decision = data.get("decision", "reject")
+                    if isinstance(raw_decision, dict):
+                        decision_payload = raw_decision
+                    elif isinstance(raw_decision, str) and (data.get("modified_args") or data.get("reason")):
+                        decision_payload = {
+                            "approved": raw_decision.strip().lower() == "approve",
+                            "reason": data.get("reason"),
+                            "modified_args": data.get("modified_args"),
+                        }
+                    else:
+                        decision_payload = raw_decision
+                    session.bridge.resolve_approval(tool_call_id, decision_payload)
 
                 elif msg_type == "abort":
                     session.abort()

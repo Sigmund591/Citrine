@@ -806,7 +806,7 @@ class ReActAgent:
         # ── Approval gate (Human-in-the-Loop) ────────────────────────
         if self.approval_gate.is_gated(effective_tool):
             call_id = tc.get("id", "")
-            approved, abort_msg = await self.approval_gate.request_and_wait_approval(
+            decision = await self.approval_gate.request_and_wait_approval(
                 call_id=call_id,
                 tool_name=effective_tool,
                 target=target,
@@ -814,14 +814,17 @@ class ReActAgent:
                 budget=budget,
                 telemetry=telemetry,
             )
-            if not approved:
+            if not decision.approved:
                 return ToolExecutionResult(
-                    result=abort_msg or "[TOOL SKIPPED] User rejected execution.",
+                    result=decision.reason or "[TOOL SKIPPED] User rejected execution.",
                     unlocked_tools=[],
                     is_error=True,
                     target=target,
                     elapsed_ms=0,
                 )
+            if decision.modified_args:
+                effective_args = decision.modified_args
+                args = effective_args
 
         start_time = time.perf_counter()
         tool_result = self.tool_registry.dispatch(tool_name, args)  # type: ignore

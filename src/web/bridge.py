@@ -4,10 +4,14 @@
 # Does NOT own: canonical persisted history, approval policy, session retention.
 #
 
+from __future__ import annotations
+
 import asyncio
 import logging
 from copy import deepcopy
+from typing import Any
 
+from src.core.schemas import ApprovalDecision, normalize_approval_decision
 from src.web.reconstruction import PresentationSnapshot, reconstruct_turns_from_events
 
 logger = logging.getLogger("citrine.web.bridge")
@@ -30,7 +34,7 @@ class WebUIBridge:
         self._subscribers: set[asyncio.Queue[dict]] = set()
         self._prev_status: str = "Idle"
         self._pending_approvals: dict[str, asyncio.Event] = {}
-        self._approval_decisions: dict[str, str] = {}
+        self._approval_decisions: dict[str, str | ApprovalDecision] = {}
         self._presentation = PresentationSnapshot()
         self._seq = 0
         self._seeded = False
@@ -246,7 +250,7 @@ class WebUIBridge:
             payload["diff"] = diff
         self._put(payload)
 
-    async def wait_for_approval(self, tool_call_id: str) -> str:
+    async def wait_for_approval(self, tool_call_id: str) -> str | ApprovalDecision:
         """Block until the user approves or rejects."""
         event = self._pending_approvals.get(tool_call_id)
         if not event:
@@ -260,8 +264,12 @@ class WebUIBridge:
             self._pending_approvals.pop(tool_call_id, None)
             self._approval_decisions.pop(tool_call_id, None)
 
-    def resolve_approval(self, tool_call_id: str, decision: str = "reject") -> bool:
-        """Resolve a pending approval request with 'approve' or 'reject'."""
+    def resolve_approval(
+        self,
+        tool_call_id: str,
+        decision: str | ApprovalDecision | dict[str, Any] = "reject",
+    ) -> bool:
+        """Resolve a pending approval request with 'approve', 'reject', or structured decision."""
         event = self._pending_approvals.get(tool_call_id)
         if not event or event.is_set():
             logger.warning(
@@ -270,14 +278,24 @@ class WebUIBridge:
             )
             return False
 
-        norm_decision = decision.strip().lower() if isinstance(decision, str) else ""
-        if norm_decision != "approve":
-            norm_decision = "reject"
+        if isinstance(decision, str):
+            norm_decision = decision.strip().lower()
+            if norm_decision != "approve":
+                norm_decision = "reject"
+            stored_decision: str | ApprovalDecision = norm_decision
+            resolved_event_decision = "approved" if norm_decision == "approve" else "rejected"
+        elif isinstance(decision, dict):
+            stored_decision = normalize_approval_decision(decision)
+            resolved_event_decision = "approved" if stored_decision.approved else "rejected"
+        else:
+            stored_decision = "reject"
+            resolved_event_decision = "rejected"
 
-        self._approval_decisions[tool_call_id] = norm_decision
+        self._approval_decisions[tool_call_id] = stored_decision
         event.set()
         self._put({
             "type": "approval_resolved", "tool_call_id": tool_call_id,
-            "decision": "approved" if norm_decision == "approve" else "rejected",
+            "decision": resolved_event_decision,
         })
         return True
+

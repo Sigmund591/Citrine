@@ -11,6 +11,7 @@ from src.agents.agent_loop import ReActAgent
 from src.agents.session_log import SessionLog
 from src.agents.stagnation import StagnationDetector
 from src.agents.turn_budget import TurnBudget
+from src.core.schemas import ToolCall
 
 TS = "2026-09-16 12:00:00"
 
@@ -44,7 +45,7 @@ async def test_gated_tool_approved_executes_normally():
     budget = TurnBudget(soft_limit=10, hard_limit=15)
     stagnation = StagnationDetector()
 
-    tool_calls = [
+    tool_calls: list[ToolCall] = [
         {
             "id": "call_bash_1",
             "type": "function",
@@ -100,7 +101,7 @@ async def test_gated_tool_rejected_skips_execution():
     budget = TurnBudget(soft_limit=10, hard_limit=15)
     stagnation = StagnationDetector()
 
-    tool_calls = [
+    tool_calls: list[ToolCall] = [
         {
             "id": "call_bash_2",
             "type": "function",
@@ -155,7 +156,7 @@ async def test_nongated_tool_executes_without_approval():
     budget = TurnBudget(soft_limit=10, hard_limit=15)
     stagnation = StagnationDetector()
 
-    tool_calls = [
+    tool_calls: list[ToolCall] = [
         {
             "id": "call_read_1",
             "type": "function",
@@ -199,7 +200,7 @@ async def test_python_snippet_gated_and_approved():
     budget = TurnBudget(soft_limit=10, hard_limit=15)
     stagnation = StagnationDetector()
 
-    tool_calls = [
+    tool_calls: list[ToolCall] = [
         {
             "id": "call_py_1",
             "type": "function",
@@ -251,7 +252,7 @@ async def test_file_edit_gated_and_approved(tmp_path):
         "path": "hello.py",
         "edits": [{"old_str": "return 'world'", "new_str": "return 'citrine'"}],
     }
-    tool_calls = [
+    tool_calls: list[ToolCall] = [
         {
             "id": "call_edit_1",
             "type": "function",
@@ -307,7 +308,7 @@ async def test_file_edit_gated_and_rejected(tmp_path):
         "path": "hello.py",
         "edits": [{"old_str": "return 'world'", "new_str": "return 'citrine'"}],
     }
-    tool_calls = [
+    tool_calls: list[ToolCall] = [
         {
             "id": "call_edit_2",
             "type": "function",
@@ -353,7 +354,7 @@ async def test_file_edit_simulation_error_aborts_without_approval(tmp_path):
         "path": "hello.py",
         "edits": [{"old_str": "nonexistent code", "new_str": "replacement"}],
     }
-    tool_calls = [
+    tool_calls: list[ToolCall] = [
         {
             "id": "call_edit_err",
             "type": "function",
@@ -394,7 +395,7 @@ async def test_mcp_tool_requires_approval_and_dispatches_when_approved():
     budget = TurnBudget(soft_limit=10, hard_limit=15)
     stagnation = StagnationDetector()
 
-    tool_calls = [
+    tool_calls: list[ToolCall] = [
         {
             "id": "call_mcp_1",
             "type": "function",
@@ -440,7 +441,7 @@ async def test_mcp_tool_rejected_skips_execution():
     budget = TurnBudget(soft_limit=10, hard_limit=15)
     stagnation = StagnationDetector()
 
-    tool_calls = [
+    tool_calls: list[ToolCall] = [
         {
             "id": "call_mcp_2",
             "type": "function",
@@ -481,5 +482,53 @@ def test_tool_registry_is_mcp_tool():
     assert reg.is_mcp_tool("mcp_read") is True
     assert reg.is_mcp_tool("mcp_write") is True
     assert reg.is_mcp_tool("nonexistent_tool") is False
+
+
+@pytest.mark.asyncio
+async def test_gated_tool_approved_with_modified_args():
+    from src.agents.hitl import ApprovalDecision
+
+    agent, ui, tool_registry = _make_agent()
+    ui.wait_for_approval.return_value = ApprovalDecision(
+        approved=True,
+        modified_args={"command": "ls -l /home"},
+    )
+    tool_registry.dispatch.return_value = "total 4\nuser_dir"
+    tool_registry.drain_unlock_events.return_value = []
+
+    session_log = SessionLog()
+    budget = TurnBudget(soft_limit=10, hard_limit=15)
+    stagnation = StagnationDetector()
+
+    tool_calls: list[ToolCall] = [
+        {
+            "id": "call_bash_mod",
+            "type": "function",
+            "function": {
+                "name": "run_bash_command",
+                "arguments": json.dumps({"command": "ls /root"}),
+            },
+        }
+    ]
+
+    await agent._dispatch_tool_calls(
+        session_log=session_log,
+        tool_calls=tool_calls,
+        clean_text="",
+        budget=budget,
+        stagnation=stagnation,
+        iteration=0,
+        timestamp=TS,
+        current_turn=1,
+        turn_id="turn-1",
+    )
+
+    # Tool was dispatched with the MODIFIED arguments
+    tool_registry.dispatch.assert_called_once_with(
+        "run_bash_command", {"command": "ls -l /home"}
+    )
+    assert len(session_log.events) == 2
+    assert "user_dir" in session_log.events[1].content
+
 
 

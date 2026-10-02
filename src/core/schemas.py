@@ -69,9 +69,92 @@ class ToolExecutionResult:
                 self.elapsed_ms,
             )
         )
+# --- Human-in-the-Loop (HITL) Contracts ---
+
+
+class ApprovalRequest(TypedDict):
+    """Payload contract emitted when a gated tool requires user approval."""
+
+    call_id: str
+    tool_name: str
+    arguments: dict[str, Any]
+    risk_level: str
+    target: str
+    diff: str | None
+
+
+class ApprovalDecision(dict):
+    """Approval decision contract representing user HITL gate response.
+
+    Inherits from dict for JSON wire serialization and TypedDict compatibility,
+    while supporting backward-compatible 2-element tuple unpacking:
+    `approved, err_msg = decision`.
+    """
+
+    def __init__(
+        self,
+        approved: bool,
+        reason: str | None = None,
+        modified_args: dict[str, Any] | None = None,
+        **kwargs: Any,
+    ):
+        super().__init__(
+            approved=approved,
+            reason=reason,
+            modified_args=modified_args,
+            **kwargs,
+        )
+
+    @property
+    def approved(self) -> bool:
+        return bool(self.get("approved", False))
+
+    @property
+    def reason(self) -> str | None:
+        return self.get("reason")
+
+    @property
+    def modified_args(self) -> dict[str, Any] | None:
+        return self.get("modified_args")
+
+    def __iter__(self):
+        """Allow tuple unpacking (approved, reason) for backward compatibility."""
+        return iter((self.approved, self.reason))
+
+
+def normalize_approval_decision(
+    decision: Any,
+    default_reject_msg: str = "[TOOL SKIPPED] User rejected execution.",
+) -> ApprovalDecision:
+    """Normalize raw approval responses (str, dict, ApprovalDecision) into an ApprovalDecision."""
+    if isinstance(decision, ApprovalDecision):
+        return decision
+    if isinstance(decision, dict):
+        approved = bool(decision.get("approved", False))
+        reason = decision.get("reason")
+        if not approved and not reason:
+            reason = default_reject_msg
+        return ApprovalDecision(
+            approved=approved,
+            reason=reason,
+            modified_args=decision.get("modified_args"),
+        )
+    if isinstance(decision, str):
+        is_approved = decision.strip().lower() == "approve"
+        return ApprovalDecision(
+            approved=is_approved,
+            reason=None if is_approved else default_reject_msg,
+            modified_args=None,
+        )
+    return ApprovalDecision(
+        approved=False,
+        reason=default_reject_msg,
+        modified_args=None,
+    )
 
 
 # --- LLM Adapter Types ---
+
 
 
 class LLMRequest(BaseModel):

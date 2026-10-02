@@ -3,7 +3,13 @@
 # Purpose: The UI boundary protocol for the ReAct agent.
 #
 
-from typing import Protocol
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Protocol
+
+if TYPE_CHECKING:
+    from src.core.schemas import ApprovalDecision
+
 
 
 class AgentUIBridge(Protocol):
@@ -113,7 +119,7 @@ class AgentUIBridge(Protocol):
         """Emit an approval request for a gated tool. No-op by default."""
         ...
 
-    async def wait_for_approval(self, tool_call_id: str) -> str:
-        """Block until the user approves or rejects. Returns 'approve' by default."""
+    async def wait_for_approval(self, tool_call_id: str) -> str | ApprovalDecision:
+        """Block until the user approves or rejects. Returns 'approve' or ApprovalDecision."""
         ...
 
