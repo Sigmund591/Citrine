@@ -7,7 +7,7 @@ from __future__ import annotations
 import tomllib
 from pathlib import Path
 
-_FALLBACK_VERSION = "0.6.3"
+_FALLBACK_VERSION = "0.6.4"
 
 
 def _resolve_version() -> str:
