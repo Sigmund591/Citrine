@@ -19,6 +19,7 @@ from src.tools.builtin.code_ops import (
     get_project_outline,
     get_symbol_graph,
     read_symbol,
+    type_check_file,
 )
 from src.tools.tool_executor import ToolExecutor
 
@@ -234,4 +235,13 @@ async def test_polyglot_syntax_and_symbol_graph(workspace_with_code):
     graph = await get_symbol_graph(path="greeter.js")
     assert "--- Symbol Graph: greeter.js (javascript) ---" in graph
     assert "Greeter" in graph
+
+
+@pytest.mark.asyncio
+async def test_type_check_file(workspace_with_code):
+    res = await type_check_file(path="calc.py")
+    assert "RUFF LINT ERRORS" in res
+    assert "MYPY TYPE ERRORS" in res
+    assert "No issues found." in res
+
 

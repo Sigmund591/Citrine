@@ -32,6 +32,8 @@ intelligence = [
     "tree-sitter-go>=0.23",
     "tree-sitter-c>=0.23",
     "tree-sitter-cpp>=0.23",
+    "ruff>=0.4",                   # Code linting for type_check_file
+    "mypy>=1.10.0",                # Type checking for type_check_file
 ]
 web = [
     "fastapi>=0.100.0",
@@ -58,6 +60,7 @@ dev = [
     "pytest-asyncio>=0.23,<1",
     "requests>=2.31.0,<3",       # Used in live LLM adapter testing
     "ruff>=0.4,<1",
+    "mypy>=1.10.0",
     "textual-dev>=1.0.0",        # Provides `textual run --dev` and devtools
     "import-linter>=2.0,<3",     # Architectural boundary enforcement (run: lint-imports)
 ]

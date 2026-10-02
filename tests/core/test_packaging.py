@@ -47,11 +47,13 @@ def test_pyproject_dependencies_decoupling():
     for extra in expected_extras:
         assert extra in opt_deps, f"Missing expected optional extra '{extra}'"
 
-    # Invariant: Intelligence extra must contain tree-sitter packages
+    # Invariant: Intelligence extra must contain tree-sitter, ruff, and mypy packages
     intel_deps = [d.split(">=")[0].strip() for d in opt_deps["intelligence"]]
     assert "tree-sitter" in intel_deps
     assert "tree-sitter-javascript" in intel_deps
     assert "tree-sitter-rust" in intel_deps
+    assert "ruff" in intel_deps
+    assert "mypy" in intel_deps
 
     # Invariant: Web extra must contain ASGI/WebSocket packages
     web_deps = [d.split(">=")[0].strip() for d in opt_deps["web"]]

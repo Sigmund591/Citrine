@@ -3,6 +3,10 @@
 # Purpose: Built-in tools for code structure analysis and file operations.
 
 import asyncio
+import os
+import shutil
+import sys
+from pathlib import Path
 from typing import Annotated
 
 from pydantic import Field
@@ -22,6 +26,30 @@ except ImportError:
 def _get_ast_manager():
     executor = get_executor()
     return getattr(executor, "ast_manager", None)
+
+
+def _resolve_tool_binary(binary_name: str) -> str | None:
+    """Resolve executable from active runtime venv, workspace .venv, or system PATH."""
+    exe_dir = Path(sys.executable).parent
+    bin_in_exe = exe_dir / binary_name
+    if bin_in_exe.is_file() and os.access(bin_in_exe, os.X_OK):
+        return str(bin_in_exe)
+
+    try:
+        executor = get_executor()
+        ws_root = getattr(executor, "workspace_root", None)
+        if ws_root:
+            ws_bin = Path(ws_root) / ".venv" / "bin" / binary_name
+            if ws_bin.is_file() and os.access(ws_bin, os.X_OK):
+                return str(ws_bin)
+    except Exception:
+        pass
+
+    found = shutil.which(binary_name)
+    if found:
+        return found
+
+    return None
 
 
 @toolbox.tool(
@@ -176,29 +204,39 @@ async def type_check_file(
     except FileNotFoundError as e:
         return str(e)
     output = []
-    try:
-        returncode, stdout, stderr = await run_async_subprocess(
-            ["ruff", "check", str(resolved)],
-            cwd=str(get_executor().workspace_root),
-            timeout=10,
-        )
-        if returncode != 0:
-            output.append(f"--- RUFF LINT ERRORS ---\n{stdout or stderr}")
-        else:
-            output.append("--- RUFF LINT ERRORS ---\nNo issues found.")
-    except FileNotFoundError:
+    ruff_bin = _resolve_tool_binary("ruff")
+    if not ruff_bin:
         output.append("[ERROR] ruff is not installed or not in PATH.")
+    else:
+        try:
+            returncode, stdout, stderr = await run_async_subprocess(
+                [ruff_bin, "check", str(resolved)],
+                cwd=str(get_executor().workspace_root),
+                timeout=10,
+            )
+            if returncode != 0:
+                output.append(f"--- RUFF LINT ERRORS ---\n{stdout or stderr}")
+            else:
+                output.append("--- RUFF LINT ERRORS ---\nNo issues found.")
+        except FileNotFoundError:
+            output.append("[ERROR] ruff is not installed or not in PATH.")
 
-    try:
-        returncode, stdout, stderr = await run_async_subprocess(
-            ["mypy", str(resolved)], cwd=str(get_executor().workspace_root), timeout=20
-        )
-        if returncode != 0:
-            output.append(f"--- MYPY TYPE ERRORS ---\n{stdout or stderr}")
-        else:
-            output.append("--- MYPY TYPE ERRORS ---\nNo issues found.")
-    except FileNotFoundError:
+    mypy_bin = _resolve_tool_binary("mypy")
+    if not mypy_bin:
         output.append("[ERROR] mypy is not installed or not in PATH.")
+    else:
+        try:
+            returncode, stdout, stderr = await run_async_subprocess(
+                [mypy_bin, "--explicit-package-bases", str(resolved)],
+                cwd=str(get_executor().workspace_root),
+                timeout=20,
+            )
+            if returncode != 0:
+                output.append(f"--- MYPY TYPE ERRORS ---\n{stdout or stderr}")
+            else:
+                output.append("--- MYPY TYPE ERRORS ---\nNo issues found.")
+        except FileNotFoundError:
+            output.append("[ERROR] mypy is not installed or not in PATH.")
 
     return "\n\n".join(output)
 

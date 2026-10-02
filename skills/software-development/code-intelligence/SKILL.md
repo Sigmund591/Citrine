@@ -36,6 +36,8 @@ Use this skill when:
 - Reading specific class/function symbols.
 - Modifying or refactoring source code.
 - Checking codebase dependencies and imports.
+- Validating code syntax or type safety with `check_syntax` or `type_check_file`.
+- Analyzing semantic relationships (calls, inheritance, containment) with `get_symbol_graph`.
 
 Do not use this skill for:
 
@@ -51,7 +53,7 @@ Do not use this skill for:
 
 - **Workspace Confinement:** Do not modify or read files outside the active workspace directory.
 - **Hidden Environments:** Hidden system paths or environment configuration folders (e.g. `.venv`, `.git`) are strictly off-limits.
-- **Surgical Edits:** Verify edits via type-checking or running tests. Because changes are written directly to disk, act carefully as there is no automated rollback.
+- **Surgical Edits:** Verify edits via syntax-checking (`check_syntax`), type-checking (`type_check_file`), or running tests. Because changes are written directly to disk, act carefully as there is no automated rollback.
 
 ## Common Pitfalls
 
@@ -61,8 +63,9 @@ Do not use this skill for:
 
 ## Verification Checklist
 
-- [ ] File outline maps verified before deep reads.
+- [ ] File outlines or symbol graphs verified before deep reads.
 - [ ] Code modifications performed surgically.
+- [ ] Syntax and type safety verified via `check_syntax` or `type_check_file`.
 - [ ] Native test suite executed successfully with no regression failures.
 - [ ] Hidden paths and environment files ignored.
 
@@ -70,10 +73,11 @@ Do not use this skill for:
 
 <success_criteria>
 
-- You have mapped file classes and functions using `get_file_outline` before reading their contents.
+- You have mapped file classes and functions using `get_file_outline` or `get_symbol_graph` before reading their contents.
 - You have mapped dependencies using `get_imports` and `get_imported_by` prior to making architectural changes.
 - You have pulled exact function and class definitions dynamically using `read_symbol`.
 - You have made surgical, targeted edits using `multi_edit`.
+- You have verified syntax and typing with `check_syntax` or `type_check_file` after code modifications.
 - You have captured directory structures efficiently using `run_bash_command` (e.g. `find`) in a single step.
 </success_criteria>
 
@@ -83,6 +87,7 @@ Do not use this skill for:
 - You read arbitrary file line ranges instead of pulling specific symbols.
 - You recursively spammed file reads to map the project tree.
 - You rewrote an entire file instead of using surgical edits.
+- You introduced syntax or type errors that could have been caught by `check_syntax` or `type_check_file`.
 </failure_conditions>
 
 ## Tool Documentation
@@ -133,9 +138,9 @@ To use the tools below, you MUST call the `call_tool` base tool, passing the nam
 
 **`type_check_file`**
 
-- Description: Run ruff and mypy type checking on a specific Python file.
+- Description: Run ruff lint checking and mypy type checking on a specific Python file. Binaries are automatically resolved from the active virtualenv, workspace `.venv`, or system PATH.
 - Arguments: `{"path": "string"}`
-- Usage: `call_tool(name="type_check_file", arguments={"path": "src/tools/registry.py"})`
+- Usage: `call_tool(name="type_check_file", arguments={"path": "src/agents/agent_loop.py"})`
 
 **`run_bash_command`**
  
