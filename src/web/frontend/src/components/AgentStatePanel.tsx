@@ -4,14 +4,14 @@
 // recent tool execution log, and unlocked capabilities.
 // Mirrors src/tui/widgets/agent_panel.py from the Textual TUI.
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect } from 'react'
 import type { SessionState, SessionAction, SystemInfo } from '../types'
 
 interface AgentStatePanelProps {
   isOpen: boolean
   onClose: () => void
   state: SessionState
-  dispatch: (action: SessionAction) => void
+  dispatch?: (action: SessionAction) => void
   onToggleTool?: (name: string, enabled: boolean) => void
   onToggleAllTools?: (enabled: boolean) => void
   onToggleSkill?: (name: string, enabled: boolean) => void
@@ -22,7 +22,6 @@ export default function AgentStatePanel({
   isOpen,
   onClose,
   state,
-  dispatch,
   onToggleTool,
   onToggleAllTools,
   onToggleSkill,
@@ -44,52 +43,6 @@ export default function AgentStatePanel({
       })
     return () => controller.abort()
   }, [])
-
-  // Session capabilities come exclusively from the handshake and WS acks.
-  // Abort and fence Home requests when a session arrives or the panel closes.
-  useEffect(() => {
-    if (state.sessionId || !isOpen || activeTab !== 'capabilities') return
-    const controller = new AbortController()
-    fetch('/api/system/capabilities', { signal: controller.signal })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!controller.signal.aborted && data) {
-          dispatch({
-            type: 'SET_CAPABILITIES',
-            tools: data.tools || [],
-            skills: data.skills || [],
-            disabledTools: data.disabled_tools || [],
-            disabledSkills: data.disabled_skills || [],
-          })
-        }
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted) console.error('[Citrine] Failed to fetch capabilities:', err)
-      })
-    return () => controller.abort()
-  }, [state.sessionId, isOpen, activeTab, dispatch])
-
-  // Poll memory metrics every 5 seconds when inspector is open
-  const pollMemory = useCallback(async () => {
-    try {
-      const res = await fetch('/api/system/state')
-      if (res.ok) {
-        const data = await res.json()
-        if (data && data.memory) {
-          dispatch({ type: 'SET_MEMORY', memory: data.memory })
-        }
-      }
-    } catch {
-      // Background poll failure is non-fatal
-    }
-  }, [dispatch])
-
-  useEffect(() => {
-    if (!isOpen) return
-    pollMemory()
-    const timer = setInterval(pollMemory, 5000)
-    return () => clearInterval(timer)
-  }, [isOpen, pollMemory])
 
   // Compute Turn and Budget
   const turnDisplay = String(Math.max(state.turns.length, 1)).padStart(2, '0')
@@ -123,74 +76,22 @@ export default function AgentStatePanel({
   const toolsList = state.tools.filter((t) => t !== 'final_answer')
   const skillsList = state.skills
 
-  const handleToggleTool = async (tool: string) => {
+  const handleToggleTool = (tool: string) => {
     const willEnable = state.disabledTools.includes(tool)
-    if (onToggleTool) {
-      onToggleTool(tool, willEnable)
-    } else if (!state.sessionId) {
-      dispatch({ type: 'TOGGLE_TOOL', name: tool, enabled: willEnable })
-      try {
-        await fetch('/api/system/capabilities/toggle', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ kind: 'tool', name: tool, enabled: willEnable }),
-        })
-      } catch (err) {
-        console.error('Failed to toggle tool:', err)
-      }
-    }
+    onToggleTool?.(tool, willEnable)
   }
 
-  const handleToggleAllTools = async (enabled: boolean) => {
-    if (onToggleAllTools) {
-      onToggleAllTools(enabled)
-    } else if (!state.sessionId) {
-      dispatch({ type: 'TOGGLE_ALL_TOOLS', enabled })
-      try {
-        await fetch('/api/system/capabilities/toggle-all', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ kind: 'tool', enabled }),
-        })
-      } catch (err) {
-        console.error('Failed to toggle all tools:', err)
-      }
-    }
+  const handleToggleAllTools = (enabled: boolean) => {
+    onToggleAllTools?.(enabled)
   }
 
-  const handleToggleSkill = async (skill: string) => {
+  const handleToggleSkill = (skill: string) => {
     const willEnable = state.disabledSkills.includes(skill)
-    if (onToggleSkill) {
-      onToggleSkill(skill, willEnable)
-    } else if (!state.sessionId) {
-      dispatch({ type: 'TOGGLE_SKILL', name: skill, enabled: willEnable })
-      try {
-        await fetch('/api/system/capabilities/toggle', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ kind: 'skill', name: skill, enabled: willEnable }),
-        })
-      } catch (err) {
-        console.error('Failed to toggle skill:', err)
-      }
-    }
+    onToggleSkill?.(skill, willEnable)
   }
 
-  const handleToggleAllSkills = async (enabled: boolean) => {
-    if (onToggleAllSkills) {
-      onToggleAllSkills(enabled)
-    } else if (!state.sessionId) {
-      dispatch({ type: 'TOGGLE_ALL_SKILLS', enabled })
-      try {
-        await fetch('/api/system/capabilities/toggle-all', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ kind: 'skill', enabled }),
-        })
-      } catch (err) {
-        console.error('Failed to toggle all skills:', err)
-      }
-    }
+  const handleToggleAllSkills = (enabled: boolean) => {
+    onToggleAllSkills?.(enabled)
   }
 
   return (

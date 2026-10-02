@@ -201,6 +201,7 @@ class WSStatusEvent(BaseWSEvent):
     state: str | None = None
     tps: float | None = None
     ctx_pct: float | None = None
+    memory: dict[str, Any] | None = None
     seq: int | None = None
 
 

@@ -86,7 +86,7 @@ export type ServerEvent = ({ seq?: number } & (
   | { type: 'turn_complete' }
   | { type: 'work_group_end' }
   | { type: 'notice'; text: string; level: 'info' | 'warning' | 'error' }
-  | { type: 'status'; state?: string; tps?: number; ctx_pct?: number }
+  | { type: 'status'; state?: string; tps?: number; ctx_pct?: number; memory?: MemoryMetrics }
   | { type: 'tool_budget'; used: number; total: number }
   | { type: 'set_turn'; turn_id: string; skill: string }
   | { type: 'telemetry'; telemetry: Record<string, unknown> }

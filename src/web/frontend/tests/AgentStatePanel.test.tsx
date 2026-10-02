@@ -80,29 +80,36 @@ it('does not mutate global defaults as a fallback for session toggles', async ()
   expect(fetch.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false)
 })
 
-it('fetches global defaults only without a session', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok(globals)))
-  const dispatch = vi.fn()
-  render(<AgentStatePanel isOpen onClose={vi.fn()} state={initialState} dispatch={dispatch} />)
+it('never calls /api/system/capabilities or /api/system/state even without a session', async () => {
+  const fetchMock = vi.fn().mockResolvedValue(ok(globals))
+  vi.stubGlobal('fetch', fetchMock)
+  render(<AgentStatePanel isOpen onClose={vi.fn()} state={initialState} />)
   fireEvent.click(screen.getByText('Caps'))
   await act(async () => {})
-  expect(dispatch).toHaveBeenCalledExactlyOnceWith({ type: 'SET_CAPABILITIES', tools: globals.tools, skills: globals.skills, disabledTools: [], disabledSkills: [] })
+  expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/capabilities'))).toBe(false)
+  expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/system/state'))).toBe(false)
 })
 
-it.each(['handshake', 'switch', 'close', 'unmount'])('ignores late global capability responses after %s', async (transition) => {
-  const pending = deferred()
-  vi.stubGlobal('fetch', vi.fn((url) => url === '/api/system/capabilities' ? pending.promise : Promise.resolve(ok({}))))
-  const dispatch = vi.fn()
-  const props = { isOpen: true, onClose: vi.fn(), state: initialState, dispatch }
-  const { rerender, unmount } = render(<AgentStatePanel {...props} />)
-  fireEvent.click(screen.getByText('Caps'))
-  await act(async () => {})
-  if (transition === 'unmount') unmount()
-  else if (transition === 'close') rerender(<AgentStatePanel {...props} isOpen={false} />)
-  else {
-    rerender(<AgentStatePanel {...props} state={session} />)
-    if (transition === 'switch') rerender(<AgentStatePanel {...props} state={{ ...session, sessionId: 'b', disabledTools: [] }} />)
+it('renders memory metrics directly from state without polling /api/system/state', async () => {
+  const fetchMock = vi.fn().mockResolvedValue(ok(globals))
+  vi.stubGlobal('fetch', fetchMock)
+  const sessionWithMemory: SessionState = {
+    ...session,
+    memory: { index_lines: 42, user_lines: 7, docs_count: 3 },
   }
-  await act(async () => pending.resolve(ok(globals)))
-  expect(dispatch).not.toHaveBeenCalled()
+  render(<AgentStatePanel isOpen onClose={vi.fn()} state={sessionWithMemory} />)
+  await act(async () => {})
+  expect(screen.getByText('42L')).toBeInTheDocument()
+  expect(screen.getByText('7L')).toBeInTheDocument()
+  expect(screen.getByText('3 docs')).toBeInTheDocument()
+  expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/system/state'))).toBe(false)
+})
+
+it('does not make HTTP POST requests when toggle callbacks are not provided', async () => {
+  const fetchMock = vi.fn().mockResolvedValue(ok({}))
+  vi.stubGlobal('fetch', fetchMock)
+  render(<AgentStatePanel isOpen onClose={vi.fn()} state={initialState} />)
+  fireEvent.click(screen.getByText('Caps'))
+  // No error thrown and no fetch POST made
+  expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false)
 })

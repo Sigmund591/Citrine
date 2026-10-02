@@ -115,8 +115,14 @@ class WebUIBridge:
 
     # ── Status updates ───────────────────────────────────────────────────
 
-    def update_status(self, state: str | None = None, tps: float | None = None, ctx_pct: float | None = None) -> None:
-        event: dict = {"type": "status"}
+    def update_status(
+        self,
+        state: str | None = None,
+        tps: float | None = None,
+        ctx_pct: float | None = None,
+        memory: dict[str, Any] | None = None,
+    ) -> None:
+        event: dict[str, Any] = {"type": "status"}
         if state is not None:
             event["state"] = state
             self._prev_status = state
@@ -124,6 +130,8 @@ class WebUIBridge:
             event["tps"] = round(tps, 1)
         if ctx_pct is not None:
             event["ctx_pct"] = round(ctx_pct, 1)
+        if memory is not None:
+            event["memory"] = memory
         self._put(event)
 
     def set_turn(self, turn_id: str, skill: str) -> None:

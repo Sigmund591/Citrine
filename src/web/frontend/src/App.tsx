@@ -393,7 +393,6 @@ export default function App() {
           isOpen={inspectorOpen}
           onClose={() => setInspectorOpen(false)}
           state={state}
-          dispatch={dispatch}
           onToggleTool={handleToggleTool}
           onToggleAllTools={handleToggleAllTools}
           onToggleSkill={handleToggleSkill}

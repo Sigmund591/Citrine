@@ -367,10 +367,22 @@ class TestOutboundServerEvents:
             ),
             ({"type": "error", "text": "boom", "seq": 19}, WSErrorEvent),
             ({"type": "session_closing", "seq": 20}, WSSessionClosingEvent),
+            (
+                {
+                    "type": "status",
+                    "state": "Idle",
+                    "tps": 0.0,
+                    "memory": {"index_lines": 5, "user_lines": 1, "docs_count": 2},
+                    "seq": 21,
+                },
+                WSStatusEvent,
+            ),
         ]
         for data, expected_cls in events:
             parsed = parse_server_event(data)
             assert isinstance(parsed, expected_cls)
+            if data.get("memory") is not None:
+                assert parsed.memory == data["memory"]
 
 
 # ── REST Model Consistency Tests ──────────────────────────────────────────────

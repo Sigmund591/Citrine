@@ -31,7 +31,7 @@ from src.core.commands import (
     resolve_command,
 )
 from src.core.paths import get_session_dir
-from src.core.probes import get_system_info
+from src.core.probes import get_memory_metrics, get_system_info
 from src.memory.memory_scribe import MemoryScribe
 from src.web.bridge import WebUIBridge
 from src.web.session_store import CITRINE_INSTALL_DIR, WORKSPACE_ROOT, rollback_session
@@ -228,7 +228,7 @@ class WebSession:
             logger.error("Agent turn failed: %s", e, exc_info=True)
             self.bridge.error(f"System Error: {e}")
         finally:
-            self.bridge.update_status(state="Idle")
+            self.bridge.update_status(state="Idle", memory=get_memory_metrics(WORKSPACE_ROOT))
             self.bridge._put({"type": "turn_complete"})
             self.persist_presentation()
 
@@ -249,6 +249,7 @@ class WebSession:
             "turns": result["turns"],
             "reverted_files": result["reverted_files"],
         })
+        self.bridge.update_status(memory=get_memory_metrics(WORKSPACE_ROOT))
         self.persist_presentation()
 
         logger.info(
@@ -337,6 +338,7 @@ class WebSession:
             try:
                 if self.scribe is not None:
                     self.scribe.rebuild_index()
+                    self.bridge.update_status(memory=get_memory_metrics(WORKSPACE_ROOT))
                     self.bridge.info("Memory index (MEMORY.md) consolidated.")
                 else:
                     self.bridge.warn("Memory scribe unavailable.")

@@ -71,6 +71,13 @@ class TestStatusUpdates:
         assert event["type"] == "status"
         assert event["tps"] == 42.7
 
+    def test_update_status_memory(self, bridge: SubscribedBridge):
+        bridge.update_status(memory={"index_lines": 10, "user_lines": 3, "docs_count": 5})
+        event = bridge.drain_nowait()
+        assert event is not None
+        assert event["type"] == "status"
+        assert event["memory"] == {"index_lines": 10, "user_lines": 3, "docs_count": 5}
+
     def test_set_turn(self, bridge: SubscribedBridge):
         bridge.set_turn("turn_001", "code-review")
         event = bridge.drain_nowait()

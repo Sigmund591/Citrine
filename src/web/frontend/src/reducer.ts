@@ -460,6 +460,7 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
       return {
         ...state,
         status: newStatus,
+        ...(event.memory ? { memory: event.memory } : {}),
         ...(event.state?.toLowerCase() === 'idle' ? { agentBusy: false } : {}),
       }
     }
