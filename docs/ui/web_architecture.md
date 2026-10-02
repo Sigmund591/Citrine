@@ -9,13 +9,20 @@ The web interface is a browser alternative to the Textual TUI. Both interfaces d
 ```mermaid
 graph TD
     subgraph Browser ["Web Frontend (React 19 + TypeScript)"]
-        UI[React UI]
-        Red[Session Reducer]
-        WS_Client[useSocket Hook]
-        Audio[Web Audio Queue]
-        UI -->|user actions| Red
-        Red -->|client message| WS_Client
-        UI -->|fetch /api/tts/stream| Audio
+        URL["Browser URL (?session_id=) [Tier 1: Nav SSOT]"]
+        WS_Client["useSocket Hook"]
+        Red["Session Reducer [Tier 2: Runtime SSOT]"]
+        Cache["useSessionsCache & useModelsCache [Tier 3: Cache]"]
+        AudioCtx["AudioPlaybackContext & Provider [Tier 4: Audio]"]
+        UI["React UI (App, Timeline, Sidebar, Modals)"]
+
+        URL -->|drives session connection| WS_Client
+        URL -->|highlights active session| Cache
+        WS_Client <-->|JSON event frames| Red
+        Red -->|turn_complete / session_init| Cache
+        Red -->|live status & memory| UI
+        UI -->|user prompts / commands| WS_Client
+        UI -->|read aloud| AudioCtx
     end
 
     subgraph Backend ["FastAPI Web Layer (src/web/)"]
@@ -26,8 +33,8 @@ graph TD
         Sec[security.py: CORS & Sec-Fetch-Site]
         AudioSvc[audio_service.py: Kokoro Cache]
         WS_Client <-->|JSON frames| WS_Handler
-        UI <-->|HTTP / NDJSON| REST
-        UI <-->|streaming WAV| AudioSvc
+        Cache <-->|HTTP GET /api/sessions & /api/models| REST
+        AudioCtx <-->|POST /api/tts/stream NDJSON| AudioSvc
     end
 
     subgraph Core ["Citrine Core (src/)"]
@@ -96,7 +103,7 @@ All communication over `/ws` uses structured JSON frames.
 - `block_start` / `chunk` / `block_end`: Streams incremental thinking blocks or assistant narration.
 - `tool_start` / `tool_stdout` / `tool_end`: Streams real-time terminal stdout for executing tools.
 - `approval_request`: Pauses execution for gated tools, delivering unified diffs for interactive approval.
-- `status`: Delivers live tokens-per-second (TPS) and context budget metrics.
+- `status`: Delivers live tokens-per-second (TPS), context budget metrics, and live workspace memory telemetry (index lines, user lines, docs count).
 
 ### Client $\to$ Server
 
@@ -105,28 +112,78 @@ All communication over `/ws` uses structured JSON frames.
 - `approval_response`: Resolves a gated tool request with `approve` or `reject`.
 - `rollback_turn`: Rolls back workspace files and session logs to a specified historical turn.
 - `abort`: Halts an ongoing turn immediately.
+- `select_model`: Dynamically selects active LLM and backend provider for the active session.
+- `toggle_tool` / `toggle_all_tools`: Toggles tool execution permissions for the active session.
+- `toggle_skill` / `toggle_all_skills`: Activates or deactivates skill playbooks for the active session.
 
 ---
 
 ## 4. Frontend Architecture (`src/web/frontend/`)
 
-Built with React 19, TypeScript, and Tailwind CSS.
+Built with React 19, TypeScript, and Tailwind CSS. The client enforces a strict four-tier state architecture to prevent duplicate state and synchronization drift.
 
-### State Machine (`reducer.ts`)
+### 4.1 Four-Tier State Architecture
 
-State runs through a deterministic reducer (`sessionReducer`):
+```mermaid
+graph TD
+    subgraph Tier1 [Tier 1: Navigation SSOT]
+        URL["Browser URL (?session_id=)"]
+    end
 
-- **Approval Gate:** Approval cards render inline within tool blocks. Clicking approve or reject resolves the action without duplicate UI elements.
-- **Turn Rollback:** Triggering a rollback prunes downstream turns from local state and populates the prompt bar with the targeted turn's input.
+    subgraph Tier2 [Tier 2: Runtime Stream SSOT]
+        WS["useSocket.ts"]
+        Reducer["sessionReducer (reducer.ts)"]
+        WS <--> Reducer
+    end
 
-### Low-Latency Audio Streaming
+    subgraph Tier3 [Tier 3: Server Data Cache]
+        Sessions["useSessionsCache (useSyncExternalStore)"]
+        Models["useModelsCache (useSyncExternalStore)"]
+    end
 
-When clicking "Read" on an agent response:
+    subgraph Tier4 [Tier 4: Declarative Audio & Ephemeral UI]
+        Audio["AudioPlaybackContext (Speech Streaming)"]
+        UI["Modals, Drawers, PromptBarRef"]
+    end
 
-1. Active audio playback cancels immediately.
-2. The browser initiates a streaming request to `POST /api/tts/stream`.
-3. The server synthesizes sentences incrementally and streams base64 WAV frames over NDJSON.
-4. The frontend feeds chunks into the browser's `AudioContext` queue, starting playback in ~400ms.
+    URL -->|sole authority| WS
+    URL -->|active highlight| Sessions
+    Reducer -->|turn_complete / session_init invalidates| Sessions
+    Reducer -->|live telemetry| UI
+    UI -->|speech playback| Audio
+```
+
+#### Tier 1: Navigation SSOT ([`App.tsx`](file:///mnt/970_Evo/Projects/Citrine/src/web/frontend/src/App.tsx))
+
+The browser URL query parameter (`?session_id=...`) is the sole authority for session identity and view routing:
+
+- **Zero State Duplication:** Eliminates split `currentSessionId` or `homeView` boolean state flags.
+- **Derived View State:** Active session view is derived directly from `Boolean(urlSessionId)`.
+- **Browser History Integration:** A native `popstate` listener synchronizes browser Back and Forward navigation directly into React state.
+- **Cold-Start Adoption:** Initial visits to `/` connect to a warm WebSocket session; submitting a prompt or clicking an interactive suggestion seamlessly adopts the session into the URL.
+
+#### Tier 2: Stream & Turn Runtime ([`reducer.ts`](file:///mnt/970_Evo/Projects/Citrine/src/web/frontend/src/reducer.ts) + [`useSocket.ts`](file:///mnt/970_Evo/Projects/Citrine/src/web/frontend/src/hooks/useSocket.ts))
+
+Live agent execution runs through a deterministic reducer (`sessionReducer`):
+
+- **Sequence Fencing:** Discards duplicate or out-of-order events using monotonic sequence numbers (`seq`).
+- **Approval Gate:** Inline approval cards render within executing tool blocks, delivering diffs and argument inspector controls.
+- **Turn Rollback:** Rolling back prunes downstream turns from local memory and populates the prompt input via `PromptBarRef`.
+
+#### Tier 3: Server Data Caching ([`useSessionsCache.ts`](file:///mnt/970_Evo/Projects/Citrine/src/web/frontend/src/hooks/useSessionsCache.ts) + [`useModelsCache.ts`](file:///mnt/970_Evo/Projects/Citrine/src/web/frontend/src/hooks/useModelsCache.ts))
+
+Server state operates as a stale-while-revalidate cache backed by React 19 `useSyncExternalStore`:
+
+- **Event-Driven Invalidation:** `useSessionsCache` invalidates strictly on authoritative WebSocket events (`session_init`, `turn_complete`) and REST deletions. Zero background polling intervals.
+- **Shared Model Registry:** `useModelsCache` deduplicates `/api/models` queries, sharing registry data between `ModelSelector` and `CommandPalette` (`Ctrl+K`/`Ctrl+P`) without redundant fetches.
+- **Generational Tracking:** In-flight request deduplication and generational tokens automatically discard stale async responses.
+
+#### Tier 4: Declarative Audio & Ephemeral UI
+
+- **Declarative Audio Context ([`AudioPlaybackContext.tsx`](file:///mnt/970_Evo/Projects/Citrine/src/web/frontend/src/context/AudioPlaybackContext.tsx)):** Encapsulates speech streaming (`POST /api/tts/stream`), base64 WAV chunk decoding, Web Audio API queue management, and browser SpeechSynthesis fallback into a unified React context provider.
+- **Turn-Bound Concurrency:** Manages active speech by speaker ID (`turn-{turnNumber}`, `dashboard-murmur`) with active visual feedback (pulsing equalizer badge and accent border ring in `AgentMessage.tsx`).
+- **Automatic Lifecycle Halting:** Audio stops automatically upon session switch or component unmount via effect cleanups, eliminating manual `stopAllTTS()` callouts.
+- **Direct Ref Input Population:** `PromptBar` exposes `PromptBarRef` (`useImperativeHandle`) for setting text on turn rollback, eliminating root tree re-renders from dummy counter keys.
 
 ---
 
