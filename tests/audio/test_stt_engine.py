@@ -192,3 +192,141 @@ def test_get_stt_lazy_singleton():
         instance_2 = get_stt()
         assert instance_1 is instance_2
         assert isinstance(instance_1, LocalSTT)
+
+
+def test_stt_ipc_message_parse_valid_frames():
+    """Verify parse_stt_ipc_message correctly normalizes valid IPC frames."""
+    from src.audio.stt_engine import parse_stt_ipc_message
+
+    # Status frame
+    status_raw = json.dumps({"type": "status", "status": "ready"})
+    status_msg = parse_stt_ipc_message(status_raw)
+    assert status_msg is not None
+    assert status_msg["type"] == "status"
+    assert status_msg["status"] == "ready"
+
+    # Transcription frame
+    transcription_raw = json.dumps({"type": "transcription", "text": "Testing 1 2 3"})
+    transcription_msg = parse_stt_ipc_message(transcription_raw)
+    assert transcription_msg is not None
+    assert transcription_msg["type"] == "transcription"
+    assert transcription_msg["text"] == "Testing 1 2 3"
+
+    # Error frame
+    error_raw = json.dumps({"type": "error", "message": "ALSA buffer underrun"})
+    error_msg = parse_stt_ipc_message(error_raw)
+    assert error_msg is not None
+    assert error_msg["type"] == "error"
+    assert error_msg["message"] == "ALSA buffer underrun"
+
+
+def test_stt_ipc_message_parse_malformed_and_unknown():
+    """Verify parse_stt_ipc_message rejects invalid or malformed payloads gracefully."""
+    from src.audio.stt_engine import parse_stt_ipc_message
+
+    assert parse_stt_ipc_message("") is None
+    assert parse_stt_ipc_message("   \n") is None
+    assert parse_stt_ipc_message("not json at all") is None
+    assert parse_stt_ipc_message("[1, 2, 3]") is None
+    assert parse_stt_ipc_message("12345") is None
+    assert parse_stt_ipc_message(None) is None  # type: ignore[arg-type]
+
+    # Unknown message type
+    assert parse_stt_ipc_message(json.dumps({"type": "heartbeat"})) is None
+
+    # Missing mandatory keys
+    assert parse_stt_ipc_message(json.dumps({"type": "status"})) is None
+    assert parse_stt_ipc_message(json.dumps({"type": "transcription"})) is None
+    assert parse_stt_ipc_message(json.dumps({"type": "error"})) is None
+
+    # Non-string payload fields
+    assert parse_stt_ipc_message(json.dumps({"type": "status", "status": 123})) is None
+    assert parse_stt_ipc_message(json.dumps({"type": "transcription", "text": ["hi"]})) is None
+    assert parse_stt_ipc_message(json.dumps({"type": "error", "message": None})) is None
+
+
+def test_stt_ipc_builders_and_formatting():
+    """Verify message constructors and serializer round-trip cleanly."""
+    from src.audio.stt_engine import (
+        format_stt_ipc_message,
+        make_error_message,
+        make_status_message,
+        make_transcription_message,
+        parse_stt_ipc_message,
+    )
+
+    status_msg = make_status_message("listening")
+    formatted_status = format_stt_ipc_message(status_msg)
+    assert formatted_status.endswith("\n")
+    assert parse_stt_ipc_message(formatted_status) == status_msg
+
+    trans_msg = make_transcription_message("Hello from Citrine")
+    formatted_trans = format_stt_ipc_message(trans_msg)
+    assert formatted_trans.endswith("\n")
+    assert parse_stt_ipc_message(formatted_trans) == trans_msg
+
+    err_msg = make_error_message("Device disconnected")
+    formatted_err = format_stt_ipc_message(err_msg)
+    assert formatted_err.endswith("\n")
+    assert parse_stt_ipc_message(formatted_err) == err_msg
+
+
+def test_stt_read_loop_malformed_frames_recovery(caplog):
+    """Verify read loop skips malformed frames and resumes normal event processing."""
+    from src.audio.stt_engine import (
+        format_stt_ipc_message,
+        make_status_message,
+        make_transcription_message,
+    )
+
+    ready_line = format_stt_ipc_message(make_status_message("ready"))
+    valid_trans = format_stt_ipc_message(
+        make_transcription_message("Processed successfully")
+    )
+
+    mock_proc = MagicMock()
+    mock_proc.stdout.readline.side_effect = [
+        "GARBAGE_NON_JSON\n",
+        '{"type": "unknown"}\n',
+        '{"type": "transcription"}\n',  # missing text
+        ready_line,
+        valid_trans,
+        "",
+    ]
+
+    callback = MagicMock()
+    with patch.object(LocalSTT, "_start_server"):
+        engine = LocalSTT()
+        engine._process = mock_proc
+        engine._on_text_callback = callback
+        assert not engine._ready.is_set()
+
+        engine._read_loop()
+
+        # Engine successfully recovered and recognized the ready and transcription events
+        assert engine._ready.is_set()
+        callback.assert_called_once_with("Processed successfully")
+
+
+def test_src_audio_package_exports():
+    """Verify src.audio exposes the unified STT protocol types and functions."""
+    import src.audio as audio
+
+    expected_exports = [
+        "LocalSTT",
+        "STTCommand",
+        "STTErrorMessage",
+        "STTIPCMessage",
+        "STTStatusMessage",
+        "STTStatusType",
+        "STTTranscriptionMessage",
+        "format_stt_ipc_message",
+        "get_stt",
+        "make_error_message",
+        "make_status_message",
+        "make_transcription_message",
+        "parse_stt_ipc_message",
+    ]
+    for name in expected_exports:
+        assert hasattr(audio, name), f"src.audio missing exported contract: {name}"
+

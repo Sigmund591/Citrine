@@ -29,7 +29,7 @@ Live microphone sampling and Whisper inference run in a dedicated daemon (`src/a
 
 - **Recording State:** `STTController.is_recording` owns recording state. TUI widgets read this flag to render badges and trigger button pulse animations.
 - **Dependency Detection:** `src/core/boot.is_stt_available()` uses `importlib.util.find_spec` to detect voice libraries. If `RealtimeSTT` is missing, the mic button disables immediately with zero import overhead.
-- **IPC Protocol:** `src/audio/stt_engine.py` is strictly a pipe bridge. It uses synchronized pipe writes instead of ad-hoc worker threads.
+- **IPC Protocol:** `src/audio/stt_engine.py` is strictly a pipe bridge. It enforces rigid `STTIPCMessage` data contracts (`parse_stt_ipc_message()`) and uses synchronized pipe writes instead of ad-hoc worker threads.
 
 ---
 

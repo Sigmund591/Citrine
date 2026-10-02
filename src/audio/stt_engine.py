@@ -1,6 +1,7 @@
-# Citrine v0.5.0
+# Citrine v0.6.1
 # src/audio/stt_engine.py
-# Purpose: Handles speech-to-text using Whisper, running in a separate daemon process to prevent GIL blocking.
+# Purpose: Handles speech-to-text using Whisper, running in a separate daemon
+#          process to prevent GIL blocking.
 
 import json
 import logging
@@ -8,13 +9,105 @@ import os
 import subprocess
 import sys
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
+from typing import Any, Literal, TypedDict
 
 from src.core.boot import is_stt_available
 from src.core.paths import WORKSPACE_ROOT, get_logs_dir
 
 logger = logging.getLogger("citrine.stt")
+
+# --- Speech-to-Text IPC Protocol Contracts ---
+
+STTStatusType = Literal["ready", "listening", "stopped"]
+STTCommand = Literal["START", "STOP", "QUIT"]
+
+CMD_START: STTCommand = "START"
+CMD_STOP: STTCommand = "STOP"
+CMD_QUIT: STTCommand = "QUIT"
+
+
+class STTStatusMessage(TypedDict):
+    """Status lifecycle event emitted by the STT daemon over stdout."""
+
+    type: Literal["status"]
+    status: STTStatusType | str
+
+
+class STTTranscriptionMessage(TypedDict):
+    """Transcription event containing recognized speech emitted by the STT daemon."""
+
+    type: Literal["transcription"]
+    text: str
+
+
+class STTErrorMessage(TypedDict):
+    """Error event emitted by the STT daemon when capture or inference fails."""
+
+    type: Literal["error"]
+    message: str
+
+
+STTIPCMessage = STTStatusMessage | STTTranscriptionMessage | STTErrorMessage
+
+
+def parse_stt_ipc_message(raw: str | dict[str, Any]) -> STTIPCMessage | None:
+    """Parse and validate a raw JSON string or dictionary against STTIPCMessage contracts.
+
+    Returns the conforming message dictionary, or None if malformed or unrecognized.
+    """
+    if isinstance(raw, str):
+        line = raw.strip()
+        if not line:
+            return None
+        try:
+            data = json.loads(line)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return None
+    elif isinstance(raw, dict):
+        data = raw
+    else:
+        return None
+
+    if not isinstance(data, dict):
+        return None
+
+    msg_type = data.get("type")
+    if msg_type == "status":
+        status_val = data.get("status")
+        if isinstance(status_val, str) and status_val:
+            return data  # type: ignore[return-value]
+    elif msg_type == "transcription":
+        text_val = data.get("text")
+        if isinstance(text_val, str):
+            return data  # type: ignore[return-value]
+    elif msg_type == "error":
+        err_val = data.get("message")
+        if isinstance(err_val, str):
+            return data  # type: ignore[return-value]
+
+    return None
+
+
+def format_stt_ipc_message(message: STTIPCMessage | Mapping[str, Any]) -> str:
+    """Serialize an STT IPC message to a single line JSON string with trailing newline."""
+    return json.dumps(message) + "\n"
+
+
+def make_status_message(status: STTStatusType | str) -> STTStatusMessage:
+    """Construct an STTStatusMessage payload."""
+    return {"type": "status", "status": status}
+
+
+def make_transcription_message(text: str) -> STTTranscriptionMessage:
+    """Construct an STTTranscriptionMessage payload."""
+    return {"type": "transcription", "text": text}
+
+
+def make_error_message(message: str) -> STTErrorMessage:
+    """Construct an STTErrorMessage payload."""
+    return {"type": "error", "message": message}
 
 
 class LocalSTT:
@@ -47,7 +140,7 @@ class LocalSTT:
         return self._is_listening
 
     def _start_server(self) -> None:
-        """Launch STT daemon in an isolated process to protect the asyncio event loop."""
+        """Launch STT daemon in an isolated process to protect the asyncio loop."""
         with self._lock:
             if self._process is not None:
                 return
@@ -83,21 +176,22 @@ class LocalSTT:
                 if not line:
                     break
 
-                try:
-                    msg = json.loads(line.strip())
-                    msg_type = msg.get("type")
+                msg = parse_stt_ipc_message(line)
+                if not msg:
+                    continue
 
-                    if msg_type == "status" and msg.get("status") == "ready":
+                if msg["type"] == "status":
+                    if msg["status"] == "ready":
                         self._ready.set()
                         logger.info("STT Server is ready.")
-                    elif msg_type == "transcription":
-                        text = msg.get("text", "").strip()
-                        if text and self._on_text_callback:
-                            self._on_text_callback(text)
-                    elif msg_type == "error":
-                        logger.error(f"STT Server Error: {msg.get('message')}")
-                except json.JSONDecodeError:
-                    pass
+                    elif msg["status"] == "listening":
+                        logger.debug("STT Server is listening.")
+                elif msg["type"] == "transcription":
+                    text = msg["text"].strip()
+                    if text and self._on_text_callback:
+                        self._on_text_callback(text)
+                elif msg["type"] == "error":
+                    logger.error(f"STT Server Error: {msg['message']}")
             except Exception as e:
                 logger.error(f"STT read loop error: {e}")
                 break
@@ -117,7 +211,7 @@ class LocalSTT:
         with self._lock:
             if self._process and self._process.stdin:
                 try:
-                    self._process.stdin.write("START\n")
+                    self._process.stdin.write(f"{CMD_START}\n")
                     self._process.stdin.flush()
                 except Exception as e:
                     logger.error(f"Failed to send START: {e}")
@@ -129,7 +223,7 @@ class LocalSTT:
         with self._lock:
             if self._process and self._process.stdin:
                 try:
-                    self._process.stdin.write("STOP\n")
+                    self._process.stdin.write(f"{CMD_STOP}\n")
                     self._process.stdin.flush()
                 except Exception as e:
                     logger.error(f"Failed to send STOP: {e}")
@@ -146,11 +240,13 @@ class LocalSTT:
             try:
                 logger.info("Sending QUIT signal to STT Server...")
                 if self._process.stdin:
-                    self._process.stdin.write("QUIT\n")
+                    self._process.stdin.write(f"{CMD_QUIT}\n")
                     self._process.stdin.flush()
                 self._process.wait(timeout=5.0)
             except subprocess.TimeoutExpired:
-                logger.warning("STT Server failed to exit gracefully. Force killing...")
+                logger.warning(
+                    "STT Server failed to exit gracefully. Force killing..."
+                )
                 self._process.kill()
             except Exception as e:
                 logger.error(f"Error during explicit STT shutdown: {e}")
@@ -175,3 +271,23 @@ def get_stt() -> LocalSTT:
     if _stt_instance is None:
         _stt_instance = LocalSTT()
     return _stt_instance
+
+
+__all__ = [
+    "CMD_QUIT",
+    "CMD_START",
+    "CMD_STOP",
+    "LocalSTT",
+    "STTCommand",
+    "STTErrorMessage",
+    "STTIPCMessage",
+    "STTStatusMessage",
+    "STTStatusType",
+    "STTTranscriptionMessage",
+    "format_stt_ipc_message",
+    "get_stt",
+    "make_error_message",
+    "make_status_message",
+    "make_transcription_message",
+    "parse_stt_ipc_message",
+]

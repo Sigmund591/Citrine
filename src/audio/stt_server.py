@@ -1,11 +1,26 @@
-# Citrine v0.5.0
+# Citrine v0.6.1
 # src/audio/stt_server.py
 # Purpose: Daemon process for RealtimeSTT to prevent GIL blocking the main asyncio loop.
 
-import json
 import logging
 import os
 import sys
+from pathlib import Path
+
+# Ensure project root is on sys.path for standalone daemon invocation
+_project_root = str(Path(__file__).resolve().parents[2])
+if _project_root not in sys.path:
+    sys.path.insert(0, _project_root)
+
+from src.audio.stt_engine import (
+    CMD_QUIT,
+    CMD_START,
+    CMD_STOP,
+    format_stt_ipc_message,
+    make_error_message,
+    make_status_message,
+    make_transcription_message,
+)
 
 os.environ["REALTIME_STT_NO_LOGS"] = "1"
 
@@ -38,7 +53,8 @@ try:
         "no_log_file": True,
     }
     recorder = AudioToTextRecorder(**kwargs)  # type: ignore
-    print(json.dumps({"type": "status", "status": "ready"}), flush=True)
+    sys.stdout.write(format_stt_ipc_message(make_status_message("ready")))
+    sys.stdout.flush()
 except Exception as e:
     stt_logger.error(f"Init failed: {e}", exc_info=True)
     try:
@@ -46,7 +62,10 @@ except Exception as e:
             f.write(f"STT Server Error: {e}\n")
     except Exception:
         pass
-    print(json.dumps({"type": "error", "message": f"Init failed: {e}"}), flush=True)
+    sys.stdout.write(
+        format_stt_ipc_message(make_error_message(f"Init failed: {e}"))
+    )
+    sys.stdout.flush()
     sys.exit(1)
 
 while True:
@@ -55,26 +74,36 @@ while True:
         if not line:
             break
         cmd = line.strip()
-        if cmd == "START":
+        if cmd == CMD_START:
             recorder.start()  # type: ignore
-            print(json.dumps({"type": "status", "status": "listening"}), flush=True)
-        elif cmd == "STOP":
+            sys.stdout.write(
+                format_stt_ipc_message(make_status_message("listening"))
+            )
+            sys.stdout.flush()
+        elif cmd == CMD_STOP:
             try:
                 recorder.stop()  # type: ignore
-                text = recorder.text()  # type: ignore
-                print(json.dumps({"type": "transcription", "text": text}), flush=True)
-            except Exception as e:
-                print(
-                    json.dumps({"type": "error", "message": f"Transcribe failed: {e}"}),
-                    flush=True,
+                text = str(recorder.text() or "")  # type: ignore
+                sys.stdout.write(
+                    format_stt_ipc_message(make_transcription_message(text))
                 )
-        elif cmd == "QUIT":
+                sys.stdout.flush()
+            except Exception as e:
+                sys.stdout.write(
+                    format_stt_ipc_message(
+                        make_error_message(f"Transcribe failed: {e}")
+                    )
+                )
+                sys.stdout.flush()
+        elif cmd == CMD_QUIT:
             break
     except Exception as e:
-        print(json.dumps({"type": "error", "message": str(e)}), flush=True)
+        sys.stdout.write(format_stt_ipc_message(make_error_message(str(e))))
+        sys.stdout.flush()
 
 try:
     recorder.shutdown()  # type: ignore
 except Exception:
     pass
 sys.exit(0)
+
