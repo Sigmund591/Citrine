@@ -55,6 +55,7 @@ export default function ChatTimeline({ turns, onNextStep, onApprovalDecision, on
 
           {turn.response && (
             <AgentMessage
+              id={`turn-${turn.turnNumber}`}
               content={turn.response.content}
               title={turn.response.title}
               nextSteps={turn.response.nextSteps}

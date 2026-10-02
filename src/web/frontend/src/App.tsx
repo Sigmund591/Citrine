@@ -11,7 +11,7 @@ import SessionSidebar from './components/SessionSidebar'
 import CommandPalette from './components/CommandPalette'
 import AgentStatePanel from './components/AgentStatePanel'
 import ThemeSelector from './components/ThemeSelector'
-import { stopAllTTS } from './hooks/useTextToSpeech'
+import { AudioPlaybackProvider } from './context/AudioPlaybackContext'
 import { invalidateSessionsCache } from './hooks/useSessionsCache'
 import type { SessionAction } from './types'
 
@@ -108,7 +108,6 @@ export default function App() {
   }, [inSession])
 
   const handleSelectSession = useCallback((sessionId: string) => {
-    stopAllTTS()
     invalidateNavigation()
     if (sessionId !== urlSessionId && sessionId !== adoptedSessionRef.current) {
       dispatch({ type: 'DISCONNECTED' })
@@ -118,7 +117,6 @@ export default function App() {
   }, [urlSessionId, invalidateNavigation, navigateToSession])
 
   const createSession = useCallback(async (home: boolean) => {
-    stopAllTTS()
     const generation = invalidateNavigation()
     const controller = new AbortController()
     createRequestRef.current = controller
@@ -151,7 +149,6 @@ export default function App() {
 
   const handleSubmit = useCallback(
     (content: string) => {
-      stopAllTTS()
       // Check for slash commands
       if (content.startsWith('/')) {
         const cmd = content.toLowerCase().split(' ')[0]
@@ -184,7 +181,6 @@ export default function App() {
   )
 
   const handleAbort = useCallback(() => {
-    stopAllTTS()
     send({ type: 'abort' })
   }, [send])
 
@@ -208,7 +204,6 @@ export default function App() {
 
   const handleRewind = useCallback(
     (turnNumber: number, content: string) => {
-      stopAllTTS()
       dispatch({ type: 'ROLLBACK_TURN', targetTurn: turnNumber })
       send({ type: 'rollback_turn', turn_number: turnNumber })
       promptBarRef.current?.setValue(content)
@@ -218,7 +213,6 @@ export default function App() {
 
   const handleNextStep = useCallback(
     (step: string) => {
-      stopAllTTS()
       const targetSession = urlSessionId || state.sessionId || adoptedSessionRef.current
       if (!urlSessionId && targetSession) {
         handleSelectSession(targetSession)
@@ -267,8 +261,9 @@ export default function App() {
   )
 
   return (
-    <div className="flex h-screen bg-bg overflow-hidden">
-      {/* Session Management Sidebar */}
+    <AudioPlaybackProvider activeSessionId={urlSessionId}>
+      <div className="flex h-screen bg-bg overflow-hidden">
+        {/* Session Management Sidebar */}
       <SessionSidebar
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
@@ -409,5 +404,6 @@ export default function App() {
         onSelectModel={handleSelectModel}
       />
     </div>
+    </AudioPlaybackProvider>
   )
 }

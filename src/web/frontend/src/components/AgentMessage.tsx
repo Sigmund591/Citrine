@@ -26,6 +26,7 @@ function extractTextFromChildren(children: any): string {
 }
 
 interface AgentMessageProps {
+  id?: string
   content: string
   title: string
   nextSteps: string[]
@@ -50,6 +51,7 @@ function sanitizeMarkdownContent(raw: string): string {
 }
 
 export default function AgentMessage({
+  id,
   content,
   title,
   nextSteps,
@@ -58,7 +60,7 @@ export default function AgentMessage({
   telemetry,
 }: AgentMessageProps) {
   const [copied, setCopied] = useState(false)
-  const { state: ttsState, toggle: toggleTTS } = useTextToSpeech()
+  const { state: ttsState, toggle: toggleTTS } = useTextToSpeech(id)
 
   const displayContent = sanitizeMarkdownContent(content)
 
@@ -83,16 +85,36 @@ export default function AgentMessage({
   return (
     <div className="flex flex-col items-start px-4 pb-3 animate-slide-up">
       <div
-        className={`w-fit min-w-0 bg-surface rounded-2xl rounded-bl-md px-4 py-3 sm:px-5 sm:py-3.5 border border-rule-subtle shadow-sm ${
+        className={`w-fit min-w-0 bg-surface rounded-2xl rounded-bl-md px-4 py-3 sm:px-5 sm:py-3.5 border shadow-sm transition-all duration-200 ${
+          ttsState === 'playing'
+            ? 'border-accent/60 shadow-accent/10 ring-1 ring-accent/30'
+            : 'border-rule-subtle'
+        } ${
           hasTable ? 'max-w-[96%] sm:max-w-[92%]' : 'max-w-[85%] sm:max-w-[80%]'
         }`}
       >
         {/* Header */}
         <div className="flex items-center gap-2 mb-2">
-          <div className="w-1.5 h-1.5 rounded-full bg-accent" />
+          <div className={`w-1.5 h-1.5 rounded-full ${ttsState === 'playing' ? 'bg-accent animate-pulse' : 'bg-accent'}`} />
           <span className="text-[10px] text-accent font-mono uppercase tracking-wider">
             {!title || title.toLowerCase() === 'agent' ? 'Citrine' : title}
           </span>
+
+          {/* Active Audio Playback Indicator */}
+          {ttsState === 'playing' && (
+            <div
+              className="flex items-center gap-1.5 ml-1 px-1.5 py-0.5 rounded bg-accent/10 border border-accent/25 text-accent text-[10px] font-mono animate-fade-in select-none"
+              data-testid="audio-playback-indicator"
+              title="Reading aloud"
+            >
+              <span className="flex items-end gap-0.5 h-2.5">
+                <span className="w-0.5 h-1.5 bg-accent rounded-full animate-pulse" />
+                <span className="w-0.5 h-2.5 bg-accent rounded-full animate-pulse" style={{ animationDelay: '150ms' }} />
+                <span className="w-0.5 h-2 bg-accent rounded-full animate-pulse" style={{ animationDelay: '300ms' }} />
+              </span>
+              <span className="text-[9px] uppercase tracking-wider font-semibold">Speaking</span>
+            </div>
+          )}
         </div>
 
         {/* Markdown content */}

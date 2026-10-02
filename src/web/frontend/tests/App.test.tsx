@@ -26,7 +26,6 @@ vi.mock('@src/components/StatusBar', () => ({
     <button onClick={() => onSelectModel('selected-model', 'openai')}>Model: {model}</button>,
 }))
 vi.mock('@src/components/ThemeSelector', () => ({ default: () => <div data-testid="theme" /> }))
-vi.mock('@src/components/AgentMessage', () => ({ stopAllTTS: vi.fn() }))
 
 const socket = { send: vi.fn() }
 vi.mock('@src/hooks/useSocket', () => ({

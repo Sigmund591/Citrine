@@ -58,7 +58,7 @@ interface DashboardBannerProps {
 export default function DashboardBanner({ onSelectPrompt }: DashboardBannerProps) {
   const [info, setInfo] = useState<SystemInfo | null>(null)
   const [murmurIndex, setMurmurIndex] = useState(0)
-  const { state: murmurTtsState, toggle: toggleMurmurTTS, stop: stopMurmurTTS } = useTextToSpeech()
+  const { state: murmurTtsState, toggle: toggleMurmurTTS, stop: stopMurmurTTS } = useTextToSpeech('dashboard-murmur')
 
   useEffect(() => {
     let mounted = true
