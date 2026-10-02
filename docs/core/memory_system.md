@@ -53,7 +53,12 @@ To maximize KV cache reuse, static instructions sit at the top of the prompt. Dy
 
 - **`FILE_TREE.md`:** A live directory tree of the workspace, ignoring `.git`, `node_modules`, and build artifacts. Prevents the agent from burning tool calls exploring directories.
 - **`MEMORY.md`:** A compact, compiled index of all markdown files in `.citrine/memory/`. If the agent recognizes a relevant topic, it calls `read_file` to load the full document.
-- **`<working_memory>`:** An ephemeral scratchpad populated via `update_working_memory`. Modifying working memory does not count toward the turn's tool budget.
+- **`<working_memory>`:** An ephemeral scratchpad populated via `update_working_memory(content, mode)`. Supports four operational modes:
+  - `append`: Appends a bullet point note to active working memory.
+  - `replace`: Rewrites the entire working memory scratchpad.
+  - `clear`: Wipes the scratchpad.
+  - `read`: Returns current working memory content without making edits.
+  Notes are re-injected on every iteration. Modifying working memory belongs to `BUDGET_EXEMPT_TOOLS` and never counts toward the turn's tool budget.
 
 ---
 
@@ -94,12 +99,52 @@ Long-term facts the agent can mutate directly on disk.
 Stores persistent developer preferences ("User prefers pytest over unittest", "Primary language is TypeScript").
 
 - **Auto-Injection:** Injected into the system prompt on every turn.
-- **Size Ceiling:** Hard-capped at 4,096 characters to prevent context bloat.
+- **Size Ceiling:** Hard-capped at 4,096 characters (`memory.user_profile_max_chars`) to prevent context bloat.
 - **Snapshot Safety:** Every edit automatically updates `USER.md.bak` before writing to disk.
+- **Granular Mutation Tools:** The model does not need to rewrite the entire profile file to update a preference. Citrine provides atomic fact-level tools:
+  - `add_user_profile_fact(fact)`: Appends a single new preference or factual entry.
+  - `replace_user_profile_fact(old_text, new_fact)`: Replaces a specific entry matching a unique substring. Rejects with an error if matches are ambiguous.
+  - `remove_user_profile_fact(old_text)`: Deletes an obsolete preference matching a unique substring.
 
 ### Task Plans (`plan.md`)
 
-Multi-step engineering tasks write their execution plan to `plan.md`. Writing the plan to disk prevents it from being dropped during context compaction turns.
+Multi-step engineering tasks write their execution plan to `plan.md` via the `plan(content)` tool. Writing the plan to disk prevents it from being dropped during context compaction turns.
+
+- **Distinct from Working Memory:** `plan.md` represents macro-level structural intent (3+ steps or research-then-act) that survives across turns. `working_memory.md` is an intra-turn scratchpad for running hypotheses and intermediate findings.
+- **Budget Exemption:** Both `plan` and `update_working_memory` belong to `BUDGET_EXEMPT_TOOLS`, meaning planning and taking scratch notes never consume turn tool quotas.
+
+---
+
+## Workspace Turn Checkpointing & Rollback (`src/core/checkpoint.py`)
+
+Citrine provides automated, Git-backed workspace snapshotting and zero-friction rollback via the `/undo` slash command and REST API.
+
+```text
+Turn Start
+    │
+    ▼
+WorkspaceCheckpointManager.create_checkpoint()
+    ├── Sets isolated GIT_INDEX_FILE (.git/citrine_checkpoint_{session_id})
+    ├── Executes `git add -A` and `git write-tree`
+    └── Records turn → tree_sha in checkpoints.json
+    (HEAD, active branch, and user's .git/index remain completely untouched)
+
+Rollback Invocation (/undo [turn] or REST rollback)
+    │
+    ▼
+WorkspaceCheckpointManager.rollback_to_checkpoint()
+    ├── Diffs current workspace against tree_sha via isolated index
+    ├── Added files ('A'): unlinked; empty parent directories pruned
+    ├── Modified/Deleted files ('M', 'D'): restored from tree_sha via `git checkout`
+    └── Preserves .citrine/ internal directories entirely
+```
+
+### Key Safety Guarantees
+
+1. **Private Index File:** Checkpointing sets a private `GIT_INDEX_FILE` environment variable. Citrine never creates git commits, never moves `HEAD`, and never touches the user's manual staging area.
+2. **Deterministic Cleanup:** Rollback checks for newly created files, unlinks them, and prunes empty parent directories up to the workspace root.
+3. **Internal Path Protection:** Rollback strictly ignores `.citrine/` so chat logs, checkpoints, and memory files are not clobbered when reverting code.
+4. **Live & Offline Execution:** Rollback works inside active sessions via `CommandController` and `WebSession.rollback_turn()`, as well as on cold offline sessions via `session_store.rollback_session()`.
 
 ---
 

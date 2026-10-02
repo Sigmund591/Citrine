@@ -84,9 +84,25 @@ Raw LLM output contains markdown formatting, emojis, mathematical notations, and
 
 ---
 
-## Pronunciation Dictionary
+## Voice Profiles & Blending
 
-Custom phonetic corrections are defined in `.citrine/pronunciations.yaml`. The dictionary supports standard word replacements or Kokoro phoneme tags:
+Citrine supports both discrete Kokoro voice targets and weighted voice blending via `tts.voice` in `.citrine/config.yaml`:
+
+- **Single Voice:** `"af_heart"`, `"af_bella"`, `"af_sarah"`, `"am_adam"`, `"am_michael"`.
+- **Weighted Blending:** Combine multiple voice embeddings with scalar weights:
+
+  ```yaml
+  tts:
+    voice: "af_heart(1)+af_nicole(5)"
+  ```
+
+  During initialization, Kokoro loads the specified voice vectors, applies the linear weighting, and normalizes the resulting embedding for synthesis.
+
+---
+
+## Pronunciation Dictionary (`pronunciations.yaml`)
+
+Custom phonetic corrections are defined in `.citrine/pronunciations.yaml`. The dictionary supports standard word replacements or Kokoro phoneme bracket notation:
 
 ```yaml
 "daemon": "daymon"
@@ -95,7 +111,8 @@ Custom phonetic corrections are defined in `.citrine/pronunciations.yaml`. The d
 "Kokoro": "[Kokoro/kˈOkəɹO/]"
 ```
 
-Matches enforce strict word boundaries (`\b`), preventing rules like `"API"` from matching words like `"rapid"`.
+- **Word Boundary Matching:** Matches enforce strict regex word boundaries (`\b`), preventing short acronyms like `"API"` from corrupting substrings inside words like `"rapid"`.
+- **Live Hot-Reloading:** `src/audio/tts_parser.py` monitors the file modification time (`os.path.getmtime`). When `pronunciations.yaml` is edited and saved on disk, the parser automatically clears `_PRONUNCIATION_CACHE`, recompiles all regex patterns, and applies the new pronunciations on the next turn without restarting the application.
 
 ---
 

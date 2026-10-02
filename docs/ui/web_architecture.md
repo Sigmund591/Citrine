@@ -71,6 +71,19 @@ Two modules split session responsibilities:
 - **`src/memory/session_store.py`:** Core disk persistence authority. Manages disk queries (`list_disk_sessions`), title caching (`_SESSION_TITLE_CACHE`), relative timestamp calculations (`relative_time`), and atomic presentation snapshots.
 - **`src/web/session_store.py`:** Web runtime orchestrator. Merges live memory sessions (`ACTIVE_SESSIONS`) with on-disk records, coordinates turn reconstruction for frontend view models, and handles HTTP/WebSocket payloads.
 
+### REST API Highlights (`api_router.py` & `audio_service.py`)
+
+- **Low-Latency Streaming TTS (`POST /api/tts/stream`):** Synthesizes speech incrementally, yielding newline-delimited JSON (NDJSON) chunks conforming to `TTSStreamChunk`:
+
+  ```json
+  {"idx": 0, "text": "Sentence one.", "audio": "<base64_wav>"}
+  ```
+
+  Chunk 0 arrives in ~400ms, enabling low-latency web playback while the rest of the text is generated in the background. Responses are cached by SHA-256 hash in `_TTS_CACHE`.
+- **Capability Scoping & Global Fanout:** `POST /api/system/capabilities/toggle` and `toggle-all` can target a single active session or update default templates for future sessions. When `fanout=True`, default changes are immediately broadcast across all currently live sessions.
+- **Offline Session Rollback (`POST /api/sessions/{session_id}/rollback`):** Reverts workspace state and session logs for any session on disk, even when the session is closed and not loaded into memory.
+- **Deletion Fencing & Async Shielding (`DELETE /api/sessions/{session_id}`):** When a session is deleted, Citrine adds the ID to `DELETED_SESSION_IDS` to block reconnection attempts, awaits active background writers, and executes the deletion under `asyncio.shield()` so network disconnects do not corrupt the filesystem mid-write.
+
 ---
 
 ## 3. WebSocket Event Protocol

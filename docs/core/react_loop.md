@@ -72,10 +72,12 @@ When a prompt enters `execute_turn()`, the engine runs three distinct phases:
 ### Phase 1: Setup (`turn_bootstrap.py`)
 
 1. **Turn Directory:** Allocates an isolated folder (`.citrine/sessions/{session_id}/turns/{turn_id}/`) to store raw output, diffs, and oversized artifacts.
-2. **Tool Reset:** Resets the per-turn tool budget counters via `TurnBudget`.
-3. **Environment Gathering:** Probes current time, timezone, git status, and workspace root.
-4. **Memory Synchronization:** Rebuilds `MEMORY.md` if any memory files changed, keeping the system prompt index current.
-5. **Prompt Assembly:** Calls `PromptBuilder` to stitch together the system prompt, invariant rules, and volatile environment anchors.
+2. **Tool Reset & Replay:** Resets the per-turn tool budget counters via `TurnBudget`. Replays all structured `unlocked_tools` recorded in earlier session events so previously loaded skills stay unlocked across turn boundaries.
+3. **Environment Gathering & Idle Gap Detection:** Probes current time, timezone, git status (branch + dirty file count), context window utilization, and workspace root.
+   - **Tokenless Idle Gaps:** LLMs infer elapsed time from token volume (Token-Time Hypothesis, arXiv:2506.05790), leaving them blind to human idle gaps. If wall-clock time since the previous turn exceeds `agent.gap_annotation_threshold_seconds` (default 900s / 15m), `_humanize_idle_gap()` injects an explicit temporal anchor (`time_since_last_activity: "4 hours"`) into turn telemetry.
+4. **Large Payload Auto-Framing:** If a user prompt exceeds `agent.payload_token_threshold` (default 2,000 tokens), `SessionLog._auto_frame_large_payloads()` wraps it in `<context_document name="...">` tags to keep pasted code or logs from blurring instruction boundaries.
+5. **Memory Synchronization:** Rebuilds `MEMORY.md` if any memory files changed, keeping the system prompt index current.
+6. **Prompt Assembly:** Calls `PromptBuilder` to stitch together the system prompt, invariant rules, and volatile environment anchors.
 
 ### Phase 2: The ReAct Iteration Loop (`run_loop()`)
 
@@ -85,8 +87,8 @@ The core loop runs up to 20 iterations per turn, executing the following steps e
 
 Before calling the model, `manage_context_budget()` ensures the payload fits within `llm.context_window`:
 
-- **Tier 1 (Tool Hollowing):** Clears historical tool responses, leaving compact tombstones (`[Cleared | read_file | 50 lines | OK]`).
-- **Tier 2 (Atomic Eviction):** Drops the oldest message pairs, replacing them with a single-line summary inside `<evicted_history>`. Evictions drop the assistant call and its sibling tool results together to prevent orphaned tool responses that cause API rejections.
+- **Tier 1 (Tool Hollowing):** Clears historical tool responses while preserving call structure. `_build_hollow_stub()` extracts the first meaningful non-tag line and error status, replacing thousands of tokens with a compact ~20-token tombstone (`[Cleared | grep | 142 lines | OK | "def _init_schema..."]`). The model retains awareness of what succeeded or failed without re-running tools.
+- **Tier 2 (Atomic Eviction):** Drops the oldest message groups if hollowing is not enough. Evictions drop the assistant call and all sibling tool responses together to prevent orphaned tool responses that cause API rejections, injecting a single-line summary inside `<evicted_history>`.
 - **Large Tool Result Archiving:** Outputs exceeding 12,000 characters are saved to disk under `turns/.../tool_results/`. The prompt receives a truncated excerpt with a path pointer.
 
 #### 2. Model Transport, Adaptation & Streaming (`llm_adapter.py`)
@@ -145,7 +147,7 @@ Tools that mutate state or run code (`run_bash_command`, `run_python_snippet`, `
 
 1. Commits turn event stream to `chat_history.json`.
 2. Inserts turn text and artifacts into SQLite FTS5 for cross-session search.
-3. Renders suggested next-step buttons (if extracted by `response_parser`).
+3. **Interactive Next-Step Action Buttons:** When the model calls `final_answer(content=..., next_steps=[...])` (or if it emits next steps in prose), `response_parser.extract_suggested_next_steps_and_clean()` extracts them from the payload. Citrine presents these as clickable UI buttons in the TUI (`AgentMessage`) and Web (`nextSteps` event). Clicking a button immediately submits that action as the next prompt without manual typing.
 4. Emits `TURN_END` to release UI inputs.
 
 ---

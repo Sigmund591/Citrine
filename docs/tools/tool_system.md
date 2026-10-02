@@ -44,11 +44,19 @@ src/tools/
 At startup, the model receives exactly 11 active tools:
 
 - `read_file`, `write_file`, `multi_edit`, `grep`: File reading, writing, multi-replacement, and pattern search.
-- `update_working_memory`: Per-iteration scratchpad notes (does not consume tool budget).
+- `update_working_memory`: Per-iteration scratchpad notes (exempt from the turn tool budget).
 - `list_skills`, `load_skill`: Discovers and unlocks specialized skill playbooks.
 - `web_search`, `read_urls`: Web search and article fetching (blocks private IP ranges to prevent SSRF).
 - `call_tool`: Meta-dispatcher for invoking dynamically unlocked tools.
 - `final_answer`: Closes the turn and returns the result to the operator. Cannot be disabled.
+
+#### Budget-Exempt Tools (`BUDGET_EXEMPT_TOOLS`)
+
+`update_working_memory` and `plan` are members of `BUDGET_EXEMPT_TOOLS`. They never decrement the turn tool budget (`TurnBudget`), allowing the agent to continuously take notes and structure plans without exhausting its iteration limits.
+
+#### Conversational Mode Filtering (`CHAT_MODE_TOOLS`)
+
+When running in conversational mode (`/chat`), code execution and file mutation tools are stripped. However, `CHAT_MODE_TOOLS` preserves access to both `final_answer` and `web_search`, allowing web research while disabling local workspace side effects.
 
 ### Dynamic Tools (`call_tool` Meta-Dispatcher)
 
@@ -96,7 +104,8 @@ Tool bindings in `src/tools/builtin/code_ops.py` are thin async facades that dis
 - **Polyglot Tree-Sitter Engine:** JavaScript, TypeScript, Rust, Go, and C/C++ parse via `src.intelligence.tree_sitter_parser`, gated by the `citrine[intelligence]` extra. `is_ast_available()` in `src.core.probes` uses `importlib.util.find_spec` to check availability with no import side effects. Missing tree-sitter degrades cleanly at two layers — `code_ops` tools bail out when `WorkspaceContext` has no `ast_manager`, and `ASTManager` falls back per-file for non-Python sources — both returning the `AST_DISABLED_NOTICE` contract. No stray `ast.parse()` `SyntaxError` leaks to the model.
 - **Thread-Local Parser Cache:** Tree-sitter parsers are cached in thread-local storage (`threading.local`), reusing initialized C parser structs across workspace files without lock contention or thread collisions.
 - **Single-Pass Extraction:** Reference searches traverse syntax trees in a single pass, extracting definitions, call sites, and inheritance relationships concurrently.
-- **Syntax Checks & Symbol Graphs:** `check_syntax` verifies source code syntax on disk or in-memory snippets (`SyntaxCheckResult`) without running external linters; `get_symbol_graph` builds structured semantic maps (`ASTSymbolGraph`) of definitions, imports, and relationships.
+- **Syntax Checks & Symbol Graphs:** `check_syntax` verifies source code syntax on disk or in-memory snippets (`SyntaxCheckResult`) without running external linters; `get_symbol_graph` builds structured semantic maps (`ASTSymbolGraph`) of definitions, imports, and relationships across supported languages.
+- **Type Checking & Linting:** `type_check_file(path)` executes `ruff` and `mypy` against Python files. It automatically resolves binaries from the active runtime virtualenv, workspace `.venv/bin/`, or host PATH without manual path configuration.
 - **Context Bounding:** Outlines cap output at 8,000 characters using `llm_utils.truncate_lines_middle()`, preserving head and tail signatures while injecting actionable hints to drill down into specific directories.
 
 ---
@@ -122,6 +131,25 @@ Tools that mutate state (`run_bash_command`, `write_file`, `multi_edit`, MCP too
 5. Consumes the operator's `ApprovalDecision` (`approved`, `reason`, `modified_args`). When the operator edits arguments, the loop re-resolves the target and updates the persisted turn in place before execution.
 6. If rejected, returns `[TOOL SKIPPED]` directly to context.
 7. Clean teardown: dangling approvals are cleared in `try/finally` blocks to prevent deadlock on turn aborts.
+
+---
+
+## Subprocess Execution & Sandboxing (`sys_ops.py`)
+
+Citrine provides controlled host execution while applying layers of containment and validation:
+
+### 1. Terminal Commands (`run_bash_command`)
+
+- **Auto-Venv Activation:** If `.venv/bin/activate` or `venv/bin/activate` exists in the workspace, Citrine automatically prepends `source .venv/bin/activate &&` to the command.
+- **Safety Policy Filtering:** Catches accidental slips before execution. A regex blocklist rejects commands with `rm -rf`, `sudo`, `mkfs`, `chmod`, `chown`, or commands targeting `.git`, `.citrine`, or `.venv`.
+- **Environment Sanitization:** Passes `get_sanitized_env()` to strip API tokens, secret keys, and credentials from subprocess inheritance.
+- **Timeout:** Enforces a strict 30-second execution deadline.
+
+### 2. Isolated Python Snippets (`run_python_snippet`)
+
+- **Linux Kernel Network Isolation:** When `agent.block_python_network` is true, the snippet executes inside an unprivileged network namespace via `unshare -rn` (when supported on Linux), preventing any outbound network access.
+- **Print-Only Script Interceptor:** Detects scripts containing only static `print()` statements (models attempting to use Python as a text-rendering engine) and rejects them with a system notice directing the model to use `final_answer`.
+- **Timeout & Cleanup:** 10-second timeout. Temporary scripts are safely deleted in `finally` blocks.
 
 ---
 

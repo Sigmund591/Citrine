@@ -48,13 +48,14 @@ src/tui/
 
 ## Keyboard Shortcuts
 
-Bindings registered in `CitrineOS.BINDINGS`:
+Bindings registered in `CitrineOS.BINDINGS` and `App.COMMANDS`:
 
 | Shortcut | Action | Description | Notes |
 | --- | --- | --- | --- |
 | `ctrl+c` | `quit` | Exit application | Default |
 | `ctrl+l` | `clear_chat` | Clear active chat timeline | Default |
 | `ctrl+h` | `home` | Return to home view / hero banner | `show=True` |
+| `ctrl+p` | `command_palette` | Open Textual command palette with slash commands | `SlashCommandProvider` |
 | `escape` | `abort` | Abort active agent turn or stop TTS | `show=True` |
 | `ctrl+b` | `toggle_sidebar` | Toggle left session panel | Default |
 | `ctrl+y` | `copy_last` | Copy last agent response to clipboard | `priority=True, show=True` |
@@ -62,6 +63,33 @@ Bindings registered in `CitrineOS.BINDINGS`:
 | `pageup` | `scroll_up` | Scroll chat up one page | `show=True` |
 | `pagedown` | `scroll_down` | Scroll chat down one page | `show=True` |
 | `end` | `jump_to_bottom` | Jump chat to latest message | `show=True` |
+
+---
+
+## Input Handling & Interactive Widgets
+
+### 1. Persistent Input History (`HistoryInput`)
+
+The prompt area (`src/tui/widgets/history_input.py`) persists history across runs to `~/.citrine_prompt_history`:
+
+- **History Navigation:** `↑` and `↓` arrow keys walk previous prompts.
+- **Draft Retention:** If you type an uncommitted prompt, navigate up into history, and then navigate back down, your initial draft is restored.
+- **Multi-Line Support:** `Shift+Enter` inserts newlines; `Enter` submits the prompt.
+
+### 2. Live Slash Hints (`SlashHints`)
+
+Typing `/` opens an autocomplete dropdown (`src/tui/widgets/slash_hints.py`) matching registered slash commands:
+
+- `↑` and `↓` select matching commands.
+- `Tab` or `Enter` autocompletes the selected slash command into the prompt input.
+
+### 3. Interactive Next-Step Buttons (`AgentMessage`)
+
+When an agent turn completes with suggested next steps, `AgentMessage` renders clickable action buttons directly below the response markdown. Clicking any button populates and immediately executes that prompt.
+
+### 4. Pulsing Mic Recording Indicator (`STTController`)
+
+When push-to-talk recording starts, the mic button (`#stt-toggle`) changes to a red stop icon (`🛑`), and an interval timer pulses the `.stt-recording-pulse` CSS class to provide clear visual feedback while listening.
 
 ---
 
