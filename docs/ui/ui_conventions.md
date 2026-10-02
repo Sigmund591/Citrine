@@ -119,7 +119,7 @@ Safe patterns:
 
 Citrine includes 11 color palettes targeting WCAG AA contrast (>= 4.5:1 text-to-background):
 
-- **Alchemical:** `rubedo` (crimson/gold), `albedo` (high-contrast light mode), `nigredo` (deep OLED black), `emerald-tablet` (green/gold).
+- **Alchemical:** `rubedo` (crimson/gold), `albedo` (high-contrast light mode), `nigredo` (deep OLED black), `smaragdina` (green/gold).
 - **Developer Palettes:** `tokyo-night` (default), `catppuccin-mocha`, `nord`, `dracula`, `gruvbox-dark`, `rose-pine`, `one-dark-pro`.
 
 ### Styling Rules

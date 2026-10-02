@@ -76,7 +76,7 @@ THEMES: dict[str, dict[str, str]] = {
         "text_bright": "#f5f5fa",
         "focus": "#9d72ff",
     },
-    "emerald-tablet": {
+    "smaragdina": {
         "bg": "#06180e",
         "panel": "#0c2617",
         "elevated": "#143d26",
@@ -262,6 +262,9 @@ THEMES: dict[str, dict[str, str]] = {
         "focus": "#61afef",
     },
 }
+
+# Backward compatibility alias
+THEMES["emerald-tablet"] = THEMES["smaragdina"]
 
 DEFAULT_THEME = "tokyo-night"
 

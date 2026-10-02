@@ -123,7 +123,7 @@ workspace:
 
 # UI behavior settings.
 ui:
-  theme: "tokyo-night"                      # Active UI color scheme: tokyo-night, rubedo, albedo, nigredo, emerald-tablet, catppuccin-mocha, nord, dracula, gruvbox-dark, rose-pine, one-dark
+  theme: "tokyo-night"                      # Active UI color scheme: tokyo-night, rubedo, albedo, nigredo, smaragdina, catppuccin-mocha, nord, dracula, gruvbox-dark, rose-pine, one-dark
   max_recent_tools: 8                       # Max tool calls shown in the sidebar panel history.
 
 # Web server settings

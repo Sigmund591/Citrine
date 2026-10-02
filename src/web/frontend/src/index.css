@@ -106,6 +106,7 @@
   --c-text-bright: 245 245 250;
 }
 
+[data-theme="smaragdina"],
 [data-theme="emerald-tablet"] {
   --c-bg: 6 24 14;
   --c-surface: 12 38 23;
