@@ -15,10 +15,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from src.core.paths import get_sessions_dir
-from src.core.schemas import TurnEvent
+from src.core.schemas import ToolCall, TurnEvent
 
 logger = logging.getLogger("citrine.memory.session_store")
 
@@ -63,16 +63,16 @@ class SessionMetadata(BaseModel):
         return self.model_dump()
 
 
-def _normalize_tool_calls(tool_calls: Any) -> list[dict[str, Any]] | None:
+def _normalize_tool_calls(tool_calls: Any) -> list[ToolCall] | None:
     if not tool_calls or not isinstance(tool_calls, list):
         return None
-    normalized: list[dict[str, Any]] = []
+    normalized: list[ToolCall] = []
     for tc in tool_calls:
         if isinstance(tc, dict):
             item = dict(tc)
             if "type" not in item:
                 item["type"] = "function"
-            normalized.append(item)
+            normalized.append(item)  # type: ignore[arg-type]
     return normalized if normalized else None
 
 
@@ -86,12 +86,17 @@ class PersistedEvent(BaseModel):
     timestamp: str = ""
     turn: int = 1
     name: str | None = None
-    tool_calls: list[dict[str, Any]] | None = None
+    tool_calls: list[ToolCall] | None = None
     tool_call_id: str | None = None
     unlocked_tools: list[str] | None = None
     elapsed_ms: int | None = None
     thinking: str | None = None
     turn_context: dict[str, Any] | None = None
+
+    @field_validator("tool_calls", mode="before")
+    @classmethod
+    def _validate_tool_calls(cls, v: Any) -> list[ToolCall] | None:
+        return _normalize_tool_calls(v)
 
     def to_turn_event(self) -> TurnEvent:
         """Convert to TurnEvent dataclass used by SessionLog and runtime pipelines."""
@@ -101,7 +106,7 @@ class PersistedEvent(BaseModel):
             timestamp=self.timestamp,
             turn=self.turn,
             name=self.name,
-            tool_calls=self.tool_calls,  # type: ignore[arg-type]
+            tool_calls=self.tool_calls,
             tool_call_id=self.tool_call_id,
             unlocked_tools=self.unlocked_tools,
             elapsed_ms=self.elapsed_ms,

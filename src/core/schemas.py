@@ -3,6 +3,7 @@
 # Purpose: Shared data schemas for LLM payloads and session event types.
 # Primary: LLMRequest, LLMResponse, TurnEvent, ToolCall
 
+import json
 from dataclasses import asdict, dataclass, field
 from typing import Any, Literal, TypedDict
 
@@ -134,10 +135,16 @@ def normalize_approval_decision(
         reason = decision.get("reason")
         if not approved and not reason:
             reason = default_reject_msg
+        mod_args = decision.get("modified_args")
+        if isinstance(mod_args, str):
+            try:
+                mod_args = json.loads(mod_args)
+            except (json.JSONDecodeError, TypeError):
+                pass
         return ApprovalDecision(
             approved=approved,
             reason=reason,
-            modified_args=decision.get("modified_args"),
+            modified_args=mod_args if isinstance(mod_args, dict) else None,
         )
     if isinstance(decision, str):
         is_approved = decision.strip().lower() == "approve"

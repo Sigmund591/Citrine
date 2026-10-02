@@ -529,6 +529,73 @@ async def test_gated_tool_approved_with_modified_args():
     )
     assert len(session_log.events) == 2
     assert "user_dir" in session_log.events[1].content
+    assert session_log.events[0].tool_calls is not None
+    persisted_args = json.loads(
+        session_log.events[0].tool_calls[0]["function"]["arguments"]
+    )
+    assert persisted_args == {"command": "ls -l /home"}
+
+
+@pytest.mark.asyncio
+async def test_gated_tool_invoked_via_call_tool_approved_with_modified_args():
+    from src.agents.hitl import ApprovalDecision
+
+    agent, ui, tool_registry = _make_agent()
+    ui.wait_for_approval.return_value = ApprovalDecision(
+        approved=True,
+        modified_args={"command": "ls -l /home"},
+    )
+    tool_registry.dispatch.return_value = "total 4\nuser_dir"
+    tool_registry.drain_unlock_events.return_value = []
+
+    session_log = SessionLog()
+    budget = TurnBudget(soft_limit=10, hard_limit=15)
+    stagnation = StagnationDetector()
+
+    tool_calls: list[ToolCall] = [
+        {
+            "id": "call_meta_mod",
+            "type": "function",
+            "function": {
+                "name": "call_tool",
+                "arguments": json.dumps({
+                    "name": "run_bash_command",
+                    "arguments": {"command": "ls /root"},
+                }),
+            },
+        }
+    ]
+
+    await agent._dispatch_tool_calls(
+        session_log=session_log,
+        tool_calls=tool_calls,
+        clean_text="",
+        budget=budget,
+        stagnation=stagnation,
+        iteration=0,
+        timestamp=TS,
+        current_turn=1,
+        turn_id="turn-1",
+    )
+
+    # call_tool was dispatched with the re-wrapped MODIFIED arguments
+    tool_registry.dispatch.assert_called_once_with(
+        "call_tool",
+        {
+            "name": "run_bash_command",
+            "arguments": {"command": "ls -l /home"},
+        },
+    )
+    assert len(session_log.events) == 2
+    assert "user_dir" in session_log.events[1].content
+    assert session_log.events[0].tool_calls is not None
+    persisted_args = json.loads(
+        session_log.events[0].tool_calls[0]["function"]["arguments"]
+    )
+    assert persisted_args == {
+        "name": "run_bash_command",
+        "arguments": {"command": "ls -l /home"},
+    }
 
 
 

@@ -10,12 +10,14 @@ import pytest
 from src.intelligence import AST_DISABLED_NOTICE
 from src.intelligence import tree_sitter_parser as lang_parse
 from src.tools.builtin.code_ops import (
+    check_syntax,
     find_class_references,
     find_function_references,
     get_file_outline,
     get_imported_by,
     get_imports,
     get_project_outline,
+    get_symbol_graph,
     read_symbol,
 )
 from src.tools.tool_executor import ToolExecutor
@@ -173,6 +175,8 @@ async def test_all_tools_degrade_when_ast_manager_is_none(workspace_with_code):
     assert await read_symbol("calc.py", "Calculator") == AST_DISABLED_NOTICE
     assert await get_imports("calc.py") == AST_DISABLED_NOTICE
     assert await get_imported_by("calc") == AST_DISABLED_NOTICE
+    assert await check_syntax("calc.py") == AST_DISABLED_NOTICE
+    assert await get_symbol_graph("calc.py") == AST_DISABLED_NOTICE
 
 
 @pytest.mark.asyncio
@@ -180,3 +184,54 @@ async def test_file_not_found_handling(workspace_with_code):
     assert "not found" in (await get_file_outline("nonexistent.py")).lower()
     assert "not found" in (await read_symbol("nonexistent.py", "foo")).lower()
     assert "not found" in (await get_imports("nonexistent.py")).lower()
+    assert "not found" in (await check_syntax("nonexistent.py")).lower()
+    assert "not found" in (await get_symbol_graph("nonexistent.py")).lower()
+
+
+@pytest.mark.asyncio
+async def test_check_syntax_tool(workspace_with_code):
+    # 1. Valid python file on disk
+    res = await check_syntax(path="calc.py")
+    assert "[SYNTAX OK]" in res
+    assert "calc.py (python) passed syntax verification." in res
+
+    # 2. In-memory valid code snippet
+    valid_snippet = "def hello():\n    return 42\n"
+    res_snippet = await check_syntax(path="calc.py", code=valid_snippet)
+    assert "[SYNTAX OK]" in res_snippet
+
+    # 3. In-memory syntax error snippet
+    err_snippet = "def broken(:\n    pass\n"
+    res_err = await check_syntax(path="snippet.py", code=err_snippet)
+    assert "[SYNTAX ERROR]" in res_err
+    assert "has 1 error(s)" in res_err
+
+
+@pytest.mark.asyncio
+async def test_get_symbol_graph_tool(workspace_with_code):
+    res = await get_symbol_graph(path="calc.py")
+    assert "--- Symbol Graph: calc.py (python) ---" in res
+    assert "Symbols (3):" in res
+    assert "[class] Calculator" in res
+    assert "[method] multiply" in res
+    assert "[function] compute" in res
+    assert "Imports (2):" in res
+    assert "math" in res
+    assert "os" in res
+    assert "Relationships (" in res
+    assert "Calculator --[contains]--> multiply" in res
+
+
+@pytest.mark.asyncio
+async def test_polyglot_syntax_and_symbol_graph(workspace_with_code):
+    if not lang_parse.available():
+        pytest.skip("tree-sitter not installed")
+
+    res = await check_syntax(path="greeter.js")
+    assert "[SYNTAX OK]" in res
+    assert "javascript" in res.lower()
+
+    graph = await get_symbol_graph(path="greeter.js")
+    assert "--- Symbol Graph: greeter.js (javascript) ---" in graph
+    assert "Greeter" in graph
+

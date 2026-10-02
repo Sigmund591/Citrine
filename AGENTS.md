@@ -14,7 +14,7 @@
 
 Proactively leverage these skills (`load_skill <name>` or read `SKILL.md`):
 
-- `code-intelligence`: Navigation, structural analysis, surgical edits.
+- `code-intelligence`: Navigation, structural analysis, surgical edits, syntax validation (`check_syntax`), and symbol graphs (`get_symbol_graph`).
 - `version-control`: Git ops.
 - `terminal-ops`: Bash ops.
 - `humanizer`: **MANDATORY** for `/docs`. Enforces direct, punchy, senior-engineer tone. Strip AI-isms, academic fluff, and excessive passive voice.
@@ -26,6 +26,7 @@ Proactively leverage these skills (`load_skill <name>` or read `SKILL.md`):
 
 Read these before modifying subsystems:
 
+- **Roadmap:** `docs/ops/v0.6.1_roadmap.md` (Data contracts & type safety)
 - **Prompting:** `docs/core/prompt_architecture.md` (XML boundaries)
 - **ReAct Loop:** `docs/core/react_loop.md`
 - **UI:** `docs/ui/ui_conventions.md` & `docs/ui/web_architecture.md`
@@ -71,7 +72,7 @@ Read these before modifying subsystems:
 - **Sandboxing:** `ToolExecutor` handles bash-escapes and workspace-relative paths. Network tools restrict loops/SSRF and validate redirects. Env vars strip secrets. `AGENTS.md` is strictly read-only.
 - **Audio:** STT is isolated in a daemon (`stt_server.py`). TTS uses background threads.
 - **Web UI:** Web integrates via `WebUIBridge`. Websocket `/ws` strictly validates `Origin`.
-- **Gated Tools:** `_GATED_TOOLS` and `_FILE_EDIT_TOOLS` block execution via `wait_for_approval()`. Rejections return `[TOOL SKIPPED]`. Use `try/finally` to clean up dangling pending decisions.
+- **Gated Tools:** `GATED_TOOLS` and `FILE_EDIT_TOOLS` block execution via `request_and_wait_approval()`. Decisions return canonical `ApprovalDecision`. Rejections return `[TOOL SKIPPED]`. User argument modifications re-wrap `call_tool` payloads, re-resolve targets, and update the active turn in-memory and on-disk. Use `try/finally` to clean up dangling pending decisions.
 </architecture_guardrails>
 
 <single_sources_of_truth>
@@ -79,10 +80,10 @@ Read these before modifying subsystems:
 ## SINGLE SOURCES OF TRUTH (SSOT)
 
 - **Session State (`20668d2`, `c4b4a72`):** `SessionLog.chat_history` is the sole source of truth for turns and tool events. `request_messages` is always derived on demand.
-- **Disk Persistence (`3d04416`, `a46439c`):** `src.memory.session_store` is the sole authority for session disk persistence, metadata queries (`list_disk_sessions`), title caching (`_SESSION_TITLE_CACHE`), relative time calculations, and presentation snapshot caching across TUI and Web.
+- **Disk Persistence (`3d04416`, `467fbe7`):** `src.memory.session_store` is the sole authority for session disk persistence, metadata queries (`list_disk_sessions`), title caching (`_SESSION_TITLE_CACHE`), relative time calculations, and presentation snapshot caching across TUI and Web. `SessionMetadata`, `PersistedEvent` (`tool_calls: list[ToolCall] | None`), and `PersistedSessionHistory` define strict schemas; `migrate_persisted_events()` is the sole normalizer for legacy v1 flat lists and v2 envelopes.
 - **Memory & Git Sync (`7aba8ea`):** `MemoryScribe.sync_memory_file()` is the sole authority for `.citrine/memory/` layout, `MEMORY.md` index generation, and Git auto-commits.
 - **Turn Rollback & Scrubbing (`2073c31`):** `src.memory.rollback.rollback_turn_state()` is the sole engine for Git checkpoint restoration, turn pruning, and history reserialization; `MemoryScribe.clear_working_memory()` owns scratchpad scrubbing.
-- **Tool Schemas & Dispatch (`5ce3d6b`):** `registry.get_litellm_tools()` emits only baseline tools + `call_tool`. Skill playbooks define schemas via markdown; dynamic tools execute strictly via `call_tool`.
+- **Tool Schemas & Dispatch (`5ce3d6b`, `0c978bd`, `32c557a`):** `registry.get_litellm_tools()` emits only baseline tools + `call_tool`. `ToolCall` and `SanitizedToolCall` govern wire format payloads. `ToolExecutionResult` is the sole dataclass contract emitted by tool dispatch and consumed by `ToolResultFormatter` and `SessionLog`. Skill playbooks define schemas via markdown; dynamic tools execute strictly via `call_tool`.
 - **Argument Deserialization (`50007df`):** `tool_parser.sanitize_json_arguments()` is the sole deserializer for tool calls.
 - **Skill Manifest & Resolution (`daac088`):** `src.core.workspace_manifest` is the sole resolver for skill file paths (`resolve_skill_file()`) and `SKILL.md` frontmatter tool policy parsing (`parse_skill_allowed_tools()`) across TUI, CLI, and Web.
 - **Diffs & File Edits (`7aba8ea`):** `file_ops` (`apply_edits_to_content()`, `generate_unified_diff()`) unifies simulation across HITL previews and disk writes.
@@ -90,10 +91,12 @@ Read these before modifying subsystems:
 - **Model & Backend Resolution:** `src.core.config` (`get_active_model()`, `resolve_backend_for_model()`) is the sole resolver for active model selection and backend deduction across TUI widgets, Web sessions, probes, and turn bootstrap.
 - **Command Dispatch (`2a8d7f8`):** `src.core.commands.COMMAND_REGISTRY` and `resolve_command()` define canonical slash commands, aliases, scoping (`CommandScope`), and action dispatch across TUI and Web.
 - **Telemetry Probes (`440d010`):** `src.core.probes` is the sole provider of hardware, memory, murmur, and model telemetry across TUI controllers and Web endpoints.
-- **Audio Cache & Prewarm (`440d010`):** `src.audio.tts_engine` (`_TTS_CACHE`, `_tts_cache_key`, `prewarm_tts()`) owns synthesis caching and pipeline prewarming across runtimes.
-- **Audio State (`d0962ce`):** `STTController.is_recording` owns voice recording state; `boot.is_stt_available()` owns dependency detection; `stt_engine.py` is purely an IPC pipe bridge.
+- **Audio Cache & Prewarm (`440d010`, `bc224d8`):** `src.audio.tts_engine` (`_TTS_CACHE`, `_tts_cache_key`, `prewarm_tts()`) owns synthesis caching and pipeline prewarming across runtimes; `TTSStreamChunk` and `TTSChunkResult` govern streaming synthesis contracts.
+- **Audio State & IPC (`d0962ce`, `20a2b72`):** `STTController.is_recording` owns voice recording state; `boot.is_stt_available()` owns dependency detection; `src.audio.stt_engine` (`STTIPCMessage`, `parse_stt_ipc_message()`, `format_stt_ipc_message()`) is the sole contract authority for STT daemon IPC.
+- **Code Intelligence & AST Contracts (`5bccb4b`):** `src.intelligence` (`ASTSymbolGraph`, `SyntaxCheckResult`) is the sole provider of structured syntax verification and AST semantic symbol graphs; `code_ops` exposes `check_syntax` and `get_symbol_graph`.
+- **WebSocket Protocol Contracts (`bf2ab0d`):** `src.web.schemas` is the sole authority for inbound client commands (`WSCommandMessage` discriminated union, `parse_client_message()`), outbound server broadcasts (`WSEventMessage`), and REST request models across `/ws` and `/api`.
 - **Turn Quotas (`4072d96`):** `src/agents/turn_budget.TurnBudget` is the sole state machine for tool limits, iteration ceilings, and stuck detection.
-- **Approval Gating (`4072d96`):** `src.agents.hitl.ToolApprovalGate` and `is_gated_tool()` govern HITL gating.
+- **Approval Gating & HITL Contracts (`4072d96`, `efa6f7e`):** `src.agents.hitl.ToolApprovalGate`, `is_gated_tool()`, and `get_tool_risk_level()` govern HITL gating. `ApprovalRequest` and `ApprovalDecision` are the sole contracts across UI bridges. Argument modifications (`decision.modified_args`) re-wrap `call_tool` payloads, re-resolve `target`, and sync in-place into `SessionLog.chat_history`.
 - **Active Web Sessions (`6b72290`, `src/web/state.py`):** `src.web.state.ACTIVE_SESSIONS` owns live web connections; `src.web.security` owns origin validation and CSRF defenses.
 - **Lifespan Scoping & Capability Fanout (`b94460f`):** `src.web.server.lifespan` owns one-time workspace indexing (`state.WORKSPACE_INDEXED`); `src.web.api_router` fans out capability toggles across `ACTIVE_SESSIONS.values()`.
 </single_sources_of_truth>

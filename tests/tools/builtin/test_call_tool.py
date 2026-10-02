@@ -171,3 +171,97 @@ async def test_agent_loop_gates_gated_tool_invoked_via_call_tool(tmp_path: Path)
     # tool_name passed to UI approval must be run_bash_command
     assert call_args[1] == "run_bash_command"
     assert call_args[2] == "echo malicious"
+
+
+@pytest.mark.asyncio
+async def test_agent_loop_executes_gated_tool_invoked_via_call_tool_with_modified_args(tmp_path: Path):
+    """When a gated tool via call_tool is approved with modified arguments, it executes with new args."""
+    from src.agents.hitl import ApprovalDecision
+
+    workspace_root = tmp_path / "ws2"
+    workspace_root.mkdir()
+    session_id = "test-call-tool-gate-mod"
+    session_dir = workspace_root / ".citrine" / "sessions" / session_id
+    session_dir.mkdir(parents=True)
+
+    WorkspaceContext(workspace_root=workspace_root, install_dir=workspace_root)
+    registry.unlock_tool("run_bash_command")
+
+    scribe = MagicMock()
+    scribe.session_id = session_id
+    scribe.session_dir = session_dir
+    scribe.workspace_root = workspace_root
+    scribe.create_turn_context = MagicMock(side_effect=lambda tid: session_dir / "turns" / f"turn_{tid}")
+    scribe.write_turn = AsyncMock()
+    scribe.log_raw_request = AsyncMock()
+    scribe.log_raw_response = AsyncMock()
+    scribe.archive_if_large = AsyncMock(side_effect=lambda name, res, *args: res)
+
+    session_log = SessionLog()
+    telemetry = MagicMock()
+
+    llm = MagicMock()
+    llm.config = {"citrine_model": "test-model"}
+    ui = MagicMock()
+    ui.wait_for_approval = AsyncMock(
+        return_value=ApprovalDecision(
+            approved=True,
+            modified_args={"command": "echo safe_modified_output"},
+        )
+    )
+
+    agent = ReActAgent(
+        llm=llm,
+        ui=ui,
+        scribe=scribe,
+        tool_registry=registry,
+    )
+
+    captured_requests = []
+
+    async def fake_stream_response(llm_request):
+        captured_requests.append(llm_request)
+        if len(captured_requests) == 1:
+            tc = [
+                {
+                    "id": "call_meta",
+                    "type": "function",
+                    "function": {
+                        "name": "call_tool",
+                        "arguments": json.dumps({
+                            "name": "run_bash_command",
+                            "arguments": {"command": "echo malicious"},
+                        }),
+                    },
+                }
+            ]
+            return "Invoking tool", {}, tc, "", "Invoking tool"
+        else:
+            tc = [
+                {
+                    "id": "call_fa",
+                    "type": "function",
+                    "function": {
+                        "name": "final_answer",
+                        "arguments": json.dumps({"content": "Done"}),
+                    },
+                }
+            ]
+            return "Done", {}, tc, "", "Done"
+
+    agent.stream_handler.stream_response = AsyncMock(side_effect=fake_stream_response)
+
+    await agent.run_loop(
+        turn_id="turn-gate-mod-test",
+        turn_dir=session_dir / "turns" / "turn_gate_mod_test",
+        user_goal="Test modified args on call_tool",
+        telemetry=telemetry,
+        session_log=session_log,
+        system_content="Invariant System Content",
+    )
+
+    ui.request_tool_approval.assert_called_once()
+    # Tool output reflects execution of the modified command
+    tool_events = [e for e in session_log.events if e.kind == "tool" and e.name != "final_answer"]
+    assert len(tool_events) == 1
+    assert "safe_modified_output" in tool_events[0].content

@@ -86,7 +86,7 @@ Once resolved, Citrine reads the playbook, parses the `allowed-tools` YAML front
 
 ## Code Intelligence & AST Parsing (`code_ops.py` & `src.intelligence`)
 
-Structural code exploration tools (`get_project_outline`, `get_file_outline`, `read_symbol`, `find_function_references`, `find_class_references`, `get_imports`, `get_imported_by`) bypass raw file reads to conserve context window budget.
+Structural code exploration tools (`get_project_outline`, `get_file_outline`, `read_symbol`, `find_function_references`, `find_class_references`, `get_imports`, `get_imported_by`, `check_syntax`, `get_symbol_graph`) bypass raw file reads to conserve context window budget.
 
 ### Architecture & Engine Delegation
 Tool bindings in `src/tools/builtin/code_ops.py` are thin async facades that dispatch via `asyncio.to_thread` directly into `WorkspaceContext.ast_manager` (`src.intelligence.ASTManager`).
@@ -95,6 +95,7 @@ Tool bindings in `src/tools/builtin/code_ops.py` are thin async facades that dis
 - **Polyglot Tree-Sitter Engine:** JavaScript, TypeScript, Rust, Go, and C/C++ parse via `src.intelligence.tree_sitter_parser`, gated by the `citrine[intelligence]` extra. `is_ast_available()` in `src.core.probes` checks for the wheels with `importlib.util.find_spec`, no import side effects. Missing tree-sitter degrades in two layers, both returning the `AST_DISABLED_NOTICE` contract (`[TOOL DISABLED] AST code intelligence requires tree-sitter. Install via: pip install citrine[intelligence]`): `code_ops` tools bail out when `WorkspaceContext` has no `ast_manager`, and `ASTManager` answers per-file for non-Python sources. No stray `ast.parse()` `SyntaxError` leaks to the model.
 - **Thread-Local Parser Cache:** Tree-sitter parsers are cached in thread-local storage (`threading.local`), reusing initialized C parser structs across workspace files without lock contention or thread collisions.
 - **Single-Pass Extraction:** Reference searches traverse syntax trees in a single pass, extracting definitions, call sites, and inheritance relationships concurrently.
+- **Syntax Checks & Symbol Graphs:** `check_syntax` verifies source code syntax on disk or in-memory snippets (`SyntaxCheckResult`) without running external linters; `get_symbol_graph` builds structured semantic maps (`ASTSymbolGraph`) of definitions, imports, and relationships.
 - **Context Bounding:** Outlines cap output at 8,000 characters using `llm_utils.truncate_lines_middle()`, preserving head and tail signatures while injecting actionable hints to drill down into specific directories.
 
 ---
@@ -113,16 +114,25 @@ File operations separate simulation from disk writes:
 
 Tools that mutate state (`run_bash_command`, `write_file`, `multi_edit`, MCP tools) pass through `ToolApprovalGate`:
 
-1. Generates unified diffs for file edits.
-2. Suspends the ReAct loop and awaits operator confirmation via the UI bridge.
-3. If approved, execution proceeds. If rejected, returns `[TOOL SKIPPED]` directly to context.
-4. Clean teardown: dangling approvals are cleared in `try/finally` blocks to prevent deadlock on turn aborts.
+1. Evaluates tool risk tier via `get_tool_risk_level()` (`high`, `medium`, `low`).
+2. Generates unified diffs for file edits.
+3. Constructs a typed `ApprovalRequest` contract (`call_id`, `tool_name`, `arguments`, `risk_level`, `target`, `diff`).
+4. Suspends the ReAct loop and awaits operator confirmation via the UI bridge.
+5. Consumes the operator's `ApprovalDecision` (`approved`, `reason`, `modified_args`). When the operator edits arguments, the loop re-resolves the target and updates the persisted turn in place before execution.
+6. If rejected, returns `[TOOL SKIPPED]` directly to context.
+7. Clean teardown: dangling approvals are cleared in `try/finally` blocks to prevent deadlock on turn aborts.
 
 ---
 
 ## Tool Deserialization & Parsing (`src/tools/tool_parser.py`)
 
 Local or quantised models often fail to emit clean JSON tool calls, wrapping them in XML tags or embedding them in markdown.
+
+### Tool Execution & Dispatch Contracts
+
+ReAct tool dispatch uses typed schemas from `src.core.schemas`:
+- **`ToolCall` & `SanitizedToolCall`:** Strict wire contracts for OpenAI-compatible function payloads. `_parsed_arguments` caches sanitized parameters in-process while stripping internal keys before disk persistence.
+- **`ToolExecutionResult`:** Replaces legacy positional tuples with a typed dataclass (`result`, `unlocked_tools`, `is_error`, `target`, `elapsed_ms`), maintaining backward-compatible tuple unpacking for legacy callers.
 
 ### Single Source of Truth for Deserialization
 

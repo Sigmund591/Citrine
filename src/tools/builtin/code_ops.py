@@ -201,3 +201,103 @@ async def type_check_file(
         output.append("[ERROR] mypy is not installed or not in PATH.")
 
     return "\n\n".join(output)
+
+
+@toolbox.tool(
+    name="check_syntax",
+    description=(
+        "Verify source code syntax for Python or tree-sitter supported languages "
+        "(JavaScript, TypeScript, Rust, Go, C/C++). Supports checking on-disk files "
+        "or in-memory code snippets."
+    ),
+)
+async def check_syntax(
+    path: Annotated[
+        str,
+        Field(description="Workspace-relative file path to verify syntax for."),
+    ],
+    code: Annotated[
+        str,
+        Field(
+            description="Optional source code snippet to verify instead of reading from disk.",
+            default="",
+        ),
+    ] = "",
+) -> str:
+    try:
+        _ = get_executor().resolve_file(path)
+    except FileNotFoundError as e:
+        if not code:
+            return str(e)
+    ast_mgr = _get_ast_manager()
+    if ast_mgr is None:
+        return AST_DISABLED_NOTICE
+    result = await asyncio.to_thread(ast_mgr.check_syntax, path, code if code else None)
+    if result.valid:
+        return f"[SYNTAX OK] {result.file_path} ({result.language}) passed syntax verification."
+
+    lines = [
+        f"[SYNTAX ERROR] {result.file_path} ({result.language}) has {result.error_count} error(s):"
+    ]
+    for err in result.errors:
+        lines.append(f"  Line {err.line}, Col {err.column}: {err.message}")
+        if err.snippet:
+            lines.append(f"    {err.snippet}")
+    if result.warning:
+        lines.append(f"  [WARNING] {result.warning}")
+    return "\n".join(lines)
+
+
+@toolbox.tool(
+    name="get_symbol_graph",
+    description=(
+        "Extract a semantic AST symbol graph showing definitions (classes, functions, methods), "
+        "imports, and relationships (containment, inheritance, calls) for a source file "
+        "(Python, JavaScript, TypeScript, Rust, Go, C/C++)."
+    ),
+)
+async def get_symbol_graph(
+    path: Annotated[
+        str,
+        Field(description="Workspace-relative file path to construct the symbol graph for."),
+    ],
+) -> str:
+    try:
+        _ = get_executor().resolve_file(path)
+    except FileNotFoundError as e:
+        return str(e)
+    ast_mgr = _get_ast_manager()
+    if ast_mgr is None:
+        return AST_DISABLED_NOTICE
+    graph = await asyncio.to_thread(ast_mgr.get_symbol_graph, path)
+    if graph.metadata and "error" in graph.metadata:
+        return f"[ERROR] {graph.metadata['error']}"
+
+    parts = [f"--- Symbol Graph: {graph.file_path} ({graph.language}) ---"]
+
+    if graph.symbols:
+        parts.append(f"\nSymbols ({len(graph.symbols)}):")
+        for sym in graph.symbols:
+            loc = f"lines {sym.line}-{sym.end_line}"
+            container_str = f" in {sym.container}" if sym.container else ""
+            params_str = sym.params if sym.params else ""
+            parts.append(
+                f"  - [{sym.kind}] {sym.name}{params_str}{container_str} ({loc})"
+            )
+
+    if graph.imports:
+        parts.append(f"\nImports ({len(graph.imports)}):")
+        parts.extend(f"  - {imp}" for imp in graph.imports)
+
+    if graph.edges:
+        parts.append(f"\nRelationships ({len(graph.edges)}):")
+        for edge in graph.edges:
+            line_str = f" (line {edge.line})" if edge.line else ""
+            parts.append(
+                f"  - {edge.source} --[{edge.relation}]--> {edge.target}{line_str}"
+            )
+
+    if not graph.symbols and not graph.imports and not graph.edges:
+        parts.append("\nNo symbols, imports, or relationships detected.")
+
+    return "\n".join(parts)

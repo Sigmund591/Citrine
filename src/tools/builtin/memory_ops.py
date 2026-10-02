@@ -12,6 +12,7 @@ from pydantic import Field
 
 from src.core import config as citrine_config
 from src.core.paths import get_memory_dir, get_sessions_dir
+from src.memory.session_store import migrate_persisted_events
 from src.tools.tool_executor import get_executor, toolbox
 from src.utils import llm_utils
 
@@ -74,12 +75,11 @@ def _get_session_summary(session_dir: Path) -> tuple[int, str]:
         if chat_json.exists():
             try:
                 data = json.loads(chat_json.read_text(encoding="utf-8"))
-                events = data.get("events", [])
+                events = migrate_persisted_events(data)
                 for ev in events:
-                    if ev.get("role") == "user" or ev.get("kind") == "user":
-                        first_title = ev.get("content", "").strip()
-                        if first_title:
-                            break
+                    if ev.kind == "user" and ev.content:
+                        first_title = ev.content.strip()
+                        break
             except Exception:
                 pass
 
@@ -246,13 +246,13 @@ async def read_past_session(
                             if json_history.exists():
                                 try:
                                     data = json.loads(json_history.read_text(encoding="utf-8"))
-                                    events = data.get("events", [])
+                                    events = migrate_persisted_events(data)
                                     turn_lines = [f"\n--- [Turn {idx}] ---"]
-                                    for ev in events:
-                                        role = ev.get("role", ev.get("kind", ""))
-                                        content = ev.get("content", "")
-                                        if role and content:
-                                            turn_lines.append(f"[{role.capitalize()}]: {content}")
+                                    turn_lines.extend(
+                                        f"[{ev.kind.capitalize()}]: {ev.content}"
+                                        for ev in events
+                                        if ev.kind and ev.content
+                                    )
                                     output_parts.append("\n".join(turn_lines) + "\n")
                                 except Exception:
                                     pass

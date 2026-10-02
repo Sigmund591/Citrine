@@ -313,5 +313,30 @@ def test_sanitize_fts5_query_grammar_resilience(adversarial_input):
         assert safe == ""
 
 
+@pytest.mark.asyncio
+async def test_list_past_sessions_legacy_v1_chat_history(tmp_path):
+    """Verify list_past_sessions extracts title from legacy v1 flat-list chat_history.json when turn.md is absent."""
+    import json
+
+    executor = _make_executor(tmp_path)
+    sessions_dir = tmp_path / ".citrine" / "sessions"
+    s1 = sessions_dir / "20260810_010000"
+    turn_dir = s1 / "turns" / "turn_1"
+    turn_dir.mkdir(parents=True, exist_ok=True)
+
+    # Legacy v1 flat-list format
+    v1_history = [
+        {"role": "user", "content": "Analyze legacy v1 logs", "turn": 1},
+        {"role": "assistant", "content": "Analyzing...", "turn": 1},
+    ]
+    (turn_dir / "chat_history.json").write_text(json.dumps(v1_history), encoding="utf-8")
+
+    with patch("src.tools.builtin.memory_ops.get_executor", return_value=executor):
+        res = await list_past_sessions(limit=5)
+
+    assert "20260810_010000 (1 turn): \"Analyze legacy v1 logs\"" in res
+
+
+
 
 

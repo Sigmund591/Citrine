@@ -1,7 +1,7 @@
 ---
 name: code-intelligence
 description: Use when investigating codebase structure, mapping out files, reading code symbols, or modifying source code.
-allowed-tools: get_project_outline find_function_references find_class_references get_file_outline get_imports get_imported_by read_symbol type_check_file read_file write_file multi_edit run_bash_command
+allowed-tools: get_project_outline find_function_references find_class_references get_file_outline get_imports get_imported_by read_symbol type_check_file read_file write_file multi_edit run_bash_command check_syntax get_symbol_graph
 compatibility: ">=gpt-4o, >=claude-3-5-sonnet"
 version: 1.0.0
 author: Citrine Core
@@ -25,7 +25,7 @@ This skill provides the execution protocols for exploring, understanding, and mo
 
 - **Python:** Parsed via stdlib `ast`.
 - **JavaScript, TypeScript, TSX, Rust, Go, C, C++:** Parsed via `tree-sitter` (when language packs are present; degrades gracefully if unavailable).
-- **Multi-language tools:** `get_project_outline`, `get_file_outline`, `read_symbol`, `get_imports`, `get_imported_by`, `find_function_references`, `find_class_references`.
+- **Multi-language tools:** `get_project_outline`, `get_file_outline`, `read_symbol`, `get_imports`, `get_imported_by`, `find_function_references`, `find_class_references`, `check_syntax`, `get_symbol_graph`.
 - **Python-only tools:** `type_check_file` (runs `ruff` and `mypy`).
 
 ## When to Use
@@ -138,7 +138,20 @@ To use the tools below, you MUST call the `call_tool` base tool, passing the nam
 - Usage: `call_tool(name="type_check_file", arguments={"path": "src/tools/registry.py"})`
 
 **`run_bash_command`**
-
+ 
 - Description: Execute a bash command in the workspace (e.g. running tests or linters).
 - Arguments: `{"command": "string"}`
 - Usage: `call_tool(name="run_bash_command", arguments={"command": "pytest tests/"})`
+
+**`check_syntax`**
+
+- Description: Verify source code syntax for Python or tree-sitter supported languages on disk or for an in-memory snippet.
+- Arguments: `{"path": "string", "code": "string (optional)"}`
+- Usage: `call_tool(name="check_syntax", arguments={"path": "src/tools/registry.py"})`
+
+**`get_symbol_graph`**
+
+- Description: Extract a semantic AST symbol graph showing definitions, imports, and relationships for a source file.
+- Arguments: `{"path": "string"}`
+- Usage: `call_tool(name="get_symbol_graph", arguments={"path": "src/tools/registry.py"})`
+
