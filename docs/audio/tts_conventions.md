@@ -84,9 +84,68 @@ Raw LLM output contains markdown formatting, emojis, mathematical notations, and
 
 ---
 
-## Voice Profiles & Blending
+## TTS Providers & API Services
 
-Citrine supports both discrete Kokoro voice targets and weighted voice blending via `tts.voice` in `.citrine/config.yaml`:
+Citrine supports both local neural synthesis and cloud/custom TTS API services through LiteLLM. Configure your choice under `tts:` in `.citrine/config.yaml`:
+
+| Provider | `tts.provider` | Default Voice | Requirements |
+| --- | --- | --- | --- |
+| **Kokoro (Local)** | `"kokoro"` | `"af_heart"` | `citrine[voice]` (`torch`, `kokoro`, `sounddevice`) |
+| **OpenRouter** | `"openrouter"` | `"alloy"` | `OPENROUTER_API_KEY` in `.env` |
+| **OpenAI** | `"openai"` | `"alloy"` | `OPENAI_API_KEY` in `.env` |
+| **ElevenLabs** | `"elevenlabs"` | Voice ID | `ELEVENLABS_API_KEY` in `.env` |
+| **OpenAI-Compatible** | `"openai"` | Custom | `tts.api_base` pointing to local server (Speaches, LocalAI) |
+
+### API Configuration Examples
+
+#### OpenRouter Audio / Speech
+
+```yaml
+tts:
+  enabled: true
+  provider: "openrouter"
+  model: "openai/tts-1"   # or "openai/tts-1-hd"
+  voice: "nova"           # alloy, echo, fable, onyx, nova, shimmer
+```
+
+#### OpenAI Audio / Speech
+
+```yaml
+tts:
+  enabled: true
+  provider: "openai"
+  model: "tts-1"       # or "tts-1-hd"
+  voice: "nova"        # alloy, echo, fable, onyx, nova, shimmer
+```
+
+#### ElevenLabs
+
+```yaml
+tts:
+  enabled: true
+  provider: "elevenlabs"
+  model: "eleven_multilingual_v2"
+  voice: "21m00Tcm4TlvDq8ikWAM"
+```
+
+#### Local OpenAI-Compatible Server (Speaches, openedai-speech)
+
+```yaml
+tts:
+  enabled: true
+  provider: "openai"
+  model: "tts-1"
+  api_base: "http://127.0.0.1:8000/v1"
+  voice: "alloy"
+```
+
+Regardless of provider, all synthesis requests pass through the exact same 19-stage normalization pipeline ([tts_parser.py](file:///mnt/970_Evo/Projects/Citrine/src/audio/tts_parser.py)) and code-fence filter ([tts_filter.py](file:///mnt/970_Evo/Projects/Citrine/src/audio/tts_filter.py)) to prevent wasting API credits or speaking raw markdown blocks.
+
+---
+
+## Voice Profiles & Blending (Kokoro)
+
+When using the `"kokoro"` provider, Citrine supports discrete voice targets and weighted voice blending via `tts.voice` in `.citrine/config.yaml`:
 
 - **Single Voice:** `"af_heart"`, `"af_bella"`, `"af_sarah"`, `"am_adam"`, `"am_michael"`.
 - **Weighted Blending:** Combine multiple voice embeddings with scalar weights:
@@ -96,7 +155,7 @@ Citrine supports both discrete Kokoro voice targets and weighted voice blending 
     voice: "af_heart(1)+af_nicole(5)"
   ```
 
-  During initialization, Kokoro loads the specified voice vectors, applies the linear weighting, and normalizes the resulting embedding for synthesis.
+  During initialization, Kokoro loads the specified voice vectors, applies linear weighting, and normalizes the resulting embedding for synthesis.
 
 ---
 

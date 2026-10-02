@@ -271,6 +271,7 @@ def test_audio_package_exports():
     import src.audio as audio_mod
 
     assert hasattr(audio_mod, "KokoroTTS")
+    assert hasattr(audio_mod, "TTSEngine")
     assert hasattr(audio_mod, "TTSChunkResult")
     assert hasattr(audio_mod, "tts")
     assert hasattr(audio_mod, "prewarm_tts")
@@ -280,5 +281,174 @@ def test_audio_package_exports():
     assert hasattr(audio_mod, "_tts_cache_put")
     assert hasattr(audio_mod, "LocalSTT")
     assert hasattr(audio_mod, "STTIPCMessage")
+
+
+def test_tts_provider_initialization_defaults(clean_tts):
+    """Verify provider and API fields default to kokoro and tts-1."""
+    assert clean_tts.provider == "kokoro"
+    assert clean_tts.model == "tts-1"
+    assert clean_tts.api_key is None
+    assert clean_tts.api_base is None
+
+
+def test_tts_provider_config_loading():
+    """Verify provider-specific settings are loaded from config (keys come from .env)."""
+    config_dict = {
+        "tts.enabled": True,
+        "tts.provider": "openai",
+        "tts.model": "tts-1-hd",
+        "tts.api_base": "https://api.openai.com/v1",
+        "tts.voice": "nova",
+        "tts.speed": 1.1,
+    }
+    with patch("src.core.config.get", side_effect=lambda k, d=None: config_dict.get(k, d)):
+        engine = KokoroTTS()
+        assert engine.provider == "openai"
+        assert engine.model == "tts-1-hd"
+        assert engine.api_base == "https://api.openai.com/v1"
+        assert engine.voice == "nova"
+        assert engine.speed == 1.1
+
+
+def test_resolve_api_key_from_env(clean_tts, monkeypatch):
+    """Verify API keys are resolved from environment variables (.env convention)."""
+    clean_tts.provider = "openrouter"
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-from-env")
+    assert clean_tts._resolve_api_key() == "sk-or-from-env"
+
+    clean_tts.provider = "openai"
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-openai-from-env")
+    assert clean_tts._resolve_api_key() == "sk-openai-from-env"
+
+    clean_tts.provider = "elevenlabs"
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "eleven-from-env")
+    assert clean_tts._resolve_api_key() == "eleven-from-env"
+
+
+def test_resolve_voice_and_model(clean_tts):
+    """Verify default voice and model mapping logic for cloud providers."""
+    # Default af_heart voice maps to alloy for OpenAI and OpenRouter
+    clean_tts.provider = "openai"
+    clean_tts.voice = "af_heart"
+    assert clean_tts._resolve_voice() == "alloy"
+
+    clean_tts.provider = "openrouter"
+    assert clean_tts._resolve_voice() == "alloy"
+
+    clean_tts.voice = "nova"
+    assert clean_tts._resolve_voice() == "nova"
+
+    # Model resolution
+    clean_tts.provider = "openai"
+    clean_tts.model = "tts-1"
+    assert clean_tts._resolve_model() == "tts-1"
+
+    clean_tts.provider = "openrouter"
+    clean_tts.model = "tts-1"
+    assert clean_tts._resolve_model() == "openai/tts-1"
+
+    clean_tts.model = "openai/tts-1-hd"
+    assert clean_tts._resolve_model() == "openai/tts-1-hd"
+
+    clean_tts.provider = "elevenlabs"
+    clean_tts.model = "eleven_multilingual_v2"
+    assert clean_tts._resolve_model() == "elevenlabs/eleven_multilingual_v2"
+
+
+def test_synthesize_api_openrouter(clean_tts, monkeypatch):
+    """Verify OpenRouter uses default base URL and OPENROUTER_API_KEY."""
+    clean_tts.provider = "openrouter"
+    clean_tts.model = "openai/tts-1"
+    clean_tts.voice = "alloy"
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-v1-testkey")
+
+    dummy_wav = b"RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00"
+    mock_resp = MagicMock()
+    mock_resp.content = dummy_wav
+
+    with patch("litellm.speech", return_value=mock_resp) as mock_speech:
+        result = clean_tts._synthesize_api("Hello from OpenRouter TTS!")
+        assert result == dummy_wav
+        mock_speech.assert_called_once_with(
+            model="openai/tts-1",
+            input="Hello from OpenRouter TTS!",
+            voice="alloy",
+            response_format="wav",
+            api_key="sk-or-v1-testkey",
+            api_base="https://openrouter.ai/api/v1",
+            speed=1.2,
+        )
+
+
+def test_synthesize_api_litellm_mock(clean_tts):
+    """Verify _synthesize_api invokes litellm.speech with correct parameters."""
+    clean_tts.provider = "openai"
+    clean_tts.model = "tts-1"
+    clean_tts.voice = "nova"
+    clean_tts.api_key = "sk-test-key"
+
+    dummy_wav = b"RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00"
+    mock_resp = MagicMock()
+    mock_resp.content = dummy_wav
+
+    with patch("litellm.speech", return_value=mock_resp) as mock_speech:
+        result = clean_tts._synthesize_api("Hello from Citrine!")
+        assert result == dummy_wav
+        mock_speech.assert_called_once_with(
+            model="tts-1",
+            input="Hello from Citrine!",
+            voice="nova",
+            response_format="wav",
+            api_key="sk-test-key",
+            speed=1.2,
+        )
+
+
+def test_synthesize_wav_api_provider(clean_tts):
+    """Verify synthesize_wav delegates to _synthesize_api when provider is not kokoro."""
+    clean_tts.provider = "openai"
+    dummy_wav = b"RIFF_API_WAV"
+
+    with patch.object(clean_tts, "_synthesize_api", return_value=dummy_wav) as mock_api:
+        wav = clean_tts.synthesize_wav("Testing speech output.")
+        assert wav == dummy_wav
+        mock_api.assert_called_once_with("Testing speech output.")
+
+
+def test_iter_synthesize_wav_api_provider(clean_tts):
+    """Verify iter_synthesize_wav splits sentences and yields TTSChunkResult per sentence."""
+    clean_tts.provider = "elevenlabs"
+    dummy_wav = b"RIFF_API_STREAM"
+
+    with patch.object(clean_tts, "_synthesize_api", return_value=dummy_wav) as mock_api:
+        chunks = list(clean_tts.iter_synthesize_wav("First sentence. Second sentence."))
+        assert len(chunks) == 2
+        assert chunks[0].sentence == "First sentence."
+        assert chunks[0].wav_bytes == dummy_wav
+        assert chunks[1].sentence == "Second sentence."
+        assert chunks[1].wav_bytes == dummy_wav
+        assert mock_api.call_count == 2
+
+
+def test_playback_worker_tuple_samplerate(clean_tts):
+    """Verify _playback_worker handles (audio_data, sr) tuple gracefully."""
+    mock_sd.reset_mock()
+    clean_tts._stop_event.clear()
+    clean_tts._interrupt_event.clear()
+
+    dummy_data = MagicMock()
+    clean_tts.audio_queue.put((dummy_data, 44100))
+
+    # Stop after one iteration
+    def stop_after_play(*args, **kwargs):
+        clean_tts._stop_event.set()
+
+    mock_sd.play.side_effect = stop_after_play
+    mock_sd.get_stream.return_value = None
+
+    clean_tts._playback_worker()
+
+    mock_sd.play.assert_called_once_with(dummy_data, samplerate=44100)
+
 
 
