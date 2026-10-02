@@ -48,7 +48,7 @@ async def test_bootstrap_controller_teardown_when_attributes_none():
 
 
 def test_bootstrap_controller_no_orphan_attributes():
-    from main import CitrineOS
+    from src.tui.app import CitrineOS
     app = CitrineOS.__new__(CitrineOS)
     app.__init__()
     controller = BootstrapController(app)

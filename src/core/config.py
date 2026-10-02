@@ -91,19 +91,17 @@ def get_active_model(override_cfg: dict | None = None) -> str:
     Checks:
       1. override_cfg dict if provided (e.g. llm.config)
       2. config.get("llm.citrine_model")
-      3. config.get("citrine_model")
-      4. DEFAULT_MODEL
+      3. DEFAULT_MODEL
     """
     if override_cfg:
         val = (
-            override_cfg.get("citrine_model")
-            or override_cfg.get("llm.citrine_model")
+            override_cfg.get("llm.citrine_model")
+            or override_cfg.get("citrine_model")
         )
         if val:
             return str(val)
     return str(
         get("llm.citrine_model")
-        or get("citrine_model")
         or DEFAULT_MODEL
     )
 
@@ -113,7 +111,6 @@ def resolve_backend_for_model(model_name: str, override_cfg: dict | None = None)
     if not model_name:
         return str(
             get("llm.active_backend")
-            or get("llm.backend")
             or "ollama"
         )
 
@@ -121,12 +118,10 @@ def resolve_backend_for_model(model_name: str, override_cfg: dict | None = None)
     backends_cfg = None
     if "llm" in cfg and isinstance(cfg["llm"], dict):
         backends_cfg = cfg["llm"].get("backends")
-    if not backends_cfg:
-        backends_cfg = cfg.get("backends")
     if not backends_cfg and isinstance(raw().get("llm"), dict):
         backends_cfg = raw()["llm"].get("backends")
     if not backends_cfg:
-        backends_cfg = raw().get("backends", {})
+        backends_cfg = {}
 
     if isinstance(backends_cfg, dict):
         for b_name, b_info in backends_cfg.items():

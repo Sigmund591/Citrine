@@ -61,20 +61,13 @@ import pytest
 
 
 @pytest.mark.asyncio
-async def test_registry_dispatch_dict_and_string_arguments():
-    """Verify registry.dispatch accepts both pre-parsed dict and backwards-compatible JSON string."""
+async def test_registry_dispatch_dict_arguments():
+    """Verify registry.dispatch accepts pre-parsed dict arguments."""
     discover_builtin_tools()
+    registry.unlock_tool("get_env")
 
     # Tool call with dict args
-    res_dict = await registry.dispatch("get_env", {"key": "NONEXISTENT_VAR_12345"})
+    res_dict = await registry.dispatch("get_env", {})
     assert isinstance(res_dict, str)
-
-    # Tool call with JSON string args
-    res_str = await registry.dispatch("get_env", json.dumps({"key": "NONEXISTENT_VAR_12345"}))
-    assert isinstance(res_str, str)
-    assert res_dict == res_str
-
-    # Malformed JSON string returns tool error
-    res_err = await registry.dispatch("get_env", "{invalid-json")
-    assert "[TOOL ERROR]" in res_err
+    assert len(res_dict) > 0
 

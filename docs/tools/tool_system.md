@@ -162,7 +162,7 @@ Local or quantised models often fail to emit clean JSON tool calls, wrapping the
 ReAct tool dispatch uses typed schemas from `src.core.schemas`:
 
 - **`ToolCall` & `SanitizedToolCall`:** Strict wire contracts for OpenAI-compatible function payloads. `_parsed_arguments` caches sanitized parameters in-process while stripping internal keys before disk persistence.
-- **`ToolExecutionResult`:** Replaces legacy positional tuples with a typed dataclass (`result`, `unlocked_tools`, `is_error`, `target`, `elapsed_ms`), maintaining backward-compatible tuple unpacking for legacy callers.
+- **`ToolExecutionResult`:** Typed dataclass (`result`, `unlocked_tools`, `is_error`, `target`, `elapsed_ms`) governing structured tool execution output.
 
 ### Single Source of Truth for Deserialization
 

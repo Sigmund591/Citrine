@@ -28,14 +28,6 @@ class TTSChunkResult:
     sentence: str
     wav_bytes: bytes
 
-    def __iter__(self) -> Iterator[Any]:
-        """Allow tuple unpacking: `sentence, wav_bytes = chunk`."""
-        return iter((self.sentence, self.wav_bytes))
-
-    def __getitem__(self, index: int) -> Any:
-        """Allow indexing for tuple backward compatibility."""
-        return (self.sentence, self.wav_bytes)[index]
-
 
 class KokoroTTS:
     """Kokoro and Cloud API TTS engine with background generation and playback threads.

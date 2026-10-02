@@ -263,9 +263,6 @@ THEMES: dict[str, dict[str, str]] = {
     },
 }
 
-# Backward compatibility alias
-THEMES["emerald-tablet"] = THEMES["smaragdina"]
-
 DEFAULT_THEME = "tokyo-night"
 
 

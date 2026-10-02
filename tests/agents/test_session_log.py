@@ -442,8 +442,8 @@ async def test_append_tool_result_without_formatter_stores_raw_result():
     assert log.events[0].content == "raw output"
 
 
-def test_tool_execution_result_dataclass_and_unpacking():
-    """ToolExecutionResult supports attribute access and backward-compatible tuple unpacking."""
+def test_tool_execution_result_dataclass():
+    """ToolExecutionResult supports attribute access."""
     from src.core.schemas import ToolExecutionResult as CoreResult
     from src.tools.tool_executor import ToolExecutionResult
 
@@ -462,14 +462,6 @@ def test_tool_execution_result_dataclass_and_unpacking():
     assert exec_res.is_error is False
     assert exec_res.target == "path/to/file.py"
     assert exec_res.elapsed_ms == 42
-
-    # Verify tuple unpacking behavior
-    res, unlocked, is_err, tgt, elapsed = exec_res
-    assert res == "output text"
-    assert unlocked == ["tool_a", "tool_b"]
-    assert is_err is False
-    assert tgt == "path/to/file.py"
-    assert elapsed == 42
 
 
 @pytest.mark.asyncio

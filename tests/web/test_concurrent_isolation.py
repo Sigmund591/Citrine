@@ -239,7 +239,7 @@ async def test_server_lifespan_initializes_policy_and_providers_before_forks(iso
         tool_policy=ToolPolicy(mode="deny", names={"read_file"}), mcp_servers=[],
     ))
     provider = SimpleNamespace(initialize=AsyncMock(), shutdown=AsyncMock())
-    owner.register_provider(provider)
+    owner.register_mcp_provider(provider)
     async with server.lifespan(server.app):
         provider.initialize.assert_awaited_once()
         a, b = WebSession("test_owner_A"), WebSession("test_owner_B")

@@ -228,10 +228,6 @@ class LocalSTT:
                 except Exception as e:
                     logger.error(f"Failed to send STOP: {e}")
 
-    # Backward-compatible aliases
-    start_listening = start
-    stop_listening = stop
-
     def shutdown(self) -> None:
         """Explicitly terminate background server process and release resources."""
         with self._lock:

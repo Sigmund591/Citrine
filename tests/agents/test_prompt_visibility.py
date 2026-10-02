@@ -30,11 +30,7 @@ def test_prompt_visibility_pipeline(tmp_path: Path):
         encoding="utf-8",
     )
     
-    citrine_local = workspace_root / ".citrine"
-    citrine_local.mkdir(parents=True)
-    sessions_dir = citrine_local / "sessions" / "test_session_123"
-    sessions_dir.mkdir(parents=True)
-    (sessions_dir / "scratchpad.yaml").write_text("current_turn: 1", encoding="utf-8")
+
     
     pb = PromptBuilder()
     
@@ -44,7 +40,8 @@ def test_prompt_visibility_pipeline(tmp_path: Path):
         install_dir=install_dir,
         required_context=[],
         session_id="test_session_123",
-        active_mode="agent"
+        active_mode="agent",
+        environment={"current_turn": 1},
     )
     
     # Assert structural elements in Master Index

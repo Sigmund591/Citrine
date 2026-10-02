@@ -160,7 +160,6 @@ src/web/
 ├── session.py                   # WebSession lifecycle owning agent, scribe, and executor instances
 ├── session_store.py             # Web session orchestrator merging memory state, turn history, and payloads
 ├── state.py                     # ACTIVE_SESSIONS registry (SSOT for live connections)
-├── system_telemetry.py          # Backward-compatibility shim forwarding to src.core.probes
 └── ws_handler.py                # WebSocket protocol handler, handshake, and async event drainer
 ```
 

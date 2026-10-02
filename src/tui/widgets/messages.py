@@ -117,12 +117,12 @@ class AgentMessage(Vertical):
 
     @property
     def content(self) -> str:
-        """Backward-compatible accessor. Returns finalized content or empty string."""
+        """Returns finalized content or empty string."""
         return self._final_content
 
     @content.setter
     def content(self, value: str) -> None:
-        """Allows external code (e.g. bridge.py) to set content directly."""
+        """Sets finalized content directly."""
         self._final_content = value
 
 

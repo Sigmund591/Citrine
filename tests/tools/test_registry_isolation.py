@@ -112,7 +112,7 @@ async def test_provider_lifecycle_is_owned_only_by_root(monkeypatch):
     provider = MagicMock()
     provider.initialize = AsyncMock()
     provider.shutdown = AsyncMock()
-    owner.register_provider(provider)
+    owner.register_mcp_provider(provider)
     await owner.initialize()
     a, b = owner.fork_session(), owner.fork_session()
     await asyncio.gather(a.initialize(), b.initialize())
@@ -157,7 +157,7 @@ def test_fork_copies_capabilities_but_not_discoveries(owner):
     with pytest.raises(RuntimeError, match="root registry"):
         view.tool("new_tool")(lambda: "no")
     with pytest.raises(RuntimeError, match="owner"):
-        view.register_provider(MagicMock())
+        view.register_mcp_provider(MagicMock())
 
 
 def test_shared_schema_is_immutable_and_requests_are_independent(owner):
@@ -189,7 +189,7 @@ async def test_shared_provider_dispatch_obeys_session_toggle(owner):
         return str(facade.get_registry() is a)
 
     provider.execute = AsyncMock(side_effect=execute)
-    owner.register_provider(provider)
+    owner.register_mcp_provider(provider)
     a, b = owner.fork_session(), owner.fork_session()
     a.unlock_tool("remote")
     b.unlock_tool("remote")

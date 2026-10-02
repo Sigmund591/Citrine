@@ -28,16 +28,14 @@ def test_llm_adapter_active_backend_resolution():
         assert llm.backend == "openrouter"
 
 
-def test_llm_adapter_legacy_backend_fallback():
-    """Verify legacy backend key works if active_backend is missing."""
+def test_llm_adapter_default_backend():
+    """Verify default active_backend is ollama when unspecified."""
     raw_cfg = {
-        "llm": {
-            "backend": "gemini",
-        }
+        "llm": {}
     }
     with patch("src.agents.llm_adapter.citrine_config.raw", return_value=raw_cfg):
         llm = LLMAdapter()
-        assert llm.backend == "gemini"
+        assert llm.backend == "ollama"
 
 
 def test_llm_adapter_set_backend_dynamic_switching():

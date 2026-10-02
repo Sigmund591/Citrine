@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import sys
-from typing import Any
 
 from src.core.paths import INSTALL_DIR, WORKSPACE_ROOT
 
@@ -65,16 +64,6 @@ def main() -> None:
             return
 
     run_tui()
-
-
-def __getattr__(name: str) -> Any:
-    """Preserve backwards compatibility for code importing CitrineOS from main."""
-    if name == "CitrineOS":
-        from src.tui.app import CitrineOS
-
-        globals()["CitrineOS"] = CitrineOS
-        return CitrineOS
-    raise AttributeError(f"module '{__name__}' has no attribute '{name}'")
 
 
 if __name__ == "__main__":

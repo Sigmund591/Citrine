@@ -37,7 +37,7 @@ async def test_tool_approval_gate_approved():
     budget = TurnBudget(soft_limit=10, hard_limit=20)
     telemetry = MagicMock()
 
-    approved, err_msg = await gate.request_and_wait_approval(
+    decision = await gate.request_and_wait_approval(
         call_id="call_123",
         tool_name="run_bash_command",
         target="git status",
@@ -46,8 +46,8 @@ async def test_tool_approval_gate_approved():
         telemetry=telemetry,
     )
 
-    assert approved is True
-    assert err_msg is None
+    assert decision.approved is True
+    assert decision.reason is None
     ui.request_tool_approval.assert_called_once_with(
         "call_123", "run_bash_command", "git status", {"command": "git status"}
     )
@@ -102,7 +102,7 @@ async def test_tool_approval_gate_file_edit_simulation_error():
         "src.tools.builtin.file_ops.preview_file_operation",
         return_value=(None, "[ERROR] Target not found"),
     ):
-        approved, err_msg = await gate.request_and_wait_approval(
+        decision = await gate.request_and_wait_approval(
             call_id="call_edit",
             tool_name="multi_edit",
             target="missing.py",
@@ -111,8 +111,8 @@ async def test_tool_approval_gate_file_edit_simulation_error():
             telemetry=telemetry,
         )
 
-        assert approved is False
-        assert err_msg == "[ERROR] Target not found"
+        assert decision.approved is False
+        assert decision.reason == "[ERROR] Target not found"
         # Should NOT request approval or wait when simulation fails
         ui.request_tool_approval.assert_not_called()
         ui.wait_for_approval.assert_not_called()
@@ -165,16 +165,10 @@ def test_approval_contracts():
     assert d_app.approved is True
     assert d_app.reason is None
     assert d_app.modified_args is None
-    app_flag, app_err = d_app
-    assert app_flag is True
-    assert app_err is None
 
     d_rej = normalize_approval_decision("reject")
     assert d_rej.approved is False
     assert "[TOOL SKIPPED]" in (d_rej.reason or "")
-    rej_flag, rej_err = d_rej
-    assert rej_flag is False
-    assert rej_err == d_rej.reason
 
     # Test normalization from structured dict
     d_mod = normalize_approval_decision({

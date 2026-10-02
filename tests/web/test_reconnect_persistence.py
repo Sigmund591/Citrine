@@ -83,13 +83,13 @@ async def test_raw_websocket_busy_approval_diff_and_disk_reconnect(
             bridge.create_streaming_terminal("edit", "write_file", "a.py")
             bridge.stream_to_terminal("edit", "unarchived stdout\n")
             gate = ToolApprovalGate(bridge)
-            approved, _ = await gate.request_and_wait_approval(
+            decision = await gate.request_and_wait_approval(
                 "edit", "write_file", "a.py", {"path": "a.py", "content": "new"},
                 TurnBudget(tools_used=1, soft_limit=15),
             )
             approval_ready.set()
             await finish.wait()
-            if approved:
+            if decision.approved:
                 bridge.stream_to_terminal("edit", "write completed\n")
                 bridge.print_tool_call("write_file", "a.py", "success", "edit")
             bridge.present_turn_response("Finished", "Citrine", ["Next"])

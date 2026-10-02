@@ -35,7 +35,7 @@ def test_stt_disabled_when_realtimesst_missing():
 
         # Attempting to start listening should log a warning and return early
         callback = MagicMock()
-        engine.start_listening(callback)
+        engine.start(callback)
         assert not engine._is_listening
         callback.assert_not_called()
 
@@ -117,7 +117,7 @@ def test_stt_read_loop_error_handling(caplog):
         assert "Microphone initialization failed" in caplog.text
 
 
-def test_stt_start_and_stop_listening():
+def test_stt_start_and_stop():
     """Verify push-to-talk writes START and STOP commands to the process stdin synchronously."""
     mock_proc = MagicMock()
     mock_proc.stdin = MagicMock()
@@ -129,7 +129,7 @@ def test_stt_start_and_stop_listening():
         engine._ready.set()
 
         callback = MagicMock()
-        engine.start_listening(callback)
+        engine.start(callback)
 
         assert engine.is_listening
         mock_proc.stdin.write.assert_called_with("START\n")
@@ -137,7 +137,7 @@ def test_stt_start_and_stop_listening():
 
         # Stop listening
         mock_proc.stdin.write.reset_mock()
-        engine.stop_listening()
+        engine.stop()
 
         assert not engine.is_listening
         mock_proc.stdin.write.assert_called_with("STOP\n")

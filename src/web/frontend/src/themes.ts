@@ -389,7 +389,6 @@ const STORAGE_KEY = 'citrine-theme'
 export function getStoredTheme(): string {
   if (typeof window === 'undefined') return DEFAULT_THEME_ID
   const stored = localStorage.getItem(STORAGE_KEY)
-  if (stored === 'emerald-tablet') return 'smaragdina'
   if (stored && stored in THEMES) {
     return stored
   }
@@ -398,8 +397,7 @@ export function getStoredTheme(): string {
 
 export function applyTheme(themeId: string): void {
   if (typeof document === 'undefined') return
-  const normalizedId = themeId === 'emerald-tablet' ? 'smaragdina' : themeId
-  const validId = normalizedId in THEMES ? normalizedId : DEFAULT_THEME_ID
+  const validId = themeId in THEMES ? themeId : DEFAULT_THEME_ID
   document.documentElement.dataset.theme = validId
   try {
     localStorage.setItem(STORAGE_KEY, validId)

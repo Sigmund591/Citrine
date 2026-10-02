@@ -166,41 +166,6 @@ tools:
         assert m.tool_policy.mode == "default"
 
 
-# ── Legacy skills.yaml fallback ──────────────────────────────────────────
-
-class TestLegacyFallback:
-
-    def test_falls_back_to_skills_yaml(self, tmp_path: Path):
-        _write_yaml(tmp_path / ".citrine" / "skills.yaml", """
-skills:
-  - name: legacy-skill
-    description: "From old file"
-    path: old/SKILL.md
-""")
-        m = load(tmp_path)
-        assert len(m.skills) == 1
-        assert m.skills[0]["name"] == "legacy-skill"
-        # MCP and tool policy should be defaults
-        assert m.mcp_servers == []
-        assert m.tool_policy.mode == "default"
-
-    def test_workspace_yaml_takes_priority_over_skills_yaml(self, tmp_path: Path):
-        _write_yaml(tmp_path / ".citrine" / "skills.yaml", """
-skills:
-  - name: legacy-skill
-    description: "Should be ignored"
-    path: old/SKILL.md
-""")
-        _write_yaml(tmp_path / ".citrine" / "workspace.yaml", """
-skills:
-  - name: new-skill
-    description: "From workspace.yaml"
-    path: new/SKILL.md
-""")
-        m = load(tmp_path)
-        assert len(m.skills) == 1
-        assert m.skills[0]["name"] == "new-skill"
-
 
 # ── Direct Loading ─────────────────────────────────────────────────────────
 

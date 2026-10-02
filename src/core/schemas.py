@@ -59,17 +59,7 @@ class ToolExecutionResult:
     target: str = ""
     elapsed_ms: int = 0
 
-    def __iter__(self):
-        """Allow tuple unpacking (result, unlocked_tools, is_error, target, elapsed_ms) for backward compatibility."""
-        return iter(
-            (
-                self.result,
-                self.unlocked_tools,
-                self.is_error,
-                self.target,
-                self.elapsed_ms,
-            )
-        )
+
 # --- Human-in-the-Loop (HITL) Contracts ---
 
 
@@ -87,9 +77,7 @@ class ApprovalRequest(TypedDict):
 class ApprovalDecision(dict):
     """Approval decision contract representing user HITL gate response.
 
-    Inherits from dict for JSON wire serialization and TypedDict compatibility,
-    while supporting backward-compatible 2-element tuple unpacking:
-    `approved, err_msg = decision`.
+    Inherits from dict for JSON wire serialization and TypedDict compatibility.
     """
 
     def __init__(
@@ -117,10 +105,6 @@ class ApprovalDecision(dict):
     @property
     def modified_args(self) -> dict[str, Any] | None:
         return self.get("modified_args")
-
-    def __iter__(self):
-        """Allow tuple unpacking (approved, reason) for backward compatibility."""
-        return iter((self.approved, self.reason))
 
 
 def normalize_approval_decision(

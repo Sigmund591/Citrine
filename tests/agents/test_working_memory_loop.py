@@ -14,6 +14,7 @@ from src.agents.agent_loop import ReActAgent
 from src.agents.session_log import SessionLog
 from src.agents.stagnation import StagnationDetector
 from src.agents.turn_budget import TurnBudget
+from src.core.schemas import ToolCall
 from src.tools.tool_executor import discover_builtin_tools, registry
 from src.tools.workspace_context import WorkspaceContext
 
@@ -184,7 +185,7 @@ async def test_budget_exemption_for_working_memory_and_plan(tmp_path: Path):
     stagnation = StagnationDetector()
 
     # 1. update_working_memory call
-    tc_wm = [
+    tc_wm: list[ToolCall] = [
         {
             "id": "call_wm",
             "type": "function",
@@ -200,7 +201,7 @@ async def test_budget_exemption_for_working_memory_and_plan(tmp_path: Path):
     assert budget.tools_used == 0, "update_working_memory must not consume tool budget"
 
     # 2. plan call
-    tc_plan = [
+    tc_plan: list[ToolCall] = [
         {
             "id": "call_plan",
             "type": "function",
@@ -217,7 +218,7 @@ async def test_budget_exemption_for_working_memory_and_plan(tmp_path: Path):
 
     # 3. Regular tool call (e.g. read_file) MUST increment budget
     (tmp_path / "workspace" / "sample.txt").write_text("hello", encoding="utf-8")
-    tc_read = [
+    tc_read: list[ToolCall] = [
         {
             "id": "call_read",
             "type": "function",
@@ -254,7 +255,7 @@ async def test_lifecycle_clear_wipes_working_memory(tmp_path: Path):
     wm_file.write_text("More active hypotheses", encoding="utf-8")
 
     # Test main app action_clear_chat
-    from main import CitrineOS
+    from src.tui.app import CitrineOS
     app = CitrineOS()
     app.scribe = scribe
     app.action_clear_chat(notify=False)

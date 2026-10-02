@@ -35,10 +35,7 @@ class LLMAdapter:
         self.config = _raw.get("llm", {})
         self.verbose = _raw.get("verbose", False)
 
-        self.backend = (
-            self.config.get("active_backend")
-            or self.config.get("backend", "ollama")
-        )
+        self.backend = self.config.get("active_backend", "ollama")
 
         self.max_retries = int(self.config.get("max_retries", 3))
         self.retry_delay = float(self.config.get("retry_delay", 2.0))
@@ -66,12 +63,9 @@ class LLMAdapter:
         }
         backends = self.config.get("backends", {})
         backend_cfg = backends.get(self.backend, {}) if isinstance(backends, dict) else {}
-        legacy_opts = self.config.get(f"{self.backend}_options", {}) or {}
         self.base_url = (
             self.config.get("custom_base_url")
-            or self.config.get("base_url")  # backward compat with old configs
             or backend_cfg.get("base_url")
-            or legacy_opts.get("base_url")
             or _backend_defaults.get(self.backend, "http://127.0.0.1:11434")
         )
         self.timeout = self.config.get("timeout_seconds", 300)
@@ -79,7 +73,6 @@ class LLMAdapter:
     def set_backend(self, backend: str) -> None:
         """Switch active backend for this LLM adapter."""
         self.backend = backend
-        self.config["backend"] = backend
         self.config["active_backend"] = backend
         self._resolve_backend_settings()
 
@@ -191,15 +184,7 @@ class LLMAdapter:
 
             backends = self.config.get("backends", {})
             backend_cfg = backends.get("ollama", {}) if isinstance(backends, dict) else {}
-            ollama_opts = backend_cfg if backend_cfg else self.config.get("ollama_options", {})
-            if not ollama_opts:
-                ollama_opts = self.config.get("advanced_options", {})
-                if ollama_opts:
-                    logging.warning(
-                        "llm.advanced_options is deprecated. "
-                        "Use llm.backends.ollama or llm.ollama_options instead."
-                    )
-            for k, v in ollama_opts.items():
+            for k, v in backend_cfg.items():
                 if k in ("base_url", "models"):
                     continue  # Citrine-only; already resolved in __init__
                 kwargs[k] = v
@@ -264,15 +249,7 @@ class LLMAdapter:
             # Backend-specific options → extra_body
             backends = self.config.get("backends", {})
             backend_cfg = backends.get("llamacpp", {}) if isinstance(backends, dict) else {}
-            llama_opts = backend_cfg if backend_cfg else self.config.get("llamacpp_options", {})
-            if not llama_opts:
-                llama_opts = self.config.get("advanced_options", {})
-                if llama_opts:
-                    logging.warning(
-                        "llm.advanced_options is deprecated. "
-                        "Use llm.backends.llamacpp or llm.llamacpp_options instead."
-                    )
-            extra = llama_opts.copy() if llama_opts else {}
+            extra = backend_cfg.copy() if backend_cfg else {}
             extra.pop("base_url", None)  # Citrine-only; already resolved in __init__
             extra.pop("models", None)
 

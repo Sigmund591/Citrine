@@ -114,10 +114,3 @@ def test_app_import_raises_import_error_when_textual_missing():
             importlib.import_module("src.tui.app")
         assert TUI_DISABLED_NOTICE in str(exc_info.value)
 
-
-def test_citrineos_backwards_compatible_import_from_main():
-    """Verify that importing CitrineOS from main continues to return the class."""
-    from main import CitrineOS as ImportedCitrineOS
-    from src.tui.app import CitrineOS as CanonicalCitrineOS
-
-    assert ImportedCitrineOS is CanonicalCitrineOS

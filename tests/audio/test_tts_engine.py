@@ -207,16 +207,9 @@ def test_iter_synthesize_wav_success(clean_tts):
     assert result.wav_bytes.startswith(b"RIFF")
     assert b"WAVE" in result.wav_bytes
 
-    # Backward compatibility: tuple unpacking and indexing
-    sentence, wav_bytes = result
-    assert sentence == "Hello world."
-    assert wav_bytes == result.wav_bytes
-    assert result[0] == "Hello world."
-    assert result[1] == result.wav_bytes
-
 
 def test_tts_chunk_result_dataclass():
-    """Verify TTSChunkResult dataclass attributes, immutability, and tuple emulation."""
+    """Verify TTSChunkResult dataclass attributes and immutability."""
     from dataclasses import FrozenInstanceError
 
     from src.audio.tts_engine import TTSChunkResult
@@ -224,15 +217,6 @@ def test_tts_chunk_result_dataclass():
     chunk = TTSChunkResult(sentence="Sample sentence.", wav_bytes=b"RIFF_SAMPLE")
     assert chunk.sentence == "Sample sentence."
     assert chunk.wav_bytes == b"RIFF_SAMPLE"
-
-    # Tuple unpacking
-    s, b = chunk
-    assert s == "Sample sentence."
-    assert b == b"RIFF_SAMPLE"
-
-    # Subscript indexing
-    assert chunk[0] == "Sample sentence."
-    assert chunk[1] == b"RIFF_SAMPLE"
 
     # Immutability
     with pytest.raises(FrozenInstanceError):

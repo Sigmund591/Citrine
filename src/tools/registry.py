@@ -186,9 +186,6 @@ class ToolRegistry:
             raise RuntimeError("Provider registration belongs to the owner registry.")
         self._mcp_providers.append(provider)
 
-    # Backward-compatible alias
-    register_provider = register_mcp_provider
-
     async def initialize(self, workspace_root: Path | None = None) -> None:
         """Initialize providers on the owner before forking; views never own I/O."""
         if self.is_session_view or self._initialized:
@@ -379,24 +376,17 @@ class ToolRegistry:
 
         return all_tools
 
-    async def dispatch(self, name: str, args: dict | str) -> str:
+    async def dispatch(self, name: str, args: dict | None = None) -> str:
         """Dispatch a tool invocation.
 
         Checks native tools in O(1) time first, then falls back to MCP providers.
         Expects `args` as an already-parsed dict (deserialized once in
-        `tool_parser.sanitize_json_arguments`). For backwards compatibility with
-        external callers, JSON strings are parsed if provided.
+        `tool_parser.sanitize_json_arguments`).
 
         Tools that are registered but not yet unlocked (locked behind a skill
         load) are rejected with an informative error directing the model to
         load the relevant skill first.
         """
-        if isinstance(args, str):
-            import json
-            try:
-                args = json.loads(args) if args else {}
-            except json.JSONDecodeError as e:
-                return f"[TOOL ERROR] Invalid JSON arguments: {e}"
         if not isinstance(args, dict):
             args = {}
 

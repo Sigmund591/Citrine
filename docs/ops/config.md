@@ -52,7 +52,6 @@ Controls model endpoints, context limits, and generation parameters.
 | Key | Type | Default | Consumer | Effect |
 | --- | --- | --- | --- | --- |
 | `active_backend` | str | `"ollama"` | `LLMAdapter` | Active backend: `ollama`, `openrouter`, `gemini`, `openai`, or `llamacpp`. |
-| `backend` | str | `"ollama"` | `LLMAdapter` | Backward-compatibility alias for `active_backend`. |
 | `custom_base_url` | str | `None` | `LLMAdapter` | Global endpoint override routing all requests to a custom URL. |
 | `citrine_model` | str | `"qwen3.5_9b_citrine:latest"` | `LLMAdapter`, `ReActAgent` | Primary model identifier sent to LiteLLM. |
 | `context_window` | int | `65535` | `history.py`, `turn_budget.py` | Maximum context token budget before compaction. |

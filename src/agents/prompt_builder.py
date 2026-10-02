@@ -144,13 +144,6 @@ class PromptBuilder:
             env_content = environment.strip()
         elif isinstance(environment, dict) and environment:
             env_content = yaml.dump(environment, default_flow_style=False, sort_keys=False).strip()
-        elif session_id:
-            # Backward compatibility fallback if legacy scratchpad.yaml exists on disk
-            legacy_yaml = self._read_optional(
-                local_citrine / "sessions" / session_id / "scratchpad.yaml"
-            ).strip()
-            if legacy_yaml:
-                env_content = legacy_yaml
 
         if env_content:
             system_parts.append(f"\n\n<environment>\n{env_content}\n</environment>\n\n")

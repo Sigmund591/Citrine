@@ -95,18 +95,6 @@ async def test_get_pulled_models_with_config():
         assert "test-qwen" in model_names
 
 
-def test_web_system_telemetry_shim():
-    """Verify src.web.system_telemetry backward-compatibility re-exports match src.core.probes."""
-    import src.web.system_telemetry as shim
-
-    assert shim.get_memory_metrics is get_memory_metrics
-    assert shim.get_system_info is get_system_info
-    assert shim.get_pulled_models is get_pulled_models
-    assert shim.is_ast_available is is_ast_available
-    assert shim.is_tui_available is is_tui_available
-    assert shim.is_web_available is is_web_available
-    assert shim.load_murmurs is load_murmurs
-
 
 def test_is_ast_available():
     """Verify is_ast_available detects tree-sitter installation and handles missing spec."""

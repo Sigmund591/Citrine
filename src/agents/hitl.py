@@ -112,7 +112,7 @@ class ToolApprovalGate:
         """Request approval from the user via UI and wait for decision.
 
         Returns:
-            ApprovalDecision (dict-compatible, supports tuple unpack (approved, err_msg)):
+            ApprovalDecision:
             - If approved: ApprovalDecision(approved=True, reason=None, modified_args=None)
             - If simulation error on file edit: ApprovalDecision(approved=False, reason=sim_err)
             - If user rejected: ApprovalDecision(approved=False, reason="[TOOL SKIPPED] User rejected execution.")

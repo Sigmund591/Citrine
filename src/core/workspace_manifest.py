@@ -12,7 +12,7 @@ from typing import Any
 
 import yaml
 
-from src.core.paths import get_citrine_dir, get_workspace_manifest_path
+from src.core.paths import get_workspace_manifest_path
 
 logger = logging.getLogger(__name__)
 
@@ -155,7 +155,7 @@ def resolve_skill_file(
       4. install_dir / "skills" / rel_path
       5. install_dir / rel_path
     """
-    rel_path = entry.get("path") if isinstance(entry, dict) else str(entry)
+    rel_path = entry.get("path") if isinstance(entry, dict) else entry
     if not rel_path:
         return None
 
@@ -179,13 +179,11 @@ def load(workspace_root: Path) -> WorkspaceManifest:
     """Load the workspace manifest directly from disk.
 
     Resolution order:
-        1. .citrine/workspace.yaml  (preferred)
-        2. .citrine/skills.yaml     (legacy fallback — skills only)
-        3. Empty manifest           (all defaults)
+        1. .citrine/workspace.yaml  (canonical manifest)
+        2. Empty manifest           (all defaults)
     """
     resolved = workspace_root.resolve()
     ws_path = get_workspace_manifest_path(resolved)
-    legacy_path = get_citrine_dir(resolved) / "skills.yaml"
 
     if ws_path.exists():
         try:
@@ -195,22 +193,5 @@ def load(workspace_root: Path) -> WorkspaceManifest:
             logger.error("Failed to parse workspace.yaml: %s", e)
             return WorkspaceManifest()
         return _parse_manifest(data, "workspace.yaml")
-
-    if legacy_path.exists():
-        logger.info(
-            "No workspace.yaml found — falling back to legacy skills.yaml. "
-            "Consider migrating to .citrine/workspace.yaml."
-        )
-        try:
-            raw = legacy_path.read_text(encoding="utf-8")
-            data = yaml.safe_load(raw) or {}
-        except Exception as e:
-            logger.error("Failed to parse skills.yaml: %s", e)
-            return WorkspaceManifest()
-        skills = data.get("skills", [])
-        if not isinstance(skills, list):
-            logger.warning("skills.yaml: 'skills' must be a list. Ignoring.")
-            skills = []
-        return WorkspaceManifest(skills=skills)
 
     return WorkspaceManifest()

@@ -52,10 +52,6 @@ class MockUI:
     # ── Crash recovery ───────────────────────────────────────────────────
     def end_work_group(self, strip_last_response: bool = True) -> None: pass
 
-    # ── Backward-compatible alias ────────────────────────────────────────
-    def mount_agent_response(self, content: str, title: str = "Agent", next_steps=None, fake_stream_chunk_size: int = 0) -> None:
-        self.trace.append(f"AI RESPONSE: {content}")
-        print(f"AI RESPONSE: {content[:200]}...")
 
     # ── Telemetry ────────────────────────────────────────────────────────
     def print_simple_telemetry(self, telemetry: dict) -> None: pass

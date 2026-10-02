@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock
 import pytest
 from starlette.testclient import TestClient
 
-import src.web.system_telemetry as telemetry
+import src.core.probes as telemetry
 from src.core import config
 from src.tools.tool_executor import registry
 from src.web import api_router, state
@@ -38,9 +38,9 @@ def client():
 
 def test_system_telemetry_direct_imports():
     """Verify system telemetry functions can be imported and executed directly."""
-    import src.web.system_telemetry as telemetry_module
+    import src.core.probes as telemetry_module
 
-    # Direct call to system_telemetry module
+    # Direct call to probes module
     info = telemetry_module.get_system_info()
     assert "tools" in info
     assert "final_answer" not in info["tools"]

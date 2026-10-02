@@ -61,7 +61,6 @@ graph TD
 | `ws_handler.py` | WebSocket lifecycle: validates origin headers, emits `session_init` handshakes, runs the background event drainer, and routes client actions. |
 | `api_router.py` | REST endpoints for session CRUD, capabilities management, model discovery, and system telemetry. |
 | `audio_service.py` | Server-side TTS endpoint streaming chunked base64 WAV frames via NDJSON, backed by `src.audio.tts_engine` LRU cache. |
-| `system_telemetry.py` | Telemetry forwarder querying canonical `src.core.probes`. |
 | `reconstruction.py` | Pure-function ViewModel projection: transforms raw `SessionLog` events into nested turn JSON for React. |
 
 ### Session Store Architecture
