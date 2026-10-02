@@ -1,11 +1,10 @@
-# Citrine v0.5.0
+# Citrine v0.6.1
 # src/web/audio_service.py
 # Purpose: On-demand and streaming TTS endpoints with in-memory LRU caching.
 
 import asyncio
 import base64
 import io
-import json
 import logging
 import threading
 import wave
@@ -20,13 +19,14 @@ from src.audio.tts_engine import (
     _tts_cache_put,
     prewarm_tts,
 )
-from src.web.schemas import TTSRequest
+from src.web.schemas import TTSRequest, TTSStreamChunk
 
 logger = logging.getLogger("citrine.web.audio_service")
 
 __all__ = [
     "_TTS_CACHE",
     "TTSRequest",
+    "TTSStreamChunk",
     "_tts_cache_get",
     "_tts_cache_key",
     "_tts_cache_put",
@@ -61,7 +61,9 @@ async def api_synthesize_tts(req: TTSRequest):
 
         wav_bytes = await asyncio.to_thread(tts.synthesize_wav, text)
         if not wav_bytes:
-            raise HTTPException(status_code=503, detail="TTS synthesis failed or unavailable")
+            raise HTTPException(
+                status_code=503, detail="TTS synthesis failed or unavailable"
+            )
 
         _tts_cache_put(cache_key, wav_bytes)
         return Response(content=wav_bytes, media_type="audio/wav")
@@ -76,7 +78,8 @@ async def api_synthesize_tts(req: TTSRequest):
 async def api_synthesize_tts_stream(req: TTSRequest):
     """Stream speech audio chunks incrementally as NDJSON lines.
 
-    Each line is JSON: {"idx": int, "text": str, "audio": "<base64_wav>"}
+    Each line conforms to the TTSStreamChunk schema:
+    {"idx": int, "text": str, "audio": "<base64_wav>"}
     Enables low-latency playback where chunk 0 arrives within ~400ms.
     """
     text = req.text.strip()
@@ -97,11 +100,12 @@ async def api_synthesize_tts_stream(req: TTSRequest):
     cached = _tts_cache_get(cache_key)
     if cached is not None:
         async def cached_stream():
-            payload = json.dumps({
-                "idx": 0,
-                "text": text,
-                "audio": base64.b64encode(cached).decode("ascii"),
-            }) + "\n"
+            chunk = TTSStreamChunk(
+                idx=0,
+                text=text,
+                audio=base64.b64encode(cached).decode("ascii"),
+            )
+            payload = chunk.model_dump_json() + "\n"
             yield payload.encode("utf-8")
 
         return StreamingResponse(cached_stream(), media_type="application/x-ndjson")
@@ -114,18 +118,28 @@ async def api_synthesize_tts_stream(req: TTSRequest):
 
         def worker():
             try:
-                for idx, (sentence, wav_bytes) in enumerate(tts.iter_synthesize_wav(text)):
+                for idx, chunk_res in enumerate(tts.iter_synthesize_wav(text)):
                     if stop_event.is_set():
                         break
+                    if hasattr(chunk_res, "sentence") and hasattr(chunk_res, "wav_bytes"):
+                        sentence, wav_bytes = chunk_res.sentence, chunk_res.wav_bytes
+                    else:
+                        sentence, wav_bytes = chunk_res[0], chunk_res[1]
                     collected_chunks.append(wav_bytes)
                     b64_audio = base64.b64encode(wav_bytes).decode("ascii")
-                    loop.call_soon_threadsafe(queue.put_nowait, (idx, sentence, b64_audio))
+                    loop.call_soon_threadsafe(
+                        queue.put_nowait, (idx, sentence, b64_audio)
+                    )
             except Exception as exc:
-                logger.error("iter_synthesize_wav worker failed: %s", exc, exc_info=True)
+                logger.error(
+                    "iter_synthesize_wav worker failed: %s", exc, exc_info=True
+                )
             finally:
                 loop.call_soon_threadsafe(queue.put_nowait, None)
 
-        worker_thread = threading.Thread(target=worker, daemon=True, name="TTS_Stream_Worker")
+        worker_thread = threading.Thread(
+            target=worker, daemon=True, name="TTS_Stream_Worker"
+        )
         worker_thread.start()
 
         completed_cleanly = False
@@ -136,7 +150,8 @@ async def api_synthesize_tts_stream(req: TTSRequest):
                     completed_cleanly = True
                     break
                 idx, sentence, b64_audio = item
-                line = json.dumps({"idx": idx, "text": sentence, "audio": b64_audio}) + "\n"
+                chunk = TTSStreamChunk(idx=idx, text=sentence, audio=b64_audio)
+                line = chunk.model_dump_json() + "\n"
                 yield line.encode("utf-8")
         except (asyncio.CancelledError, Exception):
             stop_event.set()
@@ -157,6 +172,10 @@ async def api_synthesize_tts_stream(req: TTSRequest):
                         out_wf.writeframes(b"".join(pcm_frames))
                     _tts_cache_put(cache_key, out_buf.getvalue())
                 except Exception as cache_err:
-                    logger.debug("Failed to cache combined streaming WAV: %s", cache_err)
+                    logger.debug(
+                        "Failed to cache combined streaming WAV: %s", cache_err
+                    )
 
-    return StreamingResponse(audio_chunk_generator(), media_type="application/x-ndjson")
+    return StreamingResponse(
+        audio_chunk_generator(), media_type="application/x-ndjson"
+    )

@@ -52,6 +52,14 @@ class TTSRequest(BaseWebSchema):
     text: str
 
 
+class TTSStreamChunk(BaseWebSchema):
+    """Streaming audio chunk payload emitted as an NDJSON line by /api/tts/stream."""
+    idx: int
+    text: str
+    audio: str
+
+
+
 # ── Inbound Client Messages (Client → Server over WebSocket) ──────────────────
 
 class WSUserMessage(BaseWebSchema):
@@ -428,6 +436,7 @@ __all__ = [
     "RollbackSessionRequest",
     "SelectModelRequest",
     "TTSRequest",
+    "TTSStreamChunk",
     "ToggleAllCapabilitiesRequest",
     "ToggleCapabilityRequest",
     "WSAbortMessage",

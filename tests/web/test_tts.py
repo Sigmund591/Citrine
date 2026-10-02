@@ -1,9 +1,8 @@
-# Citrine v0.5.0
+# Citrine v0.6.1
 # tests/web/test_tts.py
 # Purpose: Verify on-demand TTS API endpoint and enable_tts=False behavior for web sessions.
 
 import base64
-import json
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -70,11 +69,14 @@ def test_api_tts_stream_disabled(client):
 
 
 def test_api_tts_stream_success(client):
-    """POST /api/tts/stream streams NDJSON lines with idx, text, and base64 audio."""
+    """POST /api/tts/stream streams NDJSON lines conforming to TTSStreamChunk."""
+    from src.audio.tts_engine import TTSChunkResult
+    from src.web.schemas import TTSStreamChunk
+
     dummy_wav = b"RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00"
     chunks = [
-        ("First sentence.", dummy_wav),
-        ("Second sentence.", dummy_wav),
+        TTSChunkResult(sentence="First sentence.", wav_bytes=dummy_wav),
+        TTSChunkResult(sentence="Second sentence.", wav_bytes=dummy_wav),
     ]
     with patch("src.audio.tts_engine.tts.enabled", True), \
          patch("src.audio.tts_engine.tts.iter_synthesize_wav", return_value=chunks):
@@ -84,15 +86,54 @@ def test_api_tts_stream_success(client):
 
         lines = [line for line in response.text.strip().split("\n") if line.strip()]
         assert len(lines) == 2
-        item0 = json.loads(lines[0])
-        assert item0["idx"] == 0
-        assert item0["text"] == "First sentence."
-        assert base64.b64decode(item0["audio"]) == dummy_wav
 
-        item1 = json.loads(lines[1])
-        assert item1["idx"] == 1
-        assert item1["text"] == "Second sentence."
-        assert base64.b64decode(item1["audio"]) == dummy_wav
+        chunk0 = TTSStreamChunk.model_validate_json(lines[0])
+        assert chunk0.idx == 0
+        assert chunk0.text == "First sentence."
+        assert base64.b64decode(chunk0.audio) == dummy_wav
+
+        chunk1 = TTSStreamChunk.model_validate_json(lines[1])
+        assert chunk1.idx == 1
+        assert chunk1.text == "Second sentence."
+        assert base64.b64decode(chunk1.audio) == dummy_wav
+
+
+def test_api_tts_stream_cached_success(client):
+    """POST /api/tts/stream returns cached chunk 0 conforming to TTSStreamChunk."""
+    from src.audio.tts_engine import _tts_cache_key, _tts_cache_put
+    from src.web.schemas import TTSStreamChunk
+
+    dummy_wav = b"RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00"
+    test_phrase = "Cached audio response."
+    cache_key = _tts_cache_key(test_phrase)
+    _tts_cache_put(cache_key, dummy_wav)
+
+    with patch("src.audio.tts_engine.tts.enabled", True):
+        response = client.post("/api/tts/stream", json={"text": test_phrase})
+        assert response.status_code == 200
+        assert "application/x-ndjson" in response.headers["content-type"]
+
+        lines = [line for line in response.text.strip().split("\n") if line.strip()]
+        assert len(lines) == 1
+        chunk = TTSStreamChunk.model_validate_json(lines[0])
+        assert chunk.idx == 0
+        assert chunk.text == test_phrase
+        assert base64.b64decode(chunk.audio) == dummy_wav
+
+
+def test_tts_stream_chunk_schema():
+    """Verify TTSStreamChunk model validation and serialization contracts."""
+    from src.web.schemas import TTSStreamChunk
+
+    chunk = TTSStreamChunk(idx=42, text="Sample utterance", audio="YmFzZTY0")
+    assert chunk.idx == 42
+    assert chunk.text == "Sample utterance"
+    assert chunk.audio == "YmFzZTY0"
+
+    raw_json = chunk.model_dump_json()
+    parsed = TTSStreamChunk.model_validate_json(raw_json)
+    assert parsed == chunk
+
 
 
 def test_react_agent_enable_tts_false():

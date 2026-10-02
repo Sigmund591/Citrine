@@ -186,7 +186,7 @@ def test_iter_synthesize_wav_empty(clean_tts):
 
 
 def test_iter_synthesize_wav_success(clean_tts):
-    """Verify iter_synthesize_wav yields (sentence, wav_bytes) tuples."""
+    """Verify iter_synthesize_wav yields TTSChunkResult instances with sentence and wav_bytes."""
     clean_tts.pipeline = MagicMock()
     mock_chunk = MagicMock()
     mock_chunk.size = 50
@@ -200,10 +200,43 @@ def test_iter_synthesize_wav_success(clean_tts):
 
     chunks = list(clean_tts.iter_synthesize_wav("Hello world."))
     assert len(chunks) == 1
-    sentence, wav_bytes = chunks[0]
+    result = chunks[0]
+    from src.audio.tts_engine import TTSChunkResult
+    assert isinstance(result, TTSChunkResult)
+    assert result.sentence == "Hello world."
+    assert result.wav_bytes.startswith(b"RIFF")
+    assert b"WAVE" in result.wav_bytes
+
+    # Backward compatibility: tuple unpacking and indexing
+    sentence, wav_bytes = result
     assert sentence == "Hello world."
-    assert wav_bytes.startswith(b"RIFF")
-    assert b"WAVE" in wav_bytes
+    assert wav_bytes == result.wav_bytes
+    assert result[0] == "Hello world."
+    assert result[1] == result.wav_bytes
+
+
+def test_tts_chunk_result_dataclass():
+    """Verify TTSChunkResult dataclass attributes, immutability, and tuple emulation."""
+    from dataclasses import FrozenInstanceError
+
+    from src.audio.tts_engine import TTSChunkResult
+
+    chunk = TTSChunkResult(sentence="Sample sentence.", wav_bytes=b"RIFF_SAMPLE")
+    assert chunk.sentence == "Sample sentence."
+    assert chunk.wav_bytes == b"RIFF_SAMPLE"
+
+    # Tuple unpacking
+    s, b = chunk
+    assert s == "Sample sentence."
+    assert b == b"RIFF_SAMPLE"
+
+    # Subscript indexing
+    assert chunk[0] == "Sample sentence."
+    assert chunk[1] == b"RIFF_SAMPLE"
+
+    # Immutability
+    with pytest.raises(FrozenInstanceError):
+        chunk.sentence = "Mutated"  # type: ignore[misc]
 
 
 def test_tts_cache_operations():
@@ -231,4 +264,21 @@ def test_prewarm_tts_invokes_pipeline():
     with patch.object(tts, "_ensure_pipeline") as mock_ensure, patch.object(tts, "enabled", True):
         prewarm_tts()
         mock_ensure.assert_called_once()
+
+
+def test_audio_package_exports():
+    """Verify src.audio exports TTS contracts, singleton, and prewarming APIs."""
+    import src.audio as audio_mod
+
+    assert hasattr(audio_mod, "KokoroTTS")
+    assert hasattr(audio_mod, "TTSChunkResult")
+    assert hasattr(audio_mod, "tts")
+    assert hasattr(audio_mod, "prewarm_tts")
+    assert hasattr(audio_mod, "_TTS_CACHE")
+    assert hasattr(audio_mod, "_tts_cache_get")
+    assert hasattr(audio_mod, "_tts_cache_key")
+    assert hasattr(audio_mod, "_tts_cache_put")
+    assert hasattr(audio_mod, "LocalSTT")
+    assert hasattr(audio_mod, "STTIPCMessage")
+
 

@@ -1,6 +1,6 @@
 # Citrine v0.6.1
 # src/audio/__init__.py
-# Purpose: Audio domain package facade — speech-to-text IPC contracts and engine lifecycle.
+# Purpose: Audio domain package facade — STT/TTS contracts and engine lifecycles.
 
 from src.audio.stt_engine import (
     CMD_QUIT,
@@ -20,11 +20,24 @@ from src.audio.stt_engine import (
     make_transcription_message,
     parse_stt_ipc_message,
 )
+from src.audio.tts_engine import (
+    _TTS_CACHE,
+    KokoroTTS,
+    TTSChunkResult,
+    _prewarm_tts,
+    _tts_cache_get,
+    _tts_cache_key,
+    _tts_cache_put,
+    prewarm_tts,
+    tts,
+)
 
 __all__ = [
     "CMD_QUIT",
     "CMD_START",
     "CMD_STOP",
+    "_TTS_CACHE",
+    "KokoroTTS",
     "LocalSTT",
     "STTCommand",
     "STTErrorMessage",
@@ -32,10 +45,18 @@ __all__ = [
     "STTStatusMessage",
     "STTStatusType",
     "STTTranscriptionMessage",
+    "TTSChunkResult",
+    "_prewarm_tts",
+    "_tts_cache_get",
+    "_tts_cache_key",
+    "_tts_cache_put",
     "format_stt_ipc_message",
     "get_stt",
     "make_error_message",
     "make_status_message",
     "make_transcription_message",
     "parse_stt_ipc_message",
+    "prewarm_tts",
+    "tts",
 ]
+

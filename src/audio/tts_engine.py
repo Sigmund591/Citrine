@@ -1,4 +1,4 @@
-# Citrine v0.5.0
+# Citrine v0.6.1
 # src/audio/tts_engine.py
 # Purpose: Handles text-to-speech using Kokoro, with lazy initialization,
 #          interrupt/flush support, incremental audio streaming, and robust
@@ -10,6 +10,7 @@ import queue
 import re
 import threading
 from collections.abc import Iterator
+from dataclasses import dataclass
 from typing import Any
 
 logger = logging.getLogger("citrine.tts")
@@ -18,6 +19,22 @@ logger = logging.getLogger("citrine.tts")
 torch: Any = None
 sd: Any = None
 KPipeline: Any = None
+
+
+@dataclass(frozen=True, slots=True)
+class TTSChunkResult:
+    """Single synthesized audio chunk yielded by KokoroTTS.iter_synthesize_wav."""
+
+    sentence: str
+    wav_bytes: bytes
+
+    def __iter__(self) -> Iterator[Any]:
+        """Allow tuple unpacking: `sentence, wav_bytes = chunk`."""
+        return iter((self.sentence, self.wav_bytes))
+
+    def __getitem__(self, index: int) -> Any:
+        """Allow indexing for tuple backward compatibility."""
+        return (self.sentence, self.wav_bytes)[index]
 
 
 class KokoroTTS:
@@ -236,8 +253,8 @@ class KokoroTTS:
 
     def iter_synthesize_wav(
         self, text: str, split_pattern: str | None = None
-    ) -> Iterator[tuple[str, bytes]]:
-        """Yields (sentence_text, wav_bytes) for each synthesized audio chunk as it becomes available.
+    ) -> Iterator[TTSChunkResult]:
+        """Yields TTSChunkResult for each synthesized audio chunk as it becomes available.
 
         Uses sentence-level splitting to yield the first chunk within ~350-500ms on CPU,
         allowing consumer clients to stream audio without waiting for the entire text.
@@ -267,7 +284,7 @@ class KokoroTTS:
                 if chunk is not None:
                     wav_bytes = self._chunk_to_wav(chunk)
                     if wav_bytes:
-                        yield (str(gs).strip(), wav_bytes)
+                        yield TTSChunkResult(sentence=str(gs).strip(), wav_bytes=wav_bytes)
         except Exception as e:
             logger.error(f"iter_synthesize_wav failed: {e}", exc_info=True)
 
@@ -475,6 +492,7 @@ _prewarm_tts = prewarm_tts
 __all__ = [
     "_TTS_CACHE",
     "KokoroTTS",
+    "TTSChunkResult",
     "_prewarm_tts",
     "_tts_cache_get",
     "_tts_cache_key",
