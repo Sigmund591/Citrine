@@ -7,6 +7,13 @@ import ast
 from pathlib import Path
 
 from src.intelligence import tree_sitter_parser as lang_parse
+from src.intelligence.schemas import (
+    ASTSymbolGraph,
+    SymbolEdge,
+    SymbolNode,
+    SyntaxCheckResult,
+    SyntaxErrorDetail,
+)
 from src.utils import llm_utils
 from src.utils.file_utils import iter_ast_trees, iter_workspace_files
 
@@ -491,6 +498,432 @@ class ASTManager:
             return f"No files import '{target_module}'."
         return "\n".join(refs)
 
+    def check_syntax(self, rel_path: str, code: str | None = None) -> SyntaxCheckResult:
+        """Verify the syntax of a Python or tree-sitter source file or snippet.
 
-__all__ = ["AST_DISABLED_NOTICE", "ASTManager"]
+        Returns a structured SyntaxCheckResult detailing validation success or
+        exact error diagnostics (line, column, message, snippet).
+        """
+        target_path = (self.root / rel_path).resolve()
+        if not target_path.is_relative_to(self.root):
+            return SyntaxCheckResult(
+                valid=False,
+                file_path=rel_path,
+                language="unknown",
+                errors=[
+                    SyntaxErrorDetail(
+                        line=1,
+                        column=0,
+                        message=f"Access denied: '{rel_path}' escapes workspace.",
+                    )
+                ],
+            )
+
+        if code is not None:
+            content = code
+        else:
+            if not target_path.exists() or not target_path.is_file():
+                return SyntaxCheckResult(
+                    valid=False,
+                    file_path=rel_path,
+                    language="unknown",
+                    errors=[
+                        SyntaxErrorDetail(
+                            line=1,
+                            column=0,
+                            message=f"File not found: '{rel_path}'",
+                        )
+                    ],
+                )
+            try:
+                content = target_path.read_text(encoding="utf-8", errors="replace")
+            except Exception as e:
+                return SyntaxCheckResult(
+                    valid=False,
+                    file_path=rel_path,
+                    language="unknown",
+                    errors=[
+                        SyntaxErrorDetail(
+                            line=1,
+                            column=0,
+                            message=f"Error reading file '{rel_path}': {e}",
+                        )
+                    ],
+                )
+
+        # 1. Python source
+        if target_path.suffix.lower() == ".py":
+            try:
+                ast.parse(content, filename=rel_path)
+                return SyntaxCheckResult(valid=True, file_path=rel_path, language="python")
+            except SyntaxError as e:
+                lines = content.splitlines()
+                line_no = e.lineno or 1
+                col_offset = max(0, (e.offset or 1) - 1)
+                snippet = (
+                    e.text.strip()
+                    if e.text
+                    else (lines[line_no - 1].strip() if 0 <= line_no - 1 < len(lines) else "")
+                )
+                detail = SyntaxErrorDetail(
+                    line=line_no,
+                    column=col_offset,
+                    message=e.msg or "Syntax error",
+                    snippet=snippet,
+                )
+                return SyntaxCheckResult(
+                    valid=False,
+                    file_path=rel_path,
+                    language="python",
+                    errors=[detail],
+                )
+
+        # 2. Non-Python source (Tree-sitter)
+        lang_key = lang_parse.language_key_for(target_path)
+        if lang_key is None:
+            return SyntaxCheckResult(
+                valid=False,
+                file_path=rel_path,
+                language="unsupported",
+                errors=[
+                    SyntaxErrorDetail(
+                        line=1,
+                        column=0,
+                        message=f"No parser available for {target_path.suffix} files.",
+                    )
+                ],
+            )
+
+        if not lang_parse.available():
+            return SyntaxCheckResult(
+                valid=False,
+                file_path=rel_path,
+                language=lang_key,
+                warning=AST_DISABLED_NOTICE,
+                errors=[
+                    SyntaxErrorDetail(
+                        line=1,
+                        column=0,
+                        message=AST_DISABLED_NOTICE,
+                    )
+                ],
+            )
+
+        parsed = lang_parse.parse_source(content, lang_key)
+        if parsed is None:
+            return SyntaxCheckResult(
+                valid=False,
+                file_path=rel_path,
+                language=lang_key,
+                errors=[
+                    SyntaxErrorDetail(
+                        line=1,
+                        column=0,
+                        message=f"Tree-sitter parse failed for language '{lang_key}'.",
+                    )
+                ],
+            )
+
+        tree, source_bytes = parsed
+        raw_errors = lang_parse.find_syntax_errors(tree, source_bytes)
+        if raw_errors:
+            errors = [
+                SyntaxErrorDetail(line=line, column=col, message=msg, snippet=snip)
+                for line, col, msg, snip in raw_errors
+            ]
+            return SyntaxCheckResult(
+                valid=False,
+                file_path=rel_path,
+                language=lang_key,
+                errors=errors,
+            )
+
+        return SyntaxCheckResult(valid=True, file_path=rel_path, language=lang_key)
+
+    def get_symbol_graph(self, rel_path: str) -> ASTSymbolGraph:
+        """Construct a structured AST symbol graph for a given file.
+
+        Extracts all declared classes, functions, methods, parameters, docstrings,
+        file imports, and directional relationships (containment, inheritance, calls).
+        """
+        target_path = (self.root / rel_path).resolve()
+        if not target_path.is_relative_to(self.root):
+            return ASTSymbolGraph(
+                file_path=rel_path,
+                language="unknown",
+                metadata={"error": f"Access denied: '{rel_path}' escapes workspace."},
+            )
+
+        if not target_path.exists() or not target_path.is_file():
+            return ASTSymbolGraph(
+                file_path=rel_path,
+                language="unknown",
+                metadata={"error": f"File not found: '{rel_path}'"},
+            )
+
+        # 1. Python source
+        if target_path.suffix.lower() == ".py":
+            tree, _content, error = self._parse_file(rel_path)
+            if error or tree is None:
+                return ASTSymbolGraph(
+                    file_path=rel_path,
+                    language="python",
+                    metadata={"error": error or "Failed to parse Python file"},
+                )
+
+            symbols: list[SymbolNode] = []
+            edges: list[SymbolEdge] = []
+            imports: list[str] = []
+
+            file_doc = ast.get_docstring(tree) or ""
+
+            # Extract imports
+            for node in tree.body:
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        imports.append(alias.name)
+                        edges.append(
+                            SymbolEdge(
+                                source=rel_path,
+                                target=alias.name,
+                                relation="imports",
+                                line=node.lineno,
+                            )
+                        )
+                elif isinstance(node, ast.ImportFrom):
+                    mod = node.module or ""
+                    for alias in node.names:
+                        imp_name = f"{mod}.{alias.name}" if mod else alias.name
+                        imports.append(imp_name)
+                        edges.append(
+                            SymbolEdge(
+                                source=rel_path,
+                                target=imp_name,
+                                relation="imports",
+                                line=node.lineno,
+                            )
+                        )
+
+            # Extract symbols and relations
+            for node in tree.body:
+                if isinstance(node, ast.ClassDef):
+                    cls_name = node.name
+                    cls_doc = ast.get_docstring(node) or ""
+                    cls_end = getattr(node, "end_lineno", node.lineno)
+                    symbols.append(
+                        SymbolNode(
+                            name=cls_name,
+                            kind="class",
+                            line=node.lineno,
+                            end_line=cls_end,
+                            docstring=cls_doc,
+                        )
+                    )
+
+                    # Inheritance edges
+                    for base in node.bases:
+                        base_name = ""
+                        if isinstance(base, ast.Name):
+                            base_name = base.id
+                        elif isinstance(base, ast.Attribute):
+                            base_name = f"{getattr(base.value, 'id', '')}.{base.attr}"
+                        if base_name:
+                            edges.append(
+                                SymbolEdge(
+                                    source=cls_name,
+                                    target=base_name,
+                                    relation="inherits",
+                                    line=node.lineno,
+                                )
+                            )
+
+                    # Methods inside class
+                    for item in node.body:
+                        if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                            m_doc = ast.get_docstring(item) or ""
+                            args = [a.arg for a in item.args.args]
+                            params = f"({', '.join(args)})"
+                            m_end = getattr(item, "end_lineno", item.lineno)
+                            symbols.append(
+                                SymbolNode(
+                                    name=item.name,
+                                    kind="method",
+                                    line=item.lineno,
+                                    end_line=m_end,
+                                    params=params,
+                                    container=cls_name,
+                                    docstring=m_doc,
+                                )
+                            )
+                            edges.append(
+                                SymbolEdge(
+                                    source=cls_name,
+                                    target=item.name,
+                                    relation="contains",
+                                    line=item.lineno,
+                                )
+                            )
+
+                            # Call edges inside method
+                            for subnode in ast.walk(item):
+                                if isinstance(subnode, ast.Call):
+                                    callee = ""
+                                    if isinstance(subnode.func, ast.Name):
+                                        callee = subnode.func.id
+                                    elif isinstance(subnode.func, ast.Attribute):
+                                        callee = subnode.func.attr
+                                    if callee:
+                                        edges.append(
+                                            SymbolEdge(
+                                                source=item.name,
+                                                target=callee,
+                                                relation="calls",
+                                                line=subnode.lineno,
+                                            )
+                                        )
+
+                elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    f_name = node.name
+                    f_doc = ast.get_docstring(node) or ""
+                    args = [a.arg for a in node.args.args]
+                    params = f"({', '.join(args)})"
+                    f_end = getattr(node, "end_lineno", node.lineno)
+                    symbols.append(
+                        SymbolNode(
+                            name=f_name,
+                            kind="function",
+                            line=node.lineno,
+                            end_line=f_end,
+                            params=params,
+                            docstring=f_doc,
+                        )
+                    )
+
+                    # Call edges inside top-level function
+                    for subnode in ast.walk(node):
+                        if isinstance(subnode, ast.Call):
+                            callee = ""
+                            if isinstance(subnode.func, ast.Name):
+                                callee = subnode.func.id
+                            elif isinstance(subnode.func, ast.Attribute):
+                                callee = subnode.func.attr
+                            if callee:
+                                edges.append(
+                                    SymbolEdge(
+                                        source=f_name,
+                                        target=callee,
+                                        relation="calls",
+                                        line=subnode.lineno,
+                                    )
+                                )
+
+            return ASTSymbolGraph(
+                file_path=rel_path,
+                language="python",
+                symbols=symbols,
+                imports=imports,
+                edges=edges,
+                metadata={"docstring": file_doc},
+            )
+
+        # 2. Non-Python source (Tree-sitter)
+        lang_key = lang_parse.language_key_for(target_path)
+        if lang_key is None:
+            return ASTSymbolGraph(
+                file_path=rel_path,
+                language="unsupported",
+                metadata={"error": f"No parser available for {target_path.suffix} files."},
+            )
+
+        if not lang_parse.available():
+            return ASTSymbolGraph(
+                file_path=rel_path,
+                language=lang_key,
+                metadata={"warning": AST_DISABLED_NOTICE},
+            )
+
+        tree, _content, _lkey, error = self._parse_lang_file(rel_path)
+        if error or tree is None:
+            return ASTSymbolGraph(
+                file_path=rel_path,
+                language=lang_key,
+                metadata={"error": error or "Failed to parse tree-sitter file"},
+            )
+
+        symbols = []
+        edges = []
+
+        raw_defs = lang_parse.extract_definitions(tree, lang_key)
+        for sym in raw_defs:
+            symbols.append(
+                SymbolNode(
+                    name=sym.name,
+                    kind=sym.kind,
+                    line=sym.line,
+                    end_line=sym.end_line,
+                    params=sym.params,
+                    container=sym.container,
+                )
+            )
+            if sym.container:
+                edges.append(
+                    SymbolEdge(
+                        source=sym.container,
+                        target=sym.name,
+                        relation="contains",
+                        line=sym.line,
+                    )
+                )
+
+        imports = list(lang_parse.extract_imports(tree, lang_key))
+        for imp in imports:
+            edges.append(
+                SymbolEdge(
+                    source=rel_path,
+                    target=imp,
+                    relation="imports",
+                    line=0,
+                )
+            )
+
+        for child, parent, line in lang_parse.extract_heritage(tree, lang_key):
+            edges.append(
+                SymbolEdge(
+                    source=child,
+                    target=parent,
+                    relation="inherits",
+                    line=line,
+                )
+            )
+
+        for caller, callee, line in lang_parse.extract_calls(tree, lang_key):
+            edges.append(
+                SymbolEdge(
+                    source=caller,
+                    target=callee,
+                    relation="calls",
+                    line=line,
+                )
+            )
+
+        return ASTSymbolGraph(
+            file_path=rel_path,
+            language=lang_key,
+            symbols=symbols,
+            imports=imports,
+            edges=edges,
+            metadata={},
+        )
+
+
+__all__ = [
+    "AST_DISABLED_NOTICE",
+    "ASTManager",
+    "ASTSymbolGraph",
+    "SymbolEdge",
+    "SymbolNode",
+    "SyntaxCheckResult",
+    "SyntaxErrorDetail",
+]
+
 

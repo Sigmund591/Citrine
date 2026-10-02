@@ -4,7 +4,14 @@
 
 import pytest
 
-from src.intelligence import ASTManager
+from src.intelligence import (
+    ASTManager,
+    ASTSymbolGraph,
+    SymbolEdge,
+    SymbolNode,
+    SyntaxCheckResult,
+    SyntaxErrorDetail,
+)
 from src.intelligence import tree_sitter_parser as lang_parse
 
 ts_required = pytest.mark.skipif(
@@ -290,5 +297,155 @@ def test_find_class_references_inheritance(workspace):
     )
     refs = ASTManager(workspace).find_class_references("Greeter")
     assert "[INHERIT] Line 1: class SpecialGreeter(Greeter)" in refs
+
+
+def test_syntax_check_python_valid(workspace):
+    mgr = ASTManager(workspace)
+    res = mgr.check_syntax("mod.py")
+    assert isinstance(res, SyntaxCheckResult)
+    assert res.valid is True
+    assert res.language == "python"
+    assert res.file_path == "mod.py"
+    assert res.errors == []
+    assert res.error_count == 0
+
+
+def test_syntax_check_python_invalid(workspace):
+    (workspace / "broken.py").write_text("def unclosed_func(:\n    pass\n")
+    mgr = ASTManager(workspace)
+    res = mgr.check_syntax("broken.py")
+    assert res.valid is False
+    assert res.language == "python"
+    assert res.error_count == 1
+    err = res.errors[0]
+    assert isinstance(err, SyntaxErrorDetail)
+    assert err.line == 1
+    assert "invalid syntax" in err.message.lower() or "expected" in err.message.lower()
+    assert err.snippet == "def unclosed_func(:"
+
+
+def test_syntax_check_in_memory_code(workspace):
+    mgr = ASTManager(workspace)
+    res = mgr.check_syntax("snippet.py", code="x = 1 + 2\n")
+    assert res.valid is True
+    assert res.language == "python"
+
+    bad_res = mgr.check_syntax("snippet.py", code="x = [1, 2,\n")
+    assert bad_res.valid is False
+    assert bad_res.error_count >= 1
+
+
+@ts_required
+def test_syntax_check_javascript_valid(workspace):
+    if not _pack_installed(".js"):
+        pytest.skip("tree-sitter-javascript not installed")
+    mgr = ASTManager(workspace)
+    res = mgr.check_syntax("app.js")
+    assert res.valid is True
+    assert res.language == "javascript"
+    assert res.error_count == 0
+
+
+@ts_required
+def test_syntax_check_javascript_invalid(workspace):
+    if not _pack_installed(".js"):
+        pytest.skip("tree-sitter-javascript not installed")
+    (workspace / "bad.js").write_text("function bad( { return 1;\n")
+    mgr = ASTManager(workspace)
+    res = mgr.check_syntax("bad.js")
+    assert res.valid is False
+    assert res.language == "javascript"
+    assert res.error_count >= 1
+    assert res.errors[0].line >= 1
+
+
+def test_syntax_check_sandboxing_and_missing(workspace):
+    mgr = ASTManager(workspace)
+    res_escape = mgr.check_syntax("../outside.py")
+    assert res_escape.valid is False
+    assert "escapes workspace" in res_escape.errors[0].message
+
+    res_missing = mgr.check_syntax("nonexistent.py")
+    assert res_missing.valid is False
+    assert "File not found" in res_missing.errors[0].message
+
+
+def test_symbol_graph_python(workspace):
+    mgr = ASTManager(workspace)
+    graph = mgr.get_symbol_graph("mod.py")
+    assert isinstance(graph, ASTSymbolGraph)
+    assert graph.language == "python"
+    assert graph.file_path == "mod.py"
+
+    # Classes and functions
+    classes = graph.get_classes()
+    assert len(classes) == 1
+    assert isinstance(classes[0], SymbolNode)
+    assert classes[0].name == "PyGreeter"
+    assert classes[0].kind == "class"
+
+    functions = graph.get_functions()
+    names = {f.name for f in functions}
+    assert "greet" in names
+    assert "py_helper" in names
+
+    # Containment edge
+    containment_edges = [e for e in graph.edges if e.relation == "contains"]
+    assert len(containment_edges) > 0
+    assert isinstance(containment_edges[0], SymbolEdge)
+    assert any(e.source == "PyGreeter" and e.target == "greet" for e in containment_edges)
+
+    # Call edge
+    call_edges = [e for e in graph.edges if e.relation == "calls"]
+    assert any(e.source == "greet" and e.target == "py_helper" for e in call_edges)
+
+    # Serialization roundtrip
+    data = graph.to_dict()
+    assert isinstance(data, dict)
+    reloaded = ASTSymbolGraph.model_validate(data)
+    assert reloaded == graph
+
+
+@ts_required
+def test_symbol_graph_javascript(workspace):
+    if not _pack_installed(".js"):
+        pytest.skip("tree-sitter-javascript not installed")
+    mgr = ASTManager(workspace)
+    graph = mgr.get_symbol_graph("app.js")
+    assert graph.language == "javascript"
+    assert any(sym.name == "Greeter" and sym.kind == "class" for sym in graph.symbols)
+    assert any(sym.name == "makeGreeter" and sym.kind == "function" for sym in graph.symbols)
+    assert any(imp == "./helper.js" for imp in graph.imports)
+
+    # Containment
+    assert any(e.source == "Greeter" and e.target == "greet" and e.relation == "contains" for e in graph.edges)
+    # Calls
+    assert any(e.source == "greet" and e.target == "helper" and e.relation == "calls" for e in graph.edges)
+    assert any(e.source == "makeGreeter" and e.target == "Greeter" and e.relation == "calls" for e in graph.edges)
+
+
+@ts_required
+def test_symbol_graph_inheritance(workspace):
+    if not _pack_installed(".js"):
+        pytest.skip("tree-sitter-javascript not installed")
+    (workspace / "sub.js").write_text(
+        "export class SpecialGreeter extends Greeter {}\n", encoding="utf-8"
+    )
+    mgr = ASTManager(workspace)
+    graph = mgr.get_symbol_graph("sub.js")
+    inherit_edges = [e for e in graph.edges if e.relation == "inherits"]
+    assert any(e.source == "SpecialGreeter" and e.target == "Greeter" for e in inherit_edges)
+
+
+def test_intelligence_facade_exports():
+    from src import intelligence
+
+    assert hasattr(intelligence, "ASTSymbolGraph")
+    assert hasattr(intelligence, "SyntaxCheckResult")
+    assert hasattr(intelligence, "SyntaxErrorDetail")
+    assert hasattr(intelligence, "SymbolNode")
+    assert hasattr(intelligence, "SymbolEdge")
+    assert hasattr(intelligence, "ASTManager")
+
 
 

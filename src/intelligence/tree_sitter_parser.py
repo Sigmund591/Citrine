@@ -523,3 +523,128 @@ def extract_class_references(
         stack.extend(node.children)
 
     return defs + inherits + instantiates
+
+
+def parse_source(source: str | bytes, lang_key: str) -> tuple[Tree, bytes] | None:
+    """Parse source string or bytes with tree-sitter. Returns (tree, source_bytes) or None."""
+    if _Parser is None:
+        return None
+    lang = _get_language(lang_key)
+    if lang is None:
+        return None
+    source_bytes = source.encode("utf-8") if isinstance(source, str) else source
+    if len(source_bytes) > _MAX_FILE_BYTES:
+        return None
+    try:
+        parser = _get_parser(lang_key, lang)
+        if parser is None:
+            return None
+        return parser.parse(source_bytes), source_bytes
+    except Exception as e:
+        logger.debug(f"tree-sitter failed to parse source for '{lang_key}': {e}")
+        return None
+
+
+def find_syntax_errors(tree: Tree, source_bytes: bytes) -> list[tuple[int, int, str, str]]:
+    """Traverse tree-sitter AST to extract syntax errors and missing tokens.
+
+    Returns a list of (line_1based, col_0based, message, snippet) tuples.
+    """
+    if not getattr(tree.root_node, "has_error", False):
+        return []
+
+    lines = source_bytes.splitlines()
+    errors: list[tuple[int, int, str, str]] = []
+
+    def _walk_tree(node: Node) -> None:
+        if getattr(node, "is_missing", False):
+            pt = node.start_point
+            row = getattr(pt, "row", pt[0]) if hasattr(pt, "row") or isinstance(pt, tuple) else 0
+            col = getattr(pt, "column", pt[1]) if hasattr(pt, "column") or isinstance(pt, tuple) else 0
+            snippet = lines[row].decode("utf-8", errors="replace").strip() if 0 <= row < len(lines) else ""
+            errors.append((row + 1, col, f"Missing expected token: {node.type}", snippet))
+            return
+
+        if getattr(node, "is_error", False) or node.type == "ERROR":
+            pt = node.start_point
+            row = getattr(pt, "row", pt[0]) if hasattr(pt, "row") or isinstance(pt, tuple) else 0
+            col = getattr(pt, "column", pt[1]) if hasattr(pt, "column") or isinstance(pt, tuple) else 0
+            snippet = lines[row].decode("utf-8", errors="replace").strip() if 0 <= row < len(lines) else ""
+            raw_text = _text(node).strip()
+            msg = f"Syntax error near: {raw_text[:40]!r}" if raw_text else "Syntax error"
+            errors.append((row + 1, col, msg, snippet))
+            return
+
+        for child in node.children:
+            _walk_tree(child)
+
+    _walk_tree(tree.root_node)
+    return errors
+
+
+def extract_heritage(tree: Tree, lang_key: str) -> list[tuple[str, str, int]]:
+    """Extract class/struct inheritance relationships as (child_name, parent_name, line)."""
+    spec = _DEF_NODES.get(lang_key)
+    if not spec:
+        return []
+    inherits: list[tuple[str, str, int]] = []
+    stack = [tree.root_node]
+    while stack:
+        node = stack.pop()
+        ntype = node.type
+        if spec.get(ntype) in CLASS_KINDS:
+            if lang_key not in ("c", "cpp") or node.child_by_field_name("body") is not None:
+                name = _def_name(node, lang_key, ntype)
+                if name:
+                    for child in node.children:
+                        if child.type in _HERITAGE_NODES:
+                            inherits.extend(
+                                (name, _text(ident), node.start_point[0] + 1)
+                                for ident in _walk(child)
+                                if ident.type in ("identifier", "type_identifier")
+                            )
+        if lang_key == "rust" and ntype == "impl_item":
+            trait = node.child_by_field_name("trait")
+            typ = node.child_by_field_name("type")
+            if trait is not None and typ is not None:
+                inherits.append((_text(typ), _text(trait), node.start_point[0] + 1))
+        stack.extend(reversed(node.children))
+    return inherits
+
+
+def extract_calls(tree: Tree, lang_key: str) -> list[tuple[str, str, int]]:
+    """Extract call and instantiation relationships as (caller_name, callee_name, line)."""
+    spec = _DEF_NODES.get(lang_key)
+    if not spec:
+        return []
+    calls: list[tuple[str, str, int]] = []
+    stack: list[tuple[Node, str]] = [(tree.root_node, "")]
+    while stack:
+        node, current_fn = stack.pop()
+        ntype = node.type
+        kind = spec.get(ntype)
+        fn_name = current_fn
+        if kind in FUNC_KINDS:
+            name = _def_name(node, lang_key, ntype)
+            if name:
+                fn_name = name
+
+        call_field = _CALL_NODES.get(ntype)
+        if call_field and fn_name:
+            target = node.child_by_field_name(call_field)
+            resolved = _resolve_callee(target)
+            if resolved:
+                callee_name, _ = resolved
+                calls.append((fn_name, callee_name, node.start_point[0] + 1))
+
+        inst_field = _INSTANTIATION_NODES.get(ntype)
+        if inst_field and fn_name:
+            target = node.child_by_field_name(inst_field)
+            resolved = _resolve_callee(target)
+            if resolved:
+                callee_name, _ = resolved
+                calls.append((fn_name, callee_name, node.start_point[0] + 1))
+
+        stack.extend((child, fn_name) for child in reversed(node.children))
+    return calls
+
