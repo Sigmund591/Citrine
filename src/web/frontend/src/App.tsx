@@ -14,24 +14,42 @@ import ThemeSelector from './components/ThemeSelector'
 import { stopAllTTS } from './hooks/useTextToSpeech'
 import type { SessionAction } from './types'
 
+function getSessionIdFromUrl(): string | undefined {
+  if (typeof window === 'undefined') return undefined
+  return new URLSearchParams(window.location.search).get('session_id') || undefined
+}
+
 export default function App() {
   const [state, dispatch] = useReducer(sessionReducer, initialState)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [inspectorOpen, setInspectorOpen] = useState(false)
 
-  // Determine initial session ID from URL query params once on mount
-  const initialSessionIdRef = useRef<string | undefined>(
-    new URLSearchParams(window.location.search).get('session_id') || undefined,
-  )
-  const [currentSessionId, setCurrentSessionId] = useState<string | undefined>(
-    initialSessionIdRef.current,
-  )
-  // Home is a view state, not a hidden extra session.
-  const [homeView, setHomeView] = useState(!initialSessionIdRef.current)
+  // URL is the Single Source of Truth (SSOT) for the active session
+  const [urlSessionId, setUrlSessionId] = useState<string | undefined>(getSessionIdFromUrl)
 
-  // Whether the user is actively in a session (has a session_id in the URL)
-  const inSession = Boolean(currentSessionId) && !homeView
+  const navigateToSession = useCallback((newSessionId: string | undefined) => {
+    const url = new URL(window.location.href)
+    if (newSessionId) {
+      url.searchParams.set('session_id', newSessionId)
+    } else {
+      url.searchParams.delete('session_id')
+    }
+    window.history.replaceState(null, '', url.toString())
+    setUrlSessionId(newSessionId)
+  }, [])
+
+  // Sync with browser back/forward or external navigation
+  useEffect(() => {
+    const handlePopState = () => {
+      setUrlSessionId(getSessionIdFromUrl())
+    }
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
+
+  // In a session if a session_id exists in the URL; otherwise on Home view
+  const inSession = Boolean(urlSessionId)
 
   // Sidebar refresh trigger
   const [sidebarRefreshKey, setSidebarRefreshKey] = useState(0)
@@ -48,13 +66,13 @@ export default function App() {
     ].includes(action.event.type)) refreshSidebar()
   }, [refreshSidebar])
 
+  const adoptedSessionRef = useRef<string | undefined>(undefined)
   const handleSessionInit = useCallback((sessionId: string) => {
-    // Adopt the implicit home session without changing the home view or URL.
-    setCurrentSessionId(previous => previous || sessionId)
+    adoptedSessionRef.current = sessionId
   }, [])
 
   const { send } = useSocket({
-    sessionId: currentSessionId,
+    sessionId: urlSessionId,
     dispatch: socketDispatch,
     onSessionInit: handleSessionInit,
   })
@@ -95,16 +113,12 @@ export default function App() {
   const handleSelectSession = useCallback((sessionId: string) => {
     stopAllTTS()
     invalidateNavigation()
-    if (sessionId !== currentSessionId) {
+    if (sessionId !== urlSessionId && sessionId !== adoptedSessionRef.current) {
       dispatch({ type: 'DISCONNECTED' })
       dispatch({ type: 'CLEAR_TIMELINE' })
     }
-    setCurrentSessionId(sessionId)
-    setHomeView(false)
-    const url = new URL(window.location.href)
-    url.searchParams.set('session_id', sessionId)
-    window.history.replaceState(null, '', url.toString())
-  }, [currentSessionId, invalidateNavigation])
+    navigateToSession(sessionId)
+  }, [urlSessionId, invalidateNavigation, navigateToSession])
 
   const createSession = useCallback(async (home: boolean) => {
     stopAllTTS()
@@ -119,14 +133,13 @@ export default function App() {
       if (typeof data.sessionId !== 'string' || !data.sessionId) throw new Error('Missing session ID')
       dispatch({ type: 'DISCONNECTED' })
       dispatch({ type: 'CLEAR_TIMELINE' })
-      // Even home connects to the created ID; never create a second implicit session.
-      setCurrentSessionId(data.sessionId)
-      setHomeView(home)
       setInspectorOpen(false)
-      const url = new URL(window.location.href)
-      if (home) url.searchParams.delete('session_id')
-      else url.searchParams.set('session_id', data.sessionId)
-      window.history.replaceState(null, '', url.toString())
+      adoptedSessionRef.current = data.sessionId
+      if (home) {
+        navigateToSession(undefined)
+      } else {
+        navigateToSession(data.sessionId)
+      }
     } catch (err) {
       if (!controller.signal.aborted && generation === navigationRef.current) {
         console.error('[Citrine] Failed to create session:', err)
@@ -134,7 +147,7 @@ export default function App() {
     } finally {
       if (generation === navigationRef.current) createRequestRef.current = null
     }
-  }, [invalidateNavigation])
+  }, [invalidateNavigation, navigateToSession])
 
   const handleNewSession = useCallback(() => { void createSession(false) }, [createSession])
   const handleGoHome = useCallback(() => { void createSession(true) }, [createSession])
@@ -160,16 +173,17 @@ export default function App() {
         return
       }
 
-      // The handshake already adopted the implicit session; only the view
-      // and URL change when Home submits an actual message.
-      const sessionId = currentSessionId || state.sessionId
-      if (homeView && sessionId) handleSelectSession(sessionId)
+      // If on Home (no session_id in URL), adopt the session into the URL
+      const targetSession = urlSessionId || state.sessionId || adoptedSessionRef.current
+      if (!urlSessionId && targetSession) {
+        handleSelectSession(targetSession)
+      }
 
       // Optimistically add the user message, but refresh metadata only on ack.
       dispatch({ type: 'USER_MESSAGE', content })
       send({ type: 'user_message', content })
     },
-    [send, currentSessionId, state.sessionId, homeView, handleSelectSession],
+    [send, urlSessionId, state.sessionId, handleSelectSession],
   )
 
   const handleAbort = useCallback(() => {
@@ -210,12 +224,14 @@ export default function App() {
   const handleNextStep = useCallback(
     (step: string) => {
       stopAllTTS()
-      const sessionId = currentSessionId || state.sessionId
-      if (homeView && sessionId) handleSelectSession(sessionId)
+      const targetSession = urlSessionId || state.sessionId || adoptedSessionRef.current
+      if (!urlSessionId && targetSession) {
+        handleSelectSession(targetSession)
+      }
       dispatch({ type: 'USER_MESSAGE', content: step })
       send({ type: 'user_message', content: step })
     },
-    [send, currentSessionId, state.sessionId, homeView, handleSelectSession],
+    [send, urlSessionId, state.sessionId, handleSelectSession],
   )
 
   const handleSelectModel = useCallback(
@@ -261,7 +277,7 @@ export default function App() {
       <SessionSidebar
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
-        activeSessionId={currentSessionId || null}
+        activeSessionId={urlSessionId || adoptedSessionRef.current || null}
         onSelectSession={handleSelectSession}
         onNewSession={handleNewSession}
         refreshTrigger={sidebarRefreshKey}
