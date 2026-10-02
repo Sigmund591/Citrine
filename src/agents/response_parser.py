@@ -84,10 +84,16 @@ def _parse_list_payload(payload: str) -> list[str]:
     return []
 
 
+_RE_OUTER_MARKDOWN_BLOCK = re.compile(
+    r"^\s*```(?:markdown|md)\s*\n([\s\S]*)$", re.IGNORECASE
+)
+
+
 def extract_suggested_next_steps_and_clean(text: str) -> tuple[str, list[str]]:
     """Extract actionable next steps and sanitize leaked tool/parameter syntax from raw text.
 
     Handles:
+    - Spurious outer ```markdown blocks wrapping the entire response
     - Tool/XML call syntax (<tool_call>, <function=next_steps>, etc.)
     - Python assignments (next_steps = [...])
     - Bare JSON blocks ({"next_steps": [...]})
@@ -98,6 +104,13 @@ def extract_suggested_next_steps_and_clean(text: str) -> tuple[str, list[str]]:
         return "", []
 
     cleaned = text
+
+    # Strip spurious outer ```markdown / ```md block wrapping the entire response
+    m_outer = _RE_OUTER_MARKDOWN_BLOCK.match(cleaned)
+    if m_outer:
+        inner = m_outer.group(1)
+        cleaned = re.sub(r"\n```\s*$", "", inner)
+
     extracted: list[str] = []
 
     # 0. Fenced final_answer / tool_call / json block (closed or unclosed)

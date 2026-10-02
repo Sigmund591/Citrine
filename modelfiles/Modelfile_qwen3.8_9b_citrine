@@ -1,0 +1,19 @@
+FROM hf.co/empero-ai/Qwen3.8-9B-Distill-GGUF:Q4_K_M
+
+# Pre-allocate max context window for 4-bit quantization on 16GB VRAM
+PARAMETER num_ctx 131072
+
+# Force it fully onto the GPU
+PARAMETER num_gpu 99
+
+# Recommended sampling parameters from model card
+PARAMETER temperature 0.6
+PARAMETER top_p 0.95
+PARAMETER top_k 20
+
+# Repetition penalties so litellm doesn't have to send them
+PARAMETER repeat_penalty 1.05
+PARAMETER repeat_last_n 64
+
+# Model EOS stop tokens
+PARAMETER stop "<|im_end|>"

@@ -39,6 +39,15 @@ interface AgentMessageProps {
   }
 }
 
+function sanitizeMarkdownContent(raw: string): string {
+  if (!raw) return ''
+  const match = /^\s*```(?:markdown|md)\s*\n([\s\S]*)$/i.exec(raw)
+  if (match) {
+    return match[1].replace(/\n```\s*$/, '')
+  }
+  return raw
+}
+
 export default function AgentMessage({
   content,
   title,
@@ -50,23 +59,25 @@ export default function AgentMessage({
   const [copied, setCopied] = useState(false)
   const { state: ttsState, toggle: toggleTTS } = useTextToSpeech()
 
+  const displayContent = sanitizeMarkdownContent(content)
+
   const handleToggleTTS = useCallback(() => {
-    toggleTTS(content)
-  }, [toggleTTS, content])
+    toggleTTS(displayContent)
+  }, [toggleTTS, displayContent])
 
   const handleCopy = useCallback(async () => {
     try {
-      await navigator.clipboard.writeText(content)
+      await navigator.clipboard.writeText(displayContent)
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     } catch (err) {
       console.error('Failed to copy text', err)
     }
-  }, [content])
+  }, [displayContent])
 
-  if (!content.trim()) return null
+  if (!displayContent.trim()) return null
 
-  const hasTable = /\|.*\|/.test(content)
+  const hasTable = /\|.*\|/.test(displayContent)
 
   return (
     <div className="flex flex-col items-start px-4 pb-3 animate-slide-up">
@@ -153,7 +164,7 @@ export default function AgentMessage({
               },
             }}
           >
-            {content}
+            {displayContent}
           </ReactMarkdown>
         </div>
       </div>

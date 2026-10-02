@@ -1,0 +1,14 @@
+FROM SparkLLM/Spark-X2.5-4B:latest
+
+# Pre-allocate context window (128k tokens) for 16GB VRAM
+PARAMETER num_ctx 131072
+
+# Force it fully onto the GPU
+PARAMETER num_gpu 99
+
+# Repetition penalties so litellm doesn't have to send them
+PARAMETER repeat_penalty 1.05
+PARAMETER repeat_last_n 64
+
+# Model EOS stop tokens
+PARAMETER stop "<｜end▁of▁sentence｜>"

@@ -373,10 +373,10 @@
 
 /* Code blocks */
 .markdown-content pre {
-  @apply bg-bg/90 rounded-lg p-3 sm:p-4 my-2 overflow-x-auto border border-rule-subtle;
+  @apply bg-bg/90 rounded-lg p-3 sm:p-4 my-2 overflow-x-auto border border-rule-subtle whitespace-pre;
 }
 .markdown-content pre code {
-  @apply text-sm font-mono leading-relaxed;
+  @apply text-sm font-mono leading-normal;
 }
 
 /* ── Highlight.js theme overrides (Dynamic Theme Tokens) ─────────────────── */

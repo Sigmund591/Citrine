@@ -28,6 +28,8 @@ llm:
       seed: 42                                # Fixed random seed for reproducible generations.
       models:
         - qwen3.5_9b_citrine:latest
+        - qwen3.8_9b_citrine:latest
+        - spark_x2.5_4b_citrine:latest
         - ornith_1.5_9b_citrine:latest
         - gemma4_12b_citrine:latest
 

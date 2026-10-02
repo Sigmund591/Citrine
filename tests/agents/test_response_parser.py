@@ -108,3 +108,25 @@ def test_parse_list_payload_variants():
     assert _parse_list_payload("['Py 1', 'Py 2']") == ["Py 1", "Py 2"]
     # Unquoted bracket fallback
     assert _parse_list_payload("['quoted1', 'quoted2']") == ["quoted1", "quoted2"]
+
+
+def test_outer_markdown_block_unwrapping():
+    # Outer ```markdown block with internal code block and headings
+    raw = (
+        "```markdown\n"
+        "# Project Title\n\n"
+        "## Architecture\n\n"
+        "```\n"
+        "┌─────────┐\n"
+        "│ System  │\n"
+        "└─────────┘\n"
+        "```\n\n"
+        "### Details\n"
+        "End of report.\n"
+        "```"
+    )
+    cleaned, _ = extract_suggested_next_steps_and_clean(raw)
+    assert cleaned.startswith("# Project Title")
+    assert "```\n┌─────────┐\n│ System  │\n└─────────┘\n```" in cleaned
+    assert cleaned.endswith("End of report.")
+

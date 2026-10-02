@@ -28,8 +28,18 @@ function extractTextFromChildren(children: any): string {
   return ''
 }
 
+function sanitizeMarkdownContent(raw: string): string {
+  if (!raw) return ''
+  const match = /^\s*```(?:markdown|md)\s*\n([\s\S]*)$/i.exec(raw)
+  if (match) {
+    return match[1].replace(/\n```\s*$/, '')
+  }
+  return raw
+}
+
 export default function StreamingAgentBlock({ content, title, finalized }: StreamingAgentBlockProps) {
-  if (!content.trim()) return null
+  const displayContent = sanitizeMarkdownContent(content)
+  if (!displayContent.trim()) return null
 
   const displayTitle = !title || title === 'Thought / Plan' || title === 'Thought' || title.toLowerCase() === 'agent' ? 'Citrine' : title
 
@@ -124,7 +134,7 @@ export default function StreamingAgentBlock({ content, title, finalized }: Strea
             },
           }}
         >
-          {content}
+          {displayContent}
         </ReactMarkdown>
       </div>
     </div>
