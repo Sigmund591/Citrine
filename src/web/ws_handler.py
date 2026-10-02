@@ -1,6 +1,6 @@
 # Citrine v0.5.0
 # src/web/ws_handler.py
-# Purpose: WebSocket endpoint and event loop bridging ReActAgent to the browser frontend.
+# Purpose: WebSocket endpoint and event loop bridging ReActAgent to frontend.
 
 import asyncio
 import logging
@@ -18,8 +18,23 @@ except ImportError:
     ConnectionClosed = WebSocketDisconnect
     InvalidState = WebSocketDisconnect
 
+from pydantic import ValidationError
+
 from src.core.commands import COMMAND_REGISTRY, CommandScope
 from src.core.probes import get_memory_metrics, get_system_info
+from src.web.schemas import (
+    WSAbortMessage,
+    WSApprovalResponse,
+    WSCommandAction,
+    WSRollbackTurnMessage,
+    WSSelectModelMessage,
+    WSToggleAllSkillsMessage,
+    WSToggleAllToolsMessage,
+    WSToggleSkillMessage,
+    WSToggleToolMessage,
+    WSUserMessage,
+    parse_client_message,
+)
 from src.web.security import is_allowed_origin
 from src.web.session import WebSession
 from src.web.session_store import CITRINE_INSTALL_DIR, WORKSPACE_ROOT
@@ -46,7 +61,9 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
     """
     origin = ws.headers.get("origin")
     if origin and not is_allowed_origin(origin):
-        logger.warning("Rejected WebSocket handshake from unauthorized origin: %s", origin)
+        logger.warning(
+            "Rejected WebSocket handshake from unauthorized origin: %s", origin
+        )
         await ws.close(code=1008)
         return
 
@@ -74,12 +91,19 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
         if session._initialization_task is not None:
             try:
                 await asyncio.shield(session._initialization_task)
-            except (WebSocketDisconnect, ClientDisconnected, ConnectionClosed, InvalidState):
+            except (
+                WebSocketDisconnect,
+                ClientDisconnected,
+                ConnectionClosed,
+                InvalidState,
+            ):
                 raise
             except Exception as e:
                 logger.exception("Failed to initialize session")
                 try:
-                    await ws.send_json({"type": "error", "text": f"Session init failed: {e}"})
+                    await ws.send_json(
+                        {"type": "error", "text": f"Session init failed: {e}"}
+                    )
                 finally:
                     await ws.close()
                 return
@@ -118,13 +142,18 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
         # 1. _reader: reads JSON messages from the browser
         # 2. _drainer: forwards bridge events to the browser
         async def drain_events():
-            """Continuously drain the bridge subscriber queue and send events to the client."""
+            """Continuously drain subscriber queue and forward events to client."""
             while True:
                 try:
                     event = await sub_queue.get()
                     if event["seq"] > snapshot["seq"]:
                         await ws.send_json(event)
-                except (WebSocketDisconnect, ClientDisconnected, ConnectionClosed, InvalidState):
+                except (
+                    WebSocketDisconnect,
+                    ClientDisconnected,
+                    ConnectionClosed,
+                    InvalidState,
+                ):
                     raise
                 except asyncio.CancelledError:
                     break
@@ -137,10 +166,27 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
                 data = await ws.receive_json()
                 if session_unavailable(session.session_id):
                     return
-                msg_type = data.get("type", "")
 
-                if msg_type == "user_message":
-                    content = data.get("content", "").strip()
+                try:
+                    msg = parse_client_message(data)
+                except ValidationError as e:
+                    logger.warning("Invalid WebSocket message from client: %s", e)
+                    err_msg = e.errors()[0]["msg"] if e.errors() else str(e)
+                    await ws.send_json({
+                        "type": "error",
+                        "text": f"Invalid message format: {err_msg}",
+                    })
+                    continue
+                except Exception as e:
+                    logger.warning("Malformed WebSocket message from client: %s", e)
+                    await ws.send_json({
+                        "type": "error",
+                        "text": f"Malformed message: {e}",
+                    })
+                    continue
+
+                if isinstance(msg, WSUserMessage):
+                    content = msg.content.strip()
                     if not content:
                         continue
 
@@ -152,9 +198,9 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
                         session.bridge.warn("Agent is already running a turn.")
                         continue
 
-                    async def _run_agent_turn(msg: str) -> None:
+                    async def _run_agent_turn(text_content: str) -> None:
                         try:
-                            await session.submit_message(msg)
+                            await session.submit_message(text_content)
                         except asyncio.CancelledError:
                             logger.info("Agent turn cancelled")
                         except Exception:
@@ -165,39 +211,41 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
                             session._active_task = None
                         session.release_if_idle()
 
-                    session._active_task = asyncio.create_task(_run_agent_turn(content))
+                    session._active_task = asyncio.create_task(
+                        _run_agent_turn(content)
+                    )
                     session._active_task.add_done_callback(turn_finished)
 
-                elif msg_type == "approval_response":
-                    tool_call_id = str(data.get("tool_call_id", ""))
-                    raw_decision = data.get("decision", "reject")
+                elif isinstance(msg, WSApprovalResponse):
+                    tool_call_id = str(msg.tool_call_id)
+                    raw_decision = msg.decision
                     if isinstance(raw_decision, dict):
                         decision_payload = raw_decision
-                    elif isinstance(raw_decision, str) and (data.get("modified_args") or data.get("reason")):
+                    elif isinstance(raw_decision, str) and (
+                        msg.modified_args or msg.reason
+                    ):
                         decision_payload = {
                             "approved": raw_decision.strip().lower() == "approve",
-                            "reason": data.get("reason"),
-                            "modified_args": data.get("modified_args"),
+                            "reason": msg.reason,
+                            "modified_args": msg.modified_args,
                         }
                     else:
                         decision_payload = raw_decision
                     session.bridge.resolve_approval(tool_call_id, decision_payload)
 
-                elif msg_type == "abort":
+                elif isinstance(msg, WSAbortMessage):
                     session.abort()
 
-                elif msg_type == "rollback_turn":
-                    turn_number = int(data.get("turn_number", 1))
-                    session.rollback_turn(turn_number)
+                elif isinstance(msg, WSRollbackTurnMessage):
+                    session.rollback_turn(msg.turn_number)
 
-                elif msg_type == "command":
-                    command = data.get("command", "")
-                    if not session.handle_command(command):
-                        session.bridge.warn(f"Unknown command: {command}")
+                elif isinstance(msg, WSCommandAction):
+                    if not session.handle_command(msg.command):
+                        session.bridge.warn(f"Unknown command: {msg.command}")
 
-                elif msg_type == "select_model":
-                    model_name = data.get("model", "").strip()
-                    backend_name = data.get("backend", "").strip() or None
+                elif isinstance(msg, WSSelectModelMessage):
+                    model_name = msg.model.strip()
+                    backend_name = msg.backend.strip() if msg.backend else None
                     if model_name:
                         session.set_model(model_name, backend=backend_name)
                         await ws.send_json({
@@ -206,47 +254,37 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
                             "backend": session.llm.backend,
                         })
 
-                elif msg_type == "toggle_tool":
-                    name = data.get("name", "")
-                    enabled = data.get("enabled", True)
-                    session.toggle_tool(name, enabled)
+                elif isinstance(msg, WSToggleToolMessage):
+                    session.toggle_tool(msg.name, msg.enabled)
                     await ws.send_json({
                         "type": "capabilities_updated",
                         "disabled_tools": sorted(session.disabled_tools),
                         "disabled_skills": sorted(session.disabled_skills),
                     })
 
-                elif msg_type == "toggle_all_tools":
-                    enabled = data.get("enabled", True)
-                    session.toggle_all_tools(enabled)
+                elif isinstance(msg, WSToggleAllToolsMessage):
+                    session.toggle_all_tools(msg.enabled)
                     await ws.send_json({
                         "type": "capabilities_updated",
                         "disabled_tools": sorted(session.disabled_tools),
                         "disabled_skills": sorted(session.disabled_skills),
                     })
 
-                elif msg_type == "toggle_skill":
-                    name = data.get("name", "")
-                    enabled = data.get("enabled", True)
-                    session.toggle_skill(name, enabled)
+                elif isinstance(msg, WSToggleSkillMessage):
+                    session.toggle_skill(msg.name, msg.enabled)
                     await ws.send_json({
                         "type": "capabilities_updated",
                         "disabled_tools": sorted(session.disabled_tools),
                         "disabled_skills": sorted(session.disabled_skills),
                     })
 
-                elif msg_type == "toggle_all_skills":
-                    enabled = data.get("enabled", True)
-                    skills = data.get("skills", [])
-                    session.toggle_all_skills(enabled, skills)
+                elif isinstance(msg, WSToggleAllSkillsMessage):
+                    session.toggle_all_skills(msg.enabled, msg.skills)
                     await ws.send_json({
                         "type": "capabilities_updated",
                         "disabled_tools": sorted(session.disabled_tools),
                         "disabled_skills": sorted(session.disabled_skills),
                     })
-
-                else:
-                    logger.warning("Unknown message type: %s", msg_type)
 
         tasks = [
             asyncio.create_task(read_messages()),

@@ -12,7 +12,6 @@ import wave
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel
 
 from src.audio.tts_engine import (
     _TTS_CACHE,
@@ -21,6 +20,7 @@ from src.audio.tts_engine import (
     _tts_cache_put,
     prewarm_tts,
 )
+from src.web.schemas import TTSRequest
 
 logger = logging.getLogger("citrine.web.audio_service")
 
@@ -33,10 +33,6 @@ __all__ = [
     "prewarm_tts",
     "router",
 ]
-
-
-class TTSRequest(BaseModel):
-    text: str
 
 
 router = APIRouter(tags=["tts"])

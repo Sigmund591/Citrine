@@ -9,7 +9,6 @@ from datetime import datetime
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
 
 from src.core import config as citrine_config
 from src.core.commands import COMMAND_REGISTRY, CommandScope
@@ -19,6 +18,12 @@ from src.core.probes import (
     get_system_info,
 )
 from src.web import state
+from src.web.schemas import (
+    RollbackSessionRequest,
+    SelectModelRequest,
+    ToggleAllCapabilitiesRequest,
+    ToggleCapabilityRequest,
+)
 from src.web.session_store import (
     CITRINE_INSTALL_DIR,
     WORKSPACE_ROOT,
@@ -51,34 +56,6 @@ def _require_open(session_id: str | None = None) -> None:
         closing = any(sess.is_closing for sess in ACTIVE_SESSIONS.values())
     if closing:
         raise HTTPException(status_code=409, detail="Session is closing or deleted")
-
-
-# ── Request Models ────────────────────────────────────────────────────────
-
-class RollbackSessionRequest(BaseModel):
-    turn_number: int
-
-
-class SelectModelRequest(BaseModel):
-    model: str
-    backend: str | None = None
-    session_id: str | None = None
-
-
-class ToggleCapabilityRequest(BaseModel):
-    kind: str  # "tool" or "skill"
-    name: str
-    enabled: bool
-    session_id: str | None = None
-    fanout: bool = False
-
-
-class ToggleAllCapabilitiesRequest(BaseModel):
-    kind: str  # "tools" or "skills"
-    enabled: bool
-    items: list[str] = []
-    session_id: str | None = None
-    fanout: bool = False
 
 
 # ── REST API: Sessions & Commands ─────────────────────────────────────────
