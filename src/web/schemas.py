@@ -298,14 +298,6 @@ class WSToolEndEvent(BaseWSEvent):
     seq: int | None = None
 
 
-class WSDirectoryTreeEvent(BaseWSEvent):
-    """Rendered directory tree output."""
-    type: Literal["directory_tree"] = "directory_tree"
-    path: str
-    content: str
-    seq: int | None = None
-
-
 class WSBlockStartEvent(BaseWSEvent):
     """Streaming presentation block start."""
     type: Literal["block_start"] = "block_start"
@@ -402,7 +394,6 @@ WSEventMessage = Annotated[
         WSToolStartEvent,
         WSToolStdoutEvent,
         WSToolEndEvent,
-        WSDirectoryTreeEvent,
         WSBlockStartEvent,
         WSChunkEvent,
         WSBlockEndEvent,
@@ -456,7 +447,6 @@ __all__ = [
     "WSClientMessage",
     "WSCommandAction",
     "WSCommandMessage",
-    "WSDirectoryTreeEvent",
     "WSErrorEvent",
     "WSEventMessage",
     "WSInboundMessage",

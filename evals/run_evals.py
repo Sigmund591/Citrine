@@ -69,9 +69,6 @@ class MockUI:
 
     def print_tool_call(self, tool_name: str, target: str, status: str = "success", tool_call_id: str = "", tps=None, elapsed_ms=None) -> None: pass
 
-    # ── Directory tree ───────────────────────────────────────────────────
-    def print_directory_tree(self, path: str, content: str) -> None: pass
-
     # ── Approval gate (Human-in-the-Loop) ────────────────────────────────
     def request_tool_approval(
         self,

@@ -90,7 +90,6 @@ export type ServerEvent = ({ seq?: number } & (
   | { type: 'tool_budget'; used: number; total: number }
   | { type: 'set_turn'; turn_id: string; skill: string }
   | { type: 'telemetry'; telemetry: Record<string, unknown> }
-  | { type: 'directory_tree'; path: string; content: string }
   | { type: 'clear_timeline' }
   | { type: 'toggle_sidebar' }
   | { type: 'error'; text: string }
@@ -170,18 +169,11 @@ export interface NoticeBlock {
   level: 'info' | 'warning' | 'error'
 }
 
-export interface DirectoryTreeBlock {
-  kind: 'directory_tree'
-  path: string
-  content: string
-}
-
 export type Block =
   | ThinkingBlock
   | AgentBlock
   | ToolBlock
   | NoticeBlock
-  | DirectoryTreeBlock
 
 export interface WorkGroup {
   blocks: Block[]

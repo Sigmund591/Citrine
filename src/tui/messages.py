@@ -111,13 +111,6 @@ class PrintTurnHeader(Message):
         self.turn_number = turn_number
         self.timestamp = timestamp
 
-class PrintDirectoryTree(Message):
-    """Print a directory tree widget."""
-    def __init__(self, path: str, content: str):
-        super().__init__()
-        self.path = path
-        self.content = content
-
 class PrintSimpleTelemetry(Message):
     """Update status bar telemetry."""
     def __init__(self, telemetry: dict):

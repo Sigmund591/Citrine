@@ -475,13 +475,6 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
       return { ...state, status: newStatus }
     }
 
-    case 'directory_tree':
-      return appendBlock(state, {
-        kind: 'directory_tree',
-        path: event.path,
-        content: event.content,
-      })
-
     case 'error':
       return appendBlock(state, {
         kind: 'notice',

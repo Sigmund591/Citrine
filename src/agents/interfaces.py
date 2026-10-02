@@ -90,10 +90,6 @@ class AgentUIBridge(Protocol):
     ) -> None:
         ...
 
-    # ── Directory tree rendering ─────────────────────────────────────────
-    def print_directory_tree(self, path: str, content: str) -> None:
-        ...
-
     # ── Streaming panels (used by StreamHandler) ─────────────────────────
     def stream_begin(self, title: str, kind: str = "agent", style: str = "accent") -> None:
         ...

@@ -364,8 +364,6 @@ class PresentationSnapshot:
                                 block["approval"]["decision"] = "rejected"
         elif kind in ("notice", "error"):
             self._turn()["workGroup"]["blocks"].append({"kind": "notice", "text": event["text"], "level": event.get("level", "error")})
-        elif kind == "directory_tree":
-            self._turn()["workGroup"]["blocks"].append({"kind": kind, "path": event["path"], "content": event["content"]})
         elif kind == "status":
             for source, target in (("state", "state"), ("tps", "tps"), ("ctx_pct", "ctxPct")):
                 if source in event:

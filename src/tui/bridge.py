@@ -18,7 +18,6 @@ from src.tui.messages import (
     EndWorkGroup,
     MountTerminal,
     PrepareTurn,
-    PrintDirectoryTree,
     PrintSimpleTelemetry,
     PrintStaticMessage,
     PrintTurnHeader,
@@ -124,9 +123,6 @@ class UIBridgeMixin(BaseClass):
         elapsed_ms: int | None = None,
     ) -> None:
         self.post_message(ToolCallComplete(tool_name, target, status, tool_call_id))
-
-    def print_directory_tree(self, path: str, content: str) -> None:
-        self.post_message(PrintDirectoryTree(path, content))
 
     def print_simple_telemetry(self, telemetry: dict) -> None:
         self.post_message(PrintSimpleTelemetry(telemetry))

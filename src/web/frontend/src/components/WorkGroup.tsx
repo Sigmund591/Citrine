@@ -143,15 +143,6 @@ export default function WorkGroup({
                     finalized={block.finalized}
                   />
                 )
-              case 'directory_tree':
-                return (
-                  <div key={`tree-${i}`} className="mx-3 mb-2">
-                    <div className="text-[10px] text-accent font-mono mb-1">📁 {block.path}</div>
-                    <pre className="text-xs text-dim font-mono bg-surface rounded p-2 max-h-[200px] overflow-y-auto">
-                      {block.content}
-                    </pre>
-                  </div>
-                )
               default:
                 return null
             }

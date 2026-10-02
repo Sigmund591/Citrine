@@ -4,13 +4,9 @@
 import time
 from typing import TYPE_CHECKING
 
-from rich.markup import escape
-from rich.text import Text
-from rich.tree import Tree
 from textual.css.query import NoMatches
 from textual.widgets import Static
 
-from src.tui import theme
 from src.tui.widgets.messages import (
     AgentMessage,
     SystemMessage,
@@ -31,7 +27,6 @@ from src.tui.messages import (
     EndWorkGroup,
     MountTerminal,
     PrepareTurn,
-    PrintDirectoryTree,
     PrintSimpleTelemetry,
     PrintStaticMessage,
     PrintTurnHeader,
@@ -241,37 +236,6 @@ class MessageHandlersMixin(BaseClass):
     def on_print_turn_header(self, event: PrintTurnHeader) -> None:
         if getattr(self, "_timeline", None):
             self._timeline.mount(TurnHeader(event.turn_number, event.timestamp))
-
-    def on_print_directory_tree(self, event: PrintDirectoryTree) -> None:
-        if (
-            event.content == "(empty directory)"
-            or event.content.startswith("[ERROR]")
-            or "[TRUNCATED]" in event.content
-        ):
-            return
-        tree = Tree(
-            Text.from_markup(
-                f"[bold {theme.ACCENT}]📁 {escape(event.path)}[/bold {theme.ACCENT}]"
-            )
-        )
-        for line in event.content.split("\n"):
-            line = line.strip()
-            if not line:
-                continue
-            if line.endswith("/"):
-                tree.add(
-                    Text.from_markup(f"[bold {theme.ACCENT}]📁 {escape(line[:-1])}[/bold {theme.ACCENT}]")
-                )
-            else:
-                tree.add(
-                    Text.from_markup(
-                        f"[{theme.TEXT_DIM}]📄 {escape(line)}[/{theme.TEXT_DIM}]"
-                    )
-                )
-
-        widget = Static(tree, classes="msg-body")
-        self._mount_to_work_group_or_timeline(widget)
-        self._throttled_scroll(force=True)
 
     def on_print_simple_telemetry(self, event: PrintSimpleTelemetry) -> None:
         from src.core.telemetry import calculate_metrics

@@ -167,14 +167,6 @@ class TestMiscellaneous:
         event = bridge.drain_nowait()
         assert event == {"type": "work_group_end"}
 
-    def test_print_directory_tree(self, bridge: SubscribedBridge):
-        bridge.print_directory_tree("/home/user/project", "src/\n  main.py\n  utils.py")
-        event = bridge.drain_nowait()
-        assert event is not None
-        assert event["type"] == "directory_tree"
-        assert event["path"] == "/home/user/project"
-        assert "main.py" in event["content"]
-
     def test_print_simple_telemetry(self, bridge: SubscribedBridge):
         bridge.print_simple_telemetry({"tps": 12.5, "duration": 3.2})
         event = bridge.drain_nowait()

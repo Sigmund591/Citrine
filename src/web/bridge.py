@@ -208,11 +208,6 @@ class WebUIBridge:
             event["elapsed_ms"] = elapsed_ms
         self._put(event)
 
-    # ── Directory tree ───────────────────────────────────────────────────
-
-    def print_directory_tree(self, path: str, content: str) -> None:
-        self._put({"type": "directory_tree", "path": path, "content": content})
-
     # ── Streaming panels ─────────────────────────────────────────────────
 
     def stream_begin(self, title: str, kind: str = "agent", style: str = "accent") -> None:

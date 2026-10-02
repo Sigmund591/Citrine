@@ -36,7 +36,6 @@ from src.web.schemas import (
     WSChunkEvent,
     WSClearTimelineEvent,
     WSCommandAction,
-    WSDirectoryTreeEvent,
     WSErrorEvent,
     WSModelChangedEvent,
     WSNoticeEvent,
@@ -336,10 +335,6 @@ class TestOutboundServerEvents:
                 WSTelemetryEvent,
             ),
             (
-                {"type": "directory_tree", "path": ".", "content": "tree", "seq": 12},
-                WSDirectoryTreeEvent,
-            ),
-            (
                 {
                     "type": "block_start",
                     "title": "Thought",
@@ -381,7 +376,7 @@ class TestOutboundServerEvents:
         for data, expected_cls in events:
             parsed = parse_server_event(data)
             assert isinstance(parsed, expected_cls)
-            if data.get("memory") is not None:
+            if isinstance(parsed, WSStatusEvent) and data.get("memory") is not None:
                 assert parsed.memory == data["memory"]
 
 
