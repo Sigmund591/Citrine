@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useCallback } from 'react'
 import type { ServerEvent, ClientMessage, SessionAction } from '../types'
+import { ChunkBatcher } from './chunkBatcher'
 
 interface UseSocketOptions {
   sessionId?: string
@@ -16,8 +17,11 @@ export function useSocket({ sessionId, dispatch, onSessionInit }: UseSocketOptio
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const sessionIdRef = useRef<string | undefined>(sessionId)
   sessionIdRef.current = sessionId
+  const batcherRef = useRef<ChunkBatcher | null>(null)
 
   const closeCurrentSocket = useCallback(() => {
+    // Abort/disconnect path: pending buffered chunks belong to a dead stream.
+    batcherRef.current?.discard()
     if (reconnectTimerRef.current) {
       clearTimeout(reconnectTimerRef.current)
       reconnectTimerRef.current = null
@@ -65,6 +69,11 @@ export function useSocket({ sessionId, dispatch, onSessionInit }: UseSocketOptio
     wsRef.current = ws
     connectedSessionIdRef.current = targetSession || null
 
+    const batcher = new ChunkBatcher((event) => {
+      dispatch({ type: 'SERVER_EVENT', event })
+    })
+    batcherRef.current = batcher
+
     ws.onopen = () => {
       if (wsRef.current !== ws) return
       console.log('[Citrine] WebSocket connected (session: %s)', targetSession || '<new>')
@@ -99,7 +108,13 @@ export function useSocket({ sessionId, dispatch, onSessionInit }: UseSocketOptio
           }
         }
         if (event.type === 'session_closing') closing = true
-        dispatch({ type: 'SERVER_EVENT', event })
+        if (event.type === 'chunk') {
+          batcher.push(event)
+        } else {
+          // Preserve ordering: buffered chunks precede any non-chunk event.
+          batcher.flush()
+          dispatch({ type: 'SERVER_EVENT', event })
+        }
       } catch (err) {
         console.error('[Citrine] Failed to parse event:', err)
       }

@@ -80,6 +80,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); FakeSocket.instance
 
 describe('socket generation boundary', () => {
   it('rejects old socket callbacks, mismatched handshakes, and duplicate events', () => {
+    vi.useFakeTimers()
     vi.stubGlobal('WebSocket', FakeSocket)
     const dispatch = vi.fn<(action: SessionAction) => void>()
     const onSessionInit = vi.fn()
@@ -95,7 +96,11 @@ describe('socket generation boundary', () => {
     expect(dispatch).toHaveBeenCalledTimes(1)
     const event = { type: 'chunk', text: 'one', seq: 11 } as ServerEvent
     act(() => { current.emit(event); current.emit(event) })
+    // The chunk is batched (not dispatched synchronously) and the duplicate seq is dropped.
+    expect(dispatch).toHaveBeenCalledTimes(1)
+    act(() => { vi.advanceTimersByTime(50) })
     expect(dispatch).toHaveBeenCalledTimes(2)
+    expect(dispatch.mock.calls.at(-1)![0]).toEqual({ type: 'SERVER_EVENT', event })
     expect(onSessionInit).toHaveBeenCalledExactlyOnceWith('b')
     unmount()
   })
