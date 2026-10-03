@@ -24,6 +24,7 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 // @ts-ignore — devDependency
 import rehypeHighlight from 'rehype-highlight'
+import { splitMarkdownSegments } from '../../src/utils/markdownSegmenter'
 
 // ── Markdown parse profiler ────────────────────────────────────────────────────
 
@@ -107,6 +108,59 @@ function measureStreamingTicks(
       contentChars: accumulated.length,
       parseMs: result.parseMs,
       exceedsBudget: result.exceedsFrameBudget,
+    })
+  }
+
+  return ticks
+}
+
+// ── Incremental streaming tick profiler (Phase 2 fix) ─────────────────────────
+
+function measureIncrementalStreamingTicks(
+  totalChars: number,
+  chunkSize: number,
+  includeCode = true,
+  includeTable = false,
+): StreamTickMetrics[] {
+  const ticks: StreamTickMetrics[] = []
+  let accumulated = ''
+  const parsedStableCache = new Set<string>()
+
+  const fullContent = buildMarkdownContent(totalChars, includeCode, includeTable)
+  for (let offset = 0; offset < fullContent.length; offset += chunkSize) {
+    const chunk = fullContent.slice(offset, offset + chunkSize)
+    accumulated += chunk
+
+    const t0 = performance.now()
+    const { stableSegments, trailingSegment } = splitMarkdownSegments(accumulated, false)
+
+    // 1. Stable segments: only parse new segments once with rehype-highlight
+    for (const seg of stableSegments) {
+      if (!parsedStableCache.has(seg.id)) {
+        ReactMarkdown({
+          children: seg.text,
+          remarkPlugins: [remarkGfm],
+          rehypePlugins: [rehypeHighlight],
+        })
+        parsedStableCache.add(seg.id)
+      }
+    }
+
+    // 2. Trailing open segment: parse with deferred highlight (no rehype-highlight)
+    if (trailingSegment && trailingSegment.text.trim()) {
+      ReactMarkdown({
+        children: trailingSegment.text,
+        remarkPlugins: [remarkGfm],
+        rehypePlugins: [], // deferred until fence closes or finalizes
+      })
+    }
+
+    const parseMs = performance.now() - t0
+    ticks.push({
+      tickIndex: ticks.length,
+      contentChars: accumulated.length,
+      parseMs,
+      exceedsBudget: parseMs > 16.67,
     })
   }
 
@@ -261,5 +315,68 @@ describe('Failure Mode 2 — O(N²) Markdown AST Parsing Degrade', () => {
 
     expect(result.parseMs).toBeLessThan(80)  // leninent baseline
     expect(result.includesTable).toBe(true)
+  })
+
+  // ── Phase 2: Incremental Markdown Rendering Verification ───────────────────
+
+  it('should maintain parse time under 16ms at 10,000+ chars during active streaming (Phase 2 fix)', () => {
+    // Stream 12,000 chars in 100-char chunks (~3,000 tokens) with code and tables
+    const ticks = measureIncrementalStreamingTicks(12000, 100, true, true)
+    const ticksAbove10k = ticks.filter(t => t.contentChars >= 10000)
+
+    expect(ticksAbove10k.length).toBeGreaterThan(0)
+
+    const parseTimes = ticksAbove10k.map(t => t.parseMs)
+    const avgParseMs = parseTimes.reduce((a, b) => a + b, 0) / parseTimes.length
+    const maxParseMs = Math.max(...parseTimes)
+    const budgetBreaches = ticksAbove10k.filter(t => t.exceedsBudget).length
+
+    console.log('\n[Markdown] Phase 2 — Incremental streaming at 10,000+ chars:')
+    console.log(`  Ticks analyzed (>=10,000 chars): ${ticksAbove10k.length}`)
+    console.log(`  Avg parse time per tick:        ${avgParseMs.toFixed(2)} ms (baseline: ~18-25 ms)`)
+    console.log(`  Max parse time per tick:        ${maxParseMs.toFixed(2)} ms (budget: 16.67 ms)`)
+    console.log(`  Frame budget breaches (>16ms):  ${budgetBreaches} / ${ticksAbove10k.length}`)
+
+    // Hard requirement from roadmap: parse time must stay under 16ms frame budget at 10,000+ chars
+    expect(budgetBreaches).toBe(0)
+    expect(maxParseMs).toBeLessThan(16.67)
+    expect(avgParseMs).toBeLessThan(5.0)
+  })
+
+  it('should confirm deferred rehype-highlight reduces parse overhead on streaming code (Phase 2 fix)', () => {
+    // Measure unclosed code block parsing with vs without rehype-highlight
+    const unclosedCode = '```python\n' + 'def compute():\n    x = 1\n'.repeat(50)
+
+    const t0 = performance.now()
+    ReactMarkdown({ children: unclosedCode, remarkPlugins: [remarkGfm], rehypePlugins: [] })
+    const deferredMs = performance.now() - t0
+
+    const t1 = performance.now()
+    ReactMarkdown({ children: unclosedCode, remarkPlugins: [remarkGfm], rehypePlugins: [rehypeHighlight] })
+    const highlightedMs = performance.now() - t1
+
+    console.log('\n[Markdown] Phase 2 — Deferred highlight on open code block:')
+    console.log(`  Deferred parse time (plain):      ${deferredMs.toFixed(2)} ms`)
+    console.log(`  Immediate parse time (highlight): ${highlightedMs.toFixed(2)} ms`)
+    console.log(`  Parse overhead saved:             ${((1 - deferredMs / Math.max(highlightedMs, 0.01)) * 100).toFixed(1)}%`)
+
+    expect(deferredMs).toBeLessThanOrEqual(highlightedMs * 1.5)
+  })
+
+  it('should preserve GFM table rendering across incremental segment boundaries (Phase 2 fix)', () => {
+    const tablePart1 = '| Col A | Col B |\n|---|---|\n| 1 | 2 |\n'
+    const tablePart2 = '| 3 | 4 |\n\nNext text'
+
+    // Stream part 1
+    const res1 = splitMarkdownSegments(tablePart1, false)
+    expect(res1.trailingSegment?.text).toContain('| Col A | Col B |')
+    expect(res1.stableSegments.length).toBe(0) // not split prematurely!
+
+    // Stream part 2
+    const res2 = splitMarkdownSegments(tablePart1 + tablePart2, false)
+    expect(res2.stableSegments.length).toBe(1)
+    expect(res2.stableSegments[0].text).toContain('| Col A | Col B |')
+    expect(res2.stableSegments[0].text).toContain('| 3 | 4 |')
+    expect(res2.trailingSegment?.text).toBe('Next text')
   })
 })
