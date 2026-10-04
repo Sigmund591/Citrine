@@ -367,6 +367,7 @@ class LLMAdapter:
 
         limit, current_tokens = self._calculate_telemetry_metrics(request, messages)
 
+        request_start_time = time.perf_counter()
         response = None
         for attempt in range(self.max_retries + 1):
             try:
@@ -387,7 +388,8 @@ class LLMAdapter:
             raise Exception("LiteLLM Transport Failure: Failed to initialize stream")
 
         try:
-            start_time = None
+            first_chunk_time = None
+            chunk_count = 0
             completion_tokens = 0
             # All generated text (content + reasoning + tool args), used to
             # estimate output tokens when the backend never reports usage.
@@ -396,15 +398,15 @@ class LLMAdapter:
             last_finish_reason = None
 
             async for chunk in response:  # type: ignore
-                if start_time is None:
-                    start_time = time.perf_counter()
+                chunk_count += 1
+                if first_chunk_time is None:
+                    first_chunk_time = time.perf_counter()
 
                 usage = getattr(chunk, "usage", None)
                 if usage:
-                    if hasattr(usage, "completion_tokens") and getattr(
-                        usage, "completion_tokens", None
-                    ):
-                        completion_tokens = usage.completion_tokens
+                    raw_c_tok = getattr(usage, "completion_tokens", None)
+                    if isinstance(raw_c_tok, (int, float)):
+                        completion_tokens = int(raw_c_tok)
 
                 choices = getattr(chunk, "choices", None)
                 if not choices:
@@ -451,22 +453,26 @@ class LLMAdapter:
                                     tool_calls_buffer[idx]["function"]["arguments"] += (
                                         func.arguments
                                     )
-                                    generated_text_parts.append(func.arguments)
+                                    if isinstance(func.arguments, str):
+                                        generated_text_parts.append(func.arguments)
 
                 thinking_chunk = getattr(delta, "reasoning_content", None) or getattr(
                     delta, "thinking", None
                 ) or getattr(delta, "reasoning", None)
                 if thinking_chunk:
-                    generated_text_parts.append(thinking_chunk)
+                    if isinstance(thinking_chunk, str):
+                        generated_text_parts.append(thinking_chunk)
                     yield ("thinking", thinking_chunk)
 
                 content_chunk = getattr(delta, "content", None)
                 if content_chunk:
-                    generated_text_parts.append(content_chunk)
+                    if isinstance(content_chunk, str):
+                        generated_text_parts.append(content_chunk)
                     yield ("agent", content_chunk)
 
             end_time = time.perf_counter()
-            duration = end_time - start_time if start_time else 0
+            total_duration = end_time - request_start_time
+            stream_duration = end_time - first_chunk_time if first_chunk_time else 0.0
 
             final_tool_calls = (
                 list(tool_calls_buffer.values()) if tool_calls_buffer else None
@@ -475,10 +481,33 @@ class LLMAdapter:
             # Some OpenAI-compatible routers (OpenRouter upstreams, vLLM
             # configs) never send a usage chunk. Fall back to estimating the
             # generated text so tps reflects tokens/sec, not SSE chunks/sec.
-            if not completion_tokens and duration > 0:
-                completion_tokens = estimate_tokens("".join(generated_text_parts))
+            if not completion_tokens and total_duration > 0:
+                completion_tokens = estimate_tokens(
+                    "".join(p for p in generated_text_parts if p)
+                )
 
-            stream_tps = completion_tokens / duration if duration > 0 else 0.0
+            # Detect pre-buffered socket bursts: When upstream cloud routers/models
+            # (e.g. OpenRouter with Gemini tool calls) buffer the generation server-side
+            # and dump hundreds/thousands of tokens in 1-2 chunks or a few milliseconds,
+            # stream_duration reflects network socket read speed rather than model inference latency.
+            # In that case, total_duration represents the true generation elapsed time.
+            raw_stream_tps = (
+                completion_tokens / stream_duration if stream_duration > 0 else 0.0
+            )
+            is_buffered_burst = (
+                chunk_count <= 2
+                or stream_duration < 0.2
+                or raw_stream_tps > 2000.0
+            ) and completion_tokens > 20
+
+            if is_buffered_burst:
+                duration = total_duration
+                stream_tps = (
+                    completion_tokens / total_duration if total_duration > 0 else 0.0
+                )
+            else:
+                duration = stream_duration if stream_duration > 0 else total_duration
+                stream_tps = completion_tokens / duration if duration > 0 else 0.0
 
             if last_finish_reason == "length":
                 logger.warning(
@@ -486,15 +515,25 @@ class LLMAdapter:
                     f"(model='{request.model}', finish_reason='length', prompt_tokens={current_tokens}, "
                     f"completion_tokens={completion_tokens}, context_limit={limit})."
                 )
+            elif is_buffered_burst:
+                logger.info(
+                    f"LLMAdapter: Stream completed (buffered burst) in {duration:.2f}s "
+                    f"(model='{request.model}', finish_reason='{last_finish_reason}', "
+                    f"prompt_tokens={current_tokens}, completion_tokens={completion_tokens}, "
+                    f"tps={stream_tps:.1f}, socket_drain={stream_duration:.2f}s, chunks={chunk_count})."
+                )
             else:
                 logger.info(
                     f"LLMAdapter: Stream completed in {duration:.2f}s "
                     f"(model='{request.model}', finish_reason='{last_finish_reason}', "
-                    f"prompt_tokens={current_tokens}, completion_tokens={completion_tokens})."
+                    f"prompt_tokens={current_tokens}, completion_tokens={completion_tokens}, "
+                    f"tps={stream_tps:.1f})."
                 )
 
             yield {
                 "duration": duration,
+                "total_duration": total_duration,
+                "stream_duration": stream_duration,
                 "prompt_tokens": current_tokens,
                 "completion_tokens": completion_tokens,
                 "tps": stream_tps,

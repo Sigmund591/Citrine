@@ -23,6 +23,8 @@ export const TOKEN_RATES = {
   MEDIUM: 180,   // tokens/sec — borderline; every render must be ≤5.5 ms
   HIGH: 250,     // tokens/sec — every render must be ≤4 ms
   EXTREME: 400,  // tokens/sec — stress test only; expect significant frame loss
+  FLASH: 750,    // tokens/sec — Gemini Flash sustained throughput (≈1.33 ms/chunk)
+  LPU: 1000,     // tokens/sec — Groq/Cerebras LPU sustained throughput (≈1.0 ms/chunk)
 } as const
 
 export const CHUNK_SIZES = {
@@ -449,6 +451,18 @@ export const BENCHMARK_PRESETS: BenchmarkPreset[] = [
     rate: TOKEN_RATES.MEDIUM,
     chunkSize: CHUNK_SIZES.PARAGRAPH,
     totalTokens: 2500,
+  },
+  {
+    label: 'Frontier Flash — 750 tok/s, typical chunks (Gemini Flash)',
+    rate: TOKEN_RATES.FLASH,
+    chunkSize: CHUNK_SIZES.TYPICAL,
+    totalTokens: 3000,
+  },
+  {
+    label: 'Frontier LPU — 1000 tok/s, typical chunks (Groq / Cerebras)',
+    rate: TOKEN_RATES.LPU,
+    chunkSize: CHUNK_SIZES.TYPICAL,
+    totalTokens: 4000,
   },
 ]
 

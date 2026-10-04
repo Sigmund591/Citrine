@@ -216,4 +216,38 @@ describe('Failure Mode 1 — Main-Thread Render Frequency & Frame Drops', () => 
     // Main thread must have headroom for user input
     expect(result.interactionProcessed).toBe(true)
   })
+
+  it('should maintain responsiveness at frontier flash rate: 750 tok/s typical chunks (Gemini Flash)', async () => {
+    const result = await runFPSBenchmark({
+      rate: TOKEN_RATES.FLASH,
+      chunkSize: CHUNK_SIZES.TYPICAL,
+      totalTokens: 2500,
+    })
+
+    console.log('[FPS] Frontier Flash — 750 tok/s typical chunks:')
+    console.log(`  avg render: ${result.avgRenderMs.toFixed(2)} ms`)
+    console.log(`  p99 render: ${result.p99RenderMs.toFixed(2)} ms`)
+    console.log(`  long tasks (>50ms): ${result.longTasks}`)
+    console.log(`  dropped frames: ${result.droppedFrames}`)
+
+    expect(result.avgRenderMs).toBeLessThan(8)
+    expect(result.longTasks).toBe(0)
+  })
+
+  it('should maintain responsiveness at frontier LPU rate: 1000 tok/s typical chunks (Groq / Cerebras)', async () => {
+    const result = await runFPSBenchmark({
+      rate: TOKEN_RATES.LPU,
+      chunkSize: CHUNK_SIZES.TYPICAL,
+      totalTokens: 3000,
+    })
+
+    console.log('[FPS] Frontier LPU — 1000 tok/s typical chunks:')
+    console.log(`  avg render: ${result.avgRenderMs.toFixed(2)} ms`)
+    console.log(`  p99 render: ${result.p99RenderMs.toFixed(2)} ms`)
+    console.log(`  long tasks (>50ms): ${result.longTasks}`)
+    console.log(`  dropped frames: ${result.droppedFrames}`)
+
+    expect(result.avgRenderMs).toBeLessThan(8)
+    expect(result.longTasks).toBe(0)
+  })
 })

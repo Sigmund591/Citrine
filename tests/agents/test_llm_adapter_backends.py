@@ -228,10 +228,14 @@ async def test_generate_stream_telemetry_includes_authoritative_tps():
     telemetry = events[-1]
     assert isinstance(telemetry, dict)
     assert "tps" in telemetry, "adapter telemetry must include tps for web UI"
-    assert telemetry["completion_tokens"] == 500
-    assert telemetry["tps"] == pytest.approx(
-        telemetry["completion_tokens"] / telemetry["duration"], rel=1e-3
-    )
+    c_tokens = telemetry.get("completion_tokens")
+    dur = telemetry.get("duration")
+    tps = telemetry.get("tps")
+    assert isinstance(c_tokens, (int, float))
+    assert isinstance(dur, (int, float))
+    assert isinstance(tps, (int, float))
+    assert c_tokens == 500
+    assert tps == pytest.approx(c_tokens / dur, rel=1e-3)
 
 
 @pytest.mark.asyncio
@@ -266,7 +270,93 @@ async def test_generate_stream_falls_back_to_estimated_tokens_without_usage():
 
     telemetry = events[-1]
     assert isinstance(telemetry, dict)
-    assert telemetry["completion_tokens"] > 0, (
+    c_tokens = telemetry.get("completion_tokens")
+    tps = telemetry.get("tps")
+    assert isinstance(c_tokens, (int, float)) and c_tokens > 0, (
         "usage-less streams must estimate output tokens, not report 0"
     )
-    assert telemetry["tps"] > 0
+    assert isinstance(tps, (int, float)) and tps > 0
+
+
+@pytest.mark.asyncio
+async def test_generate_stream_buffered_burst_telemetry():
+    """Verify that when native tool calls or pre-buffered tokens arrive in a rapid socket burst,
+    LLMAdapter detects the burst and calculates TPS based on total request duration,
+    preventing 20,000+ tok/s network socket read artifacts.
+    """
+    import asyncio
+    from unittest.mock import AsyncMock, MagicMock
+
+    llm = LLMAdapter()
+    req = LLMRequest(
+        model="google/gemini-3.8-flash",
+        messages=[{"role": "user", "content": "analyze workspace"}],
+        max_output_tokens=2000,
+        context_window=200000,
+    )
+
+    # Simulate a 1,200 token response delivered in 2 rapid chunks over 2ms after upstream work
+    chunk1 = MagicMock()
+    chunk1.choices = [
+        MagicMock(
+            delta=MagicMock(
+                content=None,
+                reasoning_content=None,
+                thinking=None,
+                reasoning=None,
+                tool_calls=[
+                    MagicMock(
+                        index=0,
+                        id="call_burst",
+                        function=MagicMock(
+                            name="final_answer",
+                            arguments='{"content": "' + ("summary " * 300) + '"}',
+                        ),
+                    )
+                ],
+            ),
+            finish_reason=None,
+        )
+    ]
+    type(chunk1.choices[0].delta.tool_calls[0].function).name = "final_answer"
+    type(chunk1.choices[0].delta.tool_calls[0].function).arguments = (
+        '{"content": "' + ("summary " * 300) + '"}'
+    )
+    chunk1.usage = MagicMock(completion_tokens=1200)
+
+    chunk2 = MagicMock()
+    chunk2.choices = [MagicMock(delta=MagicMock(content=None, tool_calls=None, reasoning_content=None, thinking=None), finish_reason="stop")]
+    chunk2.usage = MagicMock(completion_tokens=1200)
+
+    async def burst_stream():
+        # Upstream generation simulated delay before first chunk arrives
+        await asyncio.sleep(0.08)
+        yield chunk1
+        await asyncio.sleep(0.001)
+        yield chunk2
+
+    with patch("litellm.acompletion", new=AsyncMock(return_value=burst_stream())):
+        events = [item async for item in llm.generate_stream(req)]
+
+    telemetry = events[-1]
+    assert isinstance(telemetry, dict)
+    c_tokens = telemetry.get("completion_tokens")
+    stream_dur = telemetry.get("stream_duration")
+    total_dur = telemetry.get("total_duration")
+    dur = telemetry.get("duration")
+    tps = telemetry.get("tps")
+    assert isinstance(c_tokens, (int, float)) and c_tokens == 1200
+    assert isinstance(stream_dur, (int, float))
+    assert isinstance(total_dur, (int, float))
+    assert isinstance(dur, (int, float))
+    assert isinstance(tps, (int, float))
+
+    # Socket drain was ~1ms, but total_duration was ~80ms+
+    assert stream_dur < 0.05
+    assert total_dur >= 0.07
+    # Telemetry duration must match total_duration (not the 1ms socket drain)
+    assert dur == total_dur
+    # TPS must be bounded to real round-trip (~1200 / 0.08s ≈ 15,000 max, but strictly < 20,000)
+    assert tps < 20000
+    assert tps == pytest.approx(1200 / total_dur, rel=1e-3)
+

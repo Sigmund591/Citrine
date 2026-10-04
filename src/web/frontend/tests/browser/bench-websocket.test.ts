@@ -491,8 +491,8 @@ describe('Failure Mode 5 — WebSocket Ingestion & Backpressure', () => {
     console.log(`  Status: ✅ NO DRIFT — one dispatch per frame drains the queue`)
   })
 
-  it('should confirm batching does not introduce queue drift at 100/180/250 tok/s', () => {
-    const rates = [100, 180, 250]
+  it('should confirm batching does not introduce queue drift at 100/180/250/750/1000 tok/s', () => {
+    const rates = [100, 180, 250, 750, 1000]
 
     console.log('\n[WS] Phase 1 — queue drift with batching (4-char chunks, 2000 tokens):')
     console.log('  Rate (tok/s) | P99 Latency | Queue Size | Overflowed')
@@ -505,6 +505,28 @@ describe('Failure Mode 5 — WebSocket Ingestion & Backpressure', () => {
       expect(r.overflowed).toBe(false)
       expect(r.queueSize).toBe(0)
     }
+  })
+
+  it('should absorb rapid 1500-token socket burst in 50ms without queue drift or event drop', () => {
+    // Simulates the OpenRouter tool-call dump: 1500 tokens arriving over 50ms (30,000 tok/s wire burst)
+    const server = new MockWSServer(30000, 4)
+    const events = server.emit(1500)
+    const { metrics, latencies } = simulateEventLoop(events, 16.67, { batched: true })
+
+    const tracker = new LatencyTracker()
+    latencies.forEach(l => tracker.record(l.emissionMs, l.deliveryMs, l.reducerMs))
+    const stats = tracker.stats
+
+    console.log('\n[WS] Socket Burst — 1500 tokens delivered over 50ms:')
+    console.log(`  Total events:       ${events.length}`)
+    console.log(`  Queue depth (max):  ${metrics.queueDepth} (events batched per frame)`)
+    console.log(`  P99 latency:        ${stats.p99.toFixed(2)} ms`)
+    console.log(`  Max latency:        ${stats.max.toFixed(2)} ms`)
+
+    expect(latencies.length).toBe(events.length)
+    expect(stats.p99).toBeLessThan(100)
+    expect(metrics.saturationRatio).toBeLessThan(1.0)
+    console.log('  Status: ✅ NO OVERFLOW — ChunkBatcher coalesces wire bursts cleanly')
   })
 
   it('should bound batching latency to one frame at 180 tok/s', () => {
