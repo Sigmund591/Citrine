@@ -266,13 +266,6 @@ THEMES: dict[str, dict[str, str]] = {
 DEFAULT_THEME = "tokyo-night"
 
 
-def get_theme_palette(theme_name: str | None = None) -> dict[str, str]:
-    """Retrieve theme tokens by name, falling back to DEFAULT_THEME."""
-    if not theme_name or theme_name not in THEMES:
-        return THEMES[DEFAULT_THEME]
-    return THEMES[theme_name]
-
-
 # Default active palette (Tokyo Night–inspired, refined)
 _ACTIVE = THEMES[DEFAULT_THEME]
 
