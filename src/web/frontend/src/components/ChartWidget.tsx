@@ -18,15 +18,8 @@ interface NormalizedChartData {
   series: ChartSeries[]
 }
 
-const PALETTE = [
-  '#7aa2f7', // accent (blue)
-  '#ff9e64', // primary (orange)
-  '#9ece6a', // success (green)
-  '#bb9af7', // thinking (purple)
-  '#e0af68', // warning (yellow)
-  '#f7768e', // danger (red)
-  '#2ac3de', // cyan
-]
+// Series colors come from the --chart-N component tokens, so they follow the active theme.
+const PALETTE = Array.from({ length: 7 }, (_, i) => `var(--chart-${i + 1})`)
 
 /**
  * Resiliently parses numbers, including "$44M", "15.3M", "10,000", "75%".
@@ -314,14 +307,14 @@ export default function ChartWidget({ specJson }: { specJson: string }) {
                     y1={tick.y}
                     x2={width - padding.right}
                     y2={tick.y}
-                    stroke="rgba(255,255,255,0.06)"
+                    className="stroke-rule-subtle"
                     strokeDasharray="3 3"
                   />
                   <text
                     x={padding.left - 8}
                     y={tick.y + 3.5}
                     textAnchor="end"
-                    fill="rgba(192,202,245,0.45)"
+                    className="fill-dim"
                     fontSize="10"
                     fontFamily="monospace"
                   >
@@ -345,7 +338,7 @@ export default function ChartWidget({ specJson }: { specJson: string }) {
                       y={height - 20}
                       transform={`rotate(-28, ${x}, ${height - 20})`}
                       textAnchor="end"
-                      fill={hoverIndex === idx ? '#c0caf5' : 'rgba(192,202,245,0.55)'}
+                      className={hoverIndex === idx ? 'fill-text-bright' : 'fill-dim'}
                       fontSize="9.5"
                       fontFamily="monospace"
                     >
@@ -360,7 +353,7 @@ export default function ChartWidget({ specJson }: { specJson: string }) {
                     x={x}
                     y={height - 12}
                     textAnchor="middle"
-                    fill={hoverIndex === idx ? '#c0caf5' : 'rgba(192,202,245,0.5)'}
+                    className={hoverIndex === idx ? 'fill-text-bright' : 'fill-dim'}
                     fontSize="10"
                     fontFamily="monospace"
                   >
@@ -376,7 +369,7 @@ export default function ChartWidget({ specJson }: { specJson: string }) {
                   y1={padding.top}
                   x2={getX(hoverIndex)}
                   y2={padding.top + plotHeight}
-                  stroke="rgba(122,162,247,0.4)"
+                  className="stroke-accent/40"
                   strokeWidth="1.5"
                   strokeDasharray="2 2"
                 />
@@ -460,9 +453,8 @@ export default function ChartWidget({ specJson }: { specJson: string }) {
                           cy={getY(val)}
                           r={hoverIndex === i ? 5 : 3}
                           fill={color}
-                          stroke="#1a1b2e"
                           strokeWidth="1.5"
-                          className="transition-all duration-150"
+                          className="stroke-surface transition-all duration-150"
                         />
                       ))}
                     </g>

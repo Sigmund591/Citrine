@@ -4,7 +4,10 @@
   "version": "0.6.5",
   "type": "module",
   "scripts": {
+    "generate:themes": "node scripts/generate-theme-css.ts",
+    "predev": "npm run generate:themes",
     "dev": "vite",
+    "prebuild": "npm run generate:themes",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",

@@ -218,7 +218,7 @@ export default function CommandPalette({
         onKeyDown={handleKeyDown}
       >
         {/* Search Bar */}
-        <div className="flex items-center px-4 py-3 border-b border-rule/60 gap-3">
+        <div className="flex items-center px-4 py-3 border-b border-rule/60 focus-within:border-accent gap-3">
           <span className="text-primary font-bold text-base font-mono">❯</span>
           <input
             ref={inputRef}

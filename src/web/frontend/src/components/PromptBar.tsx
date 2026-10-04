@@ -146,7 +146,7 @@ const PromptBar = forwardRef<PromptBarRef, PromptBarProps>(function PromptBar(
   }, [])
 
   return (
-    <div className="relative flex items-end gap-2 px-4 py-3 bg-surface border-t border-rule">
+    <div className="relative flex items-end gap-2 px-4 py-3 bg-surface border-t border-rule focus-within:border-accent">
       {/* Floating slash hints popover */}
       <SlashHints
         input={value}

@@ -101,7 +101,7 @@ export default function SessionSidebar({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search sessions..."
-              className="w-full bg-bg/60 text-text placeholder-dim text-xs rounded px-2.5 py-1.5 pl-7 border border-rule-subtle focus:border-accent outline-none"
+              className="w-full bg-bg/60 text-text placeholder-dim text-xs rounded px-2.5 py-1.5 pl-7 border border-rule-strong focus:border-accent outline-none"
             />
             <svg
               className="w-3.5 h-3.5 text-dim absolute left-2 top-2"

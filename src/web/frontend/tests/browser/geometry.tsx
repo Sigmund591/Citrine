@@ -6,6 +6,8 @@ import ThinkingBlock from '@src/components/ThinkingBlock'
 import ToolTerminal from '@src/components/ToolTerminal'
 import ChatTimeline from '@src/components/ChatTimeline'
 import type { Turn } from '@src/types'
+import '@src/theme.generated.css'
+import '@src/tokens.css'
 import '@src/index.css'
 
 const lines = (label: string, count = 100) => Array.from({ length: count }, (_, i) => `${label} ${i}: ${'wrapping content '.repeat(8)}`).join('\n')

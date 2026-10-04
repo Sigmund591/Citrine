@@ -1,5 +1,6 @@
 // Citrine Web UI — Theme System
 // Central catalog defining supported developer and alchemical themes, distinct color tokens, and DOM application helpers.
+// The hex values here are the single source of truth: src/theme.generated.css (OKLCH primitives) is generated from them.
 
 export interface ThemeColors {
   bg: string
@@ -21,28 +22,31 @@ export interface ThemeColors {
   warningDim: string
   dim: string
   rule: string
+  ruleStrong: string
   ruleSubtle: string
   text: string
   textBright: string
 }
 
-export interface ThemeDefinition {
+interface ThemeSource {
   id: string
   name: string
   tagline: string
   category: 'Alchemical' | 'Developer'
-  swatches: [string, string, string] // [primary, accent, thinking]
   colors: ThemeColors
 }
 
-export const THEMES: Record<string, ThemeDefinition> = {
+export interface ThemeDefinition extends ThemeSource {
+  swatches: [string, string, string] // [primary, accent, thinking], derived from colors
+}
+
+const THEME_SOURCES: Record<string, ThemeSource> = {
   // ─── Alchemical Magnum Opus ──────────────────────────────────────────────
   'rubedo': {
     id: 'rubedo',
     name: 'Rubedo',
     tagline: 'The Reddening · Deep wine garnet & Philosopher stone ruby',
     category: 'Alchemical',
-    swatches: ['#ff385c', '#f5a623', '#e056fd'],
     colors: {
       bg: '#18080d',            // Deep smoldering garnet wine
       surface: '#240c14',       // Rich wine velvet panel
@@ -63,6 +67,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
       warningDim: '#bf7c00',
       dim: '#a86e7a',           // Muted Rosewood
       rule: '#4d1a29',
+      ruleStrong: '#8d5361',
       ruleSubtle: '#33111c',
       text: '#fce8ec',          // Pale Rose Alabaster
       textBright: '#ffffff',
@@ -73,7 +78,6 @@ export const THEMES: Record<string, ThemeDefinition> = {
     name: 'Albedo',
     tagline: 'The Whitening · Luminous silver pearl & hermetic sapphire',
     category: 'Alchemical',
-    swatches: ['#2563eb', '#059669', '#7c3aed'],
     colors: {
       bg: '#f0f2f7',            // Silvery platinum light canvas
       surface: '#ffffff',       // Luminous white panel
@@ -82,18 +86,19 @@ export const THEMES: Record<string, ThemeDefinition> = {
       primary: '#2563eb',       // Royal Hermetic Sapphire
       primaryDim: '#1d4ed8',
       primaryBright: '#3b82f6',
-      accent: '#059669',        // Alchemical Jade
-      accentDim: '#047857',
-      accentBright: '#10b981',
+      accent: '#027c56',        // Alchemical Jade
+      accentDim: '#035f44',
+      accentBright: '#0b9e6e',
       thinking: '#7c3aed',      // Celestial Amethyst
-      success: '#16a34a',
-      successDim: '#15803d',
-      danger: '#dc2626',
-      dangerDim: '#b91c1c',
-      warning: '#d97706',
-      warningDim: '#b45309',
-      dim: '#64748b',           // Slate Gray
+      success: '#057e36',
+      successDim: '#005d28',
+      danger: '#d61d20',
+      dangerDim: '#b31216',
+      warning: '#a45905',
+      warningDim: '#803800',
+      dim: '#5e6e85',           // Slate Gray
       rule: '#cbd5e1',          // Silver Divider
+      ruleStrong: '#818a95',
       ruleSubtle: '#e2e8f0',
       text: '#1e293b',          // Deep Slate Ink
       textBright: '#0f172a',
@@ -104,7 +109,6 @@ export const THEMES: Record<string, ThemeDefinition> = {
     name: 'Nigredo',
     tagline: 'The Blackening · Abyssal OLED void & electric amethyst',
     category: 'Alchemical',
-    swatches: ['#9d72ff', '#38bdf8', '#e879f9'],
     colors: {
       bg: '#060608',            // True abyssal OLED black
       surface: '#0f0f14',       // Smokey onyx panel
@@ -125,6 +129,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
       warningDim: '#d97706',
       dim: '#7c7c94',           // Cold Ghost Slate
       rule: '#272738',
+      ruleStrong: '#606074',
       ruleSubtle: '#1a1a26',
       text: '#dedee8',          // Bone White
       textBright: '#f5f5fa',
@@ -135,7 +140,6 @@ export const THEMES: Record<string, ThemeDefinition> = {
     name: 'Smaragdina',
     tagline: 'Tabula Smaragdina · Deep mystical malachite & hermetic gold',
     category: 'Alchemical',
-    swatches: ['#00f59b', '#fbbf24', '#a78bfa'],
     colors: {
       bg: '#06180e',            // Deepest mystical emerald canvas
       surface: '#0c2617',       // Rich malachite panel
@@ -156,6 +160,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
       warningDim: '#d97706',
       dim: '#6b9e80',           // Muted Malachite
       rule: '#1b4e33',
+      ruleStrong: '#46785b',
       ruleSubtle: '#103521',
       text: '#d1fae5',          // Pale Mint Seafoam
       textBright: '#f0fdf4',
@@ -168,7 +173,6 @@ export const THEMES: Record<string, ThemeDefinition> = {
     name: 'Tokyo Night',
     tagline: 'Neon-noir deep twilight & electric amber accents',
     category: 'Developer',
-    swatches: ['#ff9e64', '#7aa2f7', '#bb9af7'],
     colors: {
       bg: '#13111c',
       surface: '#1a1b2e',
@@ -176,10 +180,10 @@ export const THEMES: Record<string, ThemeDefinition> = {
       surfaceBright: '#2f3146',
       primary: '#ff9e64',
       primaryDim: '#c47a4a',
-      primaryBright: '#ffb887',
+      primaryBright: '#ffb487',
       accent: '#7aa2f7',
       accentDim: '#5a7ec4',
-      accentBright: '#a0c0ff',
+      accentBright: '#a0beff',
       thinking: '#bb9af7',
       success: '#9ece6a',
       successDim: '#7aab52',
@@ -187,8 +191,9 @@ export const THEMES: Record<string, ThemeDefinition> = {
       dangerDim: '#c45e72',
       warning: '#e0af68',
       warningDim: '#b88f54',
-      dim: '#737ca8',
+      dim: '#7b84b1',
       rule: '#3b4261',
+      ruleStrong: '#61698a',
       ruleSubtle: '#2d3351',
       text: '#c0caf5',
       textBright: '#dce0f5',
@@ -199,7 +204,6 @@ export const THEMES: Record<string, ThemeDefinition> = {
     name: 'Catppuccin Mocha',
     tagline: 'Cozy pastel mauve & sky on warm dark mocha slate',
     category: 'Developer',
-    swatches: ['#cba6f7', '#89dceb', '#b4befe'],
     colors: {
       bg: '#181825',
       surface: '#1e1e2e',
@@ -220,6 +224,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
       warningDim: '#c4b187',
       dim: '#9399b2',
       rule: '#45475a',
+      ruleStrong: '#686b7f',
       ruleSubtle: '#313244',
       text: '#cdd6f4',
       textBright: '#f5e0dc',
@@ -230,7 +235,6 @@ export const THEMES: Record<string, ThemeDefinition> = {
     name: 'Nord',
     tagline: 'Arctic cool frost cyan & ice blues on polar slate',
     category: 'Developer',
-    swatches: ['#88c0d0', '#81a1c1', '#b48ead'],
     colors: {
       bg: '#242933',
       surface: '#2e3440',
@@ -242,15 +246,16 @@ export const THEMES: Record<string, ThemeDefinition> = {
       accent: '#81a1c1',
       accentDim: '#5e7f9e',
       accentBright: '#a8c5e2',
-      thinking: '#b48ead',
+      thinking: '#b892b1',
       success: '#a3be8c',
       successDim: '#7d946b',
-      danger: '#bf616a',
-      dangerDim: '#994a52',
+      danger: '#e28189',
+      dangerDim: '#bb6970',
       warning: '#ebcb8b',
       warningDim: '#b89e68',
-      dim: '#7b88a1',
+      dim: '#919eb8',
       rule: '#434c5e',
+      ruleStrong: '#757f93',
       ruleSubtle: '#3b4252',
       text: '#d8dee9',
       textBright: '#eceff4',
@@ -261,7 +266,6 @@ export const THEMES: Record<string, ThemeDefinition> = {
     name: 'Dracula',
     tagline: 'High-contrast neon pink & cyan on gothic dark slate',
     category: 'Developer',
-    swatches: ['#ff79c6', '#8be9fd', '#bd93f9'],
     colors: {
       bg: '#1e1f29',
       surface: '#282a36',
@@ -282,6 +286,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
       warningDim: '#c98f51',
       dim: '#8b97bc',
       rule: '#44475a',
+      ruleStrong: '#72758a',
       ruleSubtle: '#343746',
       text: '#f8f8f2',
       textBright: '#ffffff',
@@ -292,7 +297,6 @@ export const THEMES: Record<string, ThemeDefinition> = {
     name: 'Gruvbox Dark',
     tagline: 'Warm retro sepia-charcoal & bamboo parchment cream',
     category: 'Developer',
-    swatches: ['#fe8019', '#8ec07c', '#d3869b'],
     colors: {
       bg: '#1d2021',
       surface: '#282828',
@@ -307,12 +311,13 @@ export const THEMES: Record<string, ThemeDefinition> = {
       thinking: '#d3869b',
       success: '#b8bb26',
       successDim: '#8f921a',
-      danger: '#fb4934',
-      dangerDim: '#c43422',
+      danger: '#fe5641',
+      dangerDim: '#cb3b29',
       warning: '#fabd2f',
       warningDim: '#c2911f',
       dim: '#a89984',
       rule: '#504945',
+      ruleStrong: '#7a726e',
       ruleSubtle: '#3c3836',
       text: '#ebdbb2',
       textBright: '#fbf1c7',
@@ -323,7 +328,6 @@ export const THEMES: Record<string, ThemeDefinition> = {
     name: 'Rosé Pine',
     tagline: 'Velvety dark plum with blush rose love & foam teal',
     category: 'Developer',
-    swatches: ['#eb6f92', '#9ccfd8', '#c4a7e7'],
     colors: {
       bg: '#14121d',
       surface: '#191724',
@@ -344,6 +348,7 @@ export const THEMES: Record<string, ThemeDefinition> = {
       warningDim: '#bf9456',
       dim: '#908caa',
       rule: '#393552',
+      ruleStrong: '#686484',
       ruleSubtle: '#26233a',
       text: '#e0def4',
       textBright: '#f2f0ff',
@@ -354,7 +359,6 @@ export const THEMES: Record<string, ThemeDefinition> = {
     name: 'One Dark Pro',
     tagline: 'Iconic Atom blue & cyan on balanced slate charcoal',
     category: 'Developer',
-    swatches: ['#61afef', '#56b6c2', '#c678dd'],
     colors: {
       bg: '#1e2227',
       surface: '#282c34',
@@ -369,18 +373,26 @@ export const THEMES: Record<string, ThemeDefinition> = {
       thinking: '#c678dd',
       success: '#98c379',
       successDim: '#739a58',
-      danger: '#e06c75',
-      dangerDim: '#b04f56',
+      danger: '#e6717a',
+      dangerDim: '#b6545b',
       warning: '#e5c07b',
       warningDim: '#b3945a',
-      dim: '#828b9c',
+      dim: '#8c95a6',
       rule: '#3e4451',
+      ruleStrong: '#717786',
       ruleSubtle: '#2c313a',
       text: '#abb2bf',
       textBright: '#e6edf3',
     },
   },
 }
+
+export const THEMES: Record<string, ThemeDefinition> = Object.fromEntries(
+  Object.entries(THEME_SOURCES).map(([id, theme]) => [
+    id,
+    { ...theme, swatches: [theme.colors.primary, theme.colors.accent, theme.colors.thinking] },
+  ]),
+)
 
 export const THEME_LIST = Object.values(THEMES)
 export const DEFAULT_THEME_ID = 'tokyo-night'

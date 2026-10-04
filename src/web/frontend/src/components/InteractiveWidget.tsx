@@ -3,6 +3,42 @@
 // Auto-resizes to content and inherits active Citrine theme styling variables.
 
 import { useState, useEffect, useMemo, useCallback } from 'react'
+import { DEFAULT_THEME_ID, THEMES } from '../themes'
+
+// Widget iframes can't see the host stylesheet, so the host's resolved semantic tokens are injected as
+// plain colors under the --c-* names that generated widget HTML already relies on.
+const WIDGET_TOKENS = {
+  bg: '--color-surface-base',
+  surface: '--color-surface-elevated',
+  text: '--color-text-primary',
+  textBright: '--color-text-strong',
+  accent: '--color-interactive-accent',
+  primary: '--color-interactive-primary',
+  rule: '--color-border-default',
+} as const
+
+function readThemeColors(): Record<keyof typeof WIDGET_TOKENS, string> {
+  const fallback = THEMES[DEFAULT_THEME_ID].colors
+  const colors: Record<keyof typeof WIDGET_TOKENS, string> = {
+    bg: fallback.bg,
+    surface: fallback.surface,
+    text: fallback.text,
+    textBright: fallback.textBright,
+    accent: fallback.accent,
+    primary: fallback.primary,
+    rule: fallback.rule,
+  }
+  if (typeof window === 'undefined') return colors
+  try {
+    const computed = window.getComputedStyle(document.documentElement)
+    for (const key of Object.keys(WIDGET_TOKENS) as (keyof typeof WIDGET_TOKENS)[]) {
+      colors[key] = computed.getPropertyValue(WIDGET_TOKENS[key]).trim() || colors[key]
+    }
+  } catch {
+    // Keep the default theme colors
+  }
+  return colors
+}
 
 interface InteractiveWidgetProps {
   htmlContent: string
@@ -37,28 +73,7 @@ export default function InteractiveWidget({ htmlContent, title }: InteractiveWid
 
   // Safely construct the HTML document with injected theme variables
   const wrappedHtml = useMemo(() => {
-    let bgColor = '19 17 28'
-    let surfaceColor = '26 27 46'
-    let textColor = '192 202 245'
-    let textBright = '220 224 245'
-    let accentColor = '122 162 247'
-    let primaryColor = '255 158 100'
-    let ruleColor = '59 66 97'
-
-    if (typeof window !== 'undefined') {
-      try {
-        const computed = window.getComputedStyle(document.documentElement)
-        bgColor = computed.getPropertyValue('--c-bg').trim() || bgColor
-        surfaceColor = computed.getPropertyValue('--c-surface').trim() || surfaceColor
-        textColor = computed.getPropertyValue('--c-text').trim() || textColor
-        textBright = computed.getPropertyValue('--c-text-bright').trim() || textBright
-        accentColor = computed.getPropertyValue('--c-accent').trim() || accentColor
-        primaryColor = computed.getPropertyValue('--c-primary').trim() || primaryColor
-        ruleColor = computed.getPropertyValue('--c-rule').trim() || ruleColor
-      } catch {
-        // Fallback to defaults
-      }
-    }
+    const theme = readThemeColors()
 
     return `<!DOCTYPE html>
 <html>
@@ -67,13 +82,13 @@ export default function InteractiveWidget({ htmlContent, title }: InteractiveWid
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <style>
       :root {
-        --c-bg: rgb(${bgColor});
-        --c-surface: rgb(${surfaceColor});
-        --c-text: rgb(${textColor});
-        --c-text-bright: rgb(${textBright});
-        --c-accent: rgb(${accentColor});
-        --c-primary: rgb(${primaryColor});
-        --c-rule: rgb(${ruleColor});
+        --c-bg: ${theme.bg};
+        --c-surface: ${theme.surface};
+        --c-text: ${theme.text};
+        --c-text-bright: ${theme.textBright};
+        --c-accent: ${theme.accent};
+        --c-primary: ${theme.primary};
+        --c-rule: ${theme.rule};
       }
       * {
         box-sizing: border-box;

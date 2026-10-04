@@ -1,0 +1,57 @@
+/* Semantic and component tokens.
+ *
+ * Layers: primitives (--c-*, generated per theme in theme.generated.css as OKLCH "L C H" channels)
+ *         -> semantic (--color-*, role and intent) -> component (--code-*, --chart-*, --scrollbar-*).
+ * Declared on `:root, [data-theme]` so they re-resolve inside any element that scopes its own theme.
+ * Tailwind utilities (bg-surface, text-dim, ...) read the primitives directly and accept alpha modifiers.
+ */
+
+:root,
+[data-theme] {
+  /* Semantic: surfaces */
+  --color-surface-base: oklch(var(--c-bg));
+  --color-surface-elevated: oklch(var(--c-surface));
+  --color-surface-hover: oklch(var(--c-surface-hover));
+
+  /* Semantic: text (>= 4.5:1 on base and elevated surfaces, enforced by tests/themeContrast.test.ts) */
+  --color-text-primary: oklch(var(--c-text));
+  --color-text-strong: oklch(var(--c-text-bright));
+  --color-text-muted: oklch(var(--c-dim));
+
+  /* Semantic: interactive and status */
+  --color-interactive-primary: oklch(var(--c-primary));
+  --color-interactive-accent: oklch(var(--c-accent));
+  --color-status-success: oklch(var(--c-success));
+  --color-status-warning: oklch(var(--c-warning));
+  --color-status-danger: oklch(var(--c-danger));
+  --color-status-thinking: oklch(var(--c-thinking));
+
+  /* Semantic: borders and focus. Control boundaries use Tailwind's border-rule-strong (>= 3:1). */
+  --color-border-default: oklch(var(--c-rule));
+  --color-focus-ring: oklch(var(--c-accent));
+  --color-selection: oklch(var(--c-accent) / 0.3);
+
+  /* Component: scrollbars */
+  --scrollbar-thumb: var(--color-border-default);
+  --scrollbar-thumb-hover: var(--color-surface-hover);
+  --scrollbar-track: var(--color-surface-base);
+
+  /* Component: syntax highlighting */
+  --code-fg: var(--color-text-primary);
+  --code-comment: var(--color-text-muted);
+  --code-keyword: var(--color-status-thinking);
+  --code-string: var(--color-status-success);
+  --code-number: var(--color-interactive-primary);
+  --code-function: var(--color-interactive-accent);
+  --code-builtin: var(--color-status-warning);
+  --code-type: oklch(var(--c-accent-bright));
+
+  /* Component: charts (series order is stable; the last two reuse accent-bright and danger for >5 series) */
+  --chart-1: var(--color-interactive-accent);
+  --chart-2: var(--color-interactive-primary);
+  --chart-3: var(--color-status-success);
+  --chart-4: var(--color-status-thinking);
+  --chart-5: var(--color-status-warning);
+  --chart-6: var(--color-status-danger);
+  --chart-7: oklch(var(--c-accent-bright));
+}

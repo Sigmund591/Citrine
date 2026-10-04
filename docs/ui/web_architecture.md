@@ -219,6 +219,17 @@ The hook follows the tail while streaming, but it must not fight a user who scro
 
 The browser benchmarks in `src/web/frontend/tests/browser/` simulate 100 to 1,000 tok/s streams and assert hard limits for allocations per stream-second, parse time per tick (16.67 ms frame budget), WebSocket P99 latency, and auto-scroll snap-backs. They run inside `npm test`. Thresholds and measurements live in [`performance_audit.md`](../ops/performance_audit.md#5-web-ui-streaming-srcwebfrontendtestsbrowser).
 
+### 4.3 Theming
+
+Palettes live in one place: the hex values in [`themes.ts`](file:///mnt/970_Evo/Projects/Citrine/src/web/frontend/src/themes.ts). Everything else derives from them.
+
+- **Primitives:** `npm run generate:themes` writes `src/theme.generated.css` with per-theme OKLCH channels (`--c-bg: 0.1857 0.0223 292.42`) and a `color-scheme`. It runs before `dev` and `build`. Don't edit the generated file; a test fails if it drifts. The script needs Node 22.18 or newer.
+- **Semantic and component tokens:** `src/tokens.css` maps primitives to roles (`--color-text-muted`, `--color-focus-ring`) and to component bindings (`--code-*`, `--chart-*`, `--scrollbar-*`). New styles should bind to these, not to raw colors.
+- **Tailwind:** utilities such as `bg-surface/60` read the primitives as `oklch(var(--c-surface) / <alpha-value>)`.
+- **No flash on load:** an inline script in `index.html` sets `data-theme` from `localStorage` before first paint. `applyTheme()` validates it once the bundle loads.
+- **Widgets:** `InteractiveWidget` iframes can't see the host stylesheet. The host injects its resolved colors under the `--c-bg`, `--c-surface`, `--c-text`, `--c-text-bright`, `--c-accent`, `--c-primary` and `--c-rule` names, as full colors rather than channels.
+- **Contrast gates:** `tests/themeContrast.test.ts` requires 4.5:1 for text and status colors and 3:1 for `accent-bright` and `rule-strong`, against both `bg` and `surface`, in every theme. Use `border-rule-strong` for control boundaries; `border-rule` and `border-rule-subtle` are decorative dividers.
+
 ---
 
 ## 5. Running the Web Interface
