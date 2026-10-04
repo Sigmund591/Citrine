@@ -4,6 +4,10 @@
 
 import type { SessionState, SessionAction, ServerEvent, Turn, Block } from './types'
 
+// Mirrors _RE_LEAKED_FINAL_ANSWER in src/web/reconstruction.py.
+const LEAKED_FINAL_ANSWER =
+  /^\s*(?:<final_answer\b|```\s*final_answer\b|<tool_call>[\s\S]*?final_answer|\{\s*"(?:name"\s*:\s*"final_answer"|content"|next_steps"))/i
+
 export const initialState: SessionState = {
   sessionId: null,
   lastEventSeq: -1,
@@ -393,8 +397,8 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
           if (b.kind !== 'agent') return true
           const trimmedBlock = b.content.trim()
           if (trimmedBlock === trimmedResponse) return false
-          // Strip raw tool call wrappers or final_answer JSON that may have streamed into an agent block
-          if (trimmedBlock.includes('final_answer')) return false
+          // Strip a final_answer call that leaked into an agent block, but keep prose that merely mentions it
+          if (LEAKED_FINAL_ANSWER.test(trimmedBlock)) return false
           return true
         })
         return {

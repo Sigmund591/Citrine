@@ -20,7 +20,10 @@ from src.agents.hitl import (
 )
 from src.agents.interfaces import AgentUIBridge
 from src.agents.llm_adapter import LLMAdapter
-from src.agents.response_parser import extract_suggested_next_steps_and_clean
+from src.agents.response_parser import (
+    extract_suggested_next_steps_and_clean,
+    resolve_final_answer,
+)
 from src.agents.session_log import SessionLog, ToolResultFormatter
 from src.agents.stagnation import StagnationDetector
 from src.agents.streaming import StreamHandler
@@ -493,49 +496,18 @@ class ReActAgent:
                         )
                     continue
 
-                if clean_text.strip():
-                    synthetic_call_id = f"call_synth_{uuid.uuid4().hex[:8]}"
-                    clean_text, extracted_next_steps = (
-                        extract_suggested_next_steps_and_clean(clean_text)
-                    )
-
-                    # 1. Append assistant turn carrying synthetic tool call to satisfy protocol invariants
-                    synth_tps = (
-                        round(response_telemetry["tps"], 1)
-                        if response_telemetry and "tps" in response_telemetry and response_telemetry["tps"] is not None
-                        else None
-                    )
-                    session_log.append(
-                        "assistant",
-                        "",
-                        timestamp,
-                        current_turn,
-                        tool_calls=[
-                            {
-                                "id": synthetic_call_id,
-                                "type": "function",
-                                "function": {
-                                    "name": "final_answer",
-                                    "arguments": json.dumps(
-                                        {
-                                            "content": clean_text,
-                                            "next_steps": extracted_next_steps,
-                                        }
-                                    ),
-                                },
-                            }
-                        ],
-                        thinking=thinking or None,
-                        tps=synth_tps,
-                    )
-                    # 2. Handle through standard final_answer delivery path (closes tool call,
-                    # presents to UI with interactive next_steps buttons, invokes TTS)
-                    self._handle_final_answer(
-                        {"content": clean_text, "next_steps": extracted_next_steps},
+                # Text that is only leaked tool syntax cleans to nothing; synthesizing a
+                # final_answer for it would leave an unanswered call and show no reply.
+                delivered_text, extracted_next_steps = (
+                    extract_suggested_next_steps_and_clean(clean_text)
+                )
+                if delivered_text.strip():
+                    self._deliver_plain_text_response(
+                        {"content": delivered_text, "next_steps": extracted_next_steps},
                         session_log,
                         timestamp,
                         current_turn,
-                        tool_call_id=synthetic_call_id,
+                        thinking=thinking,
                         generation_telemetry=response_telemetry,
                     )
                     if telemetry:
@@ -669,8 +641,7 @@ class ReActAgent:
                     if generation_telemetry
                     else None
                 )
-                if tc.get("_citrine_error"):
-                    tool_result = tc["_citrine_error"]
+                if tool_result := tc.get("_citrine_error"):
                     if (
                         tool_name not in BUDGET_EXEMPT_TOOLS
                         and tool_name != "final_answer"
@@ -706,23 +677,9 @@ class ReActAgent:
                 # final_answer is the terminal contract deliverable — always honor it immediately,
                 # even if preceding tool calls in the same batch exhausted the budget.
                 if tool_name == "final_answer":
-                    candidate_text = ""
-                    if isinstance(args, dict):
-                        raw_candidate = (
-                            args.get("content")
-                            or args.get("answer")
-                            or args.get("response")
-                            or args.get("text")
-                            or ""
-                        )
-                        candidate_text = str(raw_candidate)
-                    elif args:
-                        candidate_text = str(args)
+                    candidate_text, _ = resolve_final_answer(args, clean_text)
 
-                    if not candidate_text.strip() and clean_text.strip():
-                        candidate_text = clean_text.strip()
-
-                    if not candidate_text.strip():
+                    if not candidate_text:
                         thought_notice = (
                             " Your internal thought process was NOT seen by the user."
                             if thinking
@@ -1009,6 +966,47 @@ class ReActAgent:
         except Exception:
             pass
 
+    def _deliver_plain_text_response(
+        self,
+        payload: dict[str, Any],
+        session_log: "SessionLog",
+        timestamp: str,
+        current_turn: int,
+        thinking: str = "",
+        generation_telemetry: dict[str, Any] | None = None,
+    ) -> None:
+        """Deliver a plain-text reply through the standard final_answer path.
+
+        Logs a synthetic final_answer call so the turn has the same shape as one
+        that called the tool, then lets _handle_final_answer close the call,
+        store the response, and present it.
+        """
+        call_id = f"call_synth_{uuid.uuid4().hex[:8]}"
+        tps = (generation_telemetry or {}).get("tps")
+        session_log.append(
+            "assistant",
+            "",
+            timestamp,
+            current_turn,
+            tool_calls=[
+                {
+                    "id": call_id,
+                    "type": "function",
+                    "function": {"name": "final_answer", "arguments": "{}"},
+                }
+            ],
+            thinking=thinking or None,
+            tps=round(tps, 1) if tps is not None else None,
+        )
+        self._handle_final_answer(
+            payload,
+            session_log,
+            timestamp,
+            current_turn,
+            tool_call_id=call_id,
+            generation_telemetry=generation_telemetry,
+        )
+
     def _handle_final_answer(
         self,
         arguments_raw: Any,
@@ -1025,47 +1023,12 @@ class ReActAgent:
         """Parse, persist, and present a final_answer response.
 
         Enforces the protocol invariant that tool events (final_answer followed by any
-        trailing skipped calls in declaration order) and the final assistant message
-        are persisted in exact wire sequence before presentation to the UI and TTS.
+        trailing skipped calls in declaration order) are persisted in exact wire
+        sequence before presentation to the UI and TTS. The response itself is stored
+        once, in the arguments of the final_answer call (see
+        SessionLog.record_final_answer).
         """
-        # 1. Parse arguments
-        try:
-            args = (
-                json.loads(arguments_raw)
-                if isinstance(arguments_raw, str)
-                else arguments_raw
-            )
-            if isinstance(args, dict):
-                final_text = (
-                    args.get("content")
-                    or args.get("answer")
-                    or args.get("response")
-                    or args.get("text")
-                    or ""
-                )
-                next_steps = args.get("next_steps", [])
-                if isinstance(next_steps, str):
-                    next_steps = [next_steps]
-                elif not isinstance(next_steps, list):
-                    next_steps = []
-            else:
-                final_text = str(arguments_raw)
-                next_steps = []
-        except Exception:
-            final_text = str(arguments_raw)
-            next_steps = []
-
-        # Fallback to streamed text if final_answer arguments were empty or only contained next_steps
-        if not final_text.strip() and fallback_text and fallback_text.strip():
-            final_text = fallback_text.strip()
-
-        # Sanitize any leaked tool call syntax from final_text as well
-        cleaned_final_text, extra_next_steps = extract_suggested_next_steps_and_clean(
-            final_text
-        )
-        final_text = cleaned_final_text
-        if not next_steps and extra_next_steps:
-            next_steps = extra_next_steps
+        final_text, next_steps = resolve_final_answer(arguments_raw, fallback_text)
 
         if not final_text.strip():
             logger.warning(
@@ -1119,13 +1082,15 @@ class ReActAgent:
                         output_char_count=0,
                     )
 
-        # Third: Persist the assistant message containing the final response
+        # Third: Store the final response once, on the event carrying the call
         final_tps = (
             round(generation_telemetry["tps"], 1)
             if generation_telemetry and "tps" in generation_telemetry and generation_telemetry["tps"] is not None
             else None
         )
-        session_log.append("assistant", final_text, timestamp, current_turn, tps=final_tps)
+        session_log.record_final_answer(
+            tool_call_id, final_text, next_steps, timestamp, current_turn, tps=final_tps
+        )
 
         # 3. Present in UI & TTS
         kwargs = {}

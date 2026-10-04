@@ -240,27 +240,19 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
 
     def action_copy_last(self) -> None:
         try:
-            if not self.session_log.events:
-                return
-            for event in reversed(self.session_log.events):
-                if event.kind == "assistant":
-                    content = event.content or ""
-                    self.copy_to_clipboard(content)
-                    self.info("Copied last agent response to clipboard!")
-                    break
+            content = self.session_log.last_response_text()
+            if content:
+                self.copy_to_clipboard(content)
+                self.info("Copied last agent response to clipboard!")
         except Exception as e:
             self.error(f"Failed to copy: {e}")
 
     def action_read_last(self) -> None:
         try:
-            if not self.session_log.events:
-                return
-            for event in reversed(self.session_log.events):
-                if event.kind == "assistant":
-                    content = event.content or ""
-                    tts.speak(content)
-                    self.info("Reading last agent response...")
-                    break
+            content = self.session_log.last_response_text()
+            if content:
+                tts.speak(content)
+                self.info("Reading last agent response...")
         except Exception as e:
             self.error(f"Failed to read: {e}")
 

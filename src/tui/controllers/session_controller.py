@@ -102,7 +102,7 @@ class SessionController:
                 if role in ("system", "system_notice"):
                     continue
 
-                content = event.content or ""
+                content = event.display_text
                 timestamp = event.timestamp
 
                 if role == "user":
@@ -113,9 +113,6 @@ class SessionController:
                         )
                         await timeline.mount(UserMessage(content, timestamp=timestamp))
                 elif role == "assistant":
-                    if not content.strip() and event.tool_calls:
-                        continue  # Skip empty assistant messages that just make tool calls
-
                     if content.strip():
                         agent_msg = AgentMessage(content=content, title="Agent")
                         if timeline:

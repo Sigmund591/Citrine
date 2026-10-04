@@ -139,3 +139,28 @@ describe('socket generation boundary', () => {
     unmount()
   })
 })
+
+describe('turn_response agent block de-duplication', () => {
+  const withAgentBlock = (content: string) => {
+    let state = reduce(initialState, { ...init, turns: [], seq: 0 } as ServerEvent)
+    state = sessionReducer(state, { type: 'USER_MESSAGE', content: 'hi' })
+    state = reduce(state, { type: 'turn_start', turn_number: 1, seq: 1 } as ServerEvent)
+    state = reduce(state, { type: 'block_start', kind: 'agent', title: 'm', style: 'cyan', seq: 2 } as ServerEvent)
+    state = reduce(state, { type: 'chunk', text: content, seq: 3 } as ServerEvent)
+    state = reduce(state, { type: 'block_end', seq: 4 } as ServerEvent)
+    state = reduce(state, { type: 'turn_response', content: 'All green.', title: 'm', next_steps: [], seq: 5 } as ServerEvent)
+    return state.turns[0].workGroup.blocks
+  }
+
+  it('keeps commentary that merely mentions final_answer', () => {
+    expect(withAgentBlock("I'll call final_answer once the tests pass.")).toHaveLength(1)
+  })
+
+  it('drops an exact duplicate of the response', () => {
+    expect(withAgentBlock('All green.')).toHaveLength(0)
+  })
+
+  it('drops a leaked final_answer wrapper', () => {
+    expect(withAgentBlock('```final_answer\n{"content": "All green."}\n```')).toHaveLength(0)
+  })
+})

@@ -32,6 +32,33 @@ class ToolCall(TypedDict):
     function: ToolCallFunction
 
 
+FINAL_ANSWER_TOOL = "final_answer"
+# Argument keys models use for the answer text, in priority order.
+FINAL_TEXT_KEYS = ("content", "answer", "response", "text")
+
+
+def find_final_answer_call(tool_calls: list[ToolCall] | None) -> ToolCall | None:
+    """Return the first final_answer call in a tool-call batch, if any."""
+    for tc in tool_calls or []:
+        if isinstance(tc, dict) and tc.get("function", {}).get("name") == FINAL_ANSWER_TOOL:
+            return tc
+    return None
+
+
+def final_answer_text(tool_call: ToolCall) -> str:
+    """Read the answer text out of a final_answer call's JSON arguments."""
+    try:
+        args = json.loads(tool_call.get("function", {}).get("arguments") or "{}")
+    except (ValueError, TypeError):
+        return ""
+    if not isinstance(args, dict):
+        return ""
+    for key in FINAL_TEXT_KEYS:
+        if args.get(key):
+            return str(args[key])
+    return ""
+
+
 class SanitizedToolCall(ToolCall, total=False):
     """ToolCall enriched by sanitize_json_arguments() with internal-only keys.
 
@@ -190,6 +217,23 @@ class TurnEvent:
     tps: float | None = None
     thinking: str | None = None
     turn_context: dict[str, Any] | None = None
+
+    @property
+    def display_text(self) -> str:
+        """The user-visible text of this event.
+
+        The final response is stored once, as the arguments of the assistant
+        event's final_answer call. Readers (restore, copy-last, turn.md, FTS)
+        take it from here instead of from a duplicate trailing message. Free text
+        beside the call is commentary and is not the response.
+        """
+        if self.kind == "assistant":
+            call = find_final_answer_call(self.tool_calls)
+            if call is not None:
+                text = final_answer_text(call)
+                if text.strip():
+                    return text
+        return self.content or ""
 
     def to_dict(self) -> dict:
         """Serialize exactly as the dataclass, excluding None values for compactness."""

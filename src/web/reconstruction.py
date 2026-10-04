@@ -6,8 +6,23 @@
 import re
 from typing import Any
 
+from src.agents.response_parser import resolve_final_answer
 from src.agents.tool_target import resolve_target
 from src.tools.tool_parser import sanitize_json_arguments, unwrap_tool_call
+
+# A streamed agent block that is the final_answer call itself (not prose that
+# mentions it). Mirrored by LEAKED_FINAL_ANSWER in the frontend reducer.
+_RE_LEAKED_FINAL_ANSWER = re.compile(
+    r"^\s*(?:<final_answer\b|```\s*final_answer\b|<tool_call>[\s\S]*?final_answer"
+    r"|\{\s*\"(?:name\"\s*:\s*\"final_answer\"|content\"|next_steps\"))",
+    re.IGNORECASE,
+)
+
+
+def _is_response_duplicate(block_text: str, response_text: str) -> bool:
+    """True when a streamed agent block only repeats or leaks the final response."""
+    stripped = block_text.strip()
+    return stripped == response_text.strip() or bool(_RE_LEAKED_FINAL_ANSWER.match(stripped))
 
 
 def reconstruct_turns_from_events(events: list[Any]) -> list[dict[str, Any]]:
@@ -80,15 +95,17 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict[str, Any]]:
             has_final_answer = False
             for tc in sanitize_json_arguments(tool_calls):
                 fn = tc.get("function", {})
-                name, args = unwrap_tool_call(fn.get("name", ""), tc["_parsed_arguments"])
+                name, args = unwrap_tool_call(fn.get("name", ""), tc.get("_parsed_arguments", {}))
                 if not isinstance(args, dict):
                     args = {}
                 if name == "final_answer":
                     has_final_answer = True
+                    final_text, final_steps = resolve_final_answer(args, content)
                     turn["response"] = {
-                        "content": args.get("content", ""),
+                        "content": final_text,
                         "title": "Citrine",
-                        "nextSteps": args.get("next_steps", []),
+                        "nextSteps": final_steps,
+                        **({"tps": event["tps"]} if event.get("tps") is not None else {}),
                     }
                 else:
                     target = resolve_target(args, tool_name=name)
@@ -338,7 +355,7 @@ class PresentationSnapshot:
         elif kind == "turn_response" and self.turns:
             turn = self.turns[-1]
             turn["workGroup"]["blocks"] = [b for b in turn["workGroup"]["blocks"] if
-                b["kind"] != "agent" or (b["content"].strip() != event["content"].strip() and "final_answer" not in b["content"].strip())]
+                b["kind"] != "agent" or not _is_response_duplicate(b["content"], event["content"])]
             turn["workGroup"]["finalized"] = True
             turn["response"] = {
                 "content": event["content"],

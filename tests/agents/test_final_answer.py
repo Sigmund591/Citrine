@@ -53,10 +53,11 @@ def test_final_answer_persists_text_and_closes_tool_call():
     assert tool_events[0].tool_call_id == "call_fa"
     assert tool_events[0].name == "final_answer"
 
-    # 2. The final text is persisted as assistant content — this is what
-    #    session restore, copy-last, and the dream chronology read.
-    assert log.events[-1].kind == "assistant"
-    assert log.events[-1].content == "The answer is 42."
+    # 2. The final text is stored once, in the final_answer call arguments.
+    #    Restore, copy-last, and turn.md read it through display_text.
+    assert [e for e in log.events if e.kind == "assistant"] == [log.events[0]]
+    assert log.events[0].display_text == "The answer is 42."
+    assert log.last_response_text() == "The answer is 42."
 
     # 3. The projected request contains no assistant tool_call without a
     #    following tool message (protocol validity).
@@ -71,8 +72,8 @@ def test_final_answer_persists_text_and_closes_tool_call():
 
 
 def test_final_answer_chronology_visibility():
-    """The dream loop's chronology reads kind==assistant events with content —
-    a final_answer turn must produce one."""
+    """The chronology reads the user-visible text of assistant events —
+    a final_answer turn must produce exactly one."""
     agent = _make_agent()
     log = SessionLog()
     log.append("user", "What is the answer?", TS, 1)
@@ -83,7 +84,7 @@ def test_final_answer_chronology_visibility():
     }])
     agent._handle_final_answer(json.dumps({"content": "42"}), log, TS, 1, "c1")
 
-    responses = [e.content for e in log.events if e.kind == "assistant" and e.content]
+    responses = [e.display_text for e in log.events if e.kind == "assistant" and e.display_text]
     assert responses == ["42"]
 
 
@@ -115,41 +116,37 @@ def test_extract_suggested_next_steps_bullets():
 def test_raw_text_fallback_preserves_invariants_and_calls_ui():
     """When the model produces text without calling final_answer, the loop
     synthesizes a final_answer protocol pair and presents to the UI with next_steps."""
-    import uuid
-
     from src.agents.response_parser import extract_suggested_next_steps_and_clean
 
     agent = _make_agent()
     log = SessionLog()
+    log.append("user", "Status?", TS, 1)
 
     raw_text = "Analysis complete. Would you like to run tests, or inspect diffs?"
-    _, next_steps = extract_suggested_next_steps_and_clean(raw_text)
+    text, next_steps = extract_suggested_next_steps_and_clean(raw_text)
     assert next_steps == ["Run tests", "Inspect diffs"]
 
-    # Emulate the loop's fallback logic
-    synthetic_call_id = f"call_synth_{uuid.uuid4().hex[:8]}"
-    log.append(
-        "assistant", "", TS, 1,
-        tool_calls=[{
-            "id": synthetic_call_id,
-            "type": "function",
-            "function": {
-                "name": "final_answer",
-                "arguments": json.dumps({"content": raw_text, "next_steps": next_steps}),
-            },
-        }],
-    )
-    agent._handle_final_answer(
-        {"content": raw_text, "next_steps": next_steps},
-        log, TS, 1, tool_call_id=synthetic_call_id,
+    agent._deliver_plain_text_response(
+        {"content": text, "next_steps": next_steps},
+        log, TS, 1, thinking="pondering", generation_telemetry={"tps": 21.46},
     )
 
     # 1. UI receives presentation with buttons
     agent.ui.present_turn_response.assert_called_once_with(
-        raw_text, title="test-model", next_steps=["Run tests", "Inspect diffs"]
+        text, title="test-model", next_steps=["Run tests", "Inspect diffs"],
+        telemetry={"tps": 21.46},
     )
 
-    # 2. Invariant preserved: no dangling tool calls
+    # 2. The synthetic call carries the response once, with thinking and tps
+    carrier = log.events[1]
+    assert _first_call(carrier)["id"].startswith("call_synth_")
+    assert json.loads(_first_call(carrier)["function"]["arguments"]) == {
+        "content": text, "next_steps": ["Run tests", "Inspect diffs"],
+    }
+    assert (carrier.thinking, carrier.tps) == ("pondering", 21.5)
+    assert [e.kind for e in log.events] == ["user", "assistant", "tool"]
+
+    # 3. Invariant preserved: no dangling tool calls
     messages = log.to_request("sys", 100000, 1500)
     for i, msg in enumerate(messages):
         if msg.get("tool_calls"):
@@ -629,3 +626,156 @@ def test_empty_final_answer_repeated_aborts_on_terminal_strand():
     assert budget.stranded_count == 4
 
 
+
+
+def test_final_answer_that_cleans_to_nothing_is_rejected_not_orphaned():
+    """Content that is only a next_steps payload cleans to empty text. Dispatch
+    must reject it like any empty final_answer instead of ending the turn with
+    an unanswered final_answer tool call and nothing shown to the user."""
+    import asyncio
+
+    from src.agents.turn_budget import TurnBudget
+
+    agent = _make_agent()
+    log = SessionLog()
+    stagnation = MagicMock()
+    stagnation.check_iteration.return_value = None
+    only_steps = '```json\n{"next_steps": ["Run tests"]}\n```'
+
+    is_final, _, any_errors = asyncio.run(
+        agent._dispatch_tool_calls(
+            session_log=log,
+            tool_calls=[{
+                "id": "call_fa",
+                "type": "function",
+                "function": {"name": "final_answer",
+                             "arguments": json.dumps({"content": only_steps})},
+            }],
+            clean_text="",
+            budget=TurnBudget(soft_limit=10, hard_limit=15),
+            stagnation=stagnation,
+            iteration=1,
+            timestamp=TS,
+            current_turn=1,
+            turn_id="turn_test_empty",
+            thinking="",
+        )
+    )
+
+    assert not is_final
+    assert any_errors
+    agent.ui.present_turn_response.assert_not_called()
+    answered = {e.tool_call_id for e in log.events if e.kind == "tool"}
+    assert "call_fa" in answered
+    errors = [e.content for e in log.events if e.kind == "tool"]
+    assert errors and errors[0].startswith("[TOOL ERROR]")
+
+
+def _first_call(event: Any) -> Any:
+    assert event.tool_calls
+    return event.tool_calls[0]
+
+
+def _log_with_carrier(args: dict, content: str = "", call_id: str = "call_fa") -> SessionLog:
+    log = SessionLog()
+    log.append("user", "Question?", TS, 1)
+    log.append(
+        "assistant", content, TS, 1,
+        tool_calls=[{
+            "id": call_id,
+            "type": "function",
+            "function": {"name": "final_answer", "arguments": json.dumps(args)},
+        }],
+    )
+    return log
+
+
+def _occurrences(log: SessionLog, needle: str) -> int:
+    messages = log.to_request("sys", 100000, 1500)
+    return sum(
+        json.dumps(m, ensure_ascii=False).count(needle) for m in messages if m["role"] != "system"
+    )
+
+
+def test_final_response_is_replayed_to_the_model_once():
+    agent = _make_agent()
+    answer = "UNIQUE-ANSWER-TEXT " * 20
+    log = _log_with_carrier({"content": answer})
+
+    agent._handle_final_answer(json.dumps({"content": answer}), log, TS, 1, "call_fa")
+
+    assert _occurrences(log, "UNIQUE-ANSWER-TEXT") == 20  # one copy, not two
+    assert [e.kind for e in log.events] == ["user", "assistant", "tool"]
+
+
+def test_stored_arguments_match_the_delivered_text():
+    """The stored copy must be what the user saw (cleaned, steps extracted), not the raw payload."""
+    agent = _make_agent()
+    raw = 'Refactoring complete.\n\nnext_steps = ["Review diffs", "Run tests"]'
+    log = _log_with_carrier({"content": raw})
+
+    agent._handle_final_answer({"content": raw}, log, TS, 1, "call_fa")
+
+    stored = json.loads(_first_call(log.events[1])["function"]["arguments"])
+    assert stored == {"content": "Refactoring complete.", "next_steps": ["Review diffs", "Run tests"]}
+    assert log.last_response_text() == "Refactoring complete."
+
+
+def test_streamed_prose_fallback_is_not_stored_twice():
+    """Empty arguments + prose beside the call: the prose IS the answer, so it moves into the call."""
+    agent = _make_agent()
+    prose = "Here is the streamed answer."
+    log = _log_with_carrier({"content": ""}, content=prose)
+
+    agent._handle_final_answer(
+        json.dumps({"content": ""}), log, TS, 1, "call_fa", fallback_text=prose
+    )
+
+    assert log.events[1].content == ""
+    assert log.last_response_text() == prose
+    assert _occurrences(log, "streamed answer") == 1
+
+
+def test_distinct_commentary_beside_the_call_is_kept_but_never_the_response():
+    agent = _make_agent()
+    log = _log_with_carrier({"content": "The real answer."}, content="Let me wrap this up.")
+
+    agent._handle_final_answer({"content": "The real answer."}, log, TS, 1, "call_fa")
+
+    assert log.events[1].content == "Let me wrap this up."
+    assert log.events[1].display_text == "The real answer."
+    assert log.last_response_text() == "The real answer."
+
+
+def test_answer_is_not_lost_when_the_call_was_never_logged():
+    agent = _make_agent()
+    log = SessionLog()
+
+    agent._handle_final_answer({"content": "Orphan answer."}, log, TS, 1, "missing")
+
+    assert log.last_response_text() == "Orphan answer."
+
+
+def test_synthesized_final_answer_is_stored_once():
+    """Plain-text turns get a synthetic final_answer call; the text must still appear once."""
+    agent = _make_agent()
+    text = "Plain text reply with no tool call."
+    log = _log_with_carrier({"content": text, "next_steps": ["Go"]}, call_id="call_synth_1")
+
+    agent._handle_final_answer(
+        {"content": text, "next_steps": ["Go"]}, log, TS, 1, tool_call_id="call_synth_1"
+    )
+
+    assert _occurrences(log, "Plain text reply") == 1
+    assert log.last_response_text() == text
+
+
+def test_format_events_renders_the_final_response():
+    from src.memory.memory_scribe import MemoryScribe
+
+    agent = _make_agent()
+    log = _log_with_carrier({"content": "Indexed answer."})
+    agent._handle_final_answer({"content": "Indexed answer."}, log, TS, 1, "call_fa")
+
+    rendered = MemoryScribe.format_events(MagicMock(), log.events)
+    assert rendered.count("Indexed answer.") == 1

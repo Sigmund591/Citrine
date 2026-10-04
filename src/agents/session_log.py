@@ -12,7 +12,12 @@ from typing import Any, Literal, Self, TypedDict
 import orjson
 import yaml
 
-from src.core.schemas import ToolCall, ToolExecutionResult, TurnEvent
+from src.core.schemas import (
+    ToolCall,
+    ToolExecutionResult,
+    TurnEvent,
+    find_final_answer_call,
+)
 
 
 class _PipelineMsg(TypedDict, total=False):
@@ -83,6 +88,62 @@ class SessionLog:
         )
         self.events.append(event)
         return event
+
+    def record_final_answer(
+        self,
+        tool_call_id: str | None,
+        text: str,
+        next_steps: list[str],
+        timestamp: str,
+        turn: int,
+        tps: float | None = None,
+    ) -> None:
+        """Store the delivered final response exactly once.
+
+        The response lives in the arguments of the assistant event that carries
+        the final_answer call; those arguments are rewritten to the cleaned text
+        and extracted next steps so the stored copy matches what the user saw.
+        Free text beside the call is dropped only when it duplicates the answer
+        (the streamed-prose fallback). Distinct commentary is kept.
+
+        When no carrier event exists (a caller that never logged the call), the
+        text is appended as a plain assistant event so it is never lost.
+        """
+        from src.agents.response_parser import extract_suggested_next_steps_and_clean
+
+        carrier = next(
+            (
+                e
+                for e in reversed(self.events)
+                if e.kind == "assistant"
+                and e.turn == turn
+                and any(tc.get("id") == tool_call_id for tc in e.tool_calls or [])
+            ),
+            None,
+        )
+        call = (
+            next((tc for tc in carrier.tool_calls or [] if tc.get("id") == tool_call_id), None)
+            if carrier is not None
+            else None
+        )
+        if carrier is None or call is None or find_final_answer_call([call]) is None:
+            self.append("assistant", text, timestamp, turn, tps=tps)
+            return
+
+        call["function"]["arguments"] = orjson.dumps(
+            {"content": text, "next_steps": next_steps}
+        ).decode()
+        if extract_suggested_next_steps_and_clean(carrier.content)[0].strip() == text.strip():
+            carrier.content = ""
+        if tps is not None:
+            carrier.tps = tps
+
+    def last_response_text(self) -> str:
+        """The most recent user-visible assistant text, or "" if there is none."""
+        for event in reversed(self.events):
+            if event.kind == "assistant" and event.display_text.strip():
+                return event.display_text
+        return ""
 
     async def append_tool_result(
         self,

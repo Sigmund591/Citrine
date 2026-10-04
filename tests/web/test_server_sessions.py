@@ -969,3 +969,103 @@ class TestOriginValidation:
 
 
 
+
+
+class TestFinalAnswerProjectionConsistency:
+    """Reload and live projections must agree with what the agent loop delivered."""
+
+    def test_reconstruct_uses_cleaned_text_and_extracted_next_steps(self):
+        events = [
+            {"kind": "user", "content": "Hi", "turn": 1},
+            {
+                "kind": "assistant",
+                "content": "",
+                "turn": 1,
+                "tool_calls": [{
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {
+                        "name": "final_answer",
+                        "arguments": json.dumps({
+                            "content": 'Refactoring complete.\n\nnext_steps = ["Review diffs", "Run tests"]',
+                        }),
+                    },
+                }],
+            },
+            {"kind": "tool", "content": "Final answer delivered to the user.",
+             "turn": 1, "name": "final_answer", "tool_call_id": "call_1"},
+            {"kind": "assistant", "content": "Refactoring complete.", "turn": 1},
+        ]
+
+        response = reconstruct_turns_from_events(events)[0]["response"]
+        assert response["content"] == "Refactoring complete."
+        assert response["nextSteps"] == ["Review diffs", "Run tests"]
+
+    def test_reconstruct_falls_back_to_streamed_text_for_empty_content(self):
+        events = [
+            {"kind": "user", "content": "Hi", "turn": 1},
+            {
+                "kind": "assistant",
+                "content": "Streamed answer.",
+                "turn": 1,
+                "tool_calls": [{
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {"name": "final_answer",
+                                 "arguments": json.dumps({"content": "", "next_steps": ["Go"]})},
+                }],
+            },
+        ]
+
+        response = reconstruct_turns_from_events(events)[0]["response"]
+        assert response["content"] == "Streamed answer."
+        assert response["nextSteps"] == ["Go"]
+
+    @staticmethod
+    def _snapshot_with_agent_block(text: str, response: str):
+        from src.web.reconstruction import PresentationSnapshot
+
+        snap = PresentationSnapshot()
+        snap.apply({"type": "turn_start", "turn_number": 1})
+        snap.apply({"type": "block_start", "kind": "agent", "title": "m", "style": "cyan"})
+        snap.apply({"type": "chunk", "text": text})
+        snap.apply({"type": "block_end"})
+        snap.apply({"type": "turn_response", "content": response, "title": "m", "next_steps": []})
+        return snap.turns[0]["workGroup"]["blocks"]
+
+    def test_snapshot_keeps_commentary_that_merely_mentions_final_answer(self):
+        blocks = self._snapshot_with_agent_block(
+            "I'll call final_answer once the tests pass.", "All green."
+        )
+        assert [b["content"] for b in blocks] == ["I'll call final_answer once the tests pass."]
+
+    def test_snapshot_drops_exact_duplicate_of_response(self):
+        assert self._snapshot_with_agent_block("All green.", "All green.") == []
+
+    def test_snapshot_drops_leaked_final_answer_wrapper(self):
+        leaked = '```final_answer\n{"content": "All green."}\n```'
+        assert self._snapshot_with_agent_block(leaked, "All green.") == []
+
+
+class TestSingleStoredFinalResponse:
+    def test_reconstruct_carries_tps_from_the_final_answer_event(self):
+        events = [
+            {"kind": "user", "content": "Hi", "turn": 1},
+            {
+                "kind": "assistant",
+                "content": "",
+                "turn": 1,
+                "tps": 42.5,
+                "tool_calls": [{
+                    "id": "c1",
+                    "type": "function",
+                    "function": {"name": "final_answer",
+                                 "arguments": json.dumps({"content": "Done.", "next_steps": ["Go"]})},
+                }],
+            },
+            {"kind": "tool", "content": "Final answer delivered to the user.",
+             "turn": 1, "name": "final_answer", "tool_call_id": "c1"},
+        ]
+
+        response = reconstruct_turns_from_events(events)[0]["response"]
+        assert response == {"content": "Done.", "title": "Citrine", "nextSteps": ["Go"], "tps": 42.5}

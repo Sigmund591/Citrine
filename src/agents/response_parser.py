@@ -9,8 +9,11 @@ import ast
 import json
 import re
 
+from src.core.schemas import FINAL_TEXT_KEYS
+
 __all__ = [
     "extract_suggested_next_steps_and_clean",
+    "resolve_final_answer",
 ]
 
 _RE_BRACKETS_ANY = re.compile(r"\[.*?\]", re.DOTALL)
@@ -232,3 +235,44 @@ def extract_suggested_next_steps_and_clean(text: str) -> tuple[str, list[str]]:
 
     return cleaned.strip(), extracted[:3]
 
+
+def resolve_final_answer(
+    arguments: object, fallback_text: str | None = None
+) -> tuple[str, list[str]]:
+    """Resolve the user-visible text and next steps of a final_answer payload.
+
+    Single resolver shared by the agent loop (empty-answer guard and delivery)
+    and the Web history projection, so what is validated, delivered, and replayed
+    is the same text. Falls back to ``fallback_text`` (streamed prose) when the
+    payload carries no text, then strips leaked tool syntax. Explicit
+    ``next_steps`` win over steps extracted from the text.
+    """
+    args = arguments
+    if isinstance(args, str):
+        try:
+            parsed = json.loads(args)
+        except (ValueError, TypeError):
+            parsed = None
+        if isinstance(parsed, dict):
+            args = parsed
+
+    next_steps: list[str] = []
+    if isinstance(args, dict):
+        text = ""
+        for key in FINAL_TEXT_KEYS:
+            if args.get(key):
+                text = str(args[key])
+                break
+        raw_steps = args.get("next_steps", [])
+        if isinstance(raw_steps, str):
+            raw_steps = [raw_steps]
+        if isinstance(raw_steps, list):
+            next_steps = [str(x).strip() for x in raw_steps if str(x).strip()]
+    else:
+        text = str(args) if args else ""
+
+    if not text.strip() and fallback_text and fallback_text.strip():
+        text = fallback_text.strip()
+
+    cleaned, extracted = extract_suggested_next_steps_and_clean(text)
+    return cleaned, next_steps or extracted

@@ -249,9 +249,11 @@ async def read_past_session(
                                     events = migrate_persisted_events(data)
                                     turn_lines = [f"\n--- [Turn {idx}] ---"]
                                     turn_lines.extend(
-                                        f"[{ev.kind.capitalize()}]: {ev.content}"
-                                        for ev in events
-                                        if ev.kind and ev.content
+                                        f"[{ev.kind.capitalize()}]: {text}"
+                                        for ev, text in (
+                                            (ev, ev.to_turn_event().display_text) for ev in events
+                                        )
+                                        if ev.kind and text
                                     )
                                     output_parts.append("\n".join(turn_lines) + "\n")
                                 except Exception:

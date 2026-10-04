@@ -313,7 +313,7 @@ class MemoryScribe:
             else:
                 lines.append(f"### {role}")
 
-            content_str = str(e.content or "")
+            content_str = str(e.display_text)
             # Truncate extremely long tool outputs if they snuck into the timeline
             if e.kind == "tool":
                 content_str = llm_utils.truncate_head(content_str, 500)

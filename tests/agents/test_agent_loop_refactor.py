@@ -84,9 +84,8 @@ async def test_final_answer_honored_when_budget_exhausted():
     assert tool_events[1].name == "final_answer"
     assert is_final_answer is True
 
-    assistant_events = [e for e in session_log.events if e.kind == "assistant" and e.content]
-    assert len(assistant_events) == 1
-    assert assistant_events[0].content == "Terminal answer delivered."
+    assert session_log.last_response_text() == "Terminal answer delivered."
+    assert [e for e in session_log.events if e.kind == "assistant" and e.content] == []
 
 
 @pytest.mark.asyncio
