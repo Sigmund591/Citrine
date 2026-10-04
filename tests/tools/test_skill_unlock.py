@@ -101,11 +101,11 @@ async def test_session_recall_and_user_profile_unlock():
     # Initially neither session recall nor user profile tools are in baseline
     base_tools = {t["function"]["name"] for t in registry.get_litellm_tools()}
     assert "list_past_sessions" not in base_tools
-    assert "add_user_profile_fact" not in base_tools
+    assert "manage_user_profile" not in base_tools
 
     # Initially neither session recall nor user profile tools are in unlocked_tools
     assert "list_past_sessions" not in registry.unlocked_tools
-    assert "add_user_profile_fact" not in registry.unlocked_tools
+    assert "manage_user_profile" not in registry.unlocked_tools
 
     # Dispatching locked tools is rejected
     res = await registry.dispatch("list_past_sessions", {})
@@ -127,20 +127,16 @@ async def test_session_recall_and_user_profile_unlock():
     # Load user-profile
     await load_skill("user-profile")
     up_tools = {t["function"]["name"] for t in registry.get_litellm_tools()}
-    assert "add_user_profile_fact" not in up_tools
-    assert {
-        "add_user_profile_fact",
-        "replace_user_profile_fact",
-        "remove_user_profile_fact",
-    }.issubset(registry.unlocked_tools)
+    assert "manage_user_profile" not in up_tools
+    assert {"manage_user_profile"}.issubset(registry.unlocked_tools)
 
     # Clean reset
     registry.clear_discovered_tools()
     reset_tools = {t["function"]["name"] for t in registry.get_litellm_tools()}
     assert "list_past_sessions" not in reset_tools
-    assert "add_user_profile_fact" not in reset_tools
+    assert "manage_user_profile" not in reset_tools
     assert "list_past_sessions" not in registry.unlocked_tools
-    assert "add_user_profile_fact" not in registry.unlocked_tools
+    assert "manage_user_profile" not in registry.unlocked_tools
     res = await registry.dispatch("list_past_sessions", {})
     assert "is not yet available" in res
 

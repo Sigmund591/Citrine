@@ -210,9 +210,9 @@ def test_resolve_target_tools():
     # search_past_sessions
     assert resolve_target({"query": "clock logic"}, tool_name="search_past_sessions") == "'clock logic'"
     # user profile tools
-    assert resolve_target({"fact": "prefers dark mode"}, tool_name="add_user_profile_fact") == "'prefers dark mode'"
-    assert resolve_target({"old_text": "dark mode", "new_fact": "high contrast"}, tool_name="replace_user_profile_fact") == "'dark mode' → 'high contrast'"
-    assert resolve_target({"old_text": "prefers tabs"}, tool_name="remove_user_profile_fact") == "'prefers tabs'"
+    assert resolve_target({"action": "add", "fact": "prefers dark mode"}, tool_name="manage_user_profile") == "add 'prefers dark mode'"
+    assert resolve_target({"action": "replace", "old_text": "dark mode", "new_fact": "high contrast"}, tool_name="manage_user_profile") == "replace 'dark mode' → 'high contrast'"
+    assert resolve_target({"action": "remove", "old_text": "prefers tabs"}, tool_name="manage_user_profile") == "remove 'prefers tabs'"
     # grep
     assert resolve_target({"pattern": "def run", "path": "src/"}, tool_name="grep") == "'def run' in src/"
 

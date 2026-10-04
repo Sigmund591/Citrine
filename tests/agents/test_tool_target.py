@@ -57,21 +57,25 @@ def test_resolve_target_sessions():
 
 def test_resolve_target_user_profile():
     assert (
-        resolve_target({"fact": "prefers dark theme"}, "add_user_profile_fact")
-        == "'prefers dark theme'"
+        resolve_target({"action": "add", "fact": "prefers dark theme"}, "manage_user_profile")
+        == "add 'prefers dark theme'"
     )
     long_fact = "x" * 80
     assert (
-        resolve_target({"fact": long_fact}, "add_user_profile_fact")
-        == f"'{'x' * 60}...'"
+        resolve_target({"action": "add", "fact": long_fact}, "manage_user_profile")
+        == f"add '{'x' * 60}...'"
     )
     assert (
         resolve_target(
-            {"old_text": "old", "new_fact": "new"}, "replace_user_profile_fact"
+            {"action": "replace", "old_text": "old", "new_fact": "new"},
+            "manage_user_profile",
         )
-        == "'old' → 'new'"
+        == "replace 'old' → 'new'"
     )
-    assert resolve_target({"old_text": "old"}, "remove_user_profile_fact") == "'old'"
+    assert (
+        resolve_target({"action": "remove", "old_text": "old"}, "manage_user_profile")
+        == "remove 'old'"
+    )
 
 
 def test_resolve_target_python_snippet():

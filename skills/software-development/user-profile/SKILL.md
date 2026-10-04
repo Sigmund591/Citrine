@@ -1,8 +1,8 @@
 ---
 name: user-profile
 description: "Curate permanent user facts, workflow preferences, and persistent traits in USER.md."
-allowed-tools: add_user_profile_fact replace_user_profile_fact remove_user_profile_fact
-version: 1.0.0
+allowed-tools: manage_user_profile
+version: 1.1.0
 author: Citrine Core
 license: MIT
 platforms: [linux, macos, windows]
@@ -29,42 +29,33 @@ Load this skill when:
 
 ## Tools Unlocked
 
-1. **`add_user_profile_fact(fact="...")`**
-   - Appends an enduring, concise fact or preference to the user profile.
-   - Example: `add_user_profile_fact(fact="User prefers pytest with verbose output.")`
+**`manage_user_profile(action="...", ...)`** — single tool with three actions:
 
-2. **`replace_user_profile_fact(old_text="...", new_fact="...")`**
-   - Replaces an existing fact matching `old_text` with updated information.
-   - Example: `replace_user_profile_fact(old_text="prefers pip", new_fact="User prefers uv for package management.")`
+1. `action="add"` — appends an enduring, concise fact or preference.
+   - Example: `manage_user_profile(action="add", fact="User prefers pytest with verbose output.")`
 
-3. **`remove_user_profile_fact(old_text="...")`**
-   - Removes an obsolete fact matching `old_text` from the profile.
-   - Example: `remove_user_profile_fact(old_text="prefers pip")`
+2. `action="replace"` — replaces an existing fact matching `old_text` with `new_fact`.
+   - Example: `manage_user_profile(action="replace", old_text="prefers pip", new_fact="User prefers uv for package management.")`
+
+3. `action="remove"` — removes an obsolete fact matching `old_text`.
+   - Example: `manage_user_profile(action="remove", old_text="prefers pip")`
 
 ## Rules of Engagement
 
 1. **Enduring Facts Only**: Only record persistent traits, core project workflows, or stated user preferences. Do not log ephemeral session notes or scratchpads into `USER.md` — use `update_working_memory` for task-level notes.
 2. **Atomic & Specific**: Each fact should be a single standalone sentence.
-3. **Budget Awareness**: `USER.md` has an enforced character ceiling. When updating facts, prefer `replace_user_profile_fact` or `remove_user_profile_fact` over continuously adding new facts.
+3. **Budget Awareness**: `USER.md` has an enforced character ceiling. When updating facts, prefer `action="replace"` or `action="remove"` over continuously adding new facts.
 
 ## Tool Documentation
 
-To use the tools below, you MUST call the `call_tool` base tool, passing the name of the tool and the expected arguments.
+To use the tool below, you MUST call the `call_tool` base tool, passing the name of the tool and the expected arguments.
 
-**`add_user_profile_fact`**
+**`manage_user_profile`**
 
-- Description: Add a new permanent fact or preference to the user profile in USER.md.
-- Arguments: `{"fact": "string"}`
-- Usage: `call_tool(name="add_user_profile_fact", arguments={"fact": "User prefers pytest for Python tests."})`
-
-**`replace_user_profile_fact`**
-
-- Description: Replace an existing fact in the user profile matching old_text with new_fact.
-- Arguments: `{"old_text": "string", "new_fact": "string"}`
-- Usage: `call_tool(name="replace_user_profile_fact", arguments={"old_text": "prefers pip", "new_fact": "User prefers uv for package management."})`
-
-**`remove_user_profile_fact`**
-
-- Description: Remove an obsolete fact matching old_text from the user profile.
-- Arguments: `{"old_text": "string"}`
-- Usage: `call_tool(name="remove_user_profile_fact", arguments={"old_text": "prefers pip"})`
+- Description: Mutate the permanent user profile (USER.md). action='add' appends a new fact; action='replace' swaps an entry matched by old_text with new_fact; action='remove' deletes an entry matched by old_text. replace/remove reject ambiguous substring matches.
+- Arguments:
+  - `action` (string, required): `"add"`, `"replace"`, or `"remove"`.
+  - `fact` (string, required for `add`): the new fact or preference.
+  - `old_text` (string, required for `replace`/`remove`): substring uniquely matching the existing entry.
+  - `new_fact` (string, required for `replace`): the replacement fact.
+- Usage: `call_tool(name="manage_user_profile", arguments={"action": "add", "fact": "User prefers pytest for Python tests."})`

@@ -7,7 +7,7 @@
       "parameters": {
         "properties": {
           "name": {
-            "description": "The exact name of the unlocked tool to execute (e.g., 'run_bash_command', 'get_project_outline').",
+            "description": "The exact name of the unlocked tool to execute. Tool names are listed in the corresponding skill's SKILL.md under 'allowed-tools' and the 'Tool Documentation' section \u2014 load the skill first to see its tools.",
             "type": "string"
           },
           "arguments": {

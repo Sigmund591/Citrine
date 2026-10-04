@@ -6,7 +6,7 @@ import asyncio
 import json
 import re
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field
 
@@ -413,7 +413,7 @@ def _write_user_profile_entries(file_path: Path, entries: list[str], old_content
         return (
             f"[ERROR] Character limit exceeded. Max is {max_chars}, but new size would be "
             f"{len(new_content)}. Current memory usage:\n\n{snippet}\n\n"
-            "Please consolidate existing memories using replace_user_profile_fact."
+            "Please consolidate existing memories using manage_user_profile(action='replace')."
         )
 
     from src.core.workspace import WorkspaceManager
@@ -426,84 +426,63 @@ def _write_user_profile_entries(file_path: Path, entries: list[str], old_content
 
 
 @toolbox.tool(
-    name="add_user_profile_fact",
-    description="Add a new objective fact or preference to the permanent user profile (USER.md).",
+    name="manage_user_profile",
+    description=(
+        "Mutate the permanent user profile (USER.md). action='add' appends a new fact; "
+        "action='replace' swaps an entry matched by old_text with new_fact; "
+        "action='remove' deletes an entry matched by old_text. replace/remove reject "
+        "ambiguous substring matches."
+    ),
 )
-async def add_user_profile_fact(
-    fact: Annotated[str, Field(description="The new objective fact or preference to record.")],
-) -> str:
-    if not fact:
-        return "[ERROR] Must provide 'fact' to add."
-
-    def _blocking_io():
-        file_path, entries, content = _read_user_profile_entries()
-        entries.append(fact.strip())
-        return _write_user_profile_entries(file_path, entries, content)
-
-    return await asyncio.to_thread(_blocking_io)
-
-
-@toolbox.tool(
-    name="replace_user_profile_fact",
-    description="Replace an existing fact or preference in the permanent user profile (USER.md).",
-)
-async def replace_user_profile_fact(
+async def manage_user_profile(
+    action: Annotated[
+        Literal["add", "replace", "remove"],
+        Field(description="The mutation to perform: 'add', 'replace', or 'remove'."),
+    ],
+    fact: Annotated[
+        str,
+        Field(description="For action='add': the new fact or preference to record."),
+    ] = "",
     old_text: Annotated[
         str,
-        Field(description="Substring uniquely matching the existing entry to replace."),
-    ],
+        Field(
+            description="For action='replace' or 'remove': substring uniquely matching the existing entry."
+        ),
+    ] = "",
     new_fact: Annotated[
         str,
-        Field(description="The replacement fact or preference."),
-    ],
+        Field(description="For action='replace': the replacement fact or preference."),
+    ] = "",
 ) -> str:
-    if not old_text:
-        return "[ERROR] Must provide 'old_text' for replace."
-    if not new_fact:
-        return "[ERROR] Must provide 'new_fact' for replace."
+    if action not in ("add", "replace", "remove"):
+        return f"[ERROR] Invalid action '{action}'. Must be 'add', 'replace', or 'remove'."
+
+    if action == "add" and not fact:
+        return "[ERROR] Must provide 'fact' for action='add'."
+    if action == "replace" and (not old_text or not new_fact):
+        return "[ERROR] Must provide both 'old_text' and 'new_fact' for action='replace'."
+    if action in ("replace", "remove") and not old_text:
+        return f"[ERROR] Must provide 'old_text' for action='{action}'."
 
     def _blocking_io():
         file_path, entries, content = _read_user_profile_entries()
-        matches = [i for i, e in enumerate(entries) if old_text in e]
-        if not matches:
-            return f"[ERROR] Could not find any entry containing: '{old_text}'"
-        if len(matches) > 1:
-            return (
-                f"[ERROR] Ambiguous: {len(matches)} entries contain '{old_text}'. "
-                "Be more specific."
-            )
 
-        entries[matches[0]] = new_fact.strip()
-        return _write_user_profile_entries(file_path, entries, content)
+        if action == "add":
+            entries.append(fact.strip())
+        else:
+            matches = [i for i, e in enumerate(entries) if old_text in e]
+            if not matches:
+                return f"[ERROR] Could not find any entry containing: '{old_text}'"
+            if len(matches) > 1:
+                return (
+                    f"[ERROR] Ambiguous: {len(matches)} entries contain '{old_text}'. "
+                    "Be more specific."
+                )
+            if action == "replace":
+                entries[matches[0]] = new_fact.strip()
+            else:
+                entries.pop(matches[0])
 
-    return await asyncio.to_thread(_blocking_io)
-
-
-@toolbox.tool(
-    name="remove_user_profile_fact",
-    description="Remove an existing fact or preference from the permanent user profile (USER.md).",
-)
-async def remove_user_profile_fact(
-    old_text: Annotated[
-        str,
-        Field(description="Substring uniquely matching the existing entry to remove."),
-    ],
-) -> str:
-    if not old_text:
-        return "[ERROR] Must provide 'old_text' for remove."
-
-    def _blocking_io():
-        file_path, entries, content = _read_user_profile_entries()
-        matches = [i for i, e in enumerate(entries) if old_text in e]
-        if not matches:
-            return f"[ERROR] Could not find any entry containing: '{old_text}'"
-        if len(matches) > 1:
-            return (
-                f"[ERROR] Ambiguous: {len(matches)} entries contain '{old_text}'. "
-                "Be more specific."
-            )
-
-        entries.pop(matches[0])
         return _write_user_profile_entries(file_path, entries, content)
 
     return await asyncio.to_thread(_blocking_io)

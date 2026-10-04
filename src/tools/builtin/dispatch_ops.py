@@ -21,7 +21,13 @@ from src.tools.tool_executor import toolbox
 async def call_tool(
     name: Annotated[
         str,
-        Field(description="The exact name of the unlocked tool to execute (e.g., 'run_bash_command', 'get_project_outline')."),
+        Field(
+            description=(
+                "The exact name of the unlocked tool to execute. Tool names are listed "
+                "in the corresponding skill's SKILL.md under 'allowed-tools' and the "
+                "'Tool Documentation' section — load the skill first to see its tools."
+            )
+        ),
     ],
     arguments: Annotated[
         dict[str, Any],

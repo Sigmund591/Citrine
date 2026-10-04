@@ -64,19 +64,21 @@ def resolve_target(args: Any, tool_name: str = "") -> str:
                     target = f"offset {args.get('offset', 1)}"
             elif tool_name == "search_past_sessions":
                 target = f"'{args.get('query', '')}'"
-            elif tool_name == "add_user_profile_fact":
-                fact = str(args.get("fact", ""))
-                target = f"'{fact[:60]}...'" if len(fact) > 60 else f"'{fact}'"
-            elif tool_name == "replace_user_profile_fact":
-                old_t = str(args.get("old_text", ""))
-                new_f = str(args.get("new_fact", ""))
-                target = (
-                    f"'{old_t}' → '{new_f[:40]}...'"
-                    if len(new_f) > 40
-                    else f"'{old_t}' → '{new_f}'"
-                )
-            elif tool_name == "remove_user_profile_fact":
-                target = f"'{args.get('old_text', '')}'"
+            elif tool_name == "manage_user_profile":
+                action = str(args.get("action", ""))
+                if action == "add":
+                    fact = str(args.get("fact", ""))
+                    target = f"'{fact[:60]}...'" if len(fact) > 60 else f"'{fact}'"
+                elif action == "replace":
+                    old_t = str(args.get("old_text", ""))
+                    new_f = str(args.get("new_fact", ""))
+                    target = (
+                        f"'{old_t}' → '{new_f[:40]}...'"
+                        if len(new_f) > 40
+                        else f"'{old_t}' → '{new_f}'"
+                    )
+                else:  # remove
+                    target = f"'{args.get('old_text', '')}'"
             elif tool_name == "run_python_snippet":
                 code = str(args.get("code", "")).strip()
                 first_line = code.split("\n", 1)[0]

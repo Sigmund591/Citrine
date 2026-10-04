@@ -102,9 +102,9 @@ Stores persistent developer preferences ("User prefers pytest over unittest", "P
 - **Size Ceiling:** Hard-capped at 4,096 characters (`memory.user_profile_max_chars`) to prevent context bloat.
 - **Snapshot Safety:** Every edit automatically updates `USER.md.bak` before writing to disk.
 - **Granular Mutation Tools:** The model does not need to rewrite the entire profile file to update a preference. Citrine provides atomic fact-level tools:
-  - `add_user_profile_fact(fact)`: Appends a single new preference or factual entry.
-  - `replace_user_profile_fact(old_text, new_fact)`: Replaces a specific entry matching a unique substring. Rejects with an error if matches are ambiguous.
-  - `remove_user_profile_fact(old_text)`: Deletes an obsolete preference matching a unique substring.
+  - `manage_user_profile(action="add", fact=...)`: Appends a single new preference or factual entry.
+  - `manage_user_profile(action="replace", old_text=..., new_fact=...)`: Replaces a specific entry matching a unique substring. Rejects with an error if matches are ambiguous.
+  - `manage_user_profile(action="remove", old_text=...)`: Deletes an obsolete preference matching a unique substring.
 
 ### Task Plans (`plan.md`)
 
