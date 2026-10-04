@@ -53,3 +53,7 @@ class TurnBudget:
         """Increment stranded count and return True if terminally stuck (> 3)."""
         self.stranded_count += 1
         return self.stranded_count > 3
+
+    def reset_strand(self) -> None:
+        """Reset stranded count after progress is made."""
+        self.stranded_count = 0

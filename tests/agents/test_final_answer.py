@@ -329,6 +329,8 @@ def test_multi_tool_batch_with_final_answer_preserves_wire_invariants():
     )
 
     assert is_final is True
+    assert budget_blown is False
+    assert any_errors is False
 
     # 1. Wire invariant verification: no dangling tool calls
     messages = log.to_request("sys", 100000, 1500)
@@ -458,6 +460,7 @@ def test_final_answer_with_citrine_error_does_not_terminate_on_preamble():
 
     # Must NOT conclude turn
     assert is_final is False
+    assert budget_blown is False
     assert any_errors is True
     # Must NOT have invoked _handle_final_answer with the preamble
     agent._handle_final_answer.assert_not_called()
@@ -466,5 +469,163 @@ def test_final_answer_with_citrine_error_does_not_terminate_on_preamble():
     tool_msg = next(m for m in messages if m.get("role") == "tool")
     assert tool_msg["tool_call_id"] == "call_fa_err"
     assert "[TOOL ERROR]" in tool_msg["content"]
+
+
+def test_empty_final_answer_without_content_triggers_tool_error_and_strands():
+    """Regression: Calling final_answer with empty arguments and no clean_text
+    must NOT conclude the turn, must emit a tool error, and must increment stranded_count."""
+    import asyncio
+    from unittest.mock import MagicMock
+
+    from src.agents.stagnation import StagnationDetector
+    from src.agents.turn_budget import TurnBudget
+
+    agent = _make_agent()
+    agent._handle_final_answer = MagicMock()
+    log = SessionLog()
+    budget = TurnBudget(soft_limit=10, hard_limit=15)
+    stagnation = StagnationDetector()
+
+    tool_calls = [
+        {
+            "id": "call_empty_fa",
+            "type": "function",
+            "function": {
+                "name": "final_answer",
+                "arguments": "{}",
+            },
+        }
+    ]
+
+    is_final, budget_blown, any_errors = asyncio.run(
+        agent._dispatch_tool_calls(
+            session_log=log,
+            tool_calls=tool_calls,
+            clean_text="",
+            budget=budget,
+            stagnation=stagnation,
+            iteration=1,
+            timestamp=TS,
+            current_turn=1,
+            turn_id="turn_empty_fa",
+            thinking="Planning monologue...",
+        )
+    )
+
+    # 1. Must NOT conclude turn
+    assert is_final is False
+    assert budget_blown is False
+    assert any_errors is True
+    assert budget.stranded_count == 1
+    agent._handle_final_answer.assert_not_called()
+
+    # 2. Invariant: error must be recorded as role: tool with guidance
+    messages = log.to_request("sys", 100000, 1500)
+    tool_msg = next(m for m in messages if m.get("role") == "tool")
+    assert tool_msg["tool_call_id"] == "call_empty_fa"
+    assert "[TOOL ERROR] final_answer was called with empty arguments" in tool_msg["content"]
+    assert "thought process was NOT seen by the user" in tool_msg["content"]
+
+    # 3. Protocol validity: every tool_call in assistant message has matching role: tool
+    asst_msg = next(m for m in messages if m.get("role") == "assistant" and m.get("tool_calls"))
+    assert asst_msg["tool_calls"][0]["id"] == "call_empty_fa"
+
+
+def test_empty_final_answer_with_clean_text_fallback_succeeds():
+    """When final_answer has empty arguments but the model streamed clean_text,
+    the fallback text must be used to conclude the turn."""
+    import asyncio
+    from unittest.mock import MagicMock
+
+    from src.agents.stagnation import StagnationDetector
+    from src.agents.turn_budget import TurnBudget
+
+    agent = _make_agent()
+    agent._handle_final_answer = MagicMock()
+    log = SessionLog()
+    budget = TurnBudget(soft_limit=10, hard_limit=15)
+    stagnation = StagnationDetector()
+
+    tool_calls = [
+        {
+            "id": "call_streamed_fa",
+            "type": "function",
+            "function": {
+                "name": "final_answer",
+                "arguments": "{}",
+            },
+        }
+    ]
+
+    is_final, budget_blown, any_errors = asyncio.run(
+        agent._dispatch_tool_calls(
+            session_log=log,
+            tool_calls=tool_calls,
+            clean_text="Here is the streamed rabbit hole story.",
+            budget=budget,
+            stagnation=stagnation,
+            iteration=1,
+            timestamp=TS,
+            current_turn=1,
+            turn_id="turn_streamed_fa",
+            thinking="",
+        )
+    )
+
+    assert is_final is True
+    assert budget_blown is False
+    assert any_errors is False
+    agent._handle_final_answer.assert_called_once()
+    call_kwargs = agent._handle_final_answer.call_args.kwargs
+    assert call_kwargs.get("fallback_text") == "Here is the streamed rabbit hole story."
+
+
+def test_empty_final_answer_repeated_aborts_on_terminal_strand():
+    """Repeated empty final_answer calls must eventually blow the budget and abort the turn."""
+    import asyncio
+    from unittest.mock import MagicMock
+
+    from src.agents.stagnation import StagnationDetector
+    from src.agents.turn_budget import TurnBudget
+
+    agent = _make_agent()
+    agent._handle_final_answer = MagicMock()
+    log = SessionLog()
+    budget = TurnBudget(soft_limit=10, hard_limit=15)
+    stagnation = StagnationDetector()
+
+    for i in range(4):
+        tool_calls = [
+            {
+                "id": f"call_empty_fa_{i}",
+                "type": "function",
+                "function": {
+                    "name": "final_answer",
+                    "arguments": "{}",
+                },
+            }
+        ]
+        is_final, budget_blown, any_errors = asyncio.run(
+            agent._dispatch_tool_calls(
+                session_log=log,
+                tool_calls=tool_calls,
+                clean_text="",
+                budget=budget,
+                stagnation=stagnation,
+                iteration=i + 1,
+                timestamp=TS,
+                current_turn=1,
+                turn_id=f"turn_loop_{i}",
+                thinking="",
+            )
+        )
+        assert is_final is False
+        assert any_errors is True
+        if i < 3:
+            assert budget_blown is False
+        else:
+            assert budget_blown is True
+
+    assert budget.stranded_count == 4
 
 

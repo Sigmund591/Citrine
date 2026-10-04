@@ -706,6 +706,48 @@ class ReActAgent:
                 # final_answer is the terminal contract deliverable — always honor it immediately,
                 # even if preceding tool calls in the same batch exhausted the budget.
                 if tool_name == "final_answer":
+                    candidate_text = ""
+                    if isinstance(args, dict):
+                        raw_candidate = (
+                            args.get("content")
+                            or args.get("answer")
+                            or args.get("response")
+                            or args.get("text")
+                            or ""
+                        )
+                        candidate_text = str(raw_candidate)
+                    elif args:
+                        candidate_text = str(args)
+
+                    if not candidate_text.strip() and clean_text.strip():
+                        candidate_text = clean_text.strip()
+
+                    if not candidate_text.strip():
+                        thought_notice = (
+                            " Your internal thought process was NOT seen by the user."
+                            if thinking
+                            else ""
+                        )
+                        err_msg = (
+                            "[TOOL ERROR] final_answer was called with empty arguments (no 'content' provided)."
+                            f"{thought_notice} You must deliver your complete response in the 'content' parameter "
+                            "of final_answer (e.g. final_answer(content='...')) so the user can read it."
+                        )
+                        logger.warning(
+                            "Turn %s [Iter %d]: final_answer called without content. Injecting recovery prompt.",
+                            turn_id[:8],
+                            iteration + 1,
+                        )
+                        self._append_tool_error(
+                            session_log, tc, tool_name, err_msg, timestamp, current_turn, tps=iter_tps
+                        )
+                        executed_call_ids.add(tc_id)
+                        any_errors = True
+                        if budget.record_strand_and_check_terminal():
+                            budget_blown = True
+                            break
+                        continue
+
                     self._handle_final_answer(
                         args,
                         session_log,
@@ -874,10 +916,10 @@ class ReActAgent:
         ):
             display_text += f"\n\n--- Plan Content ---\n{effective_args['content']}"
 
-        is_error = tool_result.startswith("[TOOL ERROR]") or tool_result.startswith(
-            "[ERROR]"
-        )
+        is_error = tool_result.startswith(("[TOOL ERROR]", "[ERROR]"))
         status = "error" if is_error else "success"
+        if not is_error:
+            budget.reset_strand()
 
         stagnation.record_call(effective_tool, effective_args, tool_result)
         if effective_tool not in BUDGET_EXEMPT_TOOLS:
@@ -1024,6 +1066,13 @@ class ReActAgent:
         final_text = cleaned_final_text
         if not next_steps and extra_next_steps:
             next_steps = extra_next_steps
+
+        if not final_text.strip():
+            logger.warning(
+                "Turn %s: _handle_final_answer received empty content; skipping UI presentation.",
+                current_turn,
+            )
+            return
 
         # 2. Persist protocol events in session log
         # First: Record the tool response for final_answer itself

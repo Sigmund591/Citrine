@@ -57,3 +57,12 @@ def test_turn_budget_stranding_progression():
     assert not budget.record_strand_and_check_terminal()  # 3
     assert budget.record_strand_and_check_terminal()  # 4 (> 3 -> True)
     assert budget.stranded_count == 4
+
+
+def test_turn_budget_reset_strand():
+    budget = TurnBudget()
+    budget.record_strand_and_check_terminal()
+    budget.record_strand_and_check_terminal()
+    assert budget.stranded_count == 2
+    budget.reset_strand()
+    assert budget.stranded_count == 0
