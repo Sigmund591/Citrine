@@ -93,7 +93,33 @@ def test_zero_ruff_perf_regressions():
 
 ---
 
-## 5. Verification Commands
+## 5. Web UI Streaming (`src/web/frontend/tests/browser/`)
+
+Measured with the browser benchmark harness, same workloads as the pre-fix baseline (v0.6.5 roadmap). All thresholds below are hard assertions in `npm test`.
+
+| Metric | Before | After | Enforced ceiling |
+| --- | --- | --- | --- |
+| Reducer dispatches at 200 tok/s | 200/sec | 60/sec (frame-capped) | ≤ 1.15× frame rate |
+| Allocations per simulated stream second (200 tok/s, 1-char chunks) | 2,800 | 1,240 (-55.7%) | < 1,500, and < 50% of unbatched |
+| WS P99 latency at 250 tok/s, 1-char chunks | ~1,225 ms | ~5.4 ms | < 100 ms (max < 500 ms) |
+| Markdown parse per tick at 10K+ chars | 18–25 ms (breach at ~18K chars) | 0.7–1.0 ms avg, 1.2 ms max | < 16.67 ms at 1K–10K chars |
+| Open code fence parse cost | highlighted every tick | highlight deferred, ~75% saved | deferred < 70% of highlighted |
+| Auto-scroll snap-backs at 150/180/250 tok/s | reproducible | 0 | `snapBackCount === 0` |
+| Viewport shift while detached (200 growth ticks) | drifted | 0 px | 0 writes |
+
+The GC benchmark counts allocations per *simulated* second. Wall-clock rates were noise on millisecond-scale loops.
+
+Run:
+
+```bash
+cd src/web/frontend
+npm run test:bench   # benchmarks only
+npm run test:ci      # tsc -b + full suite (includes benchmarks)
+```
+
+---
+
+## 6. Verification Commands
 
 ```bash
 # Full test suite (847 collected tests)

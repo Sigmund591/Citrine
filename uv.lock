@@ -603,7 +603,7 @@ wheels = [
 
 [[package]]
 name = "citrine"
-version = "0.6.4"
+version = "0.6.5"
 source = { editable = "." }
 dependencies = [
     { name = "aiosqlite" },

@@ -210,6 +210,7 @@ interface StreamSimResult {
   userScrollDetachedCleanly: boolean
   totalChunks: number
   scrollSnapsBack: boolean
+  snapBackCount: number
 }
 
 function simulateStreaming(
@@ -224,6 +225,7 @@ function simulateStreaming(
   const detector = new LayoutThrashingDetector()
   let userScrolledUp = false
   let snapBackDetected = false
+  let snapBackCount = 0
   let autoScrollFellBehind = false  // true = auto-scroll couldn't keep up
   let contentHeight = initialContentHeight
 
@@ -277,6 +279,7 @@ function simulateStreaming(
     if (userScrolledUp && !scrollResult.scrollToBottom) {
       // This is the "snap back" bug — user scrolled up but auto-scroll still triggered a scroll
       snapBackDetected = true
+      snapBackCount++
     }
 
     // scrollResult.scrollToBottom=true means auto-scroll DID NOT scroll (user already at bottom OR
@@ -299,6 +302,7 @@ function simulateStreaming(
     userScrollDetachedCleanly: userScrolledUp && !snapBackDetected,
     totalChunks,
     scrollSnapsBack: snapBackDetected,
+    snapBackCount,
   }
 }
 
@@ -323,10 +327,10 @@ describe('Failure Mode 3 — Layout Thrashing in useAutoScroll', () => {
     console.log(`  Scroll follow:       ${result.scrollFollowMaintained ? 'maintained' : 'detached'}`)
     console.log(`  Snap-back detected:  ${result.scrollSnapsBack}`)
 
-    // With the interleaved read/write pattern in useAutoScroll,
-    // we expect reflow detection
-    // This test documents the baseline — ideally reflowCount should be 0
-    expect(result.reflowCount).toBeLessThan(50)  // baseline: may have thrashing
+    // Hard regression guards: zero snap-backs and bounded reflow
+    expect(result.scrollSnapsBack).toBe(false)
+    expect(result.snapBackCount).toBe(0)
+    expect(result.reflowCount).toBeLessThan(50)
   })
 
   it('should cleanly detach scroll when user scrolls up mid-stream at 150 tok/s', () => {
@@ -335,19 +339,12 @@ describe('Failure Mode 3 — Layout Thrashing in useAutoScroll', () => {
     console.log('\n[AutoScroll] User scroll-up at 150 tok/s:')
     console.log(`  Reflow count:       ${result.reflowCount}`)
     console.log(`  Snap-back detected: ${result.scrollSnapsBack}`)
+    console.log(`  Snap-back count:    ${result.snapBackCount}`)
     console.log(`  Cleanly detached:   ${result.userScrollDetachedCleanly}`)
 
-    // The bug: auto-scroll re-attaches because userScrolledUpRef.current is
-    // read at the START of handleScroll, but scrollTop write happens
-    // after the state update, causing a race
-
-    // Document the snap-back behavior
-    if (result.scrollSnapsBack) {
-      console.warn('  ⚠️  BUG: Scroll re-attached (snap-back) after user scrolled up')
-    }
-
-    // Phase 3 fix: confirmed zero snap-back events at 150 tok/s
+    // Hard regression guard: zero snap-back events at 150 tok/s
     expect(result.scrollSnapsBack).toBe(false)
+    expect(result.snapBackCount).toBe(0)
     expect(result.userScrollDetachedCleanly).toBe(true)
   })
 
@@ -396,10 +393,12 @@ describe('Failure Mode 3 — Layout Thrashing in useAutoScroll', () => {
     console.log('\n[AutoScroll] 180 tok/s, user scrolls up at chunk 500:')
     console.log(`  Reflow count:       ${result.reflowCount}`)
     console.log(`  Scroll snap-back:   ${result.scrollSnapsBack}`)
+    console.log(`  Snap-back count:    ${result.snapBackCount}`)
     console.log(`  Clean detachment:   ${result.userScrollDetachedCleanly}`)
 
-    // Phase 3 requirement: zero snap-back events at 180 tok/s
+    // Hard regression guard: zero snap-back events at 180 tok/s
     expect(result.scrollSnapsBack).toBe(false)
+    expect(result.snapBackCount).toBe(0)
     expect(result.userScrollDetachedCleanly).toBe(true)
     expect(result.reflowCount).toBeLessThan(200)
   })
@@ -434,8 +433,10 @@ describe('Failure Mode 3 — Layout Thrashing in useAutoScroll', () => {
     console.log(`  Scroll follow:       ${result.scrollFollowMaintained ? 'maintained ✅' : 'dropped ❌'}`)
     console.log(`  Snap-back events:   ${result.scrollSnapsBack}`)
 
-    // Passive streaming should maintain scroll follow
+    // Passive streaming should maintain scroll follow and zero snap-back events
     expect(result.scrollFollowMaintained).toBe(true)
+    expect(result.scrollSnapsBack).toBe(false)
+    expect(result.snapBackCount).toBe(0)
     // Some reflow is expected from MutationObserver callbacks
     expect(result.reflowCount).toBeLessThan(300)
   })

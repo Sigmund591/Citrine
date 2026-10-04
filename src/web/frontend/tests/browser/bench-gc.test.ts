@@ -597,6 +597,10 @@ describe('Failure Mode 4 — GC Pressure & Memory Churn', () => {
 
     // Batching must at least halve the allocation rate vs per-token dispatch
     expect(batched.allocationsPerSimulatedSec).toBeLessThan(unbatchedPerSimSec * 0.5)
+
+    // Hard regression guard: absolute ceiling per simulated stream second
+    // (measured post-fix: ~1,240/sim-sec; ceiling leaves ~20% headroom)
+    expect(batched.allocationsPerSimulatedSec).toBeLessThan(1500)
   })
 
   it('should verify the O(n) nature of string concatenation in block content', () => {

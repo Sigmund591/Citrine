@@ -224,19 +224,31 @@ describe('Failure Mode 2 — O(N²) Markdown AST Parsing Degrade', () => {
     expect(lastResult.parseMs).toBeLessThan(100)  // lenient — confirms baseline
   })
 
-  it('should detect if parse time exceeds 16ms frame budget at high token counts', () => {
-    // Measure at 1000 tokens with code blocks — most realistic streaming scenario
-    const content = buildMarkdownContent(4000, true, false)  // ~1000 tokens
-    const result = measureMarkdownParse(content, true, false)
+  it('should enforce parse time under 16ms frame budget at 1000 tokens (4000 chars) via incremental rendering', () => {
+    // Measure active streaming at 1000 tokens with code blocks
+    const ticks = measureIncrementalStreamingTicks(4000, 100, true, false)
+    const lastTick = ticks[ticks.length - 1]
 
-    console.log(`[Markdown] 1000-token parse: ${result.parseMs.toFixed(2)} ms`)
+    console.log(`[Markdown] 1000-token incremental tick parse: ${lastTick.parseMs.toFixed(2)} ms`)
 
-    if (result.exceedsFrameBudget) {
-      console.warn(`  ⚠️  WARNING: Parse time (${result.parseMs.toFixed(2)} ms) exceeds 16.67ms frame budget`)
+    // Hard regression guard: incremental parse time must not breach 16.67ms frame budget
+    expect(lastTick.exceedsBudget).toBe(false)
+    expect(lastTick.parseMs).toBeLessThan(16.67)
+  })
+
+  it('should enforce parse time under 16.67ms frame budget at fixed character thresholds (2K, 4K, 8K, 10K chars)', () => {
+    const fixedCharCounts = [2000, 4000, 8000, 10000]
+    const ticks = measureIncrementalStreamingTicks(12000, 100, true, true)
+
+    for (const charCount of fixedCharCounts) {
+      const tick = ticks.find(t => t.contentChars >= charCount)
+      expect(tick).toBeDefined()
+      if (tick) {
+        console.log(`[Markdown] Fixed char threshold ${charCount} chars: ${tick.parseMs.toFixed(2)} ms (budget: 16.67 ms)`)
+        expect(tick.exceedsBudget).toBe(false)
+        expect(tick.parseMs).toBeLessThan(16.67)
+      }
     }
-
-    // Document baseline — this may fail at high token counts with code
-    expect(result.parseMs).toBeLessThan(50)  // lenient baseline
   })
 
   it('should measure parse time growth across streaming ticks (O(N) per tick → O(N²) total)', () => {
@@ -358,9 +370,8 @@ describe('Failure Mode 2 — O(N²) Markdown AST Parsing Degrade', () => {
     console.log('\n[Markdown] Phase 2 — Deferred highlight on open code block:')
     console.log(`  Deferred parse time (plain):      ${deferredMs.toFixed(2)} ms`)
     console.log(`  Immediate parse time (highlight): ${highlightedMs.toFixed(2)} ms`)
-    console.log(`  Parse overhead saved:             ${((1 - deferredMs / Math.max(highlightedMs, 0.01)) * 100).toFixed(1)}%`)
-
-    expect(deferredMs).toBeLessThanOrEqual(highlightedMs * 1.5)
+    // Hard assertion: deferred highlighting must save substantial parse overhead (>30%, typically ~75%)
+    expect(deferredMs).toBeLessThan(highlightedMs * 0.7)
   })
 
   it('should preserve GFM table rendering across incremental segment boundaries (Phase 2 fix)', () => {
