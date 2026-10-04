@@ -26,7 +26,7 @@ Proactively leverage these skills (`load_skill <name>` or read `SKILL.md`):
 
 Read these before modifying subsystems:
 
-- **Roadmap:** `docs/ops/v0.6.1_roadmap.md` (Data contracts & type safety)
+- **Performance:** `docs/ops/performance_audit.md` (Streaming benchmarks & CI gates)
 - **Prompting:** `docs/core/prompt_architecture.md` (XML boundaries)
 - **ReAct Loop:** `docs/core/react_loop.md`
 - **UI:** `docs/ui/ui_conventions.md` & `docs/ui/web_architecture.md`
@@ -64,14 +64,14 @@ Read these before modifying subsystems:
 - **Tokens:** Route per-message token estimation via `src/utils/llm_utils.estimate_tokens()` (except LLM telemetry).
 - **Context:** Use `history.manage_context_budget()`. Evicting tool calls MUST atomically drop the assistant call and all sibling tool responses to prevent 400 Bad Request errors.
 - **XML Boundaries:** Use strictly static tags (`<tool_result>`, `<system_notice>`, `<evicted_history>`, `<context_document>`).
-- **Think Channel:** Use the `final_answer` tool for terminal responses. Recovery turns MUST pass `think=False` to the backend to lobotomy pure-thought loops.
+- **Think Channel:** Use the `final_answer` tool for terminal responses. Recovery turns MUST pass `think=False` to the backend to lobotomy pure-thought loops. An empty `final_answer` MUST be rejected with `[TOOL ERROR]` and counted via `TurnBudget.record_strand_and_check_terminal()`; successful tools call `reset_strand()`.
 - **Threading:** Agent loop runs in a worker thread. UI mutations MUST use `self.ui._invoke()`.
 - **State:** `chat_history` is the single source of truth.
 - **Module Boundaries:** One purpose per file. Don't inline cross-concern logic.
 - **Dead Code:** Delete dead code entirely. No commented-out features.
 - **Sandboxing:** `ToolExecutor` handles bash-escapes and workspace-relative paths. Network tools restrict loops/SSRF and validate redirects. Env vars strip secrets. `AGENTS.md` is strictly read-only.
 - **Audio:** STT is isolated in a daemon (`stt_server.py`). TTS uses background threads.
-- **Web UI:** Web integrates via `WebUIBridge`. Websocket `/ws` strictly validates `Origin`.
+- **Web UI:** Web integrates via `WebUIBridge`. Websocket `/ws` strictly validates `Origin`. Frontend `chunk` events MUST route through `ChunkBatcher` (one flush per animation frame; flush before any non-chunk event). Streaming benchmarks in `src/web/frontend/tests/browser/` are hard CI gates.
 - **Gated Tools:** `GATED_TOOLS` and `FILE_EDIT_TOOLS` block execution via `request_and_wait_approval()`. Decisions return canonical `ApprovalDecision`. Rejections return `[TOOL SKIPPED]`. User argument modifications re-wrap `call_tool` payloads, re-resolve targets, and update the active turn in-memory and on-disk. Use `try/finally` to clean up dangling pending decisions.
 </architecture_guardrails>
 
@@ -95,8 +95,10 @@ Read these before modifying subsystems:
 - **Audio State & IPC (`d0962ce`, `20a2b72`):** `STTController.is_recording` owns voice recording state; `boot.is_stt_available()` owns dependency detection; `src.audio.stt_engine` (`STTIPCMessage`, `parse_stt_ipc_message()`, `format_stt_ipc_message()`) is the sole contract authority for STT daemon IPC.
 - **Code Intelligence & AST Contracts (`5bccb4b`):** `src.intelligence` (`ASTSymbolGraph`, `SyntaxCheckResult`) is the sole provider of structured syntax verification and AST semantic symbol graphs; `code_ops` exposes `check_syntax` and `get_symbol_graph`.
 - **WebSocket Protocol Contracts (`bf2ab0d`):** `src.web.schemas` is the sole authority for inbound client commands (`WSCommandMessage` discriminated union, `parse_client_message()`), outbound server broadcasts (`WSEventMessage`), and REST request models across `/ws` and `/api`.
-- **Turn Quotas (`4072d96`):** `src/agents/turn_budget.TurnBudget` is the sole state machine for tool limits, iteration ceilings, and stuck detection.
+- **Turn Quotas (`4072d96`, `573d7a1`):** `src/agents/turn_budget.TurnBudget` is the sole state machine for tool limits, iteration ceilings, stuck detection, and the stranded counter (`record_strand_and_check_terminal()`, `reset_strand()`).
 - **Approval Gating & HITL Contracts (`4072d96`, `efa6f7e`):** `src.agents.hitl.ToolApprovalGate`, `is_gated_tool()`, and `get_tool_risk_level()` govern HITL gating. `ApprovalRequest` and `ApprovalDecision` are the sole contracts across UI bridges. Argument modifications (`decision.modified_args`) re-wrap `call_tool` payloads, re-resolve `target`, and sync in-place into `SessionLog.chat_history`.
 - **Active Web Sessions (`6b72290`, `src/web/state.py`):** `src.web.state.ACTIVE_SESSIONS` owns live web connections; `src.web.security` owns origin validation and CSRF defenses.
 - **Lifespan Scoping & Capability Fanout (`b94460f`):** `src.web.server.lifespan` owns one-time workspace indexing (`state.WORKSPACE_INDEXED`); `src.web.api_router` fans out capability toggles across `ACTIVE_SESSIONS.values()`.
+- **Generation Throughput (`0cc894b`):** `LLMAdapter.generate_stream()` is the sole calculator of the final `duration`, `total_duration`, `stream_duration`, and `tps`, including pre-buffered burst detection. Consumers report the telemetry packet's `tps`; only `StreamHandler`'s live in-flight gauge estimates rates itself.
+- **Web Chunk Delivery (`5e6a1ad`):** `src/web/frontend/src/hooks/chunkBatcher.ts` (`ChunkBatcher`) is the sole path from WebSocket `chunk` events into `sessionReducer`; `useSocket` owns flush-before-non-chunk ordering and discard on abort or disconnect.
 </single_sources_of_truth>

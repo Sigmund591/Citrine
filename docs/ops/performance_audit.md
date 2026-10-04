@@ -95,7 +95,7 @@ def test_zero_ruff_perf_regressions():
 
 ## 5. Web UI Streaming (`src/web/frontend/tests/browser/`)
 
-Measured with the browser benchmark harness, same workloads as the pre-fix baseline (v0.6.5 roadmap). All thresholds below are hard assertions in `npm test`.
+Measured with the browser benchmark harness against the pre-fix baseline (commit `5e6a1ad`, before chunk batching). The design behind each fix is in [Web Architecture §4.2](../ui/web_architecture.md#42-streaming-render-pipeline). All thresholds below are hard assertions in `npm test`.
 
 | Metric | Before | After | Enforced ceiling |
 | --- | --- | --- | --- |
@@ -108,6 +108,8 @@ Measured with the browser benchmark harness, same workloads as the pre-fix basel
 | Viewport shift while detached (200 growth ticks) | drifted | 0 px | 0 writes |
 
 The GC benchmark counts allocations per *simulated* second. Wall-clock rates were noise on millisecond-scale loops.
+
+Stream rates covered include the fast-provider tiers `TOKEN_RATES.FLASH` (750 tok/s) and `TOKEN_RATES.LPU` (1,000 tok/s), alongside the 100/150/180/250 tok/s runs. On the backend, burst-aware `tps` calibration keeps pre-buffered provider responses from reporting 20,000+ tok/s. See [The ReAct Loop](../core/react_loop.md#2-model-transport-adaptation--streaming-llm_adapterpy).
 
 Run:
 
@@ -122,7 +124,7 @@ npm run test:ci      # tsc -b + full suite (includes benchmarks)
 ## 6. Verification Commands
 
 ```bash
-# Full test suite (847 collected tests)
+# Full test suite (858 collected tests)
 uv run pytest -q
 
 # Layered import contract verification

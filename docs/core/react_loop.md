@@ -21,7 +21,7 @@ The execution engine is split into dedicated, single-responsibility modules:
 | `agent_loop.py` | Orchestrates the turn lifecycle, dispatches tools, and handles recovery turns. |
 | `llm_adapter.py` | LiteLLM transport client, backend provider parameter mapping, retries, and thinking-channel control. |
 | `prompt_builder.py` | Compiles the multi-mode system prompt from `.citrine/prompts/` with KV-cache prefix ordering. |
-| `turn_budget.py` | State machine tracking soft (15) and hard (30) tool budgets, turn iterations, and stranded limits. |
+| `turn_budget.py` | State machine tracking soft (15) and hard (30) tool budgets, turn iterations, and the stranded counter (`record_strand_and_check_terminal()`, `reset_strand()`). |
 | `hitl.py` | Human-in-the-Loop gating (`ToolApprovalGate`), unified diff generation, and confirmation polling. |
 | `response_parser.py` | Cleans leaked XML/JSON tool parameters from assistant text and parses suggested next steps. |
 | `tool_target.py` | Resolves human-readable labels for UI telemetry, detects skill activations, and unwraps `call_tool`. |
@@ -108,7 +108,10 @@ The engine delegates network transport to `LLMAdapter.generate_stream()`:
 - **Streaming Chunks:** Yields typed chunks to `StreamHandler`:
   1. `("thinking", text)`: Reasoning tokens routed to UI thought panels.
   2. `("agent", text)`: Visible prose flushed to the chat stream.
-  3. `dict`: Terminal telemetry packet reporting `finish_reason`, token counts, generation duration, and authoritative `tps`. When a provider strips usage chunks, `tps` falls back to estimated output tokens over elapsed time.
+  3. `dict`: Terminal telemetry packet reporting `finish_reason`, token counts, `duration`, `total_duration`, `stream_duration`, and authoritative `tps`. When a provider strips usage chunks, `tps` falls back to estimated output tokens over elapsed time.
+- **Burst Detection:** The adapter times the whole request (`total_duration`, from dispatch) and the stream itself (`stream_duration`, from the first chunk). Some routers buffer the full generation server-side and dump it in a few milliseconds (1,200 tokens in 56 ms reads as 22,000+ tok/s). A stream counts as a pre-buffered burst when it carries more than 20 completion tokens and meets any of these: 2 or fewer chunks, `stream_duration` under 0.2s, or a raw rate above 2,000 tok/s. For bursts, `duration` and `tps` use `total_duration`, which is the real generation time. Normal streams keep using `stream_duration`.
+- **Usage Sanitization:** Non-numeric `usage.completion_tokens` values and non-string deltas are ignored, so a malformed provider chunk cannot crash telemetry.
+- **Quiet Logs:** `litellm.suppress_debug_info = True` is set in `boot.sanitize_loggers()` and, unless `verbose` is on, in `LLMAdapter.__init__()`. That keeps LiteLLM's provider-catalog output off the terminal.
 - **Live Rate Gauges:** `StreamHandler` estimates tokens from streamed text (`estimate_tokens()`) instead of counting SSE deltas. Routers like OpenRouter batch many tokens per delta, so chunk counting under-reports tok/s on exactly the backends that need the gauge most.
 - **Network Resilience:**
   - Transient errors (HTTP 429, socket timeouts) back off using `Retry-After` headers or exponential backoff (capped at 30 seconds).
@@ -132,6 +135,8 @@ Tools that mutate state or run code (`run_bash_command`, `run_python_snippet`, `
 
 - Native Python tools execute in-process via `ToolRegistry.dispatch()`.
 - If the model calls `final_answer`, the loop completes immediately, skipping any sibling tool calls in the same batch.
+- **Empty `final_answer` Guard:** The loop resolves the answer text from `content`, `answer`, `response`, or `text`, falling back to any streamed prose. If all of that is empty (typically a reasoning model that thought at length, then called `final_answer({})`), the turn does not complete. The call returns a `[TOOL ERROR]` telling the model to put its reply in `content`, and the strand counter increments. `_handle_final_answer()` also bails out on an empty payload, so nothing blank reaches the UI or the session log.
+- **Strand Reset:** Any successful tool result calls `TurnBudget.reset_strand()`. Only consecutive unproductive iterations count toward termination.
 - Intermediate narration and tool errors return to the model inside `<tool_result>` tags.
 
 #### 6. Loop & Stagnation Detection (`stagnation.py`)
@@ -140,8 +145,8 @@ Tools that mutate state or run code (`run_bash_command`, `run_python_snippet`, `
 
 #### 7. Stuck-Agent Recovery
 
-- **Zero Output:** If the model yields no text and no tools and `stranded_count` exceeds 3 (i.e., after 4 or more stranded iterations), the turn terminates with an error notice.
-- **Think Lobotomy:** If a reasoning model gets stuck looping inside its thought channel without executing actions, the engine sets `enable_thinking=False` on the subsequent turn to force immediate plain-text or tool generation.
+- **Zero Output:** If the model yields no text and no tools, or only empty `final_answer` calls, and `stranded_count` exceeds 3 (i.e., after 4 or more stranded iterations), the turn terminates with an error notice. A successful tool call resets the counter.
+- **Think Lobotomy:** If a reasoning model gets stuck looping inside its thought channel without executing actions, the engine sets `enable_thinking=False` on the subsequent turn to force immediate plain-text or tool generation. A rejected empty `final_answer` triggers this path too, because it raises `stranded_count`.
 
 ### Phase 3: Finalization
 

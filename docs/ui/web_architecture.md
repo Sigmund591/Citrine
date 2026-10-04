@@ -100,7 +100,7 @@ All communication over `/ws` uses structured JSON frames.
 
 - `session_init`: Handshake payload returning session ID, active tools, skills, and configuration.
 - `turn_start` / `turn_complete`: Delimits turn execution boundaries.
-- `block_start` / `chunk` / `block_end`: Streams incremental thinking blocks or assistant narration.
+- `block_start` / `chunk` / `block_end`: Streams incremental thinking blocks or assistant narration. The client coalesces `chunk` frames before they reach the reducer (see [Streaming Render Pipeline](#42-streaming-render-pipeline)).
 - `tool_start` / `tool_stdout` / `tool_end`: Streams real-time terminal stdout for executing tools.
 - `approval_request`: Pauses execution for gated tools, delivering unified diffs for interactive approval.
 - `status`: Delivers live tokens-per-second (TPS), context budget metrics, and live workspace memory telemetry (index lines, user lines, docs count).
@@ -167,6 +167,7 @@ The browser URL query parameter (`?session_id=...`) is the sole authority for se
 Live agent execution runs through a deterministic reducer (`sessionReducer`):
 
 - **Sequence Fencing:** Discards duplicate or out-of-order events using monotonic sequence numbers (`seq`).
+- **Chunk Batching:** `useSocket` routes `chunk` events through a `ChunkBatcher` instead of dispatching each one. Non-chunk events are never batched.
 - **Approval Gate:** Inline approval cards render within executing tool blocks, delivering diffs and argument inspector controls.
 - **Turn Rollback:** Rolling back prunes downstream turns from local memory and populates the prompt input via `PromptBarRef`.
 
@@ -184,6 +185,39 @@ Server state operates as a stale-while-revalidate cache backed by React 19 `useS
 - **Turn-Bound Concurrency:** Manages active speech by speaker ID (`turn-{turnNumber}`, `dashboard-murmur`) with active visual feedback (pulsing equalizer badge and accent border ring in `AgentMessage.tsx`).
 - **Automatic Lifecycle Halting:** Audio stops automatically upon session switch or component unmount via effect cleanups, eliminating manual `stopAllTTS()` callouts.
 - **Direct Ref Input Population:** `PromptBar` exposes `PromptBarRef` (`useImperativeHandle`) for setting text on turn rollback, eliminating root tree re-renders from dummy counter keys.
+
+### 4.2 Streaming Render Pipeline
+
+Models now stream at 120 to 1,000 tok/s. The server emits roughly one `chunk` event per token, and three layers keep the browser from drowning in them:
+
+#### Chunk Batching ([`chunkBatcher.ts`](file:///mnt/970_Evo/Projects/Citrine/src/web/frontend/src/hooks/chunkBatcher.ts))
+
+Before this layer, every token rebuilt `turns[]` and `blocks[]` in the reducer. `ChunkBatcher` concatenates chunk text and flushes once per animation frame, so dispatches are capped at the display refresh rate.
+
+- **Timer Fallback:** A 50 ms timeout flushes alongside `requestAnimationFrame`. Backgrounded tabs suspend rAF, and the timer keeps text from piling up there.
+- **Ordering:** `useSocket` calls `flush()` before dispatching any non-chunk event, so buffered text always lands before a following `block_end`, `tool_start`, or `turn_complete`.
+- **Sequence Fencing:** The flushed event carries the highest buffered `seq`, which keeps reducer dedup consistent.
+- **Teardown:** `discard()` drops the buffer on abort or disconnect, because those chunks belong to a dead stream.
+
+#### Incremental Markdown ([`markdownSegmenter.ts`](file:///mnt/970_Evo/Projects/Citrine/src/web/frontend/src/utils/markdownSegmenter.ts) + [`StreamingAgentBlock.tsx`](file:///mnt/970_Evo/Projects/Citrine/src/web/frontend/src/components/StreamingAgentBlock.tsx))
+
+Re-parsing the whole message on every tick is O(N²) over a stream. `splitMarkdownSegments(content, finalized)` partitions the text into stable segments and one open trailing segment.
+
+- **Stable Segments:** Closed paragraphs, headings, closed code fences, complete lists, and complete GFM tables. Each renders through `React.memo` (`MemoizedMarkdownSegment`), so only the trailing segment re-parses as tokens arrive.
+- **Deferred Highlighting:** `rehype-highlight` is skipped on an open trailing segment until its fence closes or the stream finalizes. Parse cost for an open code block dropped about 75% (4.21 ms to 1.03 ms in the benchmark).
+- **Table Integrity:** A table is never split across segments before its terminating blank line, so `remark-gfm` always sees the whole table.
+
+#### Auto-Scroll ([`useAutoScroll.ts`](file:///mnt/970_Evo/Projects/Citrine/src/web/frontend/src/hooks/useAutoScroll.ts))
+
+The hook follows the tail while streaming, but it must not fight a user who scrolled up to read.
+
+- **Latched Detach:** Once the user scrolls more than `threshold` px from the bottom, `userScrolledUpRef` stays set. It clears only when they scroll back into the threshold or hit jump-to-bottom. Content growth can no longer re-attach it.
+- **Verify Before Write:** `scrollToBottom` re-checks the DOM offset right before writing, so a queued rAF from before the detach cannot snap the view back.
+- **Viewport Preservation:** While detached, `savedTopRef` is reapplied in the layout effect, `ResizeObserver`, and `MutationObserver` callbacks. Blocks growing below the fold do not shift what the user is reading.
+
+#### Benchmark Gates
+
+The browser benchmarks in `src/web/frontend/tests/browser/` simulate 100 to 1,000 tok/s streams and assert hard limits for allocations per stream-second, parse time per tick (16.67 ms frame budget), WebSocket P99 latency, and auto-scroll snap-backs. They run inside `npm test`. Thresholds and measurements live in [`performance_audit.md`](../ops/performance_audit.md#5-web-ui-streaming-srcwebfrontendtestsbrowser).
 
 ---
 

@@ -142,7 +142,8 @@ src/web/
 │   ├── dist/                    # Production bundle served directly by FastAPI
 │   ├── src/
 │   │   ├── components/          # UI components (ChatTimeline, ThinkingBlock, ApprovalGate, etc.)
-│   │   ├── hooks/               # useSocket (WebSocket protocol) and useAutoScroll
+│   │   ├── hooks/               # useSocket (WebSocket protocol), chunkBatcher (per-frame chunk coalescing), and useAutoScroll
+│   │   ├── utils/               # markdownSegmenter (incremental markdown splitting for streaming blocks)
 │   │   ├── App.tsx              # Root application layout and event routing
 │   │   ├── index.css            # Base stylesheet and theme variable bindings
 │   │   ├── main.tsx             # React entrypoint
