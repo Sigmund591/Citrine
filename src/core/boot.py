@@ -70,6 +70,12 @@ def setup_environment(runtime: str = "tui"):
 
 def sanitize_loggers():
     """Strips stdout/stderr StreamHandlers from third-party loggers (LiteLLM, etc.)"""
+    try:
+        import litellm
+        litellm.suppress_debug_info = True
+    except ImportError:
+        pass
+
     for name, logger_obj in logging.root.manager.loggerDict.items():
         if isinstance(logger_obj, logging.Logger):
             logger_obj.handlers = [

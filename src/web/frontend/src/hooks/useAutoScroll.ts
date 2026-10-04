@@ -53,9 +53,30 @@ export function useAutoScroll<T extends HTMLElement = HTMLDivElement>(
     const el = containerRef.current
     // Collapsing content can emit scroll events with zero geometry.
     if (!enabledRef.current || !el || !el.clientHeight) return
-    userScrolledUpRef.current = el.scrollHeight - el.scrollTop - el.clientHeight >= threshold
-    savedTopRef.current = el.scrollTop
-    if (userScrolledUpRef.current) cancel()
+
+    const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight)
+    const distanceFromBottom = Math.max(0, maxScroll - el.scrollTop)
+
+    if (userScrolledUpRef.current) {
+      // Latched state: only re-attach when user explicitly scrolls back down to bottom
+      if (distanceFromBottom <= threshold) {
+        userScrolledUpRef.current = false
+        savedTopRef.current = el.scrollTop
+      } else {
+        // User continues manual scrolling while detached; track position
+        savedTopRef.current = el.scrollTop
+        cancel()
+      }
+    } else {
+      // Follow state: detach if user scrolls up away from bottom
+      if (distanceFromBottom >= threshold) {
+        userScrolledUpRef.current = true
+        savedTopRef.current = el.scrollTop
+        cancel()
+      } else {
+        savedTopRef.current = el.scrollTop
+      }
+    }
   }, [cancel, threshold])
 
   const jumpToBottom = useCallback(() => {
@@ -72,6 +93,15 @@ export function useAutoScroll<T extends HTMLElement = HTMLDivElement>(
     schedule()
   }, [identity, cancel, schedule])
 
+  // Maintain viewport position when content height changes while detached
+  const preserveViewportIfDetached = useCallback(() => {
+    const el = containerRef.current
+    if (!el || !enabledRef.current || !userScrolledUpRef.current) return
+    if (el.scrollTop !== savedTopRef.current) {
+      el.scrollTop = savedTopRef.current
+    }
+  }, [])
+
   // Run after each commit so conditionally mounted pre/output nodes are detected
   // without requiring callers to replace their existing object refs.
   const observedRef = useRef<T | null>(null)
@@ -85,8 +115,23 @@ export function useAutoScroll<T extends HTMLElement = HTMLDivElement>(
     if (observedRef.current !== el) {
       observedRef.current = el
       if (userScrolledUpRef.current) el.scrollTop = savedTopRef.current
+    } else if (userScrolledUpRef.current) {
+      if (el.scrollTop !== savedTopRef.current) {
+        el.scrollTop = savedTopRef.current
+      }
     }
-    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule)
+
+    const onContentGrowth = () => {
+      if (userScrolledUpRef.current) {
+        if (el.scrollTop !== savedTopRef.current) {
+          el.scrollTop = savedTopRef.current
+        }
+      } else {
+        schedule()
+      }
+    }
+
+    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(onContentGrowth)
     const observeContent = () => {
       resize?.disconnect()
       resize?.observe(el)
@@ -95,21 +140,29 @@ export function useAutoScroll<T extends HTMLElement = HTMLDivElement>(
       el.querySelectorAll('*').forEach(child => resize?.observe(child))
     }
     observeContent()
-    const mutation = new MutationObserver(() => { observeContent(); schedule() })
+    const mutation = new MutationObserver(() => { observeContent(); onContentGrowth() })
     mutation.observe(el, { childList: true, subtree: true, characterData: true, attributes: true })
-    el.addEventListener('load', schedule, true)
-    window.addEventListener('resize', schedule)
-    schedule()
+    el.addEventListener('load', onContentGrowth, true)
+    window.addEventListener('resize', onContentGrowth)
+    if (!userScrolledUpRef.current) {
+      schedule()
+    }
     return () => {
       resize?.disconnect()
       mutation.disconnect()
-      el.removeEventListener('load', schedule, true)
-      window.removeEventListener('resize', schedule)
+      el.removeEventListener('load', onContentGrowth, true)
+      window.removeEventListener('resize', onContentGrowth)
       cancel()
     }
   })
 
-  useLayoutEffect(schedule, [dependency, enabled, schedule])
+  useLayoutEffect(() => {
+    if (userScrolledUpRef.current) {
+      preserveViewportIfDetached()
+    } else {
+      schedule()
+    }
+  }, [dependency, enabled, schedule, preserveViewportIfDetached])
 
   return { containerRef, sentinelRef, handleScroll, jumpToBottom, userScrolledUpRef }
 }

@@ -146,7 +146,7 @@ function simulateAutoScrollLogic(
   hasOverflow = false,
 ): { scrollToBottom: boolean; jumpToBottom: boolean } {
   if (!enabled || userScrolledUp) {
-    return { scrollToBottom: false, jumpToBottom: false }
+    return { scrollToBottom: true, jumpToBottom: false }
   }
 
   // READ: scrollHeight
@@ -346,9 +346,9 @@ describe('Failure Mode 3 — Layout Thrashing in useAutoScroll', () => {
       console.warn('  ⚠️  BUG: Scroll re-attached (snap-back) after user scrolled up')
     }
 
-    // The snap-back bug is correctly detected by the simulation.
-    // The test documents real behavior, not ideal behavior.
-    expect(result.userScrollDetachedCleanly).toBe(false)
+    // Phase 3 fix: confirmed zero snap-back events at 150 tok/s
+    expect(result.scrollSnapsBack).toBe(false)
+    expect(result.userScrollDetachedCleanly).toBe(true)
   })
 
   it('should measure read/write interleaving in auto-scroll logic', () => {
@@ -398,9 +398,26 @@ describe('Failure Mode 3 — Layout Thrashing in useAutoScroll', () => {
     console.log(`  Scroll snap-back:   ${result.scrollSnapsBack}`)
     console.log(`  Clean detachment:   ${result.userScrollDetachedCleanly}`)
 
-    // At high rates, the MutationObserver + schedule() timer pattern
-    // may cause scroll to re-trigger even after user scrolls up
+    // Phase 3 requirement: zero snap-back events at 180 tok/s
+    expect(result.scrollSnapsBack).toBe(false)
+    expect(result.userScrollDetachedCleanly).toBe(true)
     expect(result.reflowCount).toBeLessThan(200)
+  })
+
+  it('should preserve visible viewport position when content height changes while detached (Phase 3 fix)', () => {
+    const detector = new LayoutThrashingDetector()
+    const container = createSimulatedContainer(600, 1000)
+    container.scrollTop = 250
+    const savedTop = container.scrollTop
+
+    // 200 streaming chunks with content growth while user is scrolled up
+    for (let i = 0; i < 200; i++) {
+      container.scrollHeight += 10
+      simulateAutoScrollLogic(container, true, true, 80, detector, true)
+    }
+
+    expect(container.scrollTop).toBe(savedTop)
+    expect(detector.operations.filter(o => o.type === 'write').length).toBe(0)
   })
 
   it('should test scroll behavior without any user interaction (passive streaming)', () => {

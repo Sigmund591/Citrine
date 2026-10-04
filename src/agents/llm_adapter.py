@@ -51,6 +51,7 @@ class LLMAdapter:
             litellm.set_verbose = True  # type: ignore
         else:
             litellm.set_verbose = False  # type: ignore
+            litellm.suppress_debug_info = True  # type: ignore
 
         self._resolve_backend_settings()
 
