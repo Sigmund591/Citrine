@@ -1,6 +1,6 @@
 # Citrine
 # tests/memory/test_rollback.py
-# Purpose: Unit tests for canonical rollback engine and working memory scrubbing.
+# Purpose: Unit tests for canonical rollback engine and scratchpad scrubbing.
 
 from pathlib import Path
 from unittest.mock import patch
@@ -12,22 +12,22 @@ from src.memory.memory_scribe import MemoryScribe
 from src.memory.rollback import rollback_turn_state
 
 
-def test_clear_working_memory_existing(tmp_path: Path):
-    scribe = MemoryScribe(tmp_path, "session_wm_01")
+def test_clear_scratchpad_existing(tmp_path: Path):
+    scribe = MemoryScribe(tmp_path, "session_sp_01")
     scribe.session_dir.mkdir(parents=True, exist_ok=True)
-    wm_path = scribe.working_memory_path
-    wm_path.write_text("# Active Hypothesis\nTesting memory clearing.", encoding="utf-8")
+    sp_path = scribe.scratchpad_path
+    sp_path.write_text("# Active Hypothesis\nTesting scratchpad clearing.", encoding="utf-8")
 
-    assert wm_path.read_text(encoding="utf-8") != ""
-    scribe.clear_working_memory()
-    assert wm_path.read_text(encoding="utf-8") == ""
+    assert sp_path.read_text(encoding="utf-8") != ""
+    scribe.clear_scratchpad()
+    assert sp_path.read_text(encoding="utf-8") == ""
 
 
-def test_clear_working_memory_nonexistent(tmp_path: Path):
-    scribe = MemoryScribe(tmp_path, "session_wm_02")
+def test_clear_scratchpad_nonexistent(tmp_path: Path):
+    scribe = MemoryScribe(tmp_path, "session_sp_02")
     # session_dir does not exist yet
-    scribe.clear_working_memory()
-    assert not scribe.working_memory_path.exists()
+    scribe.clear_scratchpad()
+    assert not scribe.scratchpad_path.exists()
 
 
 def test_rollback_turn_state_online(tmp_path: Path):
@@ -123,11 +123,11 @@ def test_rollback_turn_state_offline(tmp_path: Path):
     assert truncated["events"][0]["turn"] == 1
 
 
-def test_rollback_resets_working_memory_on_turn_one(tmp_path: Path):
-    session_id = "test_wm_reset"
+def test_rollback_resets_scratchpad_on_turn_one(tmp_path: Path):
+    session_id = "test_sp_reset"
     scribe = MemoryScribe(tmp_path, session_id)
     scribe.session_dir.mkdir(parents=True, exist_ok=True)
-    scribe.working_memory_path.write_text("Old Hypothesis", encoding="utf-8")
+    scribe.scratchpad_path.write_text("Old Hypothesis", encoding="utf-8")
 
     with patch("src.memory.rollback.checkpoint_mgr.rollback_to_checkpoint", return_value=[]):
         rollback_turn_state(
@@ -137,14 +137,14 @@ def test_rollback_resets_working_memory_on_turn_one(tmp_path: Path):
             scribe=scribe,
         )
 
-    assert scribe.working_memory_path.read_text(encoding="utf-8") == ""
+    assert scribe.scratchpad_path.read_text(encoding="utf-8") == ""
 
 
-def test_rollback_preserves_working_memory_on_turn_two(tmp_path: Path):
-    session_id = "test_wm_preserve"
+def test_rollback_preserves_scratchpad_on_turn_two(tmp_path: Path):
+    session_id = "test_sp_preserve"
     scribe = MemoryScribe(tmp_path, session_id)
     scribe.session_dir.mkdir(parents=True, exist_ok=True)
-    scribe.working_memory_path.write_text("Preserved Hypothesis", encoding="utf-8")
+    scribe.scratchpad_path.write_text("Preserved Hypothesis", encoding="utf-8")
 
     with patch("src.memory.rollback.checkpoint_mgr.rollback_to_checkpoint", return_value=[]):
         rollback_turn_state(
@@ -154,7 +154,7 @@ def test_rollback_preserves_working_memory_on_turn_two(tmp_path: Path):
             scribe=scribe,
         )
 
-    assert scribe.working_memory_path.read_text(encoding="utf-8") == "Preserved Hypothesis"
+    assert scribe.scratchpad_path.read_text(encoding="utf-8") == "Preserved Hypothesis"
 
 
 def test_rollback_prunes_directory_by_suffix_fallback(tmp_path: Path):

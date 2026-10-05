@@ -10,7 +10,7 @@ Memory is strictly pull-based: the model searches for past context only when it 
 
 | Level | Name | Scope | Storage | Tools to Access |
 | :--- | :--- | :--- | :--- | :--- |
-| **0** | Working Memory | Current turn | System prompt injection | `update_working_memory` |
+| **0** | Scratchpad | Current turn | System prompt injection | `update_scratchpad` |
 | **1** | Session Timeline | Cross-session | SQLite FTS5 & `.citrine/sessions/` | `search_past_sessions`, `list_past_sessions`, `read_past_session` |
 | **2** | Instant Memory | Persistent facts | `USER.md` profile & `plan.md` | User profile mutation tools, `plan` |
 
@@ -33,7 +33,7 @@ Memory is strictly pull-based: the model searches for past context only when it 
 ├── sessions/
 │   ├── 20260925_015858/            ← Session directory
 │   │   ├── plan.md                 ← Active task plan
-│   │   ├── working_memory.md       ← Ephemeral scratchpad (wiped on session reset)
+│   │   ├── scratchpad.md           ← Ephemeral scratchpad (wiped on session reset)
 │   │   ├── session_raw.log         ← Raw model I/O logs
 │   │   └── turns/                  ← Per-turn transcripts and tool outputs
 │   │       └── 0001/
@@ -45,7 +45,7 @@ Memory is strictly pull-based: the model searches for past context only when it 
 
 ---
 
-## Level 0: Working Memory & Prompt Layout
+## Level 0: Scratchpad & Prompt Layout
 
 Before each turn starts, `PromptBuilder` compiles the active context.
 
@@ -53,12 +53,12 @@ To maximize KV cache reuse, static instructions sit at the top of the prompt. Dy
 
 - **`FILE_TREE.md`:** A live directory tree of the workspace, ignoring `.git`, `node_modules`, and build artifacts. Prevents the agent from burning tool calls exploring directories.
 - **`MEMORY.md`:** A compact, compiled index of all markdown files in `.citrine/memory/`. If the agent recognizes a relevant topic, it calls `read_file` to load the full document.
-- **`<working_memory>`:** An ephemeral scratchpad populated via `update_working_memory(content, mode)`. Supports four operational modes:
-  - `append`: Appends a bullet point note to active working memory.
-  - `replace`: Rewrites the entire working memory scratchpad.
+- **`<scratchpad>`:** An ephemeral scratchpad populated via `update_scratchpad(content, mode)`. Supports four operational modes:
+  - `append`: Appends a bullet point note to active scratchpad.
+  - `replace`: Rewrites the entire scratchpad.
   - `clear`: Wipes the scratchpad.
-  - `read`: Returns current working memory content without making edits.
-  Notes are re-injected on every iteration. Modifying working memory belongs to `BUDGET_EXEMPT_TOOLS` and never counts toward the turn's tool budget.
+  - `read`: Returns current scratchpad content without making edits.
+  Notes are re-injected on every iteration. Modifying scratchpad belongs to `BUDGET_EXEMPT_TOOLS` and never counts toward the turn's tool budget.
 
 ---
 
@@ -110,8 +110,8 @@ Stores persistent developer preferences ("User prefers pytest over unittest", "P
 
 Multi-step engineering tasks write their execution plan to `plan.md` via the `plan(content)` tool. Writing the plan to disk prevents it from being dropped during context compaction turns.
 
-- **Distinct from Working Memory:** `plan.md` represents macro-level structural intent (3+ steps or research-then-act) that survives across turns. `working_memory.md` is an intra-turn scratchpad for running hypotheses and intermediate findings.
-- **Budget Exemption:** Both `plan` and `update_working_memory` belong to `BUDGET_EXEMPT_TOOLS`, meaning planning and taking scratch notes never consume turn tool quotas.
+- **Distinct from Scratchpad:** `plan.md` represents macro-level structural intent (3+ steps or research-then-act) that survives across turns. `scratchpad.md` is an intra-turn scratchpad for running hypotheses and intermediate findings.
+- **Budget Exemption:** Both `plan` and `update_scratchpad` belong to `BUDGET_EXEMPT_TOOLS`, meaning planning and taking scratch notes never consume turn tool quotas.
 
 ---
 
@@ -151,8 +151,8 @@ WorkspaceCheckpointManager.rollback_to_checkpoint()
 ## Persistence Authorities & Single Sources of Truth
 
 1. **Memory Indexing & Git Sync:** `MemoryScribe.sync_memory_file()` is the sole authority for `.citrine/memory/` layout, `MEMORY.md` index generation, and Git commits. File tools (`write_file`, `multi_edit`) delegate to `MemoryScribe` directly with zero subprocess coupling in `file_ops.py`.
-2. **Turn Rollback & State Pruning:** `src/memory/rollback.py:rollback_turn_state` is the canonical engine for reverting git checkpoints, pruning turn folders, reserializing chat history, and clearing working memory across both TUI (`CommandController`) and Web (`src.web.session_store`).
+2. **Turn Rollback & State Pruning:** `src/memory/rollback.py:rollback_turn_state` is the canonical engine for reverting git checkpoints, pruning turn folders, reserializing chat history, and clearing scratchpad across both TUI (`CommandController`) and Web (`src.web.session_store`).
 3. **Session Persistence & Disk Cache:** `src.memory.session_store` is the sole authority for session disk persistence, metadata queries (`list_disk_sessions`), title caching (`_SESSION_TITLE_CACHE`), relative time calculations, and presentation snapshots across TUI (`SessionPanel`, `SessionController`) and Web. All session event ledgers conform to `PersistedSessionHistory` and `PersistedEvent` schemas. `migrate_persisted_events()` transparently normalizes legacy v1 flat-list session files into typed v2 events.
 4. **Path Resolution:**
    - **Canonical Paths & Protection:** `src.core.paths` owns canonical roots (`INSTALL_DIR`, `WORKSPACE_ROOT`), session directory resolution (`get_session_dir()`, `get_sessions_dir()`), and standard ignore and protection sets (`IGNORED_PARTS`, `PROTECTED_READ_ONLY_DIRS`).
-   - **Artifact Shim:** `src/memory/paths.py` serves strictly as an artifact and re-export shim, providing `get_working_memory_path()` for scribe instances while delegating directory resolution directly to `src.core.paths`.
+   - **Artifact Shim:** `src/memory/paths.py` serves strictly as an artifact and re-export shim, providing `get_scratchpad_path()` for scribe instances while delegating directory resolution directly to `src.core.paths`.

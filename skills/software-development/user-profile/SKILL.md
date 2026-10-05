@@ -42,7 +42,7 @@ Load this skill when:
 
 ## Rules of Engagement
 
-1. **Enduring Facts Only**: Only record persistent traits, core project workflows, or stated user preferences. Do not log ephemeral session notes or scratchpads into `USER.md` — use `update_working_memory` for task-level notes.
+1. **Enduring Facts Only**: Only record persistent traits, core project workflows, or stated user preferences. Do not log ephemeral session notes or scratchpads into `USER.md` — use `update_scratchpad` for task-level notes.
 2. **Atomic & Specific**: Each fact should be a single standalone sentence.
 3. **Budget Awareness**: `USER.md` has an enforced character ceiling. When updating facts, prefer `action="replace"` or `action="remove"` over continuously adding new facts.
 

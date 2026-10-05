@@ -34,7 +34,7 @@ __all__ = [
 ]
 
 CHAT_MODE_TOOLS: frozenset[str] = frozenset({"final_answer", "web_search"})
-BUDGET_EXEMPT_TOOLS: frozenset[str] = frozenset({"update_working_memory", "plan"})
+BUDGET_EXEMPT_TOOLS: frozenset[str] = frozenset({"update_scratchpad", "plan"})
 GATED_TOOLS: frozenset[str] = frozenset({"run_bash_command", "run_python_snippet"})
 FILE_EDIT_TOOLS: frozenset[str] = frozenset({"multi_edit", "write_file"})
 

@@ -249,28 +249,28 @@ def test_to_request_execution_order_auto_framing_budgeted(
 def test_to_request_does_not_mutate_event_turn_context_across_calls():
     """Regression: `_stamp_metadata` must not pop() from the live TurnEvent's
     `turn_context` dict. `to_request()` runs on every ReAct iteration within a
-    turn, reusing the same underlying event; popping "working_memory" in-place
+    turn, reusing the same underlying event; popping "scratchpad" in-place
     permanently deletes it from the event after the first call, silently
-    dropping the working-memory scratchpad on all later iterations."""
+    dropping the scratchpad notes on all later iterations."""
     log = SessionLog()
     ts = _ts()
     log.append("user", "investigate the issue", ts, 1)
-    log.events[0].turn_context = {"current_turn": 1, "working_memory": "Hypothesis: index missing"}
+    log.events[0].turn_context = {"current_turn": 1, "scratchpad": "Hypothesis: index missing"}
 
     first = log.to_request("sys", 65535, 8192)
     first_user = next(m for m in first if m["role"] == "user")
-    assert "<working_memory>" in first_user["content"]
+    assert "<scratchpad>" in first_user["content"]
     assert "Hypothesis: index missing" in first_user["content"]
 
     # The stored event's turn_context must be untouched by the first call.
     assert log.events[0].turn_context == {
         "current_turn": 1,
-        "working_memory": "Hypothesis: index missing",
+        "scratchpad": "Hypothesis: index missing",
     }
 
     second = log.to_request("sys", 65535, 8192)
     second_user = next(m for m in second if m["role"] == "user")
-    assert "<working_memory>" in second_user["content"]
+    assert "<scratchpad>" in second_user["content"]
     assert "Hypothesis: index missing" in second_user["content"]
 
 
@@ -290,30 +290,30 @@ def test_to_request_strips_internal_fields_after_pipeline():
 
 
 def test_auto_framing_keeps_stamped_notice_outside_context_document():
-    """Regression: `<system_notice>`/`<working_memory>` stamped by `_stamp_metadata`
+    """Regression: `<system_notice>`/`<scratchpad>` stamped by `_stamp_metadata`
     must stay OUTSIDE `<context_document>` when the same user message is large
     enough to trigger `_auto_frame_large_payloads`. Previously the stamped
     prefix was already merged into `content` before framing ran, so it got
     wrapped along with the user's raw payload, burying system telemetry and
-    working memory inside the user's own data block."""
+    scratchpad notes inside the user's own data block."""
     log = SessionLog()
     ts = _ts()
     log.append("user", "X" * 20000, ts, 1)
-    log.events[0].turn_context = {"current_turn": 1, "working_memory": "my critical notes"}
+    log.events[0].turn_context = {"current_turn": 1, "scratchpad": "my critical notes"}
 
     messages = log.to_request("sys", 65535, 8192, payload_token_threshold=100)
     user_msg = next(m for m in messages if m["role"] == "user")
     content = user_msg["content"]
 
     assert "<context_document>" in content
-    assert "<working_memory>" in content
+    assert "<scratchpad>" in content
     assert "my critical notes" in content
 
-    wm_idx = content.find("<working_memory>")
+    sp_idx = content.find("<scratchpad>")
     cd_start = content.find("<context_document>")
     cd_end = content.find("</context_document>")
-    assert wm_idx < cd_start, "working_memory must precede context_document"
-    assert not (cd_start < wm_idx < cd_end), "working_memory must not be nested inside context_document"
+    assert sp_idx < cd_start, "scratchpad must precede context_document"
+    assert not (cd_start < sp_idx < cd_end), "scratchpad must not be nested inside context_document"
 
 
 def test_evicted_history_ledger_prepended_to_first_user_message_not_inserted():

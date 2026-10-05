@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from src.memory.paths import get_working_memory_path
+from src.memory.paths import get_scratchpad_path
 
 logger = logging.getLogger("citrine.turn_bootstrap")
 
@@ -205,25 +205,25 @@ async def bootstrap_turn(
         if unlocked:
             turn_telemetry["unlocked_skills"] = unlocked
 
-        # Working Memory Anchor (stamped at turn boundary on user message, preserving messages[0] prefix)
-        wm_path = get_working_memory_path(scribe)
-        if wm_path is None:
+        # Scratchpad Anchor (stamped at turn boundary on user message, preserving messages[0] prefix)
+        sp_path = get_scratchpad_path(scribe)
+        if sp_path is None:
             # Scribe may not have a session_dir yet during early bootstrap;
             # fall back to the active tool executor's session context.
             try:
                 from src.tools.workspace_context import get_executor
                 ex = get_executor()
                 executor_session_dir = ex.get_session_dir() if hasattr(ex, "get_session_dir") else None
-                wm_path = get_working_memory_path(session_dir=executor_session_dir)
+                sp_path = get_scratchpad_path(session_dir=executor_session_dir)
             except Exception:
                 pass
-        if wm_path and wm_path.exists():
+        if sp_path and sp_path.exists():
             try:
-                wm_text = wm_path.read_text(encoding="utf-8").strip()
-                if wm_text:
-                    turn_telemetry["working_memory"] = wm_text
+                sp_text = sp_path.read_text(encoding="utf-8").strip()
+                if sp_text:
+                    turn_telemetry["scratchpad"] = sp_text
             except Exception as e:
-                logger.debug("Pre-turn working memory read failed: %s", e)
+                logger.debug("Pre-turn scratchpad read failed: %s", e)
 
         # Attach turn_telemetry to the active turn's user event in session_log
         if session_log and session_log.events:

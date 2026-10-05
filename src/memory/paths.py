@@ -21,7 +21,7 @@ __all__ = [
     "INSTALL_DIR",
     "WORKSPACE_ROOT",
     "get_session_dir",
-    "get_working_memory_path",
+    "get_scratchpad_path",
 ]
 
 
@@ -39,12 +39,12 @@ def _scribe_session_dir(scribe: Any) -> Path | None:
     return None
 
 
-def get_working_memory_path(
+def get_scratchpad_path(
     scribe: MemoryScribe | Any | None = None,
     session_dir: Path | str | None = None,
     ensure_parent: bool = False,
 ) -> Path | None:
-    """Return the canonical path to the session's working_memory.md.
+    """Return the canonical path to the session's scratchpad.md.
 
     Resolution order:
       1. Explicit ``session_dir`` if provided.
@@ -61,7 +61,7 @@ def get_working_memory_path(
         ensure_parent: If True, create the parent directory if it does not exist.
 
     Returns:
-        Path to ``working_memory.md`` or None if no session context is available.
+        Path to ``scratchpad.md`` or None if no session context is available.
     """
     resolved: Path | None = None
 
@@ -73,7 +73,7 @@ def get_working_memory_path(
     if resolved is None:
         return None
 
-    path = resolved / "working_memory.md"
+    path = resolved / "scratchpad.md"
     if ensure_parent:
         path.parent.mkdir(parents=True, exist_ok=True)
     return path

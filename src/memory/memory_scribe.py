@@ -68,18 +68,18 @@ class MemoryScribe:
         MemoryScribe.rebuild_memory_index(self.global_memory_dir, self.staging_dirs)
 
     @property
-    def working_memory_path(self) -> Path:
-        """Return the path to this session's working_memory.md."""
-        return self.session_dir / "working_memory.md"
+    def scratchpad_path(self) -> Path:
+        """Return the path to this session's scratchpad.md."""
+        return self.session_dir / "scratchpad.md"
 
-    def clear_working_memory(self) -> None:
-        """Clear or truncate the active session's working_memory.md file."""
-        wm_file = self.working_memory_path
+    def clear_scratchpad(self) -> None:
+        """Clear or truncate the active session's scratchpad.md file."""
+        sp_file = self.scratchpad_path
         try:
-            if wm_file.exists():
-                wm_file.write_text("", encoding="utf-8")
+            if sp_file.exists():
+                sp_file.write_text("", encoding="utf-8")
         except OSError as e:
-            logger.warning("Failed to clear working memory at %s: %s", wm_file, e)
+            logger.warning("Failed to clear scratchpad at %s: %s", sp_file, e)
 
     @staticmethod
     def parse_frontmatter(content: str) -> tuple[dict[str, Any], str]:

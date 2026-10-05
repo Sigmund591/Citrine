@@ -34,7 +34,7 @@ To guarantee maximum prefix cache hits across multi-turn sessions, Citrine enfor
 
 1. **Stable Prefix (Token 0):** `messages[0]` contains the static system prompt: identity, core operational rules, and success criteria. This block is bit-for-bit immutable across iterations and turns.
 2. **Static Tool Schemas:** `ToolRegistry.get_litellm_tools()` emits an immutable schema array per session (the 11 baseline tools including `call_tool`). Loading skills does not mutate the LiteLLM tool definition array. Instead, dynamic tools run through the `call_tool` meta-dispatcher, keeping the prefix cache warm.
-3. **Volatile Tail (End of Context):** Highly dynamic data—timestamps, git branch status, turn counters, and working memory scratchpads—is injected into the `<environment>` block at the absolute tail of the prompt.
+3. **Volatile Tail (End of Context):** Highly dynamic data—timestamps, git branch status, turn counters, and scratchpad notes—is injected into the `<environment>` block at the absolute tail of the prompt.
 4. **Tail-Only Growth:** Subsequent conversation turns append strictly to the tail of `chat_history`.
 
 Automated regression tests in `tests/agents/test_kv_cache_invariance.py` assert that `messages[0]` and tool schema arrays remain identical byte-for-byte across skill loads and multi-step ReAct iterations.
@@ -77,7 +77,7 @@ Scaling capabilities without context bloat:
 
 - `<tool_result name="..." id="...">`: Isolates tool outputs from assistant text.
 - `<system_notice>`: Standardized mid-loop feedback (budget alerts, stagnation warnings, approval rejections).
-- `<working_memory>`: The agent's running hypotheses and scratchpad notes.
+- `<scratchpad>`: The agent's running hypotheses and scratchpad notes.
 - `<environment>`: Injected at the tail end to anchor the model in the current workspace, time, and git status.
 - `<evicted_history>`: One-line tombstone summaries left behind when old turns are pruned to stay within context budgets.
 - `<context_document>`: Wraps large user inputs to prevent prompt injection or confusion with instructions.

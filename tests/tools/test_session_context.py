@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from src.tools.builtin.plan_ops import plan
-from src.tools.builtin.working_memory_ops import update_working_memory
+from src.tools.builtin.scratchpad_ops import update_scratchpad
 from src.tools.workspace_context import get_executor, session_scope
 
 
@@ -83,7 +83,7 @@ async def test_session_scope_async_to_thread(tool_executor, tmp_path):
 
 @pytest.mark.asyncio
 async def test_concurrent_sessions_tool_isolation(tool_executor, tmp_path):
-    """Test that two concurrent async tasks writing plans and working memories never collide."""
+    """Test that two concurrent async tasks writing plans and scratchpads never collide."""
     scribe_a = _create_mock_scribe(tmp_path, "session_A")
     scribe_b = _create_mock_scribe(tmp_path, "session_B")
 
@@ -93,8 +93,8 @@ async def test_concurrent_sessions_tool_isolation(tool_executor, tmp_path):
             res_p = await plan(content="# Architecture Plan A")
             assert "[SYSTEM SUCCESS]" in res_p
             await asyncio.sleep(0.02)
-            res_wm = await update_working_memory(content="Note for Session A", mode="append")
-            assert "[SYSTEM SUCCESS]" in res_wm
+            res_sp = await update_scratchpad(content="Note for Session A", mode="append")
+            assert "[SYSTEM SUCCESS]" in res_sp
             await asyncio.sleep(0.01)
 
     async def task_b():
@@ -103,16 +103,16 @@ async def test_concurrent_sessions_tool_isolation(tool_executor, tmp_path):
             res_p = await plan(content="# Architecture Plan B")
             assert "[SYSTEM SUCCESS]" in res_p
             await asyncio.sleep(0.02)
-            res_wm = await update_working_memory(content="Note for Session B", mode="append")
-            assert "[SYSTEM SUCCESS]" in res_wm
+            res_sp = await update_scratchpad(content="Note for Session B", mode="append")
+            assert "[SYSTEM SUCCESS]" in res_sp
             await asyncio.sleep(0.02)
 
     await asyncio.gather(task_a(), task_b())
 
     plan_a = (scribe_a.session_dir / "plan.md").read_text(encoding="utf-8")
     plan_b = (scribe_b.session_dir / "plan.md").read_text(encoding="utf-8")
-    wm_a = (scribe_a.session_dir / "working_memory.md").read_text(encoding="utf-8")
-    wm_b = (scribe_b.session_dir / "working_memory.md").read_text(encoding="utf-8")
+    sp_a = (scribe_a.session_dir / "scratchpad.md").read_text(encoding="utf-8")
+    sp_b = (scribe_b.session_dir / "scratchpad.md").read_text(encoding="utf-8")
 
     assert "# Architecture Plan A" in plan_a
     assert "Plan B" not in plan_a
@@ -120,8 +120,8 @@ async def test_concurrent_sessions_tool_isolation(tool_executor, tmp_path):
     assert "# Architecture Plan B" in plan_b
     assert "Plan A" not in plan_b
 
-    assert "Note for Session A" in wm_a
-    assert "Note for Session B" not in wm_a
+    assert "Note for Session A" in sp_a
+    assert "Note for Session B" not in sp_a
 
-    assert "Note for Session B" in wm_b
-    assert "Note for Session A" not in wm_b
+    assert "Note for Session B" in sp_b
+    assert "Note for Session A" not in sp_b

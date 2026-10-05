@@ -120,7 +120,7 @@ async def test_dynamic_tool_gating_via_call_tool(tmp_path: Path):
 
 @pytest.mark.asyncio
 async def test_system_prompt_immutability_across_iterations(tmp_path: Path):
-    """messages[0] must not mutate across ReAct iterations, even when update_working_memory is invoked."""
+    """messages[0] must not mutate across ReAct iterations, even when update_scratchpad is invoked."""
     _, _, session_dir, scribe = _setup_workspace(tmp_path)
     session_log = SessionLog()
     telemetry = MagicMock()
@@ -142,26 +142,26 @@ async def test_system_prompt_immutability_across_iterations(tmp_path: Path):
     async def fake_stream_response(llm_request):
         captured_requests.append(llm_request)
         if len(captured_requests) == 1:
-            # Iteration 1: call update_working_memory
+            # Iteration 1: call update_scratchpad
             tc = [
                 {
-                    "id": "call_wm",
+                    "id": "call_sp",
                     "type": "function",
                     "function": {
-                        "name": "update_working_memory",
+                        "name": "update_scratchpad",
                         "arguments": json.dumps({"content": "Iteration 1 note", "mode": "append"}),
                     },
                 }
             ]
             return "Taking notes", {}, tc, "", "Taking notes"
         elif len(captured_requests) == 2:
-            # Iteration 2: call update_working_memory again
+            # Iteration 2: call update_scratchpad again
             tc = [
                 {
-                    "id": "call_wm_2",
+                    "id": "call_sp_2",
                     "type": "function",
                     "function": {
-                        "name": "update_working_memory",
+                        "name": "update_scratchpad",
                         "arguments": json.dumps({"content": "Iteration 2 note", "mode": "append"}),
                     },
                 }
@@ -203,14 +203,14 @@ async def test_system_prompt_immutability_across_iterations(tmp_path: Path):
     assert msg0_iter1 == system_content_invariant
     assert msg0_iter2 == system_content_invariant
     assert msg0_iter3 == system_content_invariant
-    assert "<working_memory>" not in msg0_iter2
-    assert "<working_memory>" not in msg0_iter3
+    assert "<scratchpad>" not in msg0_iter2
+    assert "<scratchpad>" not in msg0_iter3
 
 
 @pytest.mark.asyncio
 async def test_system_prompt_immutability_across_turns(tmp_path: Path):
     """messages[0] must remain bit-for-bit identical across turns even as turn number,
-    timestamps, and working memory files on disk change."""
+    timestamps, and scratchpad files on disk change."""
     workspace_root, session_id, session_dir, scribe = _setup_workspace(tmp_path)
     session_log = SessionLog()
 
@@ -232,10 +232,10 @@ async def test_system_prompt_immutability_across_turns(tmp_path: Path):
         active_mode="agent",
     )
 
-    # Simulate Turn 1 completion and working memory creation
+    # Simulate Turn 1 completion and scratchpad creation
     session_log.append("assistant", "Final answer 1", "2026-09-25 10:00:05", 1)
-    wm_file = session_dir / "working_memory.md"
-    wm_file.write_text("Findings from turn 1: latency is network-bound", encoding="utf-8")
+    sp_file = session_dir / "scratchpad.md"
+    sp_file.write_text("Findings from turn 1: latency is network-bound", encoding="utf-8")
 
     # Turn 2 (15 minutes later, turn 2)
     session_log.append("user", "Start turn 2", "2026-09-25 10:15:00", 2)
@@ -254,16 +254,16 @@ async def test_system_prompt_immutability_across_turns(tmp_path: Path):
 
     # 1. System prompt in messages[0] must be bit-for-bit identical across turns
     assert setup1.system_content == setup2.system_content
-    assert "<working_memory>" not in setup2.system_content
+    assert "<scratchpad>" not in setup2.system_content
 
     # 2. Projected message list for Turn 2 must keep messages[0] unchanged
     req_msgs_turn2 = session_log.to_request(setup2.system_content, 65535, 8192)
     assert req_msgs_turn2[0]["content"] == setup1.system_content
 
-    # 3. Volatile telemetry and working memory must appear strictly on Turn 2's user message
+    # 3. Volatile telemetry and scratchpad must appear strictly on Turn 2's user message
     user_turn2_msg = req_msgs_turn2[-1]
     assert user_turn2_msg["role"] == "user"
-    assert "<working_memory>" in user_turn2_msg["content"]
+    assert "<scratchpad>" in user_turn2_msg["content"]
     assert "Findings from turn 1: latency is network-bound" in user_turn2_msg["content"]
     assert "<system_notice>" in user_turn2_msg["content"]
 

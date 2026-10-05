@@ -4,7 +4,7 @@
 
 from src.memory.database import DatabaseManager
 from src.memory.memory_scribe import MemoryScribe
-from src.memory.paths import get_session_dir, get_working_memory_path
+from src.memory.paths import get_scratchpad_path, get_session_dir
 from src.memory.rollback import rollback_turn_state
 from src.memory.session_store import (
     PersistedEvent,
@@ -29,7 +29,7 @@ __all__ = [
     "SessionMetadata",
     "clear_session_title_cache",
     "get_session_dir",
-    "get_working_memory_path",
+    "get_scratchpad_path",
     "list_disk_sessions",
     "load_persisted_session",
     "load_presentation_snapshot",

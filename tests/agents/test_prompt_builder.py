@@ -126,6 +126,6 @@ def test_identity_prompt_xml_validity_and_progressive_disclosure():
 
     # Canonical base tools must be present
     assert "read_file" in text
-    assert "update_working_memory" in text
+    assert "update_scratchpad" in text
     assert "final_answer" in text
 

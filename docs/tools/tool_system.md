@@ -32,7 +32,7 @@ src/tools/
     ├── session_ops.py       ← list_past_sessions, read_past_session, search_past_sessions
     ├── user_profile_ops.py  ← manage_user_profile (USER.md mutations)
     ├── plan_ops.py          ← plan (session-scoped plan.md)
-    ├── working_memory_ops.py← Ephemeral scratchpad for intra-turn hypotheses
+    ├── scratchpad_ops.py    ← Ephemeral scratchpad for intra-turn hypotheses
     ├── sys_ops.py           ← Sandboxed bash, isolated python snippets, final_answer
     └── web_ops.py           ← SSRF-protected web search and URL reader
 ```
@@ -46,7 +46,7 @@ src/tools/
 At startup, the model receives exactly 11 active tools:
 
 - `read_file`, `write_file`, `multi_edit`, `grep`: File reading, writing, multi-replacement, and pattern search.
-- `update_working_memory`: Per-iteration scratchpad notes (exempt from the turn tool budget).
+- `update_scratchpad`: Per-iteration scratchpad notes (exempt from the turn tool budget).
 - `list_skills`, `load_skill`: Discovers and unlocks specialized skill playbooks.
 - `web_search`, `read_urls`: Web search and article fetching (blocks private IP ranges to prevent SSRF).
 - `call_tool`: Meta-dispatcher for invoking dynamically unlocked tools.
@@ -54,7 +54,7 @@ At startup, the model receives exactly 11 active tools:
 
 #### Budget-Exempt Tools (`BUDGET_EXEMPT_TOOLS`)
 
-`update_working_memory` and `plan` are members of `BUDGET_EXEMPT_TOOLS`. They never decrement the turn tool budget (`TurnBudget`), allowing the agent to continuously take notes and structure plans without exhausting its iteration limits.
+`update_scratchpad` and `plan` are members of `BUDGET_EXEMPT_TOOLS`. They never decrement the turn tool budget (`TurnBudget`), allowing the agent to continuously take notes and structure plans without exhausting its iteration limits.
 
 #### Conversational Mode Filtering (`CHAT_MODE_TOOLS`)
 

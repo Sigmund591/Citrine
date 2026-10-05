@@ -65,7 +65,7 @@ src/
 │   ├── database.py              # SQLite FTS5 database for cross-session transcript indexing
 │   ├── memory_scribe.py         # SSOT for .citrine/memory/ layout, MEMORY.md, and Git commits
 │   ├── paths.py                 # Working memory artifact paths and session directory re-export shim
-│   ├── rollback.py              # Canonical turn rollback and working memory scrubbing
+│   ├── rollback.py              # Canonical turn rollback and scratchpad scrubbing
 │   └── session_store.py         # SSOT for session disk persistence, metadata queries, and title caching
 ├── intelligence/                # Structural AST analysis and multi-language syntax engine
 │   ├── __init__.py
@@ -82,7 +82,7 @@ src/
 │   │   ├── skill_ops.py         # list_skills and load_skill playbook activation
 │   │   ├── sys_ops.py           # Sandboxed bash, isolated python snippets, and final_answer
 │   │   ├── web_ops.py           # SSRF-guarded web search and URL content fetching
-│   │   └── working_memory_ops.py# Free-budget scratchpad notes for intra-turn hypotheses
+│   │   └── scratchpad_ops.py# Free-budget scratchpad notes for intra-turn hypotheses
 │   ├── providers/
 │   │   ├── __init__.py
 │   │   └── mcp_provider.py      # Model Context Protocol (MCP) stdio client

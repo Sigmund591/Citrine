@@ -1,6 +1,6 @@
 # Citrine
-# tests/agents/test_working_memory_loop.py
-# Purpose: End-to-end tests for working memory per-iteration injection,
+# tests/agents/test_scratchpad_loop.py
+# Purpose: End-to-end tests for scratchpad per-iteration injection,
 #          tool budget exemption, and lifecycle wiping.
 
 import json
@@ -58,8 +58,8 @@ def _setup_agent_and_workspace(tmp_path: Path):
 
 
 @pytest.mark.asyncio
-async def test_working_memory_injected_on_next_iteration(tmp_path: Path):
-    """Writing to working memory on iteration N must appear in system_content on iteration N+1."""
+async def test_scratchpad_injected_on_next_iteration(tmp_path: Path):
+    """Writing to scratchpad on iteration N must appear in system_content on iteration N+1."""
     agent, scribe, session_dir, _ = _setup_agent_and_workspace(tmp_path)
     session_log = SessionLog()
     telemetry = MagicMock()
@@ -69,13 +69,13 @@ async def test_working_memory_injected_on_next_iteration(tmp_path: Path):
     async def fake_stream_response(llm_request):
         captured_requests.append(llm_request)
         if len(captured_requests) == 1:
-            # Iteration 1: call update_working_memory
+            # Iteration 1: call update_scratchpad
             tc = [
                 {
-                    "id": "call_wm",
+                    "id": "call_sp",
                     "type": "function",
                     "function": {
-                        "name": "update_working_memory",
+                        "name": "update_scratchpad",
                         "arguments": json.dumps({"content": "Hypothesis: database index missing", "mode": "append"}),
                     },
                 }
@@ -108,16 +108,16 @@ async def test_working_memory_injected_on_next_iteration(tmp_path: Path):
 
     assert len(captured_requests) == 2
 
-    # First iteration should NOT contain <working_memory>
+    # First iteration should NOT contain <scratchpad>
     req1_system = captured_requests[0].messages[0]["content"]
-    assert "<working_memory>" not in req1_system
+    assert "<scratchpad>" not in req1_system
 
     # Second iteration MUST preserve system_content invariant in messages[0] for KV cache retention
     req2_system = captured_requests[1].messages[0]["content"]
     assert req2_system == req1_system
-    assert "<working_memory>" not in req2_system
+    assert "<scratchpad>" not in req2_system
 
-    # Second iteration MUST contain the updated working memory in the tool result
+    # Second iteration MUST contain the updated scratchpad in the tool result
     tool_results = [
         m["content"] for m in captured_requests[1].messages if m.get("role") == "tool"
     ]
@@ -125,19 +125,19 @@ async def test_working_memory_injected_on_next_iteration(tmp_path: Path):
 
 
 @pytest.mark.asyncio
-async def test_working_memory_injected_at_turn_bootstrap_user_message(tmp_path: Path):
-    """Working memory from prior turn must be stamped onto active user message at turn bootstrap, preserving messages[0]."""
+async def test_scratchpad_injected_at_turn_bootstrap_user_message(tmp_path: Path):
+    """Scratchpad from prior turn must be stamped onto active user message at turn bootstrap, preserving messages[0]."""
     from src.agents.turn_bootstrap import bootstrap_turn
 
     workspace_root = tmp_path / "workspace"
     workspace_root.mkdir(parents=True, exist_ok=True)
-    session_id = "test-session-bootstrap-wm"
+    session_id = "test-session-bootstrap-sp"
     session_dir = workspace_root / ".citrine" / "sessions" / session_id
     session_dir.mkdir(parents=True, exist_ok=True)
 
-    # Populate working_memory.md
-    wm_file = session_dir / "working_memory.md"
-    wm_file.write_text("Prior findings: authentication timeout", encoding="utf-8")
+    # Populate scratchpad.md
+    sp_file = session_dir / "scratchpad.md"
+    sp_file.write_text("Prior findings: authentication timeout", encoding="utf-8")
 
     session_log = SessionLog()
     session_log.append("user", "Proceed with diagnosis", "2026-09-24 12:00:00", 2)
@@ -164,41 +164,41 @@ async def test_working_memory_injected_at_turn_bootstrap_user_message(tmp_path: 
 
 
 
-    # messages[0] MUST NOT contain working_memory
-    assert "<working_memory>" not in setup.system_content
+    # messages[0] MUST NOT contain scratchpad
+    assert "<scratchpad>" not in setup.system_content
 
-    # Projected messages MUST have working_memory on the user message, NOT messages[0]
+    # Projected messages MUST have scratchpad on the user message, NOT messages[0]
     msgs = session_log.to_request(setup.system_content, 65535, 8192)
-    assert "<working_memory>" not in msgs[0]["content"]
+    assert "<scratchpad>" not in msgs[0]["content"]
     user_msg = next(m for m in msgs if m["role"] == "user")
-    assert "<working_memory>" in user_msg["content"]
+    assert "<scratchpad>" in user_msg["content"]
     assert "Prior findings: authentication timeout" in user_msg["content"]
 
 
 
 @pytest.mark.asyncio
-async def test_budget_exemption_for_working_memory_and_plan(tmp_path: Path):
-    """update_working_memory and plan must NOT increment budget.tools_used."""
+async def test_budget_exemption_for_scratchpad_and_plan(tmp_path: Path):
+    """update_scratchpad and plan must NOT increment budget.tools_used."""
     agent, scribe, session_dir, _ = _setup_agent_and_workspace(tmp_path)
     session_log = SessionLog()
     budget = TurnBudget(soft_limit=15, hard_limit=30, tools_used=0)
     stagnation = StagnationDetector()
 
-    # 1. update_working_memory call
-    tc_wm: list[ToolCall] = [
+    # 1. update_scratchpad call
+    tc_sp: list[ToolCall] = [
         {
-            "id": "call_wm",
+            "id": "call_sp",
             "type": "function",
             "function": {
-                "name": "update_working_memory",
+                "name": "update_scratchpad",
                 "arguments": json.dumps({"content": "Note 1", "mode": "append"}),
             },
         }
     ]
     await agent._dispatch_tool_calls(
-        session_log, tc_wm, "clean", budget, stagnation, 0, TS, 1, "turn-1"
+        session_log, tc_sp, "clean", budget, stagnation, 0, TS, 1, "turn-1"
     )
-    assert budget.tools_used == 0, "update_working_memory must not consume tool budget"
+    assert budget.tools_used == 0, "update_scratchpad must not consume tool budget"
 
     # 2. plan call
     tc_plan: list[ToolCall] = [
@@ -235,12 +235,12 @@ async def test_budget_exemption_for_working_memory_and_plan(tmp_path: Path):
 
 
 @pytest.mark.asyncio
-async def test_lifecycle_clear_wipes_working_memory(tmp_path: Path):
-    """TUI action_clear_chat and Web handle_command('/clear') must empty working_memory.md."""
+async def test_lifecycle_clear_wipes_scratchpad(tmp_path: Path):
+    """TUI action_clear_chat and Web handle_command('/clear') must empty scratchpad.md."""
     agent, scribe, session_dir, _ = _setup_agent_and_workspace(tmp_path)
-    wm_file = session_dir / "working_memory.md"
-    wm_file.write_text("Active hypotheses to clear", encoding="utf-8")
-    assert wm_file.read_text(encoding="utf-8") == "Active hypotheses to clear"
+    sp_file = session_dir / "scratchpad.md"
+    sp_file.write_text("Active hypotheses to clear", encoding="utf-8")
+    assert sp_file.read_text(encoding="utf-8") == "Active hypotheses to clear"
 
     # Test web session clear
     from src.web.session import WebSession
@@ -249,14 +249,14 @@ async def test_lifecycle_clear_wipes_working_memory(tmp_path: Path):
     ws.scribe = scribe
     handled = ws.handle_command("/clear")
     assert handled is True
-    assert wm_file.read_text(encoding="utf-8") == ""
+    assert sp_file.read_text(encoding="utf-8") == ""
 
     # Re-populate
-    wm_file.write_text("More active hypotheses", encoding="utf-8")
+    sp_file.write_text("More active hypotheses", encoding="utf-8")
 
     # Test main app action_clear_chat
     from src.tui.app import CitrineOS
     app = CitrineOS()
     app.scribe = scribe
     app.action_clear_chat(notify=False)
-    assert wm_file.read_text(encoding="utf-8") == ""
+    assert sp_file.read_text(encoding="utf-8") == ""

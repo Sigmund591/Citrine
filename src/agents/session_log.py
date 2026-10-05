@@ -364,22 +364,22 @@ class SessionLog:
                     # Shallow-copy before popping — `turn_context` is a direct
                     # reference to the owning TurnEvent's `turn_context` dict
                     # (see `_project_to_messages`). Popping from it in-place
-                    # would permanently delete "working_memory" from the event
+                    # would permanently delete "scratchpad" from the event
                     # after the first `to_request()` call, silently dropping
-                    # the working-memory scratchpad on all later iterations
+                    # the scratchpad notes on all later iterations
                     # within the same turn.
                     ctx = dict(turn_context)
-                    wm_content = ctx.pop("working_memory", None)
+                    sp_content = ctx.pop("scratchpad", None)
                     telemetry_yaml = yaml.dump(ctx, default_flow_style=False, sort_keys=False).strip()
                     notice = f"<system_notice>\n{telemetry_yaml}\n</system_notice>\n"
-                    if wm_content:
-                        notice += f"<working_memory>\n{wm_content}\n</working_memory>\n"
+                    if sp_content:
+                        notice += f"<scratchpad>\n{sp_content}\n</scratchpad>\n"
                     # Stash the notice separately instead of prepending it to
                     # `content` directly. `_auto_frame_large_payloads` wraps
                     # oversized user content in <context_document>; if the
                     # notice were already merged into `content` it would be
-                    # wrapped along with it, burying the telemetry/working
-                    # memory blocks inside the user's data payload.
+                    # wrapped along with it, burying the telemetry/scratchpad
+                    # blocks inside the user's data payload.
                     msg["_stamped_prefix"] = notice
 
 
@@ -391,9 +391,9 @@ class SessionLog:
         pass, which reuses cached `_tokens` instead of re-estimating).
 
         Only the raw user content is wrapped — any `<system_notice>` /
-        `<working_memory>` prefix stashed by `_stamp_metadata` (in
+        `<scratchpad>` prefix stashed by `_stamp_metadata` (in
         `_stamped_prefix`) is re-attached outside the `<context_document>`
-        block so telemetry/working-memory stay visible to the model instead
+        block so telemetry/scratchpad stay visible to the model instead
         of being buried inside the user's data payload."""
         from src.utils.llm_utils import estimate_tokens as _estimate_tokens_str
 

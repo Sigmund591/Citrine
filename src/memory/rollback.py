@@ -14,7 +14,7 @@ from typing import Any
 import orjson
 
 from src.core.checkpoint import checkpoint_mgr
-from src.memory.paths import get_session_dir, get_working_memory_path
+from src.memory.paths import get_scratchpad_path, get_session_dir
 
 logger = logging.getLogger("citrine.memory.rollback")
 
@@ -35,7 +35,7 @@ def rollback_turn_state(
     2. Prunes disk turn folders `turn_*` where turn index >= target_turn.
     3. Truncates in-memory session_log (if provided) or disk chat_history.json.
     4. Reserializes chat_history.json into the latest remaining turn directory.
-    5. Resets working memory if target_turn <= 1.
+    5. Resets scratchpad if target_turn <= 1.
 
     Returns:
         dict with keys:
@@ -133,17 +133,17 @@ def rollback_turn_state(
                 "Failed to update chat_history.json in %s: %s", latest_dir, e
             )
 
-    # 5. Reset working memory if rolling back to initial turn or prior
+    # 5. Reset scratchpad if rolling back to initial turn or prior
     if target_turn <= 1:
-        if scribe is not None and hasattr(scribe, "clear_working_memory"):
-            scribe.clear_working_memory()
+        if scribe is not None and hasattr(scribe, "clear_scratchpad"):
+            scribe.clear_scratchpad()
         else:
-            wm_file = get_working_memory_path(session_dir=session_dir)
-            if wm_file and wm_file.exists():
+            sp_file = get_scratchpad_path(session_dir=session_dir)
+            if sp_file and sp_file.exists():
                 try:
-                    wm_file.write_text("", encoding="utf-8")
+                    sp_file.write_text("", encoding="utf-8")
                 except OSError as e:
-                    logger.warning("Failed to reset working memory at %s: %s", wm_file, e)
+                    logger.warning("Failed to reset scratchpad at %s: %s", sp_file, e)
 
     return {
         "success": True,

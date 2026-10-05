@@ -195,7 +195,7 @@
   {
     "type": "function",
     "function": {
-      "name": "update_working_memory",
+      "name": "update_scratchpad",
       "description": "Read/write your own scratch notes DURING a multi-step task \u2014 running hypotheses, intermediate findings, what you've ruled out. Unlike `plan` (upfront structure, coarse overwrite), this is meant to be revised after every tool result and is re-shown to you on the next step. mode='append' adds a line; mode='replace' rewrites the whole note; mode='clear' wipes it; mode='read' (or omitting content) returns current notes.",
       "parameters": {
         "properties": {
