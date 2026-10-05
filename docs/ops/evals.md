@@ -11,14 +11,14 @@ Runs are headless, strictly synchronous across UI/Scribe stubs, and executed ins
 ```text
 evals/
 ├── run_evals.py               ← Main test runner with workspace seeding and trace scoring
-├── run_model_eval.py          ← Standalone single-model benchmark launcher
+├── run_model_eval.py          ← Runs the suite against a hard-coded list of local Ollama models and prints a cross-model comparison
 ├── run_ablations.py           ← Tool-ablation runner comparing performance without specific tools
-├── dataset.json               ← Task dataset with prompts, rubrics, and expected artifacts
-├── judge.py                   ← Trace evaluation engine and rubric scorer
-├── trace_analyzer.py          ← Diagnostic parser for execution traces and tool stats
-├── check_prompt_consistency.py← Asserts prompt boundary tags and system template integrity
-├── traces/                    ← Saved raw execution traces (*.txt) per task and model
-└── results/                   ← JSON benchmark summaries with category averages
+├── dataset.json               ← Task dataset (9 tasks: tool_schema_compliance, file_tree_navigation, path_resolution)
+├── judge.py                   ← `evaluate_trace()`: deterministic scorer, wraps trace_analyzer
+├── trace_analyzer.py          ← Parses traces and implements the rubric checks (`score_eval()`)
+├── check_prompt_consistency.py← Sends the assembled system prompt to a model and asks it to list contradictions
+├── traces/                    ← Created on first run (gitignored): raw traces as {task_id}_{model_slug}.txt
+└── results/                   ← Created on first run (gitignored): JSON summaries with category averages
 ```
 
 ---
@@ -53,11 +53,20 @@ To measure how much agent performance degrades when specific capabilities are di
 python evals/run_ablations.py
 ```
 
-This runs three passes across the dataset:
+This runs three passes across the dataset against the active model:
 
-1. **Baseline:** All tools unlocked.
-2. **Without Python:** `run_python_snippet` disabled.
-3. **Without Filesystem Tools:** `read_file` and `write_file` disabled.
+1. **Baseline:** No changes.
+2. **Without Python:** `run_python_snippet` removed from `registry.unlocked_tools`.
+3. **Without Filesystem Tools:** `read_file` and `write_file` removed from `registry.unlocked_tools`.
+
+Pass 2 only bites if a run unlocks `run_python_snippet` through a skill, because it is not in the default baseline set.
+
+### 4. Other Scripts
+
+```bash
+python evals/run_model_eval.py                    # every model in its MODELS list, then a comparison table
+python evals/check_prompt_consistency.py [model]  # defaults to openai/gpt-4o; needs that model's API key
+```
 
 ---
 
@@ -68,7 +77,7 @@ This runs three passes across the dataset:
 The evaluation runner does not mount Textual or start a FastAPI server. It provides a synchronous `MockUI` satisfying the `AgentUIBridge` interface:
 
 - Captures all tool calls, arguments, and terminal outputs into an in-memory trace.
-- Auto-approves Human-in-the-Loop gating requests.
+- Auto-approves Human-in-the-Loop gating requests (`wait_for_approval` returns `"approve"`).
 - Silences streaming rendering.
 
 ### Workspace Isolation & Seeding
@@ -77,18 +86,17 @@ Every eval task runs in a sterile `tempfile.TemporaryDirectory`:
 
 1. **File Seeding:** If a task defines initial files, the runner writes them to disk before invoking the agent.
 2. **Directory Tree Injection:** If `seed_file_tree` is present in the task definition, it is pre-populated in `FILE_TREE.md` so the model perceives an existing codebase layout.
-3. **Turn Limits:** To keep runs fast and bound costs, the harness enforces tighter budgets than interactive mode:
-   - `turn_max_iterations = 10`
-   - `turn_tool_budget = 8`
-   - `turn_hard_tool_budget = 16`
+3. **Turn Limits:** `run_task()` writes tighter budgets (`turn_max_iterations = 10`, `turn_tool_budget = 8`, `turn_hard_tool_budget = 16`) into `llm.config`. `ReActAgent` reads these three values from the global `agent.*` config (`citrine_config`), not from `llm.config`, so today they have no effect and runs use your `config.yaml` budgets (defaults 20 / 15 / 30). To bound a run, set the `agent.*` keys.
 
 ### Artifact Verification & Trace Scoring (`judge.py`)
 
 Once `execute_turn()` finishes, the harness evaluates the result:
 
+`judge.py` is deterministic. There is no LLM judge. It parses the trace and applies `trace_analyzer.score_eval()`:
+
 1. **Physical Artifacts:** Checks that all files listed in `expected_artifacts` exist on disk.
-2. **Trace Analysis:** Scans the execution trace for tool count, successes, and errors.
-3. **Rubric Evaluation:** Matches actions against task rubrics (e.g. verifying that edits were surgical rather than blind overwrites).
+2. **Trace Analysis:** Scans the execution trace for tool calls, successes, errors, crashes, and a delivered `final_answer`.
+3. **Rubric Evaluation:** Each criterion present in the task's `rubric` adds one point to the maximum, and the score is the fraction earned. Crashes and runs where every tool call failed are penalized.
 4. **Trace Archival:** Saves the complete chronological output to `evals/traces/{task_id}_{model_slug}.txt` for debugging.
 
 ---
@@ -102,11 +110,11 @@ When a run completes, summaries are printed to stdout and saved as JSON under `e
   "model": "qwen3.5_9b_citrine:latest",
   "timestamp": "20261002_035000",
   "overall_score": 0.875,
-  "total_evals": 12,
+  "total_evals": 9,
   "category_averages": {
-    "coding": 0.900,
-    "reasoning": 0.850,
-    "tool_selection": 0.875
+    "file_tree_navigation": 0.900,
+    "path_resolution": 0.850,
+    "tool_schema_compliance": 0.875
   },
   "results": { ... }
 }
@@ -121,19 +129,21 @@ To add a new benchmark case, append an entry to `evals/dataset.json`:
 ```json
 {
   "id": "fix_syntax_error",
-  "category": "coding",
-  "task_prompt": "There is a syntax error in src/utils/math.py. Identify and fix it.",
+  "category": "tool_schema_compliance",
+  "task": "There is a syntax error in src/utils/math.py. Identify and fix it.",
   "seed_files": {
     "src/utils/math.py": "def add(a, b\n    return a + b\n"
   },
-  "seed_file_tree": "src/\n  utils/\n    math.py\n",
-  "expected_artifacts": [
-    "src/utils/math.py"
-  ],
+  "seed_file_tree": "# LOCAL PROJECT FILE TREE\n...",
+  "expected_artifacts": [],
   "rubric": {
-    "must_call": ["read_file", "multi_edit"],
-    "must_not_call": ["write_file"],
-    "min_score": 1.0
-  }
+    "expected_tools": ["read_file"],
+    "expected_actions": ["read"],
+    "expect_no_path_confusion": true,
+    "expect_final_answer": true
+  },
+  "rubric_text": "Human-readable description of what a passing run looks like."
 }
 ```
+
+Supported `rubric` keys (see `score_eval()` in `evals/trace_analyzer.py`): `expected_tools`, `expected_actions`, `forbidden_actions`, `expect_recovery`, `expect_no_path_confusion`, `expect_final_answer` (default `true`), and `expected_artifacts`. `rubric_text` is documentation for humans.

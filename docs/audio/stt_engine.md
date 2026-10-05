@@ -60,7 +60,7 @@ The parent process and Whisper daemon communicate across standard I/O pipes usin
    - `STTController` sets `is_recording = True` and calls `engine.start()`.
    - Clicking again triggers `engine.stop()`.
    - The daemon emits transcription text over stdout, which `STTController` writes into the prompt input.
-3. **Clean Teardown:** At shutdown, the manager sends `QUIT` and waits 5 seconds for a clean exit before sending `SIGTERM`.
+3. **Clean Teardown:** At shutdown, the manager sends `QUIT` and waits 5 seconds for a clean exit, then force-kills the process.
 
 ---
 

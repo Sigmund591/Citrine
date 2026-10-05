@@ -77,7 +77,7 @@ When a prompt enters `execute_turn()`, the engine runs three distinct phases:
    - **Tokenless Idle Gaps:** LLMs infer elapsed time from token volume (Token-Time Hypothesis, arXiv:2506.05790), leaving them blind to human idle gaps. If wall-clock time since the previous turn exceeds `agent.gap_annotation_threshold_seconds` (default 900s / 15m), `_humanize_idle_gap()` injects an explicit temporal anchor (`time_since_last_activity: "4 hours"`) into turn telemetry.
 4. **Large Payload Auto-Framing:** If a user prompt exceeds `agent.payload_token_threshold` (default 2,000 tokens), `SessionLog._auto_frame_large_payloads()` wraps it in `<context_document name="...">` tags to keep pasted code or logs from blurring instruction boundaries.
 5. **Memory Synchronization:** Rebuilds `MEMORY.md` if any memory files changed, keeping the system prompt index current.
-6. **Prompt Assembly:** Calls `PromptBuilder` to stitch together the system prompt, invariant rules, and volatile environment anchors.
+6. **Prompt Assembly:** Calls `PromptBuilder` to stitch together the system prompt (identity, success criteria, memory files, and the session `<environment>` anchor). Per-turn telemetry is stamped on the user message separately.
 
 ### Phase 2: The ReAct Iteration Loop (`run_loop()`)
 
@@ -88,7 +88,7 @@ The core loop runs up to 20 iterations per turn, executing the following steps e
 Before calling the model, `manage_context_budget()` ensures the payload fits within `llm.context_window`:
 
 - **Tier 1 (Tool Hollowing):** Clears historical tool responses while preserving call structure. `_build_hollow_stub()` extracts the first meaningful non-tag line and error status, replacing thousands of tokens with a compact ~20-token tombstone (`[Cleared | grep | 142 lines | OK | "def _init_schema..."]`). The model retains awareness of what succeeded or failed without re-running tools.
-- **Tier 2 (Atomic Eviction):** Drops the oldest message groups if hollowing is not enough. Evictions drop the assistant call and all sibling tool responses together to prevent orphaned tool responses that cause API rejections, injecting a single-line summary inside `<evicted_history>`.
+- **Tier 2 (Atomic Eviction):** Drops the oldest message groups if hollowing is not enough. Evictions drop the assistant call and all sibling tool responses together to prevent orphaned tool responses that cause API rejections. Plain user/assistant messages go in pairs so role alternation survives. The system message and the first user message are pinned. A one-line summary of each eviction lands in `<evicted_history>`.
 - **Large Tool Result Archiving:** Outputs exceeding 12,000 characters are saved to disk under `turns/.../tool_results/`. The prompt receives a truncated excerpt with a path pointer.
 
 #### 2. Model Transport, Adaptation & Streaming (`llm_adapter.py`)
@@ -143,7 +143,7 @@ Tools that mutate state or run code (`run_bash_command`, `run_python_snippet`, `
 
 #### 6. Loop & Stagnation Detection (`stagnation.py`)
 
-`StagnationDetector` tracks the last 4 iterations using a sliding window. After each iteration, it hashes the entire sequence of tool calls and their outputs (with digits stripped to tolerate changing timestamps or line numbers). If the same sequence repeats twice consecutively, it injects a high-priority `<system_notice>`: `STAGNANT LOOP DETECTED`. Detection resets after firing so a single false positive does not cascade.
+`StagnationDetector` keeps a sliding window of the last 4 iterations. After each iteration it records the sequence of tool calls (name and arguments) plus the first 500 characters of each output, with digits stripped to tolerate changing timestamps or line numbers. Each time the sequence matches one already in the window, a repeat counter increments. Once it reaches `memory.repeat_intercept_threshold` (default 2, so the third identical iteration), the loop injects a high-priority `<system_notice>`: `STAGNANT LOOP DETECTED`. Detection resets after firing so a single false positive does not cascade.
 
 #### 7. Stuck-Agent Recovery
 
@@ -163,4 +163,4 @@ Tools that mutate state or run code (`run_bash_command`, `run_python_snippet`, `
 
 - **Single Source of Truth:** `SessionLog.chat_history` is the sole authority for turns and events. `request_messages` is always derived on demand.
 - **Budget Enforcements:** Soft limit at 15 tools injects a convergence notice; hard limit at 30 tools strips tools from the request, forcing immediate final answers.
-- **Thread Safety:** The agent loop runs in a background worker thread. All UI updates route through `self.ui._invoke()` or Textual message posting.
+- **Thread Safety:** The agent loop runs in a background worker thread. The TUI bridge (`src/tui/bridge.py`) turns every `AgentUIBridge` call into a typed Textual message via `post_message()`; the Web bridge feeds an `asyncio.Queue`. Agent code never touches widgets directly.

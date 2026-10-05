@@ -7,8 +7,8 @@ How tools are registered, locked, sandboxed, and dispatched.
 Citrine's tool execution pipeline follows three strict principles:
 
 1. **Pydantic Defines Schemas:** Every tool is a typed Python function decorated with `@toolbox.tool()`. We never write JSON Schema by hand.
-2. **Immutable Prefix via `call_tool`:** To preserve the KV cache prefix in local models, `ToolRegistry.get_litellm_tools()` emits an immutable schema array containing only the 11 baseline tools. Dynamically unlocked tools run through the `call_tool` meta-dispatcher rather than mutating the schema array.
-3. **Strict Path Sandboxing:** File operations cannot escape the project root. Path resolution routes strictly through `WorkspaceContext._resolve_path()`.
+2. **Immutable Prefix via `call_tool`:** To preserve the KV cache prefix in local models, `ToolRegistry.get_litellm_tools()` emits an immutable schema array containing only the 11 baseline tools (`DEFAULT_UNLOCKED_TOOLS`). Dynamically unlocked tools run through the `call_tool` meta-dispatcher rather than mutating the schema array.
+3. **Strict Path Sandboxing:** File operations cannot escape the project root. Tools resolve paths through `WorkspaceContext.resolve_file()` / `resolve_for_write()`, which share `_resolve_path()`.
 
 ---
 
@@ -16,16 +16,16 @@ Citrine's tool execution pipeline follows three strict principles:
 
 ```text
 src/tools/
-├── registry.py             ← CitrineToolBox registry, schema minification, and tool dispatch
+├── registry.py             ← ToolRegistry (exposed as `toolbox` / `CitrineToolBox`), schema generation, and dispatch
 ├── tool_parser.py          ← Single source of truth for argument deserialization, unwrapping, and 5-tier XML parsing
 ├── workspace_context.py    ← WorkspaceContext sandboxing and path traversal defense
-├── tool_executor.py        ← Unified facade exporting registry and context
+├── tool_executor.py        ← Facade re-exporting `toolbox`, `ToolRegistry`, `WorkspaceContext`, and `get_executor()`
 ├── tool_allowlist.py       ← Single source of truth for DEFAULT_UNLOCKED_TOOLS (11 baseline tools)
 ├── subprocess_utils.py     ← Async subprocess runner with timeout enforcement
 ├── providers/
 │   └── mcp_provider.py     ← Model Context Protocol (MCP) stdio client
 └── builtin/
-    ├── file_ops.py          ← read_file, write_file, multi_edit, diff generation, grep
+    ├── file_ops.py          ← read_file, write_file, multi_edit, grep, diff generation, path protection
     ├── dispatch_ops.py      ← call_tool meta-dispatcher
     ├── code_ops.py          ← AST navigation and type checking
     ├── skill_ops.py         ← list_skills, load_skill
@@ -33,7 +33,7 @@ src/tools/
     ├── user_profile_ops.py  ← manage_user_profile (USER.md mutations)
     ├── plan_ops.py          ← plan (session-scoped plan.md)
     ├── scratchpad_ops.py    ← Ephemeral scratchpad for intra-turn hypotheses
-    ├── sys_ops.py           ← Sandboxed bash, isolated python snippets, final_answer
+    ├── sys_ops.py           ← run_bash_command, run_python_snippet, get_env, list_workspaces, final_answer
     └── web_ops.py           ← SSRF-protected web search and URL reader
 ```
 
@@ -118,15 +118,15 @@ File operations separate simulation from disk writes:
 
 - **Unified Edit Engine:** `apply_edits_to_content()` and `generate_unified_diff()` provide a single source of truth for patch simulation. Both Human-in-the-Loop approval previews and disk writes run through this identical code path to prevent preview divergence.
 - **Decoupled Memory Sync:** Memory indexing and Git versioning are decoupled from file tools. When `write_file` or `multi_edit` touches `.citrine/memory/`, it delegates directly to `MemoryScribe.sync_memory_file()`. No subprocess calls or git CLI invocations exist in `file_ops.py`.
-- **Protected Paths:** `check_path_protection()` blocks writes to system prompts, `.git`, `AGENTS.md`, and application install files.
+- **Protected Paths:** `check_path_protection()` blocks writes to injected system prompt files, `.citrine/prompts/`, `AGENTS.md`, and the `PROTECTED_READ_ONLY_DIRS` set from `src.core.paths` (`.git`, `.venv`, `venv`, `.github`). The agent can still read them.
 
 ---
 
 ## Human-in-the-Loop Gating (`hitl.py`)
 
-Tools that mutate state (`run_bash_command`, `write_file`, `multi_edit`, MCP tools) pass through `ToolApprovalGate`:
+Tools that run code or mutate state pass through `ToolApprovalGate`. `GATED_TOOLS` (`run_bash_command`, `run_python_snippet`) always gate. `FILE_EDIT_TOOLS` (`write_file`, `multi_edit`) gate unless `agent.gate_file_edits` is false. MCP tools gate unless `agent.gate_mcp_tools` is false.
 
-1. Evaluates tool risk tier via `get_tool_risk_level()` (`high`, `medium`, `low`).
+1. Evaluates tool risk tier via `get_tool_risk_level()`: `high` for `GATED_TOOLS`, `medium` for file edits and MCP tools, `low` for everything else.
 2. Generates unified diffs for file edits.
 3. Constructs a typed `ApprovalRequest` contract (`call_id`, `tool_name`, `arguments`, `risk_level`, `target`, `diff`).
 4. Suspends the ReAct loop and awaits operator confirmation via the UI bridge.
@@ -143,7 +143,7 @@ Citrine provides controlled host execution while applying layers of containment 
 ### 1. Terminal Commands (`run_bash_command`)
 
 - **Auto-Venv Activation:** If `.venv/bin/activate` or `venv/bin/activate` exists in the workspace, Citrine automatically prepends `source .venv/bin/activate &&` to the command.
-- **Safety Policy Filtering:** Catches accidental slips before execution. A regex blocklist rejects commands with `rm -rf`, `sudo`, `mkfs`, `chmod`, `chown`, or commands targeting `.git`, `.citrine`, or `.venv`.
+- **Safety Policy Filtering:** A regex blocklist rejects `rm -f` variants, `sudo`, `mkfs`, `chmod`, `chown`, and `rm` or `>` redirects aimed at `.git`, `.citrine`, or `.venv`. It catches accidental slips, not adversarial input. The real containment boundary is the HITL approval gate.
 - **Environment Sanitization:** Passes `get_sanitized_env()` to strip API tokens, secret keys, and credentials from subprocess inheritance.
 - **Timeout:** Enforces a strict 30-second execution deadline.
 
@@ -151,6 +151,7 @@ Citrine provides controlled host execution while applying layers of containment 
 
 - **Linux Kernel Network Isolation:** When `agent.block_python_network` is true, the snippet executes inside an unprivileged network namespace via `unshare -rn` (when supported on Linux), preventing any outbound network access.
 - **Print-Only Script Interceptor:** Detects scripts containing only static `print()` statements (models attempting to use Python as a text-rendering engine) and rejects them with a system notice directing the model to use `final_answer`.
+- **Gated:** Like bash, it needs operator approval before it runs.
 - **Timeout & Cleanup:** 10-second timeout. Temporary scripts are safely deleted in `finally` blocks.
 
 ---
@@ -176,10 +177,10 @@ ReAct tool dispatch uses typed schemas from `src.core.schemas`:
 
 ### 5-Tier Fallback Parsing
 
-When native JSON function calling fails, output is scanned through a 5-tier fallback parser:
+When native JSON function calling fails, `extract_xml_tools()` scans the output with two guards and three parse tiers:
 
 1. **Blockquote Guard:** Ignores tool calls inside markdown quotes (`> ...`) to prevent executing quoted conversation examples.
-2. **Fenced Code Guard:** Ignores tools inside code blocks (` ``` ... ``` `), permitting only terminal deliverables like `final_answer`.
+2. **Fenced Code Guard:** Ignores tools inside code blocks (` ``` ... ``` `). The only exception is a fence tagged `final_answer`, which reasoning models use for terminal deliverables.
 3. **Tier 1 (Wrapper JSON):** Parses `<tool_call>{"action": "..."}</tool_call>` patterns.
 4. **Tier 2 (Hermes XML):** Parses `<function=name><parameter=key>value</parameter></function>` formats.
 5. **Tier 3 (Generic XML):** Parses arbitrary nested XML parameter tags via ElementTree.
@@ -199,7 +200,7 @@ mcp:
     args: ["-y", "@modelcontextprotocol/server-postgres", "postgresql://localhost/db"]
 ```
 
-`MCPProvider` spawns the external server process, retrieves its tool schemas, and routes execution through `ToolRegistry.dispatch()`. If the server terminates or fails, the error returns as a clean notice without crashing the agent loop.
+`MCPProvider` spawns the external server process, retrieves its tool schemas, and routes execution through `ToolRegistry.dispatch()`. MCP calls are gated by default (see Human-in-the-Loop Gating). If the server terminates or fails, the error returns as a clean notice without crashing the agent loop.
 
 ---
 
@@ -221,7 +222,7 @@ async def my_custom_tool(
     target_path: Annotated[str, Field(description="Workspace-relative path to examine.")],
 ) -> str:
     executor = get_executor()
-    resolved = executor._resolve_path(target_path)
+    resolved = executor.resolve_file(target_path)  # use resolve_for_write() for writes
     # Perform work safely
     return "[SYSTEM SUCCESS] Operation completed."
 ```

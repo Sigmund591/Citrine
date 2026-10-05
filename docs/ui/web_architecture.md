@@ -87,6 +87,7 @@ Two modules split session responsibilities:
 
   Chunk 0 arrives in ~400ms, enabling low-latency web playback while the rest of the text is generated in the background. Responses are cached by SHA-256 hash in `_TTS_CACHE`.
 - **Capability Scoping & Global Fanout:** `POST /api/system/capabilities/toggle` and `toggle-all` can target a single active session or update default templates for future sessions. When `fanout=True`, default changes are immediately broadcast across all currently live sessions.
+- **Other Routes:** `GET/POST /api/sessions`, `GET /api/sessions/{id}/history`, `GET /api/commands`, `GET /api/system/info`, `GET /api/system/state`, `GET /api/system/capabilities`, `GET /api/models`, `POST /api/models/select`, and the non-streaming `POST /api/tts`.
 - **Offline Session Rollback (`POST /api/sessions/{session_id}/rollback`):** Reverts workspace state and session logs for any session on disk, even when the session is closed and not loaded into memory.
 - **Deletion Fencing & Async Shielding (`DELETE /api/sessions/{session_id}`):** When a session is deleted, Citrine adds the ID to `DELETED_SESSION_IDS` to block reconnection attempts, awaits active background writers, and executes the deletion under `asyncio.shield()` so network disconnects do not corrupt the filesystem mid-write.
 
@@ -98,17 +99,25 @@ All communication over `/ws` uses structured JSON frames.
 
 ### Server $\to$ Client
 
-- `session_init`: Handshake payload returning session ID, active tools, skills, and configuration.
-- `turn_start` / `turn_complete`: Delimits turn execution boundaries.
+Every server frame validates against `WSEventMessage` in `src/web/schemas.py` and carries a monotonic `seq` where order matters.
+
+- `session_init`: Handshake payload with session ID, model, backend, slash commands, tools, skills, disabled tools and skills, busy flag, memory telemetry, and the reconstructed `turns` for the reconnecting client.
+- `turn_start` / `set_turn` / `turn_response` / `turn_complete` / `work_group_end`: Turn boundaries, the active skill, the final answer (`content`, `next_steps`, `tps`), and the end of the collapsible work group.
 - `block_start` / `chunk` / `block_end`: Streams incremental thinking blocks or assistant narration. The client coalesces `chunk` frames before they reach the reducer (see [Streaming Render Pipeline](#42-streaming-render-pipeline)).
-- `tool_start` / `tool_stdout` / `tool_end`: Streams real-time terminal stdout for executing tools.
-- `approval_request`: Pauses execution for gated tools, delivering unified diffs for interactive approval.
-- `status`: Delivers live tokens-per-second (TPS), context budget metrics, and live workspace memory telemetry (index lines, user lines, docs count).
+- `tool_start` / `tool_stdout` / `tool_end` / `tool_budget`: Real-time terminal stdout for executing tools, and the used/total tool budget.
+- `approval_request` / `approval_resolved`: Pauses execution for gated tools with a unified diff, then reports the decision.
+- `status` / `telemetry`: Live tokens-per-second, agent state, context budget, and workspace memory telemetry.
+- `model_changed` / `capabilities_updated`: Active model and backend switches, and tool or skill enable state changes.
+- `turn_rollback`: Result of a rollback, with the pruned `turns` list.
+- `user_message`: Echo of a submitted prompt for other connected clients.
+- `notice` / `error`: Info, warning, or error text (`level`).
+- `clear_timeline` / `toggle_sidebar`: UI directives triggered by slash commands.
+- `session_closing`: The session is shutting down.
 
 ### Client $\to$ Server
 
 - `user_message`: Submits a prompt to initiate a turn.
-- `command`: Dispatches slash commands (`/chat`, `/plan`, `/clear`, `/undo`) via canonical action dispatch.
+- `command`: Dispatches any slash command through `src.core.commands` (for example `/chat`, `/plan`, `/clear`, `/undo`).
 - `approval_response`: Resolves a gated tool request with `approve` or `reject`.
 - `rollback_turn`: Rolls back workspace files and session logs to a specified historical turn.
 - `abort`: Halts an ongoing turn immediately.
@@ -153,7 +162,7 @@ graph TD
     UI -->|speech playback| Audio
 ```
 
-#### Tier 1: Navigation SSOT ([`App.tsx`](file:///mnt/970_Evo/Projects/Citrine/src/web/frontend/src/App.tsx))
+#### Tier 1: Navigation SSOT ([`App.tsx`](../../src/web/frontend/src/App.tsx))
 
 The browser URL query parameter (`?session_id=...`) is the sole authority for session identity and view routing:
 
@@ -162,7 +171,7 @@ The browser URL query parameter (`?session_id=...`) is the sole authority for se
 - **Browser History Integration:** A native `popstate` listener synchronizes browser Back and Forward navigation directly into React state.
 - **Cold-Start Adoption:** Initial visits to `/` connect to a warm WebSocket session; submitting a prompt or clicking an interactive suggestion seamlessly adopts the session into the URL.
 
-#### Tier 2: Stream & Turn Runtime ([`reducer.ts`](file:///mnt/970_Evo/Projects/Citrine/src/web/frontend/src/reducer.ts) + [`useSocket.ts`](file:///mnt/970_Evo/Projects/Citrine/src/web/frontend/src/hooks/useSocket.ts))
+#### Tier 2: Stream & Turn Runtime ([`reducer.ts`](../../src/web/frontend/src/reducer.ts) + [`useSocket.ts`](../../src/web/frontend/src/hooks/useSocket.ts))
 
 Live agent execution runs through a deterministic reducer (`sessionReducer`):
 
@@ -171,7 +180,7 @@ Live agent execution runs through a deterministic reducer (`sessionReducer`):
 - **Approval Gate:** Inline approval cards render within executing tool blocks, delivering diffs and argument inspector controls.
 - **Turn Rollback:** Rolling back prunes downstream turns from local memory and populates the prompt input via `PromptBarRef`.
 
-#### Tier 3: Server Data Caching ([`useSessionsCache.ts`](file:///mnt/970_Evo/Projects/Citrine/src/web/frontend/src/hooks/useSessionsCache.ts) + [`useModelsCache.ts`](file:///mnt/970_Evo/Projects/Citrine/src/web/frontend/src/hooks/useModelsCache.ts))
+#### Tier 3: Server Data Caching ([`useSessionsCache.ts`](../../src/web/frontend/src/hooks/useSessionsCache.ts) + [`useModelsCache.ts`](../../src/web/frontend/src/hooks/useModelsCache.ts))
 
 Server state operates as a stale-while-revalidate cache backed by React 19 `useSyncExternalStore`:
 
@@ -181,7 +190,7 @@ Server state operates as a stale-while-revalidate cache backed by React 19 `useS
 
 #### Tier 4: Declarative Audio & Ephemeral UI
 
-- **Declarative Audio Context ([`AudioPlaybackContext.tsx`](file:///mnt/970_Evo/Projects/Citrine/src/web/frontend/src/context/AudioPlaybackContext.tsx)):** Encapsulates speech streaming (`POST /api/tts/stream`), base64 WAV chunk decoding, Web Audio API queue management, and browser SpeechSynthesis fallback into a unified React context provider.
+- **Declarative Audio Context ([`AudioPlaybackContext.tsx`](../../src/web/frontend/src/context/AudioPlaybackContext.tsx)):** Encapsulates speech streaming (`POST /api/tts/stream`), base64 WAV chunk decoding, Web Audio API queue management, and browser SpeechSynthesis fallback into a unified React context provider.
 - **Turn-Bound Concurrency:** Manages active speech by speaker ID (`turn-{turnNumber}`, `dashboard-murmur`) with active visual feedback (pulsing equalizer badge and accent border ring in `AgentMessage.tsx`).
 - **Automatic Lifecycle Halting:** Audio stops automatically upon session switch or component unmount via effect cleanups, eliminating manual `stopAllTTS()` callouts.
 - **Direct Ref Input Population:** `PromptBar` exposes `PromptBarRef` (`useImperativeHandle`) for setting text on turn rollback, eliminating root tree re-renders from dummy counter keys.
@@ -190,7 +199,7 @@ Server state operates as a stale-while-revalidate cache backed by React 19 `useS
 
 Models now stream at 120 to 1,000 tok/s. The server emits roughly one `chunk` event per token, and three layers keep the browser from drowning in them:
 
-#### Chunk Batching ([`chunkBatcher.ts`](file:///mnt/970_Evo/Projects/Citrine/src/web/frontend/src/hooks/chunkBatcher.ts))
+#### Chunk Batching ([`chunkBatcher.ts`](../../src/web/frontend/src/hooks/chunkBatcher.ts))
 
 Before this layer, every token rebuilt `turns[]` and `blocks[]` in the reducer. `ChunkBatcher` concatenates chunk text and flushes once per animation frame, so dispatches are capped at the display refresh rate.
 
@@ -199,7 +208,7 @@ Before this layer, every token rebuilt `turns[]` and `blocks[]` in the reducer. 
 - **Sequence Fencing:** The flushed event carries the highest buffered `seq`, which keeps reducer dedup consistent.
 - **Teardown:** `discard()` drops the buffer on abort or disconnect, because those chunks belong to a dead stream.
 
-#### Incremental Markdown ([`markdownSegmenter.ts`](file:///mnt/970_Evo/Projects/Citrine/src/web/frontend/src/utils/markdownSegmenter.ts) + [`StreamingAgentBlock.tsx`](file:///mnt/970_Evo/Projects/Citrine/src/web/frontend/src/components/StreamingAgentBlock.tsx))
+#### Incremental Markdown ([`markdownSegmenter.ts`](../../src/web/frontend/src/utils/markdownSegmenter.ts) + [`StreamingAgentBlock.tsx`](../../src/web/frontend/src/components/StreamingAgentBlock.tsx))
 
 Re-parsing the whole message on every tick is O(N²) over a stream. `splitMarkdownSegments(content, finalized)` partitions the text into stable segments and one open trailing segment.
 
@@ -207,7 +216,7 @@ Re-parsing the whole message on every tick is O(N²) over a stream. `splitMarkdo
 - **Deferred Highlighting:** `rehype-highlight` is skipped on an open trailing segment until its fence closes or the stream finalizes. Parse cost for an open code block dropped about 75% (4.21 ms to 1.03 ms in the benchmark).
 - **Table Integrity:** A table is never split across segments before its terminating blank line, so `remark-gfm` always sees the whole table.
 
-#### Auto-Scroll ([`useAutoScroll.ts`](file:///mnt/970_Evo/Projects/Citrine/src/web/frontend/src/hooks/useAutoScroll.ts))
+#### Auto-Scroll ([`useAutoScroll.ts`](../../src/web/frontend/src/hooks/useAutoScroll.ts))
 
 The hook follows the tail while streaming, but it must not fight a user who scrolled up to read.
 
@@ -221,7 +230,7 @@ The browser benchmarks in `src/web/frontend/tests/browser/` simulate 100 to 1,00
 
 ### 4.3 Theming
 
-Palettes live in one place: the hex values in [`themes.ts`](file:///mnt/970_Evo/Projects/Citrine/src/web/frontend/src/themes.ts). Everything else derives from them.
+Palettes live in one place: the hex values in [`themes.ts`](../../src/web/frontend/src/themes.ts). Everything else derives from them.
 
 - **Primitives:** `npm run generate:themes` writes `src/theme.generated.css` with per-theme OKLCH channels (`--c-bg: 0.1857 0.0223 292.42`) and a `color-scheme`. It runs before `dev` and `build`. Don't edit the generated file; a test fails if it drifts. The script needs Node 22.18 or newer.
 - **Semantic and component tokens:** `src/tokens.css` maps primitives to roles (`--color-text-muted`, `--color-focus-ring`) and to component bindings (`--code-*`, `--chart-*`, `--scrollbar-*`). New styles should bind to these, not to raw colors.

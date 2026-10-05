@@ -22,10 +22,11 @@ Memory is strictly pull-based: the model searches for past context only when it 
 .citrine/
 ├── config.yaml                     ← Main configuration
 ├── MASTER_INDEX.md                 ← Global registry of known workspaces
+├── .sys_backup/
+│   └── memory/USER.md              ← Copy of the profile taken before each mutation
 ├── memory/
 │   ├── MEMORY.md                   ← Auto-generated index of curated knowledge
 │   ├── USER.md                     ← Persistent user profile facts (max 4096 chars)
-│   ├── USER.md.bak                 ← Snapshot created before any profile mutation
 │   ├── citrine_memory.db           ← SQLite FTS5 database indexing past sessions
 │   ├── domain/                     ← Curated domain playbooks (*.md)
 │   ├── tools/                      ← Custom tool usage guides (*.md)
@@ -36,12 +37,15 @@ Memory is strictly pull-based: the model searches for past context only when it 
 │   │   ├── scratchpad.md           ← Ephemeral scratchpad (wiped on session reset)
 │   │   ├── session_raw.log         ← Raw model I/O logs
 │   │   └── turns/                  ← Per-turn transcripts and tool outputs
-│   │       └── 0001/
+│   │       └── turn_2026-09-25_015912_<turn_id>/
 │   │           ├── turn.md
 │   │           ├── chat_history.json
+│   │           ├── Artifacts/
 │   │           └── tool_results/   ← Large tool outputs (>12k chars)
 └── logs/                           ← Application diagnostic logs
 ```
+
+`USER.md` and `.sys_backup/` live in the Citrine install directory's `.citrine/`. Sessions, `MEMORY.md`, and `citrine_memory.db` live in the active workspace's `.citrine/`. When you run Citrine from its own checkout, both are the same folder.
 
 ---
 
@@ -49,7 +53,7 @@ Memory is strictly pull-based: the model searches for past context only when it 
 
 Before each turn starts, `PromptBuilder` compiles the active context.
 
-To maximize KV cache reuse, static instructions sit at the top of the prompt. Dynamic files (`FILE_TREE.md`, `MEMORY.md`, `USER.md`) and the volatile environment block (`<environment>`) sit at the tail.
+To maximize KV cache reuse, static instructions sit at the top of the prompt. The slower-changing files (`FILE_TREE.md`, `MEMORY.md`, `USER.md`) and the session-stable `<environment>` block sit after them. Per-turn data (time, turn number, git state, scratchpad) rides on the user message instead, so `messages[0]` stays stable. See `prompt_architecture.md`.
 
 - **`FILE_TREE.md`:** A live directory tree of the workspace, ignoring `.git`, `node_modules`, and build artifacts. Prevents the agent from burning tool calls exploring directories.
 - **`MEMORY.md`:** A compact, compiled index of all markdown files in `.citrine/memory/`. If the agent recognizes a relevant topic, it calls `read_file` to load the full document.
@@ -100,7 +104,7 @@ Stores persistent developer preferences ("User prefers pytest over unittest", "P
 
 - **Auto-Injection:** Injected into the system prompt on every turn.
 - **Size Ceiling:** Hard-capped at 4,096 characters (`memory.user_profile_max_chars`) to prevent context bloat.
-- **Snapshot Safety:** Every edit automatically updates `USER.md.bak` before writing to disk.
+- **Snapshot Safety:** Every edit first copies the current file to `.citrine/.sys_backup/memory/USER.md` (`WorkspaceContext.backup_file()` in `src/core/workspace.py`).
 - **Granular Mutation Tools:** The model does not need to rewrite the entire profile file to update a preference. Citrine provides atomic fact-level tools:
   - `manage_user_profile(action="add", fact=...)`: Appends a single new preference or factual entry.
   - `manage_user_profile(action="replace", old_text=..., new_fact=...)`: Replaces a specific entry matching a unique substring. Rejects with an error if matches are ambiguous.
@@ -144,7 +148,7 @@ WorkspaceCheckpointManager.rollback_to_checkpoint()
 1. **Private Index File:** Checkpointing sets a private `GIT_INDEX_FILE` environment variable. Citrine never creates git commits, never moves `HEAD`, and never touches the user's manual staging area.
 2. **Deterministic Cleanup:** Rollback checks for newly created files, unlinks them, and prunes empty parent directories up to the workspace root.
 3. **Internal Path Protection:** Rollback strictly ignores `.citrine/` so chat logs, checkpoints, and memory files are not clobbered when reverting code.
-4. **Live & Offline Execution:** Rollback works inside active sessions via `CommandController` and `WebSession.rollback_turn()`, as well as on cold offline sessions via `session_store.rollback_session()`.
+4. **Live & Offline Execution:** Rollback works inside active sessions via `CommandController` and `WebSession.rollback_turn()`, as well as on cold offline sessions via `src.web.session_store.rollback_session()`.
 
 ---
 
