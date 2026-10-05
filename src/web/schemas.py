@@ -144,8 +144,6 @@ WSCommandMessage = Annotated[
     ],
     Field(discriminator="type"),
 ]
-WSClientMessage = WSCommandMessage
-WSInboundMessage = WSCommandMessage
 
 
 # ── Outbound Server Broadcasts (Server → Client over WebSocket) ───────────────
@@ -407,7 +405,6 @@ WSEventMessage = Annotated[
     ],
     Field(discriminator="type"),
 ]
-WSServerEvent = WSEventMessage
 
 
 # ── Adapters & Parsers ────────────────────────────────────────────────────────
@@ -444,17 +441,14 @@ __all__ = [
     "WSCapabilitiesUpdatedEvent",
     "WSChunkEvent",
     "WSClearTimelineEvent",
-    "WSClientMessage",
     "WSCommandAction",
     "WSCommandMessage",
     "WSErrorEvent",
     "WSEventMessage",
-    "WSInboundMessage",
     "WSModelChangedEvent",
     "WSNoticeEvent",
     "WSRollbackTurnMessage",
     "WSSelectModelMessage",
-    "WSServerEvent",
     "WSSessionClosingEvent",
     "WSSessionInitEvent",
     "WSSetTurnEvent",
