@@ -425,7 +425,7 @@ class WebSession:
     def _unlock_skill_tools(self, skill_name: str) -> None:
         """Auto-unlock tools defined in a skill's allowed-tools without requiring an agent turn."""
         try:
-            from src.tools.builtin.search_ops import _read_skills_manifest
+            from src.tools.builtin.skill_ops import _read_skills_manifest
             manifest = _read_skills_manifest()
             if isinstance(manifest, list):
                 for s in manifest:

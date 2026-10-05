@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from src.tools.builtin.memory_ops import manage_user_profile
+from src.tools.builtin.user_profile_ops import manage_user_profile
 
 
 def _make_executor(tmp_path):
@@ -20,7 +20,7 @@ def _make_executor(tmp_path):
 async def test_add_user_profile_fact(tmp_path):
     """Test adding a new fact to USER.md."""
     executor = _make_executor(tmp_path)
-    with patch("src.tools.builtin.memory_ops.get_executor", return_value=executor):
+    with patch("src.tools.builtin.user_profile_ops.get_executor", return_value=executor):
         res = await manage_user_profile(action="add", fact="User prefers pytest over unittest.")
 
     assert "SUCCESS" in res
@@ -37,7 +37,7 @@ async def test_replace_user_profile_fact(tmp_path):
     user_md.parent.mkdir(parents=True, exist_ok=True)
     user_md.write_text("User likes dark mode.\n\nUser prefers vim.", encoding="utf-8")
 
-    with patch("src.tools.builtin.memory_ops.get_executor", return_value=executor):
+    with patch("src.tools.builtin.user_profile_ops.get_executor", return_value=executor):
         res = await manage_user_profile(
             action="replace",
             old_text="dark mode",
@@ -59,7 +59,7 @@ async def test_remove_user_profile_fact(tmp_path):
     user_md.parent.mkdir(parents=True, exist_ok=True)
     user_md.write_text("User likes dark mode.\n\nUser prefers vim.", encoding="utf-8")
 
-    with patch("src.tools.builtin.memory_ops.get_executor", return_value=executor):
+    with patch("src.tools.builtin.user_profile_ops.get_executor", return_value=executor):
         res = await manage_user_profile(action="remove", old_text="prefers vim")
 
     assert "SUCCESS" in res
@@ -76,7 +76,7 @@ async def test_replace_ambiguous_fact_fails(tmp_path):
     user_md.parent.mkdir(parents=True, exist_ok=True)
     user_md.write_text("User prefers tabs.\n\nUser prefers python.", encoding="utf-8")
 
-    with patch("src.tools.builtin.memory_ops.get_executor", return_value=executor):
+    with patch("src.tools.builtin.user_profile_ops.get_executor", return_value=executor):
         res = await manage_user_profile(
             action="replace",
             old_text="User prefers",
@@ -94,7 +94,7 @@ async def test_multiline_fact_preservation_and_mutation(tmp_path):
     user_md = tmp_path / ".citrine" / "memory" / "USER.md"
 
     multiline_fact = "Coding Standards:\n- Always run pytest\n- Never skip linting"
-    with patch("src.tools.builtin.memory_ops.get_executor", return_value=executor):
+    with patch("src.tools.builtin.user_profile_ops.get_executor", return_value=executor):
         # 1. Add multiline fact
         res_add = await manage_user_profile(action="add", fact=multiline_fact)
         assert "SUCCESS" in res_add
@@ -124,7 +124,7 @@ async def test_multiline_fact_preservation_and_mutation(tmp_path):
 async def test_invalid_action_rejected(tmp_path):
     """Test that an unknown action returns an error without touching disk."""
     executor = _make_executor(tmp_path)
-    with patch("src.tools.builtin.memory_ops.get_executor", return_value=executor):
+    with patch("src.tools.builtin.user_profile_ops.get_executor", return_value=executor):
         res = await manage_user_profile(action="purge", fact="x")
     assert "[ERROR]" in res
     assert "Invalid action" in res
@@ -134,7 +134,7 @@ async def test_invalid_action_rejected(tmp_path):
 async def test_missing_required_args(tmp_path):
     """Test that missing required args for each action return errors."""
     executor = _make_executor(tmp_path)
-    with patch("src.tools.builtin.memory_ops.get_executor", return_value=executor):
+    with patch("src.tools.builtin.user_profile_ops.get_executor", return_value=executor):
         assert "[ERROR]" in await manage_user_profile(action="add")
         assert "[ERROR]" in await manage_user_profile(action="replace", old_text="x")
         assert "[ERROR]" in await manage_user_profile(action="replace", new_fact="x")

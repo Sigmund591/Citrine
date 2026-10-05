@@ -142,8 +142,8 @@ Controls the session timeline, SQLite FTS5 search, and user profile persistence:
 | `git_versioning` | bool | `false` | `MemoryScribe` | Creates an atomic git commit in `.citrine/memory/` on every memory update. |
 | `staging_dirs` | list | `[tools, domain, workflows]` | `MemoryScribe` | Subdirectories scanned when compiling `MEMORY.md`. |
 | `repeat_intercept_threshold` | int | `2` | `stagnation.py` | Consecutive identical tool outputs before loop detection fires. |
-| `user_profile_max_chars` | int | `4096` | `memory_ops.py` | Hard limit on `USER.md` size to prevent prompt bloat. |
-| `session_search_limit` | int | `5` | `memory_ops.py` | Maximum turns returned by `search_past_sessions`. |
+| `user_profile_max_chars` | int | `4096` | `user_profile_ops.py` | Hard limit on `USER.md` size to prevent prompt bloat. |
+| `session_search_limit` | int | `5` | `session_ops.py` | Maximum turns returned by `search_past_sessions`. |
 
 ---
 

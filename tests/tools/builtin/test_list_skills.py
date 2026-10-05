@@ -41,8 +41,8 @@ skills:
     path: software-development/version-control/SKILL.md
 """)
 
-    with patch("src.tools.builtin.search_ops.get_executor", return_value=executor):
-        from src.tools.builtin.search_ops import list_skills
+    with patch("src.tools.builtin.skill_ops.get_executor", return_value=executor):
+        from src.tools.builtin.skill_ops import list_skills
         result = await list_skills()
 
     assert "code-intelligence" in result
@@ -62,8 +62,8 @@ skills:
     path: software-development/code-intelligence/SKILL.md
 """)
 
-    with patch("src.tools.builtin.search_ops.get_executor", return_value=executor):
-        from src.tools.builtin.search_ops import list_skills
+    with patch("src.tools.builtin.skill_ops.get_executor", return_value=executor):
+        from src.tools.builtin.skill_ops import list_skills
         result = await list_skills()
 
     assert "SKILL.md" not in result
@@ -75,8 +75,8 @@ async def test_list_skills_missing_manifest(tmp_path):
     executor = _make_executor(tmp_path)
     # No .citrine/workspace.yaml created
 
-    with patch("src.tools.builtin.search_ops.get_executor", return_value=executor):
-        from src.tools.builtin.search_ops import list_skills
+    with patch("src.tools.builtin.skill_ops.get_executor", return_value=executor):
+        from src.tools.builtin.skill_ops import list_skills
         result = await list_skills()
 
     assert "No skills registered" in result
@@ -87,8 +87,8 @@ async def test_list_skills_empty_registry(tmp_path):
     executor = _make_executor(tmp_path)
     _write_workspace_yaml(executor.workspace_root, "skills: []")
 
-    with patch("src.tools.builtin.search_ops.get_executor", return_value=executor):
-        from src.tools.builtin.search_ops import list_skills
+    with patch("src.tools.builtin.skill_ops.get_executor", return_value=executor):
+        from src.tools.builtin.skill_ops import list_skills
         result = await list_skills()
 
     assert "no skills registered" in result.lower()
@@ -99,8 +99,8 @@ async def test_list_skills_malformed_yaml(tmp_path):
     executor = _make_executor(tmp_path)
     _write_workspace_yaml(executor.workspace_root, "skills:\n  - [invalid yaml structure")
 
-    with patch("src.tools.builtin.search_ops.get_executor", return_value=executor):
-        from src.tools.builtin.search_ops import list_skills
+    with patch("src.tools.builtin.skill_ops.get_executor", return_value=executor):
+        from src.tools.builtin.skill_ops import list_skills
         result = await list_skills()
 
     assert "[ERROR]" in result or "[INFO]" in result

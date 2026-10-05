@@ -85,7 +85,7 @@ from pathlib import Path
 
 import pytest
 
-from src.tools.builtin.search_ops import load_skill
+from src.tools.builtin.skill_ops import load_skill
 from src.tools.tool_executor import discover_builtin_tools, registry
 from src.tools.workspace_context import WorkspaceContext
 

@@ -8,7 +8,7 @@ import pytest
 
 from src.tools import tool_executor as facade
 from src.tools.builtin.dispatch_ops import call_tool
-from src.tools.builtin.search_ops import load_skill
+from src.tools.builtin.skill_ops import load_skill
 from src.tools.tool_executor import ToolRegistry, get_executor, session_scope
 
 
@@ -24,7 +24,7 @@ def owner(monkeypatch, tool_executor):
 
     monkeypatch.setattr(facade, "registry", registry)
     monkeypatch.setattr(
-        "src.tools.builtin.search_ops._read_skills_manifest",
+        "src.tools.builtin.skill_ops._read_skills_manifest",
         lambda: [{"name": "probe", "path": "probe/SKILL.md"}],
     )
     monkeypatch.setattr("pathlib.Path.exists", lambda self: True)

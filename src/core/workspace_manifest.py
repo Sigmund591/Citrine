@@ -146,7 +146,7 @@ def parse_skill_allowed_tools(content: str) -> list[str]:
 def resolve_skill_file(
     entry: dict[str, Any] | str, workspace_root: Path, install_dir: Path
 ) -> Path | None:
-    """Canonical skill file resolver across search_ops, command_controller, probes, etc.
+    """Canonical skill file resolver across skill_ops, command_controller, probes, etc.
 
     Checks candidates in order:
       1. Absolute path if given

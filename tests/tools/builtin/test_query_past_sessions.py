@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from src.tools.builtin.memory_ops import (
+from src.tools.builtin.session_ops import (
     list_past_sessions,
     read_past_session,
     search_past_sessions,
@@ -39,7 +39,7 @@ async def test_read_past_session(tmp_path):
     )
     (turns_dir / "turn.md").write_text(turn_md_content, encoding="utf-8")
 
-    with patch("src.tools.builtin.memory_ops.get_executor", return_value=executor):
+    with patch("src.tools.builtin.session_ops.get_executor", return_value=executor):
         res = await read_past_session(offset=1)
 
     assert "Previous Session: 20260813_022334" in res
@@ -66,7 +66,7 @@ async def test_list_past_sessions(tmp_path):
 
     (sessions_dir / "active_session_999").mkdir(parents=True, exist_ok=True)
 
-    with patch("src.tools.builtin.memory_ops.get_executor", return_value=executor):
+    with patch("src.tools.builtin.session_ops.get_executor", return_value=executor):
         res = await list_past_sessions(limit=10)
 
     assert "20260813_010000 (1 turn): \"Research GGUF models\"" in res
@@ -78,7 +78,7 @@ async def test_list_past_sessions(tmp_path):
 async def test_search_past_sessions_empty_query(tmp_path):
     """Test search_past_sessions errors on empty query."""
     executor = _make_executor(tmp_path)
-    with patch("src.tools.builtin.memory_ops.get_executor", return_value=executor):
+    with patch("src.tools.builtin.session_ops.get_executor", return_value=executor):
         res = await search_past_sessions(query="")
     assert "[ERROR]" in res
 
@@ -113,7 +113,7 @@ async def test_search_past_sessions_live_fts_match(tmp_path):
         )
         await conn.commit()
 
-    with patch("src.tools.builtin.memory_ops.get_executor", return_value=executor):
+    with patch("src.tools.builtin.session_ops.get_executor", return_value=executor):
         # 1. Matching search
         res = await search_past_sessions(query="contention")
         assert "=== SESSION SEARCH RESULTS FOR: 'contention' ===" in res
@@ -146,7 +146,7 @@ async def test_search_past_sessions_uninitialized_index_notice(tmp_path):
     executor = _make_executor(tmp_path)
     # Database exists but tables have not been created
     with (
-        patch("src.tools.builtin.memory_ops.get_executor", return_value=executor),
+        patch("src.tools.builtin.session_ops.get_executor", return_value=executor),
         patch("src.memory.database.DatabaseManager._init_schema"),
     ):
         res = await search_past_sessions(query="anything")
@@ -175,7 +175,7 @@ async def test_search_and_read_roundtrip_by_session_and_turn(tmp_path):
         )
         await conn.commit()
 
-    with patch("src.tools.builtin.memory_ops.get_executor", return_value=executor):
+    with patch("src.tools.builtin.session_ops.get_executor", return_value=executor):
         # 1. Search returns both session and turn
         search_res = await search_past_sessions(query="deadlock")
         assert f"Session {session_id} | Turn {turn_id}" in search_res
@@ -195,7 +195,7 @@ async def test_search_and_read_roundtrip_by_session_and_turn(tmp_path):
 async def test_search_past_sessions_empty_database_returns_notice(tmp_path):
     """Verify an empty database (0 records) returns the unbuilt index notice without mocking schema."""
     executor = _make_executor(tmp_path)
-    with patch("src.tools.builtin.memory_ops.get_executor", return_value=executor):
+    with patch("src.tools.builtin.session_ops.get_executor", return_value=executor):
         res = await search_past_sessions(query="anything")
         assert "[SYSTEM NOTICE] Search index not yet built." in res
 
@@ -214,7 +214,7 @@ async def test_search_past_sessions_null_byte_query(tmp_path):
         )
         await conn.commit()
 
-    with patch("src.tools.builtin.memory_ops.get_executor", return_value=executor):
+    with patch("src.tools.builtin.session_ops.get_executor", return_value=executor):
         res = await search_past_sessions(query="binary\x00data")
         assert "SESSION SEARCH RESULTS FOR: 'binary\x00data'" in res
         assert "Turn turn1" in res
@@ -239,7 +239,7 @@ async def test_turn_chronological_ordering_within_same_minute(tmp_path):
     t2.mkdir(parents=True, exist_ok=True)
     (t2 / "turn.md").write_text("# Turn 2\n**User Goal:** Second Turn Goal", encoding="utf-8")
 
-    with patch("src.tools.builtin.memory_ops.get_executor", return_value=executor):
+    with patch("src.tools.builtin.session_ops.get_executor", return_value=executor):
         res = await read_past_session(session_id=session_id)
         idx_t1 = res.find("First Turn Goal")
         idx_t2 = res.find("Second Turn Goal")
@@ -254,7 +254,7 @@ async def test_search_past_sessions_db_locked_does_not_mask_as_unbuilt(tmp_path)
 
     executor = _make_executor(tmp_path)
     with (
-        patch("src.tools.builtin.memory_ops.get_executor", return_value=executor),
+        patch("src.tools.builtin.session_ops.get_executor", return_value=executor),
         patch("src.memory.database.DatabaseManager.session") as mock_session,
     ):
         mock_session.side_effect = sqlite3.OperationalError("database is locked")
@@ -267,7 +267,7 @@ async def test_search_past_sessions_db_locked_does_not_mask_as_unbuilt(tmp_path)
 async def test_search_past_sessions_whitespace_and_empty_queries(tmp_path):
     """Verify empty and whitespace-only queries return validation error without querying SQLite."""
     executor = _make_executor(tmp_path)
-    with patch("src.tools.builtin.memory_ops.get_executor", return_value=executor):
+    with patch("src.tools.builtin.session_ops.get_executor", return_value=executor):
         res_empty = await search_past_sessions(query="")
         assert "[ERROR] Must provide 'query'" in res_empty
 
@@ -300,7 +300,7 @@ def test_sanitize_fts5_query_grammar_resilience(adversarial_input):
     """Verify adversarial syntax inputs are safely sanitized and execute against FTS5 without OperationalError."""
     import sqlite3
 
-    from src.tools.builtin.memory_ops import _sanitize_fts5_query
+    from src.tools.builtin.session_ops import _sanitize_fts5_query
 
     safe = _sanitize_fts5_query(adversarial_input)
     conn = sqlite3.connect(":memory:")
@@ -331,7 +331,7 @@ async def test_list_past_sessions_legacy_v1_chat_history(tmp_path):
     ]
     (turn_dir / "chat_history.json").write_text(json.dumps(v1_history), encoding="utf-8")
 
-    with patch("src.tools.builtin.memory_ops.get_executor", return_value=executor):
+    with patch("src.tools.builtin.session_ops.get_executor", return_value=executor):
         res = await list_past_sessions(limit=5)
 
     assert "20260810_010000 (1 turn): \"Analyze legacy v1 logs\"" in res

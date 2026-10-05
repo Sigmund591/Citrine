@@ -76,8 +76,10 @@ src/
 │   │   ├── code_ops.py          # AST navigation, symbol lookup, and file type checking
 │   │   ├── dispatch_ops.py      # call_tool meta-dispatcher preserving KV cache invariance
 │   │   ├── file_ops.py          # Unified file reading, writing, multi-edit, diffs, and grep
-│   │   ├── memory_ops.py        # Past session queries and USER.md fact mutations
-│   │   ├── search_ops.py        # list_skills and load_skill playbook activation
+│   │   ├── session_ops.py       # Past session queries (list, read, search)
+│   ├── user_profile_ops.py  # USER.md fact mutations
+│   ├── plan_ops.py          # Session-scoped plan.md
+│   │   ├── skill_ops.py         # list_skills and load_skill playbook activation
 │   │   ├── sys_ops.py           # Sandboxed bash, isolated python snippets, and final_answer
 │   │   ├── web_ops.py           # SSRF-guarded web search and URL content fetching
 │   │   └── working_memory_ops.py# Free-budget scratchpad notes for intra-turn hypotheses

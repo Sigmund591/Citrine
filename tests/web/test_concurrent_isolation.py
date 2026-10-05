@@ -11,7 +11,7 @@ import pytest
 from src.core import config
 from src.tools import tool_executor as facade
 from src.tools.builtin.dispatch_ops import call_tool
-from src.tools.builtin.search_ops import load_skill
+from src.tools.builtin.skill_ops import load_skill
 from src.tools.tool_executor import ToolRegistry, get_executor, get_registry
 from src.web import session as session_module
 from src.web.session import WebSession
@@ -48,7 +48,7 @@ def isolated_runtime(monkeypatch, tmp_path):
     skill.parent.mkdir(parents=True)
     skill.write_text("---\nallowed-tools: isolation_probe\n---\nProbe", encoding="utf-8")
     monkeypatch.setattr(
-        "src.tools.builtin.search_ops._read_skills_manifest",
+        "src.tools.builtin.skill_ops._read_skills_manifest",
         lambda: [{"name": "probe", "path": "probe/SKILL.md"}],
     )
     return owner, executor, defaults

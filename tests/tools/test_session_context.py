@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from src.tools.builtin.memory_ops import plan
+from src.tools.builtin.plan_ops import plan
 from src.tools.builtin.working_memory_ops import update_working_memory
 from src.tools.workspace_context import get_executor, session_scope
 

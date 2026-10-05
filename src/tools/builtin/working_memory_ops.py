@@ -1,9 +1,8 @@
 # Citrine
 # src/tools/builtin/working_memory_ops.py
-# Purpose: Agent-writable, per-iteration working memory (distinct from plan.md
-#          and the system-owned <environment> telemetry block).
-# Owns: working_memory.md read/write for the active session.
-# Does NOT own: plan.md (memory_ops.py), environment telemetry (turn_bootstrap.py).
+# Purpose: Built-in tool for agent-writable, per-iteration working memory
+#          (distinct from plan.md and the system-owned <environment> telemetry block).
+# Primary: update_working_memory.
 
 import asyncio
 from pathlib import Path

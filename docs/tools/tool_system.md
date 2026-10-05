@@ -28,8 +28,10 @@ src/tools/
     ├── file_ops.py          ← read_file, write_file, multi_edit, diff generation, grep
     ├── dispatch_ops.py      ← call_tool meta-dispatcher
     ├── code_ops.py          ← AST navigation and type checking
-    ├── search_ops.py        ← list_skills, load_skill
-    ├── memory_ops.py        ← Past session recall and USER.md fact mutations
+    ├── skill_ops.py         ← list_skills, load_skill
+    ├── session_ops.py       ← list_past_sessions, read_past_session, search_past_sessions
+    ├── user_profile_ops.py  ← manage_user_profile (USER.md mutations)
+    ├── plan_ops.py          ← plan (session-scoped plan.md)
     ├── working_memory_ops.py← Ephemeral scratchpad for intra-turn hypotheses
     ├── sys_ops.py           ← Sandboxed bash, isolated python snippets, final_answer
     └── web_ops.py           ← SSRF-protected web search and URL reader
