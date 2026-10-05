@@ -39,18 +39,8 @@ def estimate_tokens(text: str) -> int:
     chars_per_token = 3.0 if density > 0.12 else 4.0
     return int(length / chars_per_token)
 
-def truncate_output(
-    text: str, max_lines: int | None = None, max_chars: int | None = None
-) -> str:
+def truncate_output(text: str, max_chars: int | None = None) -> str:
     """Centralized truncation utility."""
-    if max_lines is not None:
-        lines = text.splitlines(keepends=True)
-        if len(lines) > max_lines:
-            half_lines = max_lines // 2
-            head = "".join(lines[:half_lines])
-            tail = "".join(lines[-half_lines:])
-            text = f"{head}\n<system_notice>\n[... {len(lines) - max_lines} LINES TRUNCATED ...]\n</system_notice>\n{tail}"
-
     if max_chars is not None and len(text) > max_chars:
         half_chars = max_chars // 2
         head = text[:half_chars]

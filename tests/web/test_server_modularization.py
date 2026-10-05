@@ -22,7 +22,6 @@ from src.web.audio_service import (
     _tts_cache_get,
     _tts_cache_key,
     _tts_cache_put,
-    prewarm_tts,
 )
 from src.web.audio_service import (
     router as audio_router,
@@ -55,7 +54,8 @@ def test_reexports_identity_and_backward_compatibility():
     assert hasattr(server_module, "citrine_config")
     assert callable(websocket_endpoint)
     assert callable(validate_origin_middleware)
-    assert callable(prewarm_tts)
+    # prewarm_tts was removed from audio_service exports as it's only used in server.py
+    # The actual prewarming is done via _prewarm_tts in server.py lifespan
     assert isinstance(_TTS_CACHE, dict)
 
 

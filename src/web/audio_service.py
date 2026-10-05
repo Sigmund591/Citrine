@@ -17,7 +17,6 @@ from src.audio.tts_engine import (
     _tts_cache_get,
     _tts_cache_key,
     _tts_cache_put,
-    prewarm_tts,
 )
 from src.web.schemas import TTSRequest, TTSStreamChunk
 
@@ -30,7 +29,6 @@ __all__ = [
     "_tts_cache_get",
     "_tts_cache_key",
     "_tts_cache_put",
-    "prewarm_tts",
     "router",
 ]
 
