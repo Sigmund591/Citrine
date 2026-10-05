@@ -24,7 +24,7 @@ from src.agents import LLMAdapter, ReActAgent
 from src.agents.interfaces import AgentUIBridge
 from src.agents.prompt_builder import PromptBuilder
 from src.agents.session_log import SessionLog
-from src.core.paths import WORKSPACE_ROOT, CITRINE_INSTALL_DIR
+from src.core.paths import INSTALL_DIR, WORKSPACE_ROOT
 from src.memory import MemoryScribe
 from src.tools.tool_executor import discover_builtin_tools, registry
 
@@ -44,6 +44,7 @@ class HeadlessBridge(AgentUIBridge):
     def present_turn_response(self, content: str, title: str = "Agent", next_steps=None, telemetry=None) -> None:
         print(content)
     def end_work_group(self) -> None: pass
+    async def wait_for_approval(self, tool_call_id: str) -> str: return "reject"  # unattended runs refuse gated tools
 
 
 scribe = MemoryScribe(WORKSPACE_ROOT, session_id="headless_run_01")
@@ -66,12 +67,14 @@ async def run():
         prompt_builder=PromptBuilder(),
         turn_count=1,
         workspace_root=WORKSPACE_ROOT,
-        install_dir=CITRINE_INSTALL_DIR,
+        install_dir=INSTALL_DIR,
     )
 
 
 asyncio.run(run())
 ```
+
+`AgentUIBridge` is a `Protocol`, so the bridge above inherits no-op defaults for every method it does not override (streaming, tool-call rendering, and so on). `wait_for_approval` is the exception worth overriding. `run_bash_command`, `run_python_snippet`, file edits, and MCP tools are gated, and a bridge that returns anything other than `"approve"` (or an `ApprovalDecision`) rejects them. Return `"approve"` only in a sandbox you trust, or turn off `agent.gate_file_edits` and `agent.gate_mcp_tools` in config.
 
 ---
 
@@ -93,8 +96,8 @@ from src.intelligence import ASTManager
 
 manager = ASTManager(workspace_root=Path("./"))
 
-# Find all call sites for a function across the codebase
-print(manager.find_function_references("ToolRegistry"))
+# Find every definition and reference of a class across the codebase
+print(manager.find_class_references("ToolRegistry"))
 
 # Outline all symbols in a specific source file
 print(manager.get_file_outline("src/core/probes.py"))

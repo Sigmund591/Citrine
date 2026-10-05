@@ -56,20 +56,20 @@ Raw LLM output contains markdown formatting, emojis, mathematical notations, and
  Stage │ Transformation                          │ Rationale
 ───────┼────────────────────────────────────────┼────────────────────────────────────────
    1   │ Strip XML/HTML tags                    │ Eliminates <system_notice>, <tool_result>, etc.
-   2   │ Extract URLs, emails, hashtags, @users │ Runs before markdown parser strips symbols (#, @)
-   3   │ Strip markdown formatting              │ Converts **bold** to text; converts blocks to snippets
-   4   │ Strip emojis                           │ Removes Unicode emojis that crash tokenizers
-   5   │ Expand symbols                         │ ° → degrees, & → and, C++ → C plus plus
-   6   │ Strip unsafe characters                │ Runs after symbol expansion so ° and & are retained
-   7   │ Expand abbreviations                   │ e.g. → for example, Dr. → Doctor
-   8   │ Expand currency                        │ $10.50 → ten dollars and fifty cents
-   9   │ Expand percentages                     │ 15% → fifteen percent
-  10   │ Expand fractions                       │ 1/2 → one half
-  11   │ Expand times                           │ 3:30 PM → three thirty P M
-  12   │ Expand units                           │ 5kg → 5 kilograms
-  13   │ Expand ordinals                        │ 1st → first
-  14   │ Expand large numbers                   │ 1,234,567 → one million two hundred thirty-four thousand...
-  15   │ Expand years                           │ 2026 → twenty twenty-six
+   2   │ Expand dates                           │ Runs before symbol handling so hyphens and slashes in dates survive
+   3   │ Expand URLs, emails, hashtags, @users  │ Runs before markdown stripping removes the symbols (#, @)
+   4   │ Strip markdown formatting              │ Keeps link text and inline code; replaces code blocks with a spoken stub
+   5   │ Strip emojis                           │ Removes Unicode emojis that crash tokenizers
+   6   │ Expand symbols                         │ ° → degrees, & → and, C++ → C plus plus
+   7   │ Strip unsafe characters                │ Runs after symbol expansion so ° and & are retained
+   8   │ Expand abbreviations                   │ e.g. → for example, Dr. → Doctor
+   9   │ Expand currency                        │ $10.50 → ten dollars and fifty cents
+  10   │ Expand percentages                     │ 15% → fifteen percent
+  11   │ Expand fractions                       │ 1/2 → one half
+  12   │ Expand times                           │ 3:30 PM → three thirty P M
+  13   │ Expand units                           │ 5kg → 5 kilograms
+  14   │ Expand ordinals                        │ 1st → first
+  15   │ Expand numbers and years               │ 1,234,567 → one million two hundred thirty-four thousand...; 2026 → twenty twenty-six
   16   │ Convert Roman numerals                 │ Chapter VII → Chapter seven
   17   │ Apply pronunciation dictionary         │ daemon → daymon (must run after all content expansions)
   18   │ Replace underscores                    │ file_name → file name
@@ -139,7 +139,7 @@ tts:
   voice: "alloy"
 ```
 
-Regardless of provider, all synthesis requests pass through the exact same 19-stage normalization pipeline ([tts_parser.py](file:///mnt/970_Evo/Projects/Citrine/src/audio/tts_parser.py)) and code-fence filter ([tts_filter.py](file:///mnt/970_Evo/Projects/Citrine/src/audio/tts_filter.py)) to prevent wasting API credits or speaking raw markdown blocks.
+Regardless of provider, all synthesis requests pass through the exact same 19-stage normalization pipeline ([tts_parser.py](../../src/audio/tts_parser.py)) and code-fence filter ([tts_filter.py](../../src/audio/tts_filter.py)) to prevent wasting API credits or speaking raw markdown blocks.
 
 ---
 

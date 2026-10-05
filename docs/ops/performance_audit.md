@@ -10,12 +10,11 @@ Citrine maintains strict architectural layering, zero circular imports, and zero
 
 | Optimization Target | Implementation | Empirical Speedup / Impact |
 | --- | --- | --- |
-| **Token Estimation** | C-level `str.translate` character substitution | **16.3x faster** (evaluates 1,000 requests in <0.15s) |
+| **Token Estimation** | Sampled punctuation-density heuristic using C-level `str.translate` (first 2,000 chars) | 1,000 full-context evaluations in <0.15s (enforced by test) |
 | **KV Cache Retention** | Immutable tool schema array via `call_tool` meta-dispatcher | Zero prefix cache invalidation across skill loads |
 | **File Grep** | Substring / regex early-exit check before line splitting | Bypasses line allocations on non-matching files |
-| **Session Polling** | In-memory title cache in `SessionStore` | Cuts redundant disk reads by over 95% |
+| **Session Polling** | In-memory title cache (`_SESSION_TITLE_CACHE` in `src/memory/session_store.py`) | Cuts redundant disk reads by over 95% |
 | **JSON Serialization** | Core event log paths use SIMD-accelerated `orjson` | **2.6x–5.0x faster** serialization |
-| **History Eviction** | `collections.deque` ring buffers | True $O(1)$ compaction operations |
 | **Voice Dependencies** | Spec-based module discovery (`find_spec`) in `boot.py` | Eliminates heavy import overhead on startup |
 | **Highlighter Prewarm** | Async markdown syntax pre-warming during boot | Prevents frame drops on initial streaming turn |
 
@@ -25,14 +24,14 @@ Citrine maintains strict architectural layering, zero circular imports, and zero
 
 Citrine enforces layer isolation with `import-linter`:
 
-1. `layered-architecture`: Core layers (`src.tui | src.web`, `src.agents`, `src.tools`, `src.memory | src.audio`, `src.utils`, `src.core`) follow a strict unidirectional DAG.
-2. `base-layers-must-not-import-higher-layers`: `src.core` and `src.utils` cannot import from `src.tui`, `src.web`, `src.agents`, `src.memory`, `src.tools`, or `src.audio`.
+1. `layered-architecture`: Layers (`src.tui | src.web`, `src.agents`, `src.tools`, `src.memory | src.audio`, `src.intelligence`, `src.utils`, `src.core`) follow a strict unidirectional DAG. Each may import only from layers below it.
+2. `base-layers-must-not-import-higher-layers`: `src.core` and `src.utils` cannot import from `src.tui`, `src.web`, `src.agents`, `src.memory`, `src.tools`, `src.audio`, or `src.intelligence`.
 
 Verification runs in CI and local checks:
 
 ```bash
 uv run lint-imports
-# Output: Analyzed 85 files, 240 dependencies. Contracts: 2 kept, 0 broken.
+# Expected: Contracts: 2 kept, 0 broken.
 ```
 
 ---
@@ -52,26 +51,29 @@ Heavy optional libraries (`torch`, `sounddevice`, `kokoro`, `RealtimeSTT`) use d
 
 ### 3.1 C-Level Token Estimation (`llm_utils.py`)
 
-Token budget evaluation runs on every ReAct iteration and streaming event. Generator-based string splitting took 4.2ms per call. Replacing it with a C-level translation table dropped that to 0.25ms:
+Token budget evaluation runs on every ReAct iteration and streaming event, so `estimate_tokens()` has to stay cheap. It samples at most the first 2,000 characters, strips punctuation with a precomputed `str.translate` table to measure density, and divides the full length by 3.0 chars per token for punctuation-dense text (code, JSON) or 4.0 for prose. No tokenizer is loaded and nothing is split into Python lists.
 
 ```python
-# C-level character translation stripping non-boundary tokens
-_TOKEN_SPLIT_TRANS = str.maketrans({c: " " for c in " \t\n\r!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"})
+_DELETE_PUNCT_TABLE = str.maketrans("", "", "".join(_DENSE_PUNCT))
+punct_count = len(sample) - len(sample.translate(_DELETE_PUNCT_TABLE))
+chars_per_token = 3.0 if punct_count / len(sample) > 0.12 else 4.0
 ```
 
-Context checks now run without causing stutter in the streaming UI.
+`history.estimate_tokens()` wraps it per message and caches the result in `_tokens`, so repeated budget checks reuse the number.
 
-### 3.2 O(1) History Ring Buffers (`history.py`)
+### 3.2 Single-Pass Context Budgeting (`history.py`)
 
-Evicting the oldest messages during long sessions previously used `list.pop(0)`, which copies memory as lists grow ($O(N)$). Moving event queues to `collections.deque` makes evictions constant time ($O(1)$).
+`manage_context_budget()` returns early when the payload fits, then hollows old tool results oldest-first and stops as soon as the total drops under budget. Phase 2 only runs if hollowing was not enough. It evicts from the front with `list.pop()`, which is $O(N)$ per removal, but eviction only fires when the window is already over budget.
 
 ### 3.3 Disk Read Storm Elimination (`session_store.py`)
 
-Polling session lists previously inspected every turn directory and re-read transcript headers on every refresh. `SessionStore` caches session titles in memory on first read and invalidates them only on title mutations or turn rollbacks.
+Polling session lists previously inspected every turn directory and re-read transcript headers on every refresh. `list_disk_sessions()` now caches session titles in `_SESSION_TITLE_CACHE` on first read; `clear_session_title_cache()` invalidates it on title mutations and turn rollbacks.
 
 ---
 
 ## 4. Automated Performance Regressions (`tests/test_performance_regression.py`)
+
+The file also tests `scripts/audit_hotspots.py` (loop-invariant detection) with synthetic sources.
 
 ```python
 def test_token_estimation_throughput():
@@ -87,7 +89,7 @@ def test_peak_memory_ceiling():
     ...
 
 def test_zero_ruff_perf_regressions():
-    # Enforces zero PERF warnings across all codebase files
+    # Runs `ruff check . --select=PERF`; skipped when ruff is missing
     ...
 ```
 
@@ -124,7 +126,7 @@ npm run test:ci      # tsc -b + full suite (includes benchmarks)
 ## 6. Verification Commands
 
 ```bash
-# Full test suite (858 collected tests)
+# Full test suite
 uv run pytest -q
 
 # Layered import contract verification

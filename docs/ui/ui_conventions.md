@@ -6,10 +6,11 @@ The terminal interface runs on [Textual](https://textual.textualize.io/). Widget
 
 ```text
 src/tui/
+├── __main__.py                 ← `python -m src.tui` entry point
 ├── app.py                      ← CitrineOS Textual app and run_tui launcher (extracted from main.py)
-├── bridge.py                   ← AgentUIBridge implementation for Textual
+├── bridge.py                   ← UIBridgeMixin: AgentUIBridge implementation that posts typed Textual messages
 ├── command_provider.py         ← Command Palette integration (ctrl+p)
-├── messages.py                 ← Internal Textual message types
+├── messages.py                 ← Typed Textual message classes posted by the bridge
 ├── theme.py                    ← WCAG AA color palettes and icon tokens
 ├── controllers/
 │   ├── bootstrap_controller.py ← Startup setup, scribe wiring, highlighter prewarming
@@ -24,7 +25,7 @@ src/tui/
     ├── agent_panel.py          ← Right sidebar (tool budget, active memory files)
     ├── banner.py               ← ASCII hero banner with width-responsive scaling
     ├── history_input.py        ← Prompt input with command history navigation
-    ├── messages.py             ← UserMessage, AgentMessage, and ThinkingMessage
+    ├── messages.py             ← TurnHeader, UserMessage, AgentMessage, ThinkingMessage, SystemMessage, and ToolTerminalWidget
     ├── session_panel.py        ← Left sidebar for past session navigation
     ├── slash_hints.py          ← Autocomplete popup for slash commands
     ├── status_bar.py           ← Model indicator, spinner, context bar, and TPS telemetry
@@ -48,7 +49,7 @@ src/tui/
 
 ## Keyboard Shortcuts
 
-Bindings registered in `CitrineOS.BINDINGS` and `App.COMMANDS`:
+Bindings registered in `CitrineOS.BINDINGS`. `ctrl+p` comes from Textual's built-in command palette; `CitrineOS.COMMANDS` adds `SlashCommandProvider` to it:
 
 | Shortcut | Action | Description | Notes |
 | --- | --- | --- | --- |
@@ -57,7 +58,7 @@ Bindings registered in `CitrineOS.BINDINGS` and `App.COMMANDS`:
 | `ctrl+h` | `home` | Return to home view / hero banner | `show=True` |
 | `ctrl+p` | `command_palette` | Open Textual command palette with slash commands | `SlashCommandProvider` |
 | `escape` | `abort` | Abort active agent turn or stop TTS | `show=True` |
-| `ctrl+b` | `toggle_sidebar` | Toggle left session panel | Default |
+| `ctrl+b` | `toggle_sidebar` | Toggle left session panel (`SessionPanel`) | Default |
 | `ctrl+y` | `copy_last` | Copy last agent response to clipboard | `priority=True, show=True` |
 | `ctrl+r` | `read_last` | Speak last response aloud via Kokoro TTS | `priority=True, show=True` |
 | `pageup` | `scroll_up` | Scroll chat up one page | `show=True` |
@@ -99,7 +100,9 @@ Textual runs an async event loop on the main thread. Agent reasoning and tool ex
 
 **Hard Rule:** Never mutate widgets directly from a worker thread. Doing so causes race conditions or crashes the event loop.
 
-Safe patterns:
+`UIBridgeMixin` (`src/tui/bridge.py`) already applies this rule for the agent loop. Each `AgentUIBridge` method posts a typed message from `src/tui/messages.py` (for example `StreamChunk`, `TurnResponse`, `ToolBudgetUpdate`), and `MessageHandlersMixin` handles it on the event loop.
+
+Safe patterns for new code:
 
 1. **Message Posting (Preferred):**
 
@@ -120,7 +123,7 @@ Safe patterns:
 Citrine includes 11 color palettes targeting WCAG AA contrast (>= 4.5:1 text-to-background):
 
 - **Alchemical:** `rubedo` (crimson/gold), `albedo` (high-contrast light mode), `nigredo` (deep OLED black), `smaragdina` (green/gold).
-- **Developer Palettes:** `tokyo-night` (default), `catppuccin-mocha`, `nord`, `dracula`, `gruvbox-dark`, `rose-pine`, `one-dark-pro`.
+- **Developer Palettes:** `tokyo-night` (default), `catppuccin-mocha`, `nord`, `dracula`, `gruvbox-dark`, `rose-pine`, `one-dark`.
 
 ### Styling Rules
 
@@ -154,4 +157,4 @@ When a turn completes, `WorkGroup` collapses to a summary badge (`✓ Completed 
 
 ### Auto-Scroll Throttling
 
-Auto-scroll calls are throttled to 250ms intervals to eliminate UI jitter while streaming fast token runs. If the user scrolls up manually, auto-scroll disengages immediately.
+`_throttled_scroll()` in `MessageHandlersMixin` limits auto-scroll to one call per 250ms (forced scrolls bypass it for turn boundaries) to eliminate UI jitter while streaming fast token runs. If the user scrolls up manually, auto-scroll disengages immediately.
