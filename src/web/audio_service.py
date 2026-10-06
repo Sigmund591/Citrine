@@ -119,10 +119,7 @@ async def api_synthesize_tts_stream(req: TTSRequest):
                 for idx, chunk_res in enumerate(tts.iter_synthesize_wav(text)):
                     if stop_event.is_set():
                         break
-                    if hasattr(chunk_res, "sentence") and hasattr(chunk_res, "wav_bytes"):
-                        sentence, wav_bytes = chunk_res.sentence, chunk_res.wav_bytes
-                    else:
-                        sentence, wav_bytes = chunk_res[0], chunk_res[1]
+                    sentence, wav_bytes = chunk_res.sentence, chunk_res.wav_bytes
                     collected_chunks.append(wav_bytes)
                     b64_audio = base64.b64encode(wav_bytes).decode("ascii")
                     loop.call_soon_threadsafe(

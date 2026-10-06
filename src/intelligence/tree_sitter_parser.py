@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from tree_sitter import Language, Node, Tree
+    from tree_sitter import Language, Node, Parser, Tree
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +67,7 @@ _missing_langs: set[str] = set()
 _local_parsers = threading.local()
 
 
-def _get_parser(key: str, lang: Language) -> _Parser | None:
+def _get_parser(key: str, lang: Language) -> Parser | None:
     """Retrieve or create a thread-local parser for the given language."""
     if _Parser is None:
         return None

@@ -92,6 +92,7 @@ async def test_symlink_to_identity_md_write_blocked(workspace: Path):
     # 4. preview_file_operation should refuse preview
     diff, err = preview_file_operation("write_file", {"path": "fake_name.txt", "content": "NEW"})
     assert diff is None
+    assert err is not None
     assert "Manual edits aborted" in err
 
 

@@ -4,13 +4,14 @@ import threading
 from typing import Any
 from unittest.mock import MagicMock
 
+from textual.message import Message
+
 import pytest
 
 from src.tui.bridge import UIBridgeMixin
 
 
 class MockApp(UIBridgeMixin):
-    post_message: MagicMock
     _timeline: Any
 
     def __init__(self):
@@ -22,7 +23,10 @@ class MockApp(UIBridgeMixin):
         self._last_scroll_time = 0.0
         self.turn_count = 1
         self._main_thread_id = threading.get_ident()
-        self.post_message = MagicMock()
+        self._post_message_mock = MagicMock()
+
+    def post_message(self, message: Message) -> bool:
+        return self._post_message_mock(message)
 
 def test_invoke_from_dead_thread():
     """
@@ -31,7 +35,7 @@ def test_invoke_from_dead_thread():
     we want to ensure it propagates or is handled.
     """
     app = MockApp()
-    app.post_message.side_effect = RuntimeError("Event loop is closed")
+    app._post_message_mock.side_effect = RuntimeError("Event loop is closed")
     
     with pytest.raises(RuntimeError, match="Event loop is closed"):
         app.info("Test message")
@@ -46,7 +50,7 @@ def test_missing_timeline_mount_crash():
     
     # In Option B, this just queues a SystemNotice message and shouldn't crash.
     app.info("This log is queued before UI mount")
-    app.post_message.assert_called_once()
+    app._post_message_mock.assert_called_once()
 
 def test_active_stream_race_condition():
     """
@@ -58,11 +62,11 @@ def test_active_stream_race_condition():
     app = MockApp()
     
     app.stream_begin("Agent")
-    assert app.post_message.call_count == 1
+    assert app._post_message_mock.call_count == 1
     
     app.stream_chunk("Chunk 1")
-    assert app.post_message.call_count == 2
+    assert app._post_message_mock.call_count == 2
     
     app.stream_finalize()
-    assert app.post_message.call_count == 3
+    assert app._post_message_mock.call_count == 3
 

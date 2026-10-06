@@ -2,8 +2,14 @@
 # tests/agents/test_llm_adapter_retries.py
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import litellm
 import pytest
+from litellm.exceptions import (
+    APIConnectionError,
+    AuthenticationError,
+    BadRequestError,
+    RateLimitError,
+    Timeout,
+)
 
 from src.agents.llm_adapter import LLMAdapter
 from src.core.schemas import LLMRequest
@@ -40,7 +46,7 @@ async def test_generate_stream_retries_on_rate_limit_with_retry_after(
     llm_adapter, sample_request
 ):
     """Test 1: Mock LiteLLM raising RateLimitError with Retry-After on 1st call and succeeding on 2nd."""
-    rate_err = litellm.RateLimitError(
+    rate_err = RateLimitError(
         message="Rate limit reached",
         model="google/gemini-3.8-flash",
         llm_provider="openrouter",
@@ -100,7 +106,7 @@ async def test_generate_stream_retries_on_rate_limit_with_retry_after(
 @pytest.mark.asyncio
 async def test_generate_retries_on_connection_error(llm_adapter, sample_request):
     """Test 2: Mock connection error then success in generate()."""
-    conn_err = litellm.APIConnectionError(
+    conn_err = APIConnectionError(
         message="Connection reset by peer",
         model="google/gemini-3.8-flash",
         llm_provider="openrouter",
@@ -136,7 +142,7 @@ async def test_generate_retries_on_connection_error(llm_adapter, sample_request)
 @pytest.mark.asyncio
 async def test_generate_fails_immediately_on_auth_error(llm_adapter, sample_request):
     """Test 3: Mock AuthenticationError and verify it fails on attempt 0 without retrying."""
-    auth_err = litellm.AuthenticationError(
+    auth_err = AuthenticationError(
         message="Invalid API Key provided",
         model="google/gemini-3.8-flash",
         llm_provider="openrouter",
@@ -156,7 +162,7 @@ async def test_generate_fails_immediately_on_auth_error(llm_adapter, sample_requ
 @pytest.mark.asyncio
 async def test_generate_stream_exhausts_retries(llm_adapter, sample_request):
     """Test 4: Mock continuous RateLimitError and verify LiteLLM Transport Failure is raised after max_retries."""
-    rate_err = litellm.RateLimitError(
+    rate_err = RateLimitError(
         message="Rate limit exceeded",
         model="google/gemini-3.8-flash",
         llm_provider="openrouter",
@@ -218,11 +224,11 @@ def test_extract_retry_delay(llm_adapter):
 
 def test_is_retryable_error(llm_adapter):
     """Verify classification of transient vs non-transient errors."""
-    rate_err = litellm.RateLimitError(message="429", model="m", llm_provider="p")
-    conn_err = litellm.APIConnectionError(message="conn", model="m", llm_provider="p")
-    timeout_err = litellm.Timeout(message="timeout", model="m", llm_provider="p")
-    auth_err = litellm.AuthenticationError(message="auth", model="m", llm_provider="p")
-    bad_req_err = litellm.BadRequestError(message="bad req", model="m", llm_provider="p")
+    rate_err = RateLimitError(message="429", model="m", llm_provider="p")
+    conn_err = APIConnectionError(message="conn", model="m", llm_provider="p")
+    timeout_err = Timeout(message="timeout", model="m", llm_provider="p")
+    auth_err = AuthenticationError(message="auth", model="m", llm_provider="p")
+    bad_req_err = BadRequestError(message="bad req", model="m", llm_provider="p")
 
     class Status429Exception(Exception):
         status_code = 429

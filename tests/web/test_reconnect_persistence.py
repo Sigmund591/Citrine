@@ -53,14 +53,12 @@ async def test_raw_websocket_busy_approval_diff_and_disk_reconnect(
             self.closing_event = asyncio.Event()
             self._active_mode = "agent"
             self.prompt_builder = cast(Any, None)
-            self.scribe = cast(
-                Any,
-                SimpleNamespace(
-                    session_dir=tmp_path / ".citrine" / "sessions" / self.session_id,
-                    consolidate=lambda: None,
-                ),
+            scribe = SimpleNamespace(
+                session_dir=tmp_path / ".citrine" / "sessions" / self.session_id,
+                consolidate=lambda: None,
             )
-            self.scribe.turns_dir = self.scribe.session_dir / "turns"
+            scribe.turns_dir = scribe.session_dir / "turns"
+            self.scribe = cast(Any, scribe)
             created.append(self)
 
         async def initialize(self):

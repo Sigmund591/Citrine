@@ -3,6 +3,8 @@
 import threading
 from unittest.mock import MagicMock
 
+from textual.message import Message
+
 from src.tui.bridge import UIBridgeMixin
 from src.tui.messages import StatusUpdate
 
@@ -16,8 +18,6 @@ def assert_status_posted(mock_post, state):
 
 
 class MockApp(UIBridgeMixin):
-    post_message: MagicMock
-
     def __init__(self):
         self._timeline = MagicMock()
         self._panel = MagicMock()
@@ -28,7 +28,10 @@ class MockApp(UIBridgeMixin):
         self._last_scroll_time = 0.0
         self.turn_count = 1
         self._main_thread_id = threading.get_ident()
-        self.post_message = MagicMock()
+        self._post_message_mock = MagicMock()
+
+    def post_message(self, message: Message) -> bool:
+        return self._post_message_mock(message)
 
 
 def test_status_context_restores_previous_state():
@@ -39,14 +42,14 @@ def test_status_context_restores_previous_state():
     app._status_bar.state = "Dreaming"
 
     with app.status("Loading skill..."):
-        assert_status_posted(app.post_message, "Loading skill...")
+        assert_status_posted(app._post_message_mock, "Loading skill...")
 
-    assert_status_posted(app.post_message, "Dreaming")
+    assert_status_posted(app._post_message_mock, "Dreaming")
 
 
 def test_status_context_blank_message_defaults_to_working():
     app = MockApp()
     with app.status("   "):
-        assert_status_posted(app.post_message, "Working")
-    assert_status_posted(app.post_message, "Idle")
+        assert_status_posted(app._post_message_mock, "Working")
+    assert_status_posted(app._post_message_mock, "Idle")
 

@@ -407,8 +407,10 @@ def load_presentation_snapshot(
         for key in ("used", "total"):
             snapshot["tool_budget"][key]
         for turn in snapshot["turns"]:
-            turn["turnNumber"], turn["userMessage"], turn["response"]
-            if not isinstance(turn["workGroup"]["blocks"], list):
+            if not all(key in turn for key in ("turnNumber", "userMessage", "response", "workGroup")):
+                return None
+            work_group = turn["workGroup"]
+            if not isinstance(work_group, dict) or not isinstance(work_group.get("blocks"), list):
                 return None
         return snapshot
     except FileNotFoundError:

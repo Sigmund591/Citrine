@@ -175,7 +175,7 @@ def test_persisted_event_contract():
         content="Thinking...",
         timestamp="2026-10-01T15:00:00Z",
         turn=1,
-        tool_calls=[{"id": "c1", "function": {"name": "bash", "arguments": "{}"}}],
+        tool_calls=[{"id": "c1", "type": "function", "function": {"name": "bash", "arguments": "{}"}}],
         elapsed_ms=100,
     )
     assert ev.kind == "assistant"
