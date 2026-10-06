@@ -34,6 +34,7 @@ from src.core.paths import get_session_dir
 from src.core.probes import get_memory_metrics, get_system_info
 from src.memory.memory_scribe import MemoryScribe
 from src.web.bridge import WebUIBridge
+from src.memory.session_store import load_session_log
 from src.web.session_store import CITRINE_INSTALL_DIR, WORKSPACE_ROOT, rollback_session
 
 logger = logging.getLogger("citrine.web.session")
@@ -123,24 +124,17 @@ class WebSession:
         await self.scribe.initialize()
 
         # If this is an existing session on disk, load its chat history
-        if self.scribe.turns_dir.exists():
-            turns = sorted(list(self.scribe.turns_dir.glob("turn_*")))
-            for turn_dir in reversed(turns):
-                history_file = turn_dir / "chat_history.json"
-                if history_file.exists():
-                    try:
-                        self.session_log = SessionLog.from_disk(history_file)
-                        if self.session_log.events:
-                            self.turn_count = self.session_log.events[-1].turn
-                            logger.info(
-                                "Loaded %d events from disk for session %s (turn %d)",
-                                len(self.session_log.events),
-                                self.session_id,
-                                self.turn_count,
-                            )
-                        break
-                    except Exception as e:
-                        logger.error("Failed to load chat_history.json for session %s: %s", self.session_id, e)
+        loaded_log = load_session_log(WORKSPACE_ROOT, self.session_id)
+        if loaded_log is not None:
+            self.session_log = loaded_log
+            if self.session_log.events:
+                self.turn_count = self.session_log.events[-1].turn
+                logger.info(
+                    "Loaded %d events from disk for session %s (turn %d)",
+                    len(self.session_log.events),
+                    self.session_id,
+                    self.turn_count,
+                )
 
         from src.web.session_store import load_presentation_snapshot
 

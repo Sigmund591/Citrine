@@ -31,7 +31,7 @@ def _is_system_prompt(path: str | Path) -> bool:
 # Read-only workspace rules and internal metadata:
 # The agent may read AGENTS.md for explicit rule discovery and inspect .git for repository
 # state, but must NEVER overwrite project operating constraints or tamper with git metadata.
-from src.core.paths import PROTECTED_READ_ONLY_DIRS
+from src.core.paths import PROTECTED_READ_ONLY_DIRS, get_logs_dir, get_sessions_dir
 
 READ_ONLY_FILES = {"AGENTS.md"}
 READ_ONLY_DIRS = set(PROTECTED_READ_ONLY_DIRS)
@@ -463,9 +463,8 @@ async def grep(
 
             # Direct search of .citrine/sessions or .citrine/logs is blocked to prevent context
             # token flooding
-            citrine_dir = workspace_root / ".citrine"
-            sessions_dir = (citrine_dir / "sessions").resolve()
-            logs_dir = (citrine_dir / "logs").resolve()
+            sessions_dir = get_sessions_dir(workspace_root).resolve()
+            logs_dir = get_logs_dir(workspace_root).resolve()
 
             is_blocked = False
             try:

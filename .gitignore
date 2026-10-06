@@ -11,6 +11,7 @@ env/
 
 # IDEs
 .vscode/
+.kiro/
 
 # Memory & State
 .citrine/.sys_backup/
