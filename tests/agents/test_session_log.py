@@ -445,7 +445,7 @@ async def test_append_tool_result_without_formatter_stores_raw_result():
 def test_tool_execution_result_dataclass():
     """ToolExecutionResult supports attribute access."""
     from src.core.schemas import ToolExecutionResult as CoreResult
-    from src.tools.tool_executor import ToolExecutionResult
+    from src.core.schemas import ToolExecutionResult
 
     assert ToolExecutionResult is CoreResult
 
@@ -467,7 +467,7 @@ def test_tool_execution_result_dataclass():
 @pytest.mark.asyncio
 async def test_tool_result_formatter_with_tool_execution_result():
     """ToolResultFormatter applies archival policy when passed a ToolExecutionResult."""
-    from src.tools.tool_executor import ToolExecutionResult
+    from src.core.schemas import ToolExecutionResult
 
     archived = []
 
@@ -497,7 +497,7 @@ async def test_tool_result_formatter_with_tool_execution_result():
 @pytest.mark.asyncio
 async def test_append_tool_result_with_tool_execution_result():
     """SessionLog.append_tool_result populates unlocked_tools and elapsed_ms from ToolExecutionResult."""
-    from src.tools.tool_executor import ToolExecutionResult
+    from src.core.schemas import ToolExecutionResult
 
     log = SessionLog()
     exec_res = ToolExecutionResult(
@@ -528,7 +528,7 @@ async def test_append_tool_result_with_tool_execution_result():
 @pytest.mark.asyncio
 async def test_append_tool_result_kwargs_precedence_over_execution_result():
     """Explicit kwargs in append_tool_result override fields in ToolExecutionResult."""
-    from src.tools.tool_executor import ToolExecutionResult
+    from src.core.schemas import ToolExecutionResult
 
     log = SessionLog()
     exec_res = ToolExecutionResult(

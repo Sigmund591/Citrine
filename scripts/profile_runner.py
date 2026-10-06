@@ -34,7 +34,7 @@ from src.memory.session_store import (
     load_presentation_snapshot,
     save_presentation_snapshot,
 )
-from src.tools.tool_executor import discover_builtin_tools, registry
+from src.tools.registry import discover_builtin_tools, registry
 from src.utils.llm_utils import estimate_tokens
 
 

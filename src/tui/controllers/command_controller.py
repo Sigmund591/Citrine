@@ -5,7 +5,7 @@
 #          handler_method strings need only update the prefix.
 #
 #          Keep these thin where possible — push real logic into dedicated
-#          modules (checkpoint, scribe, workspace_manifest, tool_executor).
+#          modules (checkpoint, scribe, workspace_manifest, workspace_context).
 
 from __future__ import annotations
 
@@ -160,7 +160,7 @@ class CommandController:
             app._panel.skill = skill_name
 
         from src.core.paths import INSTALL_DIR as CITRINE_INSTALL_DIR
-        from src.tools.tool_executor import registry as tool_registry
+        from src.tools.registry import registry as tool_registry
 
         workspace_root = app.workspace_mgr.root if hasattr(app, "workspace_mgr") and app.workspace_mgr else Path.cwd().resolve()
         manifest = workspace_manifest.load(workspace_root)
@@ -221,8 +221,8 @@ class CommandController:
 
         # Checkpoint and turn state rollback
         workspace_root = (
-            app.tool_executor.workspace_root
-            if getattr(app, "tool_executor", None)
+            app.workspace_context.workspace_root
+            if getattr(app, "workspace_context", None)
             else Path.cwd().resolve()
         )
         res = rollback_turn_state(

@@ -5,13 +5,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from src.tools.builtin.sys_ops import is_unshare_supported, run_python_snippet
-from src.tools.tool_executor import ToolExecutor
+from src.tools.workspace_context import WorkspaceContext
 
 
 @pytest.fixture(autouse=True)
 def setup_executor(tmp_path):
-    # Initialize a temporary ToolExecutor
-    executor = ToolExecutor(
+    # Initialize a temporary WorkspaceContext
+    executor = WorkspaceContext(
         workspace_root=tmp_path,
         install_dir=tmp_path,
     )

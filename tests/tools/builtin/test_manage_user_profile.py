@@ -21,7 +21,7 @@ def user_profile(tmp_path, monkeypatch):
     monkeypatch.setattr(user_profile_ops, "get_memory_dir", lambda _root: memory_dir)
 
     previous = wc._executor
-    wc.ToolExecutor(tmp_path, tmp_path)
+    wc.WorkspaceContext(tmp_path, tmp_path)
     yield user_md
     wc._executor = previous
 

@@ -6,14 +6,15 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from src.tools import tool_executor as facade
+import src.tools.registry as registry_module
 from src.tools.builtin.dispatch_ops import call_tool
 from src.tools.builtin.skill_ops import load_skill
-from src.tools.tool_executor import ToolRegistry, get_executor, session_scope
+from src.tools.registry import ToolRegistry
+from src.tools.workspace_context import get_executor, session_scope
 
 
 @pytest.fixture
-def owner(monkeypatch, tool_executor):
+def owner(monkeypatch, workspace_context):
     registry = ToolRegistry()
     registry.tool("call_tool")(call_tool)
     registry.tool("load_skill")(load_skill)
@@ -22,7 +23,7 @@ def owner(monkeypatch, tool_executor):
     async def probe():
         return get_executor().session_id
 
-    monkeypatch.setattr(facade, "registry", registry)
+    monkeypatch.setattr(registry_module, "registry", registry)
     monkeypatch.setattr(
         "src.tools.builtin.skill_ops._read_skills_manifest",
         lambda: [{"name": "probe", "path": "probe/SKILL.md"}],
@@ -41,7 +42,7 @@ def fork(owner):
 
 
 def scope(registry):
-    return facade.registry_scope(registry) if hasattr(facade, "registry_scope") else nullcontext()
+    return registry_module.registry_scope(registry) if hasattr(registry_module, "registry_scope") else nullcontext()
 
 
 @pytest.mark.asyncio
@@ -126,18 +127,18 @@ async def test_provider_lifecycle_is_owned_only_by_root(monkeypatch):
 @pytest.mark.asyncio
 async def test_scope_restoration_threads_and_cancellation(owner):
     a, b = owner.fork_session(), owner.fork_session()
-    fallback = facade.get_registry()
-    with facade.registry_scope(a), session_scope("A"):
-        assert await asyncio.to_thread(facade.get_registry) is a
-        with pytest.raises(RuntimeError), facade.registry_scope(b):
-            assert facade.get_registry() is b
+    fallback = registry_module.get_registry()
+    with registry_module.registry_scope(a), session_scope("A"):
+        assert await asyncio.to_thread(registry_module.get_registry) is a
+        with pytest.raises(RuntimeError), registry_module.registry_scope(b):
+            assert registry_module.get_registry() is b
             raise RuntimeError("abort nested scope")
-        assert facade.get_registry() is a
-        with pytest.raises(asyncio.CancelledError), facade.registry_scope(b):
+        assert registry_module.get_registry() is a
+        with pytest.raises(asyncio.CancelledError), registry_module.registry_scope(b):
             raise asyncio.CancelledError()
-        assert facade.get_registry() is a
+        assert registry_module.get_registry() is a
         assert get_executor().session_id == "A"
-    assert facade.get_registry() is fallback
+    assert registry_module.get_registry() is fallback
 
 
 def test_fork_copies_capabilities_but_not_discoveries(owner):
@@ -186,7 +187,7 @@ async def test_shared_provider_dispatch_obeys_session_toggle(owner):
     provider.tool_names = {"remote"}
 
     async def execute(name, args):
-        return str(facade.get_registry() is a)
+        return str(registry_module.get_registry() is a)
 
     provider.execute = AsyncMock(side_effect=execute)
     owner.register_mcp_provider(provider)

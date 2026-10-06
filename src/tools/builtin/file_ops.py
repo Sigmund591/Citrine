@@ -11,7 +11,8 @@ from pydantic import BaseModel, Field
 
 from src.core import config as citrine_config
 from src.memory.memory_scribe import MemoryScribe
-from src.tools.tool_executor import get_executor, toolbox
+from src.tools.registry import toolbox
+from src.tools.workspace_context import get_executor
 from src.utils import llm_utils
 
 INJECTED_PROMPT_FILES = {

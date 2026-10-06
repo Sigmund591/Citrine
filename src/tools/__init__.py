@@ -15,7 +15,6 @@ from src.tools.registry import (
     registry as default_registry,
 )
 from src.tools.workspace_context import (
-    ToolExecutor,
     WorkspaceContext,
     get_executor,
     get_workspace_context,
@@ -24,7 +23,6 @@ from src.tools.workspace_context import (
 
 __all__ = [
     "CitrineToolBox",
-    "ToolExecutor",
     "ToolRegistry",
     "WorkspaceContext",
     "_ToolDef",

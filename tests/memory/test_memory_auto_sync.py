@@ -16,12 +16,12 @@ from src.tools.builtin.file_ops import (
     preview_file_operation,
     write_file,
 )
-from src.tools.tool_executor import ToolExecutor
+from src.tools.workspace_context import WorkspaceContext
 
 
-def _setup_workspace(tmp_path: Path) -> ToolExecutor:
+def _setup_workspace(tmp_path: Path) -> WorkspaceContext:
     (tmp_path / "AGENTS.md").write_text("# Rules\n", encoding="utf-8")
-    return ToolExecutor(workspace_root=tmp_path, install_dir=tmp_path)
+    return WorkspaceContext(workspace_root=tmp_path, install_dir=tmp_path)
 
 
 @pytest.mark.asyncio

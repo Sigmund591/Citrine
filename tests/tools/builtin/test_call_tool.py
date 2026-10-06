@@ -11,7 +11,7 @@ import pytest
 from src.agents.agent_loop import ReActAgent
 from src.agents.session_log import SessionLog
 from src.tools.tool_allowlist import DEFAULT_UNLOCKED_TOOLS
-from src.tools.tool_executor import discover_builtin_tools, registry
+from src.tools.registry import discover_builtin_tools, registry
 from src.tools.workspace_context import WorkspaceContext
 
 

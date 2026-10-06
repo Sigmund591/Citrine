@@ -2,7 +2,7 @@
 # tests/tools/test_tool_disabled.py
 # Purpose: Verify tool enabling/disabling, bulk toggles, and invariant preservation.
 
-from src.tools.tool_executor import ToolRegistry
+from src.tools.registry import ToolRegistry
 
 
 def test_disable_tool_adds_to_disabled_set():

@@ -41,11 +41,11 @@ graph TD
         Agent[ReActAgent]
         LLM[LLMAdapter]
         Scribe[MemoryScribe]
-        Executor[ToolExecutor]
+        Workspace[WorkspaceContext]
         WS_Handler --> Agent
         Agent --> LLM
         Agent --> Scribe
-        Agent --> Executor
+        Agent --> Workspace
     end
 ```
 
@@ -64,7 +64,7 @@ graph TD
 | `state.py` | Single authority for active sessions (`ACTIVE_SESSIONS: dict[str, WebSession]`). Shared across REST routers and WebSocket handlers without circular imports. |
 | `security.py` | Origin verification (`is_allowed_origin`) and CSRF/CSWSH mitigation via `validate_origin_middleware` inspecting `Sec-Fetch-Site: cross-site`. |
 | `session_store.py` | Web session orchestrator. Merges in-memory active sessions (`ACTIVE_SESSIONS`) with disk metadata from `src.memory.session_store`, drives turn reconstruction, and coordinates HTTP/WebSocket payloads. |
-| `session.py` | Manages live `WebSession` lifecycle, owning runtime instances of `ReActAgent`, `MemoryScribe`, and `ToolExecutor`. |
+| `session.py` | Manages live `WebSession` lifecycle, owning runtime instances of `ReActAgent`, `MemoryScribe`, and `WorkspaceContext`. |
 | `ws_handler.py` | WebSocket lifecycle: validates origin headers, emits `session_init` handshakes, runs the background event drainer, and routes client actions. |
 | `api_router.py` | REST endpoints for session CRUD, capabilities management, model discovery, and system telemetry. |
 | `audio_service.py` | Server-side TTS endpoint streaming chunked base64 WAV frames via NDJSON, backed by `src.audio.tts_engine` LRU cache. |

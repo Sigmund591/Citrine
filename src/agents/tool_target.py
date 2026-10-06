@@ -48,7 +48,7 @@ def resolve_target(args: Any, tool_name: str = "") -> str:
                     target += " (Entire File)"
                 elif tool_name == "write_file":
                     try:
-                        from src.tools.tool_executor import get_executor
+                        from src.tools.workspace_context import get_executor
 
                         p = get_executor()._resolve_path(args["path"])
                         if not p.exists():

@@ -15,12 +15,11 @@ def test_intelligence_facade():
 
 
 def test_tools_facade():
-    """src.tools must export canonical ToolRegistry, ToolExecutor, and WorkspaceContext."""
+    """src.tools must export canonical registry and workspace context APIs."""
     mod = importlib.import_module("src.tools")
     assert hasattr(mod, "__all__")
     expected = [
         "ToolRegistry",
-        "ToolExecutor",
         "WorkspaceContext",
         "discover_builtin_tools",
         "default_registry",

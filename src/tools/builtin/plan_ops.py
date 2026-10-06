@@ -8,7 +8,8 @@ from typing import Annotated
 
 from pydantic import Field
 
-from src.tools.tool_executor import get_executor, toolbox
+from src.tools.registry import toolbox
+from src.tools.workspace_context import get_executor
 
 
 @toolbox.tool(

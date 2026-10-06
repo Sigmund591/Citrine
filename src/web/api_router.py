@@ -255,7 +255,7 @@ async def api_toggle_capability(req: ToggleCapabilityRequest):
         elif req.kind == "skill":
             session.toggle_skill(req.name, req.enabled)
     else:
-        from src.tools.tool_executor import registry
+        from src.tools.registry import registry
         if req.kind == "tool":
             registry.set_tool_state(req.name, req.enabled)
         elif req.kind == "skill":
@@ -285,7 +285,7 @@ async def api_toggle_all_capabilities(req: ToggleAllCapabilitiesRequest):
         elif kind == "skill":
             session.toggle_all_skills(req.enabled, req.items)
     else:
-        from src.tools.tool_executor import registry
+        from src.tools.registry import registry
         if kind == "tool":
             if req.enabled:
                 registry.enable_all_tools()

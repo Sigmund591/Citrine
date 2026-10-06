@@ -21,53 +21,53 @@ def _create_mock_scribe(workspace_root: Path, session_id: str):
     return scribe
 
 
-def test_session_scope_basic(tool_executor, tmp_path):
+def test_session_scope_basic(workspace_context, tmp_path):
     """Test that session_scope scopes session_id and session_dir without a scribe."""
-    assert tool_executor.session_id is None
-    assert tool_executor.get_session_dir() is None
+    assert workspace_context.session_id is None
+    assert workspace_context.get_session_dir() is None
 
     with session_scope("sess_1"):
-        assert tool_executor.session_id == "sess_1"
+        assert workspace_context.session_id == "sess_1"
         expected_dir = tmp_path / ".citrine" / "sessions" / "sess_1"
-        assert tool_executor.get_session_dir() == expected_dir
+        assert workspace_context.get_session_dir() == expected_dir
 
     # Exiting scope restores previous state
-    assert tool_executor.session_id is None
-    assert tool_executor.get_session_dir() is None
+    assert workspace_context.session_id is None
+    assert workspace_context.get_session_dir() is None
 
 
-def test_session_scope_with_scribe(tool_executor, tmp_path):
+def test_session_scope_with_scribe(workspace_context, tmp_path):
     """Test that session_scope defers canonical session_dir to the active scribe."""
     scribe = _create_mock_scribe(tmp_path, "sess_scribe")
 
     with session_scope("sess_scribe", scribe):
-        assert tool_executor.session_id == "sess_scribe"
-        assert tool_executor.get_session_dir() == scribe.session_dir
+        assert workspace_context.session_id == "sess_scribe"
+        assert workspace_context.get_session_dir() == scribe.session_dir
 
-    assert tool_executor.session_id is None
-    assert tool_executor.get_session_dir() is None
+    assert workspace_context.session_id is None
+    assert workspace_context.get_session_dir() is None
 
 
-def test_session_scope_fallback_compatibility(tool_executor, tmp_path):
+def test_session_scope_fallback_compatibility(workspace_context, tmp_path):
     """Test that bind_session acts as fallback when outside session_scope."""
     base_scribe = _create_mock_scribe(tmp_path, "base_session")
-    tool_executor.bind_session("base_session", base_scribe)
+    workspace_context.bind_session("base_session", base_scribe)
 
-    assert tool_executor.session_id == "base_session"
-    assert tool_executor.get_session_dir() == base_scribe.session_dir
+    assert workspace_context.session_id == "base_session"
+    assert workspace_context.get_session_dir() == base_scribe.session_dir
 
     override_scribe = _create_mock_scribe(tmp_path, "override_session")
     with session_scope("override_session", override_scribe):
-        assert tool_executor.session_id == "override_session"
-        assert tool_executor.get_session_dir() == override_scribe.session_dir
+        assert workspace_context.session_id == "override_session"
+        assert workspace_context.get_session_dir() == override_scribe.session_dir
 
     # Restores bound fallback
-    assert tool_executor.session_id == "base_session"
-    assert tool_executor.get_session_dir() == base_scribe.session_dir
+    assert workspace_context.session_id == "base_session"
+    assert workspace_context.get_session_dir() == base_scribe.session_dir
 
 
 @pytest.mark.asyncio
-async def test_session_scope_async_to_thread(tool_executor, tmp_path):
+async def test_session_scope_async_to_thread(workspace_context, tmp_path):
     """Test that ContextVar session state propagates into asyncio.to_thread worker threads."""
     scribe = _create_mock_scribe(tmp_path, "thread_session")
 
@@ -82,7 +82,7 @@ async def test_session_scope_async_to_thread(tool_executor, tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_concurrent_sessions_tool_isolation(tool_executor, tmp_path):
+async def test_concurrent_sessions_tool_isolation(workspace_context, tmp_path):
     """Test that two concurrent async tasks writing plans and scratchpads never collide."""
     scribe_a = _create_mock_scribe(tmp_path, "session_A")
     scribe_b = _create_mock_scribe(tmp_path, "session_B")

@@ -7,7 +7,7 @@ project_root = Path(__file__).parent.parent.resolve()
 sys.path.insert(0, str(project_root))
 
 from src.agents.prompt_builder import PromptBuilder
-from src.tools.tool_executor import discover_builtin_tools, registry
+from src.tools.registry import discover_builtin_tools, registry
 
 
 async def main():

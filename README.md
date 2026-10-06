@@ -91,7 +91,6 @@ src/
 │   ├── registry.py              # CitrineToolBox registry, schema minification, and dispatch
 │   ├── subprocess_utils.py      # Async subprocess runner with timeout enforcement
 │   ├── tool_allowlist.py        # SSOT for DEFAULT_UNLOCKED_TOOLS (11 baseline tools)
-│   ├── tool_executor.py         # Unified executor facade re-exporting registry and context
 │   ├── tool_parser.py           # 5-tier fallback parser and SSOT argument deserializer
 │   └── workspace_context.py     # Per-process workspace sandbox and path traversal blocker
 └── utils/                       # Shared low-level utilities

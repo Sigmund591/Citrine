@@ -4,7 +4,7 @@
 #          unlocked_tools history field — replacing the old text-marker parsing.
 
 from src.agents.session_log import SessionLog
-from src.tools.tool_executor import ToolRegistry
+from src.tools.registry import ToolRegistry
 
 # ── ToolRegistry unlock events ────────────────────────────────────────────────
 
@@ -86,7 +86,7 @@ from pathlib import Path
 import pytest
 
 from src.tools.builtin.skill_ops import load_skill
-from src.tools.tool_executor import discover_builtin_tools, registry
+from src.tools.registry import discover_builtin_tools, registry
 from src.tools.workspace_context import WorkspaceContext
 
 

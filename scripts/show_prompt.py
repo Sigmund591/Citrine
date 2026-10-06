@@ -24,7 +24,7 @@ from src.agents.turn_bootstrap import bootstrap_turn
 from src.core import config as citrine_config
 from src.memory.memory_scribe import MemoryScribe
 from src.tools.tool_allowlist import DEFAULT_UNLOCKED_TOOLS
-from src.tools.tool_executor import discover_builtin_tools, registry
+from src.tools.registry import discover_builtin_tools, registry
 from src.utils.llm_utils import estimate_tokens
 
 _CHAT_MODE_TOOLS: frozenset[str] = frozenset({"final_answer", "web_search"})

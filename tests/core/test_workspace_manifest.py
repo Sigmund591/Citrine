@@ -239,7 +239,7 @@ class TestToolRegistryIntegration:
     """Verify that ToolRegistry.apply_tool_policy correctly narrows the set."""
 
     def test_deny_removes_from_defaults(self):
-        from src.tools.tool_executor import ToolRegistry
+        from src.tools.registry import ToolRegistry
         reg = ToolRegistry()
         policy = ToolPolicy(mode="deny", names=frozenset({"run_python_snippet"}))
         reg.apply_tool_policy(policy)
@@ -247,28 +247,28 @@ class TestToolRegistryIntegration:
         assert "final_answer" in reg.unlocked_tools  # safety invariant
 
     def test_allow_replaces_defaults(self):
-        from src.tools.tool_executor import ToolRegistry
+        from src.tools.registry import ToolRegistry
         reg = ToolRegistry()
         policy = ToolPolicy(mode="allow", names=frozenset({"read_file", "web_search"}))
         reg.apply_tool_policy(policy)
         assert reg.unlocked_tools == {"read_file", "web_search", "final_answer"}
 
     def test_allow_always_includes_final_answer(self):
-        from src.tools.tool_executor import ToolRegistry
+        from src.tools.registry import ToolRegistry
         reg = ToolRegistry()
         policy = ToolPolicy(mode="allow", names=frozenset({"read_file"}))
         reg.apply_tool_policy(policy)
         assert "final_answer" in reg.unlocked_tools
 
     def test_deny_cannot_remove_final_answer(self):
-        from src.tools.tool_executor import ToolRegistry
+        from src.tools.registry import ToolRegistry
         reg = ToolRegistry()
         policy = ToolPolicy(mode="deny", names=frozenset({"final_answer"}))
         reg.apply_tool_policy(policy)
         assert "final_answer" in reg.unlocked_tools
 
     def test_clear_discovered_tools_uses_policy_base(self):
-        from src.tools.tool_executor import ToolRegistry
+        from src.tools.registry import ToolRegistry
         reg = ToolRegistry()
         policy = ToolPolicy(mode="deny", names=frozenset({"grep"}))
         reg.apply_tool_policy(policy)
@@ -284,7 +284,7 @@ class TestToolRegistryIntegration:
         assert "final_answer" in reg.unlocked_tools
 
     def test_default_policy_preserves_all_defaults(self):
-        from src.tools.tool_executor import ToolRegistry
+        from src.tools.registry import ToolRegistry
         reg = ToolRegistry()
         policy = ToolPolicy()  # mode="default"
         reg.apply_tool_policy(policy)

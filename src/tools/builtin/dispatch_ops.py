@@ -8,7 +8,7 @@ from typing import Annotated, Any
 
 from pydantic import Field
 
-from src.tools.tool_executor import toolbox
+from src.tools.registry import toolbox
 
 
 @toolbox.tool(
@@ -38,7 +38,7 @@ async def call_tool(
     ],
 ) -> str:
     """Execute an unlocked skill tool dynamically."""
-    from src.tools.tool_executor import get_registry
+    from src.tools.registry import get_registry
 
     registry = get_registry()
 

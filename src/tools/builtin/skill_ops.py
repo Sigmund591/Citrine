@@ -8,7 +8,8 @@ from typing import Annotated
 
 from pydantic import Field
 
-from src.tools.tool_executor import get_executor, toolbox
+from src.tools.registry import toolbox
+from src.tools.workspace_context import get_executor
 
 
 def _read_skills_manifest() -> list[dict] | str:
@@ -89,7 +90,7 @@ async def load_skill(
                 f"Registered skills: {known}"
             )
 
-        from src.tools.tool_executor import get_registry
+        from src.tools.registry import get_registry
         _registry = get_registry()
         if name.lower() in {s.lower() for s in _registry.disabled_skills}:
             return f"[ERROR] Skill '{name}' is currently disabled in system settings."

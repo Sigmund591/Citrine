@@ -117,7 +117,7 @@ def test_command_controller_undo_syncs_turn_count(tmp_path):
     app.session_id = "test_undo_session"
     app.turn_count = 3
     app.session_log.events = []
-    app.tool_executor.workspace_root = tmp_path
+    app.workspace_context.workspace_root = tmp_path
     app.scribe = None
 
     cmd = CommandController(app)

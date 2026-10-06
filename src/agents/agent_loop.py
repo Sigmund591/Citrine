@@ -32,7 +32,7 @@ from src.core.schemas import (
 )
 from src.core.telemetry import TelemetryEmitter
 from src.memory.memory_scribe import MemoryScribe
-from src.tools.tool_executor import registry
+from src.tools.registry import registry
 from src.tools.tool_parser import (
     extract_xml_tools,
 )

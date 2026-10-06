@@ -10,7 +10,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from src.tools.tool_executor import toolbox
+from src.tools.registry import toolbox
 from src.tools.workspace_context import get_executor
 
 MAX_CHARS = 4000  # keep it cheap to re-inject every iteration

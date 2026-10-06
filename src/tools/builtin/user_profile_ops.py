@@ -12,7 +12,8 @@ from pydantic import Field
 
 from src.core import config as citrine_config
 from src.core.paths import get_memory_dir
-from src.tools.tool_executor import get_executor, toolbox
+from src.tools.registry import toolbox
+from src.tools.workspace_context import get_executor
 from src.utils import llm_utils
 
 

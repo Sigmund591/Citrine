@@ -112,7 +112,7 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
         self.workspace_mgr: WorkspaceManager | None = None
         self.llm: LLMAdapter | None = None
         self.tool_registry: ToolRegistry | None = None
-        self.tool_executor: Any = None
+        self.workspace_context: Any = None
         self.prompt_builder: Any = None
         self._last_activity_time: float = 0.0
 

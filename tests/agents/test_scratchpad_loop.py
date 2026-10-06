@@ -15,7 +15,7 @@ from src.agents.session_log import SessionLog
 from src.agents.stagnation import StagnationDetector
 from src.agents.turn_budget import TurnBudget
 from src.core.schemas import ToolCall
-from src.tools.tool_executor import discover_builtin_tools, registry
+from src.tools.registry import discover_builtin_tools, registry
 from src.tools.workspace_context import WorkspaceContext
 
 TS = "2026-09-12 12:00:00"

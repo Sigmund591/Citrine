@@ -79,7 +79,7 @@ async def lifespan(app: FastAPI):
     threading.Thread(target=_prewarm_tts, daemon=True, name="TTS_Prewarm").start()
     try:
         from src.core.workspace import WorkspaceManager
-        from src.tools.tool_executor import registry
+        from src.tools.registry import registry
         from src.web.session_store import CITRINE_INSTALL_DIR, WORKSPACE_ROOT
 
         workspace_mgr = WorkspaceManager(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
@@ -98,7 +98,7 @@ async def lifespan(app: FastAPI):
             session.begin_close()
 
         async def cleanup():
-            from src.tools.tool_executor import registry
+            from src.tools.registry import registry
 
             log = logging.getLogger(__name__)
             try:

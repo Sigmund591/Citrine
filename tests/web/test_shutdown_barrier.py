@@ -244,7 +244,7 @@ async def test_shutdown_closes_attached_clients_without_accepting_more_work(sess
 async def test_lifespan_owns_shared_registry_shutdown(session, monkeypatch):
     state.ACTIVE_SESSIONS[session.session_id] = session
     monkeypatch.setattr(server.threading, "Thread", Mock())
-    from src.tools.tool_executor import registry
+    from src.tools.registry import registry
 
     shutdown = AsyncMock()
     monkeypatch.setattr(registry, "shutdown", shutdown)
@@ -392,7 +392,7 @@ async def test_rest_mutations_reject_closing_session(session, operation):
 async def test_lifespan_awaits_turn_before_shared_registry_shutdown(session, monkeypatch):
     state.ACTIVE_SESSIONS[session.session_id] = session
     monkeypatch.setattr(server.threading, "Thread", Mock())
-    from src.tools.tool_executor import registry
+    from src.tools.registry import registry
 
     shutdown = AsyncMock()
     monkeypatch.setattr(registry, "shutdown", shutdown)
@@ -433,7 +433,7 @@ async def test_lifespan_forces_exit_when_shutdown_hangs(session, monkeypatch):
         await asyncio.sleep(5)
 
     session.shutdown = hang
-    from src.tools.tool_executor import registry
+    from src.tools.registry import registry
 
     monkeypatch.setattr(registry, "shutdown", AsyncMock())
     async with server.lifespan(server.app):

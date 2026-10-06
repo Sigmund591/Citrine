@@ -17,7 +17,7 @@ from src.agents.agent_loop import ReActAgent
 from src.agents.llm_adapter import LLMAdapter
 from src.agents.prompt_builder import PromptBuilder
 from src.agents.session_log import SessionLog
-from src.tools.tool_executor import discover_builtin_tools, registry
+from src.tools.registry import discover_builtin_tools, registry
 
 # Load tools into registry
 discover_builtin_tools()

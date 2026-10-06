@@ -32,7 +32,8 @@ class BootstrapController:
         from src.agents.llm_adapter import LLMAdapter
         from src.agents.prompt_builder import PromptBuilder
         from src.memory.memory_scribe import MemoryScribe
-        from src.tools.tool_executor import ToolExecutor, registry
+        from src.tools.registry import registry
+        from src.tools.workspace_context import WorkspaceContext
 
         app = self.app
 
@@ -53,7 +54,7 @@ class BootstrapController:
 
         app.llm = LLMAdapter()
         app.prompt_builder = PromptBuilder()
-        app.tool_executor = ToolExecutor(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
+        app.workspace_context = WorkspaceContext(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
         app.tool_registry = registry
         app.tool_registry.discover_builtin_tools()
 
@@ -75,7 +76,7 @@ class BootstrapController:
             app.session_id = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
             app.scribe = MemoryScribe(WORKSPACE_ROOT, app.session_id)
             await app.scribe.initialize()
-            app.tool_executor.bind_session(app.session_id, app.scribe)
+            app.workspace_context.bind_session(app.session_id, app.scribe)
 
         # ── Agent ──────────────────────────────────────────────────────────────
 

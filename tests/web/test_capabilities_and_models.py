@@ -11,7 +11,7 @@ from starlette.testclient import TestClient
 
 import src.core.probes as telemetry
 from src.core import config
-from src.tools.tool_executor import registry
+from src.tools.registry import registry
 from src.web import api_router, state
 from src.web.server import app
 from src.web.session import WebSession

@@ -12,8 +12,8 @@ from src.tui.controllers.session_controller import SessionController
 @pytest.mark.asyncio
 async def test_session_controller_create_new_session(tmp_path):
     app = MagicMock()
-    app.tool_executor = MagicMock()
-    app.tool_executor.workspace_root = tmp_path
+    app.workspace_context = MagicMock()
+    app.workspace_context.workspace_root = tmp_path
     app.agent = MagicMock()
 
     controller = SessionController(app)
@@ -24,15 +24,15 @@ async def test_session_controller_create_new_session(tmp_path):
     assert session_id is not None
     assert app.session_id == session_id
     assert app.scribe is not None
-    app.tool_executor.bind_session.assert_called_once_with(session_id, app.scribe)
+    app.workspace_context.bind_session.assert_called_once_with(session_id, app.scribe)
     assert app.agent.scribe == app.scribe
 
 
 @pytest.mark.asyncio
 async def test_session_controller_load_session_syncs_turn_count(tmp_path):
     app = MagicMock()
-    app.tool_executor = MagicMock()
-    app.tool_executor.workspace_root = tmp_path
+    app.workspace_context = MagicMock()
+    app.workspace_context.workspace_root = tmp_path
     app.agent = MagicMock()
     app._timeline = MagicMock()
     app._timeline.mount = AsyncMock()

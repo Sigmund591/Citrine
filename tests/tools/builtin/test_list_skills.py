@@ -13,7 +13,7 @@ sys.path.append(str(Path(__file__).parent.parent.parent.parent))
 
 
 def _make_executor(tmp_path):
-    """Create a minimal mock ToolExecutor with workspace_root and install_dir."""
+    """Create a minimal mock WorkspaceContext with workspace_root and install_dir."""
     executor = MagicMock()
     executor.workspace_root = tmp_path / "workspace"
     executor.install_dir = tmp_path / "install"

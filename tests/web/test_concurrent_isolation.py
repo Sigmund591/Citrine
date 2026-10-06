@@ -9,10 +9,11 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from src.core import config
-from src.tools import tool_executor as facade
+import src.tools.registry as registry_module
 from src.tools.builtin.dispatch_ops import call_tool
 from src.tools.builtin.skill_ops import load_skill
-from src.tools.tool_executor import ToolRegistry, get_executor, get_registry
+from src.tools.registry import ToolRegistry, get_registry
+from src.tools.workspace_context import WorkspaceContext, get_executor, session_scope
 from src.web import session as session_module
 from src.web.session import WebSession
 
@@ -34,11 +35,11 @@ def isolated_runtime(monkeypatch, tmp_path):
     async def probe():
         return get_executor().session_id
 
-    monkeypatch.setattr(facade, "registry", owner)
+    monkeypatch.setattr(registry_module, "registry", owner)
     monkeypatch.setattr("src.tools.registry.registry", owner)
     monkeypatch.setattr(owner, "discover_builtin_tools", Mock())
     monkeypatch.setattr("src.tools.workspace_context._executor", None)
-    executor = facade.ToolExecutor(tmp_path, tmp_path)
+    executor = WorkspaceContext(tmp_path, tmp_path)
     monkeypatch.setattr(session_module, "WORKSPACE_ROOT", tmp_path)
     monkeypatch.setattr(session_module, "CITRINE_INSTALL_DIR", tmp_path)
     monkeypatch.setattr(session_module.checkpoint_mgr, "create_checkpoint", Mock())
@@ -189,7 +190,7 @@ async def test_submit_scope_covers_setup_finalization_and_restores_on_failure(is
     sess.agent = cast(Any, SimpleNamespace(execute_turn=turn))
     monkeypatch.setattr(session_module.checkpoint_mgr, "create_checkpoint", capture)
     monkeypatch.setattr(sess, "persist_presentation", capture)
-    with facade.registry_scope(owner), facade.session_scope("outer"):
+    with registry_module.registry_scope(owner), session_scope("outer"):
         if failure is asyncio.CancelledError:
             with pytest.raises(asyncio.CancelledError):
                 await sess.submit_message("fail")

@@ -15,18 +15,18 @@ from src.tools.builtin.scratchpad_ops import (
 
 
 @pytest.mark.asyncio
-async def test_no_active_session_returns_error(tool_executor):
+async def test_no_active_session_returns_error(workspace_context):
     """Calling update_scratchpad without a bound session must return an error."""
-    tool_executor.session_id = None
+    workspace_context.session_id = None
     res = await update_scratchpad(content="Testing without session", mode="append")
     assert "[ERROR]" in res
     assert "No active session" in res
 
 
 @pytest.mark.asyncio
-async def test_append_accumulates_bullet_points(tool_executor, tmp_path: Path):
+async def test_append_accumulates_bullet_points(workspace_context, tmp_path: Path):
     """mode='append' must create bullet points and accumulate entries across calls."""
-    tool_executor.bind_session("test-session-1")
+    workspace_context.bind_session("test-session-1")
     sp_file = tmp_path / ".citrine" / "sessions" / "test-session-1" / "scratchpad.md"
 
     res1 = await update_scratchpad(content="Initial observation: config missing", mode="append")
@@ -44,9 +44,9 @@ async def test_append_accumulates_bullet_points(tool_executor, tmp_path: Path):
 
 
 @pytest.mark.asyncio
-async def test_replace_overwrites_content(tool_executor, tmp_path: Path):
+async def test_replace_overwrites_content(workspace_context, tmp_path: Path):
     """mode='replace' completely replaces existing notes with new content."""
-    tool_executor.bind_session("test-session-2")
+    workspace_context.bind_session("test-session-2")
     sp_file = tmp_path / ".citrine" / "sessions" / "test-session-2" / "scratchpad.md"
 
     await update_scratchpad(content="Old stale notes", mode="replace")
@@ -58,9 +58,9 @@ async def test_replace_overwrites_content(tool_executor, tmp_path: Path):
 
 
 @pytest.mark.asyncio
-async def test_clear_wipes_content(tool_executor, tmp_path: Path):
+async def test_clear_wipes_content(workspace_context, tmp_path: Path):
     """mode='clear' empties the scratchpad file."""
-    tool_executor.bind_session("test-session-3")
+    workspace_context.bind_session("test-session-3")
     sp_file = tmp_path / ".citrine" / "sessions" / "test-session-3" / "scratchpad.md"
 
     await update_scratchpad(content="Some active thoughts", mode="replace")
@@ -73,9 +73,9 @@ async def test_clear_wipes_content(tool_executor, tmp_path: Path):
 
 
 @pytest.mark.asyncio
-async def test_truncation_keeps_tail_not_head(tool_executor, tmp_path: Path):
+async def test_truncation_keeps_tail_not_head(workspace_context, tmp_path: Path):
     """Truncation beyond MAX_CHARS must retain the most recent tail content."""
-    tool_executor.bind_session("test-session-4")
+    workspace_context.bind_session("test-session-4")
     sp_file = tmp_path / ".citrine" / "sessions" / "test-session-4" / "scratchpad.md"
 
     dropped_prefix = "DROPPED_" * 250   # 2000 chars
@@ -93,9 +93,9 @@ async def test_truncation_keeps_tail_not_head(tool_executor, tmp_path: Path):
 
 
 @pytest.mark.asyncio
-async def test_truncation_snaps_to_clean_bullet_boundary(tool_executor, tmp_path: Path):
+async def test_truncation_snaps_to_clean_bullet_boundary(workspace_context, tmp_path: Path):
     """Truncation cutting mid-bullet must discard the partial prefix and snap to clean '- '."""
-    tool_executor.bind_session("test-session-trunc-bullet")
+    workspace_context.bind_session("test-session-trunc-bullet")
     sp_file = tmp_path / ".citrine" / "sessions" / "test-session-trunc-bullet" / "scratchpad.md"
 
     # Total chars > 4000. Slicing at [-4000:] will hit inside 'FRAG_PREFIX_'
@@ -115,9 +115,9 @@ async def test_truncation_snaps_to_clean_bullet_boundary(tool_executor, tmp_path
 
 
 @pytest.mark.asyncio
-async def test_read_mode_returns_content_without_mutation(tool_executor, tmp_path: Path):
+async def test_read_mode_returns_content_without_mutation(workspace_context, tmp_path: Path):
     """mode='read' or empty content returns current scratchpad without modifying file."""
-    tool_executor.bind_session("test-session-5")
+    workspace_context.bind_session("test-session-5")
     sp_file = tmp_path / ".citrine" / "sessions" / "test-session-5" / "scratchpad.md"
 
     # Initially empty
@@ -141,9 +141,9 @@ async def test_read_mode_returns_content_without_mutation(tool_executor, tmp_pat
 
 
 @pytest.mark.asyncio
-async def test_append_truncates_oversized_single_note(tool_executor, tmp_path: Path):
+async def test_append_truncates_oversized_single_note(workspace_context, tmp_path: Path):
     """An individual append note exceeding MAX_ENTRY_CHARS must be safely truncated per-call."""
-    tool_executor.bind_session("test-session-oversized-note")
+    workspace_context.bind_session("test-session-oversized-note")
     sp_file = tmp_path / ".citrine" / "sessions" / "test-session-oversized-note" / "scratchpad.md"
 
     oversized_content = "Extremely long diagnostic finding " * 50  # 1700 chars > MAX_ENTRY_CHARS (1000)
@@ -159,9 +159,9 @@ async def test_append_truncates_oversized_single_note(tool_executor, tmp_path: P
 
 
 @pytest.mark.asyncio
-async def test_replace_truncation_snaps_to_clean_sentence_in_prose(tool_executor, tmp_path: Path):
+async def test_replace_truncation_snaps_to_clean_sentence_in_prose(workspace_context, tmp_path: Path):
     """Newline-free prose in replace mode must snap to the nearest complete sentence boundary."""
-    tool_executor.bind_session("test-session-prose-replace")
+    workspace_context.bind_session("test-session-prose-replace")
     sp_file = tmp_path / ".citrine" / "sessions" / "test-session-prose-replace" / "scratchpad.md"
 
     # Monolithic single-paragraph prose (no newlines, no bullet prefixes)
@@ -184,9 +184,9 @@ async def test_replace_truncation_snaps_to_clean_sentence_in_prose(tool_executor
 
 
 @pytest.mark.asyncio
-async def test_replace_truncation_snaps_to_clean_word_boundary(tool_executor, tmp_path: Path):
+async def test_replace_truncation_snaps_to_clean_word_boundary(workspace_context, tmp_path: Path):
     """When no bullet or sentence boundaries exist, truncation must snap to the nearest word boundary."""
-    tool_executor.bind_session("test-session-word-replace")
+    workspace_context.bind_session("test-session-word-replace")
     sp_file = tmp_path / ".citrine" / "sessions" / "test-session-word-replace" / "scratchpad.md"
 
     # Monolithic prose with words separated by spaces, but NO periods or newlines.
@@ -211,9 +211,9 @@ async def test_replace_truncation_snaps_to_clean_word_boundary(tool_executor, tm
 
 
 @pytest.mark.asyncio
-async def test_replace_truncation_falls_back_to_raw_tail_when_no_delimiters(tool_executor, tmp_path: Path):
+async def test_replace_truncation_falls_back_to_raw_tail_when_no_delimiters(workspace_context, tmp_path: Path):
     """When text is a single unbroken token with no delimiters, it must fall back cleanly to raw tail."""
-    tool_executor.bind_session("test-session-raw-fallback")
+    workspace_context.bind_session("test-session-raw-fallback")
     sp_file = tmp_path / ".citrine" / "sessions" / "test-session-raw-fallback" / "scratchpad.md"
 
     # Entire string has no newlines, no bullet marks, no periods, and no spaces.

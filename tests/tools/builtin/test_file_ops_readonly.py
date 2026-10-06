@@ -11,13 +11,13 @@ from src.tools.builtin.file_ops import (
     read_file,
     write_file,
 )
-from src.tools.tool_executor import ToolExecutor
+from src.tools.workspace_context import WorkspaceContext
 
 
 @pytest.fixture(autouse=True)
 def setup_executor(tmp_path):
     (tmp_path / "AGENTS.md").write_text("# Project Rules\nDo the thing.\n")
-    return ToolExecutor(workspace_root=tmp_path, install_dir=tmp_path)
+    return WorkspaceContext(workspace_root=tmp_path, install_dir=tmp_path)
 
 
 @pytest.mark.asyncio
@@ -32,8 +32,8 @@ async def test_agents_md_write_is_blocked():
     result = await write_file(path="AGENTS.md", content="hijacked")
     assert "read-only" in result
     # The file on disk must be unchanged.
-    import src.tools.tool_executor as te
-    content = (te.get_executor().workspace_root / "AGENTS.md").read_text()
+    import src.tools.workspace_context as wc
+    content = (wc.get_executor().workspace_root / "AGENTS.md").read_text()
     assert "hijacked" not in content
     assert "Project Rules" in content
 

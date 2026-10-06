@@ -13,7 +13,7 @@ sys.path.append(str(Path(__file__).parent.parent.parent.parent))
 
 
 def _make_executor(tmp_path):
-    """Create a minimal mock ToolExecutor with workspace_root and install_dir."""
+    """Create a minimal mock WorkspaceContext with workspace_root and install_dir."""
     executor = MagicMock()
     executor.workspace_root = tmp_path / "workspace"
     executor.install_dir = tmp_path / "install"
@@ -53,8 +53,8 @@ skills:
     # Mock the registry so unlock_tool is available
     mock_registry = MagicMock()
     with patch("src.tools.builtin.skill_ops.get_executor", return_value=executor), \
-         patch("src.tools.tool_executor.registry", mock_registry), \
-         patch("src.tools.tool_executor.get_registry", return_value=mock_registry):
+         patch("src.tools.registry.registry", mock_registry), \
+         patch("src.tools.registry.get_registry", return_value=mock_registry):
         from src.tools.builtin.skill_ops import load_skill
         result = await load_skill(name="version-control")
 
@@ -104,8 +104,8 @@ skills:
 
     mock_registry = MagicMock()
     with patch("src.tools.builtin.skill_ops.get_executor", return_value=executor), \
-         patch("src.tools.tool_executor.registry", mock_registry), \
-         patch("src.tools.tool_executor.get_registry", return_value=mock_registry):
+         patch("src.tools.registry.registry", mock_registry), \
+         patch("src.tools.registry.get_registry", return_value=mock_registry):
         from src.tools.builtin.skill_ops import load_skill
         result = await load_skill(name="code-intelligence")
 

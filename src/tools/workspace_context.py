@@ -209,6 +209,3 @@ class WorkspaceContext:
 
         return resolved
 
-
-# Backward-compatible alias
-ToolExecutor = WorkspaceContext

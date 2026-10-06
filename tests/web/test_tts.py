@@ -183,7 +183,7 @@ async def test_web_session_initializes_agent_with_tts_false(tmp_path):
     sess.scribe = MagicMock()
     sess.scribe.turns_dir = tmp_path
     sess.tool_registry = MagicMock()
-    sess.tool_executor = MagicMock()
+    sess.workspace_context = MagicMock()
 
     with patch("src.core.workspace.WorkspaceManager") as mock_mgr_cls:
         mock_mgr = mock_mgr_cls.return_value

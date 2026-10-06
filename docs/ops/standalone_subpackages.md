@@ -26,7 +26,7 @@ from src.agents.prompt_builder import PromptBuilder
 from src.agents.session_log import SessionLog
 from src.core.paths import INSTALL_DIR, WORKSPACE_ROOT
 from src.memory import MemoryScribe
-from src.tools.tool_executor import discover_builtin_tools, registry
+from src.tools.registry import discover_builtin_tools, registry
 
 # Register built-in tools into the global registry
 discover_builtin_tools()

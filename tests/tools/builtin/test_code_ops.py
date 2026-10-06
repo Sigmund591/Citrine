@@ -21,7 +21,7 @@ from src.tools.builtin.code_ops import (
     read_symbol,
     type_check_file,
 )
-from src.tools.tool_executor import ToolExecutor
+from src.tools.workspace_context import WorkspaceContext
 
 
 @pytest.fixture
@@ -62,7 +62,7 @@ def workspace_with_code(tmp_path: Path):
     )
     (tmp_path / "greeter.js").write_text(js_code, encoding="utf-8")
 
-    return ToolExecutor(workspace_root=tmp_path, install_dir=tmp_path)
+    return WorkspaceContext(workspace_root=tmp_path, install_dir=tmp_path)
 
 
 @pytest.mark.asyncio
@@ -156,7 +156,7 @@ async def test_project_outline_degradation_pure_non_python_project(tmp_path: Pat
     """When a project only has JS files and tree-sitter is missing, outline informs user cleanly."""
     js_file = tmp_path / "index.js"
     js_file.write_text("function main() { console.log('hello'); }\n", encoding="utf-8")
-    _ = ToolExecutor(workspace_root=tmp_path, install_dir=tmp_path)
+    _ = WorkspaceContext(workspace_root=tmp_path, install_dir=tmp_path)
 
     with patch.object(lang_parse, "available", return_value=False):
         outline = await get_project_outline()

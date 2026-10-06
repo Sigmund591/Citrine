@@ -74,7 +74,7 @@ class WebSession:
 
         # Home controls seed new sessions; existing runtimes own their toggles.
         # Definitions/providers are shared, but discoveries and toggles are not.
-        from src.tools.tool_executor import registry as _global_registry
+        from src.tools.registry import registry as _global_registry
         _global_registry.discover_builtin_tools()
         self.tool_registry = _global_registry.fork_session()
         self.disabled_tools: set[str] = set(self.tool_registry.disabled_tools)
@@ -113,12 +113,12 @@ class WebSession:
 
     async def initialize(self) -> None:
         """Async initialisation — must be called after __init__."""
-        from src.tools.tool_executor import ToolExecutor, get_executor
+        from src.tools.workspace_context import WorkspaceContext, get_executor
 
         try:
-            self.tool_executor = get_executor()
+            self.workspace_context = get_executor()
         except RuntimeError:
-            self.tool_executor = ToolExecutor(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
+            self.workspace_context = WorkspaceContext(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
 
         self.scribe = MemoryScribe(WORKSPACE_ROOT, self.session_id)
         await self.scribe.initialize()
@@ -166,7 +166,8 @@ class WebSession:
 
     async def submit_message(self, user_input: str) -> None:
         """Scope the entire turn, including setup, workers, and finalization."""
-        from src.tools.tool_executor import registry_scope, session_scope
+        from src.tools.registry import registry_scope
+        from src.tools.workspace_context import session_scope
 
         with registry_scope(self.tool_registry), session_scope(self.session_id, self.scribe):
             await self._submit_message_scoped(user_input)

@@ -127,7 +127,7 @@ class DashboardWidget(Widget):
 
                 tool_reg = getattr(app, "tool_registry", None)
                 if not tool_reg or not getattr(tool_reg, "unlocked_tools", None):
-                    from src.tools.tool_executor import registry as fallback_reg
+                    from src.tools.registry import registry as fallback_reg
 
                     tool_reg = fallback_reg
                     if not getattr(tool_reg, "unlocked_tools", None):

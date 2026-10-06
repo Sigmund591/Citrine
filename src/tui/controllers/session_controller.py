@@ -26,16 +26,16 @@ class SessionController:
 
         from src.memory.memory_scribe import MemoryScribe
 
-        tool_executor = getattr(self.app, "tool_executor", None)
-        workspace_root = tool_executor.workspace_root if tool_executor else Path.cwd().resolve()
+        workspace_context = getattr(self.app, "workspace_context", None)
+        workspace_root = workspace_context.workspace_root if workspace_context else Path.cwd().resolve()
 
         session_id = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
         self.app.session_id = session_id
         self.app.scribe = MemoryScribe(workspace_root, session_id)
         await self.app.scribe.initialize()
 
-        if tool_executor:
-            tool_executor.bind_session(self.app.session_id, self.app.scribe)
+        if workspace_context:
+            workspace_context.bind_session(self.app.session_id, self.app.scribe)
         agent = getattr(self.app, "agent", None)
         if agent:
             agent.scribe = self.app.scribe
@@ -52,12 +52,12 @@ class SessionController:
         """
         from src.memory.memory_scribe import MemoryScribe
 
-        tool_executor = getattr(self.app, "tool_executor", None)
-        if not tool_executor:
-            logger.error("Cannot load session: no tool_executor found on host.")
+        workspace_context = getattr(self.app, "workspace_context", None)
+        if not workspace_context:
+            logger.error("Cannot load session: no workspace_context found on host.")
             return
 
-        workspace_root: Path = tool_executor.workspace_root
+        workspace_root: Path = workspace_context.workspace_root
 
         self.app.update_status(f"Loading session {session_id}...")
 
@@ -69,7 +69,7 @@ class SessionController:
         self.app.scribe = MemoryScribe(workspace_root, session_id)
         await self.app.scribe.initialize()
 
-        tool_executor.bind_session(self.app.session_id, self.app.scribe)
+        workspace_context.bind_session(self.app.session_id, self.app.scribe)
         agent = getattr(self.app, "agent", None)
         if agent:
             agent.scribe = self.app.scribe

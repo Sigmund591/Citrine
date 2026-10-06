@@ -17,7 +17,8 @@ logger = logging.getLogger("citrine.tools.sys_ops")
 
 from src.core import config as citrine_config
 from src.tools.subprocess_utils import run_async_subprocess
-from src.tools.tool_executor import get_executor, toolbox
+from src.tools.registry import toolbox
+from src.tools.workspace_context import get_executor
 
 
 def _is_print_only_script(code: str) -> bool:

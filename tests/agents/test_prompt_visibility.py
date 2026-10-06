@@ -8,7 +8,7 @@ sys.path.append(str(Path(__file__).parent.parent.parent))
 
 from src.agents.prompt_builder import PromptBuilder
 from src.agents.session_log import SessionLog
-from src.tools.tool_executor import discover_builtin_tools, registry
+from src.tools.registry import discover_builtin_tools, registry
 
 
 def test_prompt_visibility_pipeline(tmp_path: Path):

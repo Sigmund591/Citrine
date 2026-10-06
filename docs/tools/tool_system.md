@@ -19,7 +19,6 @@ src/tools/
 ├── registry.py             ← ToolRegistry (exposed as `toolbox` / `CitrineToolBox`), schema generation, and dispatch
 ├── tool_parser.py          ← Single source of truth for argument deserialization, unwrapping, and 5-tier XML parsing
 ├── workspace_context.py    ← WorkspaceContext sandboxing and path traversal defense
-├── tool_executor.py        ← Facade re-exporting `toolbox`, `ToolRegistry`, `WorkspaceContext`, and `get_executor()`
 ├── tool_allowlist.py       ← Single source of truth for DEFAULT_UNLOCKED_TOOLS (11 baseline tools)
 ├── subprocess_utils.py     ← Async subprocess runner with timeout enforcement
 ├── providers/
@@ -212,7 +211,8 @@ mcp:
 ```python
 from typing import Annotated
 from pydantic import Field
-from src.tools.tool_executor import toolbox, get_executor
+from src.tools.registry import toolbox
+from src.tools.workspace_context import get_executor
 
 @toolbox.tool(
     name="my_custom_tool",
