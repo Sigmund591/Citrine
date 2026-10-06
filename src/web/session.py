@@ -368,6 +368,8 @@ class WebSession:
             self.agent.citrine_model = model_name
             if hasattr(self.agent, "stream_handler"):
                 self.agent.stream_handler.citrine_model = model_name
+            if hasattr(self.agent, "dispatcher"):
+                self.agent.dispatcher.citrine_model = model_name
         logger.info(
             "WebSession %s switched model to %s (backend: %s)",
             self.session_id,

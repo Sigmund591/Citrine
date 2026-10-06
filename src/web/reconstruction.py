@@ -103,7 +103,7 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict[str, Any]]:
                     final_text, final_steps = resolve_final_answer(args, content)
                     turn["response"] = {
                         "content": final_text,
-                        "title": "Citrine",
+                        "title": event.get("title", "Agent"),
                         "nextSteps": final_steps,
                         **({"tps": event["tps"]} if event.get("tps") is not None else {}),
                     }
@@ -129,7 +129,7 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict[str, Any]]:
                     if turn["response"] is None:
                         turn["response"] = {
                             "content": content,
-                            "title": "Citrine",
+                            "title": event.get("title", "Agent"),
                             "nextSteps": [],
                         }
                     elif not turn["response"].get("content"):
@@ -137,7 +137,7 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict[str, Any]]:
                 else:
                     turn["workGroup"]["blocks"].append({
                         "kind": "agent",
-                        "title": "Citrine",
+                        "title": event.get("title", "Agent"),
                         "style": "default",
                         "content": content,
                         "finalized": True,
@@ -146,7 +146,7 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict[str, Any]]:
                 ev_tps = event.get("tps") if isinstance(event, dict) else getattr(event, "tps", None)
                 turn["response"] = {
                     "content": content,
-                    "title": "Citrine",
+                    "title": event.get("title", "Agent"),
                     "nextSteps": [],
                     **({"tps": ev_tps} if ev_tps is not None else {}),
                 }

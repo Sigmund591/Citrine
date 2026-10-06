@@ -1068,4 +1068,4 @@ class TestSingleStoredFinalResponse:
         ]
 
         response = reconstruct_turns_from_events(events)[0]["response"]
-        assert response == {"content": "Done.", "title": "Citrine", "nextSteps": ["Go"], "tps": 42.5}
+        assert response == {"content": "Done.", "title": "Agent", "nextSteps": ["Go"], "tps": 42.5}
