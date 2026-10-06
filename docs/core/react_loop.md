@@ -18,7 +18,9 @@ The execution engine is split into dedicated, single-responsibility modules:
 
 | Module | Responsibility |
 | --- | --- |
-| `agent_loop.py` | Orchestrates the turn lifecycle, dispatches tools, and handles recovery turns. |
+| `agent_loop.py` | Orchestrates the turn lifecycle and drives the ReAct iteration loop (`ReActAgent.run_loop`). |
+| `tool_dispatcher.py` | Manages tool execution, wire-protocol sequence invariants, trailing-call closeouts, and tool terminal rendering (`ToolDispatcher`). |
+| `turn_recovery.py` | Generates prompt nudges, handles thought-process truncation, and structures `<system_notice>` recovery for stuck turns (`build_stuck_recovery_messages`). |
 | `llm_adapter.py` | LiteLLM transport client, backend provider parameter mapping, retries, and thinking-channel control. |
 | `prompt_builder.py` | Compiles the multi-mode system prompt from `.citrine/prompts/` with KV-cache prefix ordering. |
 | `turn_budget.py` | State machine tracking soft (15) and hard (30) tool budgets, turn iterations, and the stranded counter (`record_strand_and_check_terminal()`, `reset_strand()`). |
@@ -51,13 +53,14 @@ run_loop()                                ← Iteration driver (max 20 iteration
     │
     ├──► tool_target & response_parser    ← Unwraps call_tool, scrubs leaked XML tags, extracts next steps
     │
-    ├──► ToolApprovalGate.gate_tool()     ← Pauses for user approval on dangerous tools (bash, edits)
-    │
-    ├──► ToolRegistry.dispatch()          ← Runs native tools or proxies to MCP providers
+    ├──► ToolDispatcher.dispatch_tool_calls()
+    │     ├──► ToolApprovalGate           ← Pauses for user approval on dangerous tools (bash, edits)
+    │     ├──► ToolRegistry.dispatch()    ← Runs native tools or proxies to MCP providers
+    │     └──► Wire Sequence Preservation ← Persists matching role:tool calls before turn closeout
     │
     ├──► StagnationDetector               ← Intercepts repeated commands and failing arguments
     │
-    └──► Stuck-Agent Recovery             ← Strips thinking channel (lobotomy) or force-terminates
+    └──► Stuck-Agent Recovery             ← turn_recovery builds nudges; disables thinking or force-terminates
     │
     ▼
 Turn Finalization                         ← Commits turn log, updates SQLite FTS5 index, fires TURN_END
@@ -131,11 +134,12 @@ Tools that mutate state or run code (`run_bash_command`, `run_python_snippet`, `
 - If rejected, returns `[TOOL SKIPPED]` directly to context.
 - Pending decisions clean up inside `try/finally` blocks to prevent stranded locks.
 
-#### 5. Tool Dispatch & Off-Ramp
+#### 5. Tool Dispatch & Off-Ramp (`tool_dispatcher.py`)
 
+- Delegated to `ToolDispatcher`: handles batch execution, HITL approval, error rendering, and wire-protocol persistence.
 - Native Python tools execute in-process via `ToolRegistry.dispatch()`.
-- If the model calls `final_answer`, the loop completes immediately, skipping any sibling tool calls in the same batch.
-- **One Resolver:** `response_parser.resolve_final_answer()` is the only place that turns a `final_answer` payload into the response. It picks the text from `content`, `answer`, `response`, or `text`, falls back to any streamed prose, strips leaked tool syntax, and extracts next steps. The empty-answer guard and `_handle_final_answer()` both call it, so the text that gets validated is the text that gets delivered.
+- If the model calls `final_answer`, the loop completes immediately, skipping any sibling tool calls in the same batch while recording matching `[TOOL SKIPPED]` events in declaration order.
+- **One Resolver:** `response_parser.resolve_final_answer()` is the only place that turns a `final_answer` payload into the response. It picks the text from `content`, `answer`, `response`, or `text`, falls back to any streamed prose, strips leaked tool syntax, and extracts next steps. The empty-answer guard and `handle_final_answer()` both call it, so the text that gets validated is the text that gets delivered.
 - **Empty `final_answer` Guard:** If the resolved text is empty (typically a reasoning model that thought at length, then called `final_answer({})`, or content that was only a `next_steps` block), the turn does not complete. The call returns a `[TOOL ERROR]` telling the model to put its reply in `content`, and the strand counter increments. Nothing blank reaches the UI or the session log.
 - **Stored Once:** The delivered response lives only in the arguments of the `final_answer` call, which `SessionLog.record_final_answer()` rewrites to the cleaned text and extracted next steps. There is no separate trailing assistant message, so the model sees the answer once on every later request. Readers (TUI restore, copy-last, `turn.md`, FTS indexing, Web reload) get the text through `TurnEvent.display_text` or `SessionLog.last_response_text()`. Free text beside the call is commentary: it is kept only when it differs from the answer, and it is never the response.
 - **Strand Reset:** Any successful tool result calls `TurnBudget.reset_strand()`. Only consecutive unproductive iterations count toward termination.
@@ -145,8 +149,9 @@ Tools that mutate state or run code (`run_bash_command`, `run_python_snippet`, `
 
 `StagnationDetector` keeps a sliding window of the last 4 iterations. After each iteration it records the sequence of tool calls (name and arguments) plus the first 500 characters of each output, with digits stripped to tolerate changing timestamps or line numbers. Each time the sequence matches one already in the window, a repeat counter increments. Once it reaches `memory.repeat_intercept_threshold` (default 2, so the third identical iteration), the loop injects a high-priority `<system_notice>`: `STAGNANT LOOP DETECTED`. Detection resets after firing so a single false positive does not cascade.
 
-#### 7. Stuck-Agent Recovery
+#### 7. Stuck-Agent Recovery (`turn_recovery.py`)
 
+- **Nudge Generation:** `turn_recovery.build_stuck_recovery_messages()` extracts thoughts, bounds context length using `truncate_output`, and generates `<system_notice>` nudges tailored to budget or pure-thought stalls.
 - **Zero Output:** If the model yields no text and no tools, or only empty `final_answer` calls, and `stranded_count` exceeds 3 (i.e., after 4 or more stranded iterations), the turn terminates with an error notice. A successful tool call resets the counter.
 - **Think Lobotomy:** If a reasoning model gets stuck looping inside its thought channel without executing actions, the engine sets `enable_thinking=False` on the subsequent turn to force immediate plain-text or tool generation. A rejected empty `final_answer` triggers this path too, because it raises `stranded_count`.
 

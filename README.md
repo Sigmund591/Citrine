@@ -40,9 +40,11 @@ src/
 │   ├── session_log.py           # SSOT for conversation turns, events, and large tool archival
 │   ├── stagnation.py            # Loop detection via digit-stripped hashing
 │   ├── streaming.py             # Real-time token streaming and TTS chunk routing
+│   ├── tool_dispatcher.py       # Tool batch execution, HITL gates, and wire sequence persistence
 │   ├── tool_target.py           # Target resolution, skill detection, and tool unwrapping
 │   ├── turn_bootstrap.py        # Turn directory setup, environment anchors, and prompt build
-│   └── turn_budget.py           # State machine for soft/hard tool limits and stranded detection
+│   ├── turn_budget.py           # State machine for soft/hard tool limits and stranded detection
+│   └── turn_recovery.py         # Stuck-agent recovery, thought truncation, and system notice nudges
 ├── audio/                       # Local voice subsystem
 │   ├── __init__.py
 │   ├── stt_engine.py            # LocalSTT IPC bridge communicating with Whisper daemon
