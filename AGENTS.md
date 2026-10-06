@@ -18,6 +18,12 @@ Proactively leverage these skills (`load_skill <name>` or read `SKILL.md`):
 - `version-control`: Git ops.
 - `terminal-ops`: Bash ops.
 - `humanizer`: **MANDATORY** for `/docs`. Enforces direct, punchy, senior-engineer tone. Strip AI-isms, academic fluff, and excessive passive voice.
+
+**Kiro IDE skills** (activate via Kiro's `disclose_context`, not `load_skill`; lives in `.kiro/skills/`):
+- `new-feature`: Start every task in an isolated Git worktree branched from origin/main.
+- `code-structure`: Use when workflows duplicate operational logic or when deciding what belongs in services vs orchestration.
+- `code-structure-cleanup`: Post-feature cleanup pass to extract reusable service-layer modules.
+- `unslop`: Strip AI-isms from commit messages, PR descriptions, and docs before committing.
 </workspace_skills>
 
 <documentation_pointers>
@@ -41,7 +47,7 @@ Read these before modifying subsystems:
 ## CORE DEVELOPMENT & REFACTORING
 
 1. **Tool Creation:** Use `@toolbox.tool()` from `src.tools.tool_executor` with Pydantic-compatible type annotations.
-2. **API Stability:** Preserve external signatures in core modules (`llm_adapter.py`, `agent_loop.py`).
+2. **API Stability:** Preserve external signatures in core modules (`llm_adapter.py`, `agent_loop.py`). Dispatch logic lives in `tool_dispatcher.py` (`ToolDispatcher`) and recovery nudge generation in `turn_recovery.py` — both are core modules whose contracts must not break.
 3. **Prompts:** Isolate boundaries into `<success_criteria>` and `<failure_conditions>`.
 4. **Testing:** `pytest` mirroring `src/`. Heavily mock LLM/Network/FS.
 5. **Evals:** Test core loop changes via `evals/run_evals.py <model>`. Keep `MockUI`/`MockScribe` stubs strictly synchronous.
@@ -80,7 +86,7 @@ Read these before modifying subsystems:
 ## SINGLE SOURCES OF TRUTH (SSOT)
 
 - **Session State (`20668d2`, `c4b4a72`):** `SessionLog.chat_history` is the sole source of truth for turns and tool events. `request_messages` is always derived on demand.
-- **Disk Persistence (`3d04416`, `467fbe7`):** `src.memory.session_store` is the sole authority for session disk persistence, metadata queries (`list_disk_sessions`), title caching (`_SESSION_TITLE_CACHE`), relative time calculations, and presentation snapshot caching across TUI and Web. `SessionMetadata`, `PersistedEvent` (`tool_calls: list[ToolCall] | None`), and `PersistedSessionHistory` define strict schemas; `migrate_persisted_events()` is the sole normalizer for legacy v1 flat lists and v2 envelopes.
+- **Disk Persistence (`3d04416`, `467fbe7`, `8b1d31b`):** `src.memory.session_store` is the sole authority for session disk persistence, metadata queries (`list_disk_sessions`), title caching (`_SESSION_TITLE_CACHE`), relative time calculations, and presentation snapshot caching. Web consumers access it through the `src.web.session_store` façade, which re-exports the canonical symbols and adds web-specific helpers (`list_sessions`, `load_session_history`, `rollback_session`). TUI accesses `src.memory.session_store` directly. `SessionMetadata`, `PersistedEvent` (`tool_calls: list[ToolCall] | None`), and `PersistedSessionHistory` define strict schemas; `migrate_persisted_events()` is the sole normalizer for legacy v1 flat lists and v2 envelopes.
 - **Memory & Git Sync (`7aba8ea`):** `MemoryScribe.sync_memory_file()` is the sole authority for `.citrine/memory/` layout, `MEMORY.md` index generation, and Git auto-commits.
 - **Turn Rollback & Scrubbing (`2073c31`):** `src.memory.rollback.rollback_turn_state()` is the sole engine for Git checkpoint restoration, turn pruning, and history reserialization; `MemoryScribe.clear_scratchpad()` owns scratchpad scrubbing.
 - **Tool Schemas & Dispatch (`5ce3d6b`, `0c978bd`, `32c557a`):** `registry.get_litellm_tools()` emits only baseline tools + `call_tool`. `ToolCall` and `SanitizedToolCall` govern wire format payloads. `ToolExecutionResult` is the sole dataclass contract emitted by tool dispatch and consumed by `ToolResultFormatter` and `SessionLog`. Skill playbooks define schemas via markdown; dynamic tools execute strictly via `call_tool`.
@@ -88,7 +94,7 @@ Read these before modifying subsystems:
 - **Skill Manifest & Resolution (`daac088`):** `src.core.workspace_manifest` is the sole resolver for skill file paths (`resolve_skill_file()`) and `SKILL.md` frontmatter tool policy parsing (`parse_skill_allowed_tools()`) across TUI, CLI, and Web.
 - **Diffs & File Edits (`7aba8ea`):** `file_ops` (`apply_edits_to_content()`, `generate_unified_diff()`) unifies simulation across HITL previews and disk writes.
 - **Path Resolution (`3e43d66`):** Canonical workspace paths, subdirectories (`.citrine/`, `sessions/`, `logs/`, `memory/`, `turns/`, `citrine.db`), and directory ignore/protection sets (`IGNORED_PARTS`, `PROTECTED_READ_ONLY_DIRS`) route strictly through `src.core.paths` (`INSTALL_DIR`, `WORKSPACE_ROOT`, `get_citrine_dir()`, `get_sessions_dir()`, `get_session_dir()`, `get_logs_dir()`, `get_memory_dir()`, `get_db_path()`, `get_turns_dir()`).
-- **Model & Backend Resolution:** `src.core.config` (`get_active_model()`, `resolve_backend_for_model()`) is the sole resolver for active model selection and backend deduction across TUI widgets, Web sessions, probes, and turn bootstrap.
+- **Model & Backend Resolution (`88afdf1`):** `src.core.config` (`get_active_model()`, `resolve_backend_for_model()`) is the sole resolver for active model selection and backend deduction across TUI widgets, Web sessions, probes, and turn bootstrap. `ToolDispatcher.citrine_model` holds a cached copy of the resolved model name; on model switch, update both `ReActAgent.citrine_model` and `self.dispatcher.citrine_model` to keep UI titles consistent.
 - **Command Dispatch (`2a8d7f8`):** `src.core.commands.COMMAND_REGISTRY` and `resolve_command()` define canonical slash commands, aliases, scoping (`CommandScope`), and action dispatch across TUI and Web.
 - **Telemetry Probes (`440d010`):** `src.core.probes` is the sole provider of hardware, memory, murmur, and model telemetry across TUI controllers and Web endpoints.
 - **Audio Cache & Prewarm (`440d010`, `bc224d8`):** `src.audio.tts_engine` (`_TTS_CACHE`, `_tts_cache_key`, `prewarm_tts()`) owns synthesis caching and pipeline prewarming across runtimes; `TTSStreamChunk` and `TTSChunkResult` govern streaming synthesis contracts.
