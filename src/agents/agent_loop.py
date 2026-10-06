@@ -196,7 +196,7 @@ class ReActAgent:
 
     @property
     def approval_gate(self) -> ToolApprovalGate:
-        return ToolApprovalGate(self.ui, self.tool_registry)
+        return self.dispatcher.approval_gate
 
     def _get_chat_mode_tools(self) -> list[dict] | None:
         """Return the restricted tool schema for chat mode: only final_answer + web_search."""
