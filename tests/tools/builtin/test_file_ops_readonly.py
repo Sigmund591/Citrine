@@ -7,7 +7,6 @@ import pytest
 from src.tools.builtin.file_ops import (
     EditOperation,
     check_path_protection,
-    multi_edit,
     read_file,
     write_file,
 )
@@ -40,7 +39,7 @@ async def test_agents_md_write_is_blocked():
 
 @pytest.mark.asyncio
 async def test_agents_md_edit_is_blocked():
-    result = await multi_edit(
+    result = await write_file(
         path="AGENTS.md",
         edits=[EditOperation(old_str="Do the thing.", new_str="Do nothing.")],
     )
@@ -94,7 +93,7 @@ async def test_git_config_edit_is_blocked(tmp_path):
     config_file = git_dir / "config"
     config_file.write_text("[core]\n\trepositoryformatversion = 0\n", encoding="utf-8")
 
-    result = await multi_edit(
+    result = await write_file(
         path=".git/config",
         edits=[
             EditOperation(

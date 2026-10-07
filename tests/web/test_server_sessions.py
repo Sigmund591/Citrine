@@ -234,11 +234,11 @@ class TestTurnReconstruction:
                         },
                     },
                     {
-                        "id": "call_me_1",
+                        "id": "call_wf_edit_1",
                         "type": "function",
                         "function": {
-                            "name": "multi_edit",
-                            "arguments": json.dumps({"path": "test.py"}),
+                            "name": "write_file",
+                            "arguments": json.dumps({"path": "test.py", "target": "print('hi')", "content": "print('hello')"}),
                         },
                     },
                     {
@@ -264,8 +264,8 @@ class TestTurnReconstruction:
                 "content": "[SYSTEM SUCCESS] Applied 1 edit(s) to test.py\n\n```diff\n--- test.py\n+++ test.py\n@@ -1 +1 @@\n-print('hi')\n+print('hello')\n```",
                 "timestamp": "2026-09-05 01:00:03",
                 "turn": 1,
-                "name": "multi_edit",
-                "tool_call_id": "call_me_1",
+                "name": "write_file",
+                "tool_call_id": "call_wf_edit_1",
             },
             {
                 "kind": "tool",
@@ -295,8 +295,8 @@ class TestTurnReconstruction:
         assert blocks[0]["approval"]["decision"] == "unknown"
         assert "+print('hi')" in blocks[0]["approval"]["diff"]
 
-        # 2. Multi edit with diff
-        assert blocks[1]["name"] == "multi_edit"
+        # 2. File edit with diff
+        assert blocks[1]["name"] == "write_file"
         assert blocks[1]["status"] == "success"
         assert blocks[1]["approval"]["decision"] == "unknown"
         assert "-print('hi')" in blocks[1]["approval"]["diff"]

@@ -36,7 +36,7 @@ __all__ = [
 CHAT_MODE_TOOLS: frozenset[str] = frozenset({"final_answer", "web_search"})
 BUDGET_EXEMPT_TOOLS: frozenset[str] = frozenset({"update_scratchpad", "plan"})
 GATED_TOOLS: frozenset[str] = frozenset({"run_bash_command", "run_python_snippet"})
-FILE_EDIT_TOOLS: frozenset[str] = frozenset({"multi_edit", "write_file"})
+FILE_EDIT_TOOLS: frozenset[str] = frozenset({"write_file"})
 
 
 def get_tool_risk_level(tool_name: str, tool_registry: Any = None) -> str:

@@ -1,7 +1,7 @@
 ---
 name: tts-kokoro
 description: "Use when optimizing Citrine's Kokoro TTS: text normalization, pronunciation overrides, phoneme tuning, voice configuration, inference performance, or debugging speech synthesis issues."
-allowed-tools: read_file write_file multi_edit run_bash_command
+allowed-tools: read_file write_file run_bash_command
 compatibility: ">=gpt-4o, >=claude-3-5-sonnet"
 version: 1.0.0
 author: Citrine Core

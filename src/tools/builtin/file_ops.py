@@ -157,33 +157,132 @@ async def read_file(
     return await asyncio.to_thread(_blocking_io)
 
 
+class EditOperation(BaseModel):
+    old_str: str = Field(
+        description=(
+            "The exact existing text to find (must match uniquely, including "
+            "whitespace and indentation)."
+        )
+    )
+    new_str: str = Field(
+        description="The replacement text (use empty string to delete)."
+    )
+
+
 @toolbox.tool(
     name="write_file",
-    description="Write full content to a file. Creates parent directories if they don't exist.",
+    description=(
+        "Write full content to a file, or perform an exact substring replacement if `target` is provided. "
+        "Creates parent directories if they don't exist."
+    ),
 )
 async def write_file(
-    path: Annotated[str, Field(description="Workspace-relative file path to write.")],
-    content: Annotated[str, Field(description="Content to write to the file.")],
+    path: Annotated[str, Field(description="Workspace-relative file path to write or edit.")],
+    content: Annotated[
+        str,
+        Field(
+            description=(
+                "Content to write to the file, or replacement text if `target` is provided."
+            )
+        ),
+    ] = "",
+    target: Annotated[
+        str | None,
+        Field(
+            description=(
+                "Optional exact existing text to replace. If omitted, writes or creates the entire file."
+            )
+        ),
+    ] = None,
+    old_str: Annotated[
+        str | None,
+        Field(description="Alias for target."),
+    ] = None,
+    edits: Annotated[
+        list[EditOperation] | None,
+        Field(
+            description="Optional list of search/replace edits (for multi-replacement)."
+        ),
+    ] = None,
 ) -> str:
     guard_err = check_path_protection(path)
     if guard_err:
         return guard_err
 
     try:
-        resolved = get_executor().resolve_for_write(path)
+        executor = get_executor()
+        search_target = target if target is not None else old_str
+
+        # In-place edit mode (target/old_str or edits list)
+        if search_target is not None or edits is not None:
+            if edits is not None and not edits:
+                return "[ERROR] 'edits' list must not be empty."
+
+            resolved = executor.resolve_file(path)
+            executor.resolve_for_write(path)
+            guard_err = check_path_protection(path, resolved)
+            if guard_err:
+                return guard_err
+
+            def _blocking_edit():
+                try:
+                    original_content = resolved.read_text(encoding="utf-8")
+                except OSError as e:
+                    return None, f"[ERROR] Could not read {path}: {e}"
+
+                edit_list = (
+                    edits
+                    if edits
+                    else [{"old_str": search_target, "new_str": content}]
+                )
+                new_content, err = apply_edits_to_content(
+                    original_content, edit_list, path
+                )
+                if err or new_content is None:
+                    return None, err
+
+                try:
+                    resolved.write_text(new_content, encoding="utf-8")
+                except OSError as e:
+                    return None, f"[ERROR] Could not write to {path}: {e}"
+
+                diff_text = generate_unified_diff(
+                    original_content, new_content, path
+                )
+                return diff_text, None
+
+            diff_text, err = await asyncio.to_thread(_blocking_edit)
+            if err:
+                return err
+
+            if hasattr(executor, "workspace_root"):
+                await MemoryScribe.sync_memory_file(
+                    executor.workspace_root, resolved, "write"
+                )
+            if edits:
+                return (
+                    f"[SYSTEM SUCCESS] Applied {len(edits)} edit(s) to {path}\n\n```diff\n{diff_text}\n```"
+                )
+            return (
+                f"[SYSTEM SUCCESS] Applied edit to {path}\n\n```diff\n{diff_text}\n```"
+            )
+
+        # Full file write / creation mode
+        resolved = executor.resolve_for_write(path)
         guard_err = check_path_protection(path, resolved)
         if guard_err:
             return guard_err
         is_new = not resolved.exists()
 
-        def _blocking_io():
+        def _blocking_write():
             resolved.parent.mkdir(parents=True, exist_ok=True)
             resolved.write_text(content, encoding="utf-8")
 
-        await asyncio.to_thread(_blocking_io)
-        executor = get_executor()
+        await asyncio.to_thread(_blocking_write)
         if hasattr(executor, "workspace_root"):
-            await MemoryScribe.sync_memory_file(executor.workspace_root, resolved, "write")
+            await MemoryScribe.sync_memory_file(
+                executor.workspace_root, resolved, "write"
+            )
         if is_new:
             return f"[SYSTEM SUCCESS: NEW FILE {path}]\n\n{content}"
         return f"[SYSTEM SUCCESS] Successfully wrote to {path}"
@@ -202,18 +301,6 @@ IGNORED_DIRECTORIES = {
     "logs",
     ".sys_backup",
 }
-
-
-class EditOperation(BaseModel):
-    old_str: str = Field(
-        description=(
-            "The exact existing text to find (must match uniquely, including "
-            "whitespace and indentation)."
-        )
-    )
-    new_str: str = Field(
-        description="The replacement text (use empty string to delete)."
-    )
 
 
 def generate_unified_diff(
@@ -291,67 +378,8 @@ def apply_edits_to_content(
     return current_content, None
 
 
-@toolbox.tool(
-    name="multi_edit",
-    description=(
-        "Apply multiple exact search-and-replace edits to a single file atomically. "
-        "All edits are validated before any writes occur."
-    ),
-)
-async def multi_edit(
-    path: Annotated[
-        str,
-        Field(description="Workspace-relative path to the target file to edit."),
-    ],
-    edits: Annotated[
-        list[EditOperation],
-        Field(description="List of search/replace edits to apply atomically in order."),
-    ],
-) -> str:
-    if not edits:
-        return "[ERROR] 'edits' list must not be empty."
-    guard_err = check_path_protection(path)
-    if guard_err:
-        return guard_err
-
-    try:
-        resolved = get_executor().resolve_file(path)
-        get_executor().resolve_for_write(path)
-        guard_err = check_path_protection(path, resolved)
-        if guard_err:
-            return guard_err
-    except (FileNotFoundError, ValueError) as e:
-        return str(e)
-
-    def _blocking_multi_edit():
-        try:
-            original_content = resolved.read_text(encoding="utf-8")
-        except OSError as e:
-            return None, f"[ERROR] Could not read {path}: {e}"
-
-        new_content, err = apply_edits_to_content(original_content, edits, path)
-        if err or new_content is None:
-            return None, err
-
-        try:
-            resolved.write_text(new_content, encoding="utf-8")
-        except OSError as e:
-            return None, f"[ERROR] Could not write to {path}: {e}"
-
-        diff_text = generate_unified_diff(original_content, new_content, path)
-        return diff_text, None
-
-    diff_text, err = await asyncio.to_thread(_blocking_multi_edit)
-    if err:
-        return err
-    executor = get_executor()
-    if hasattr(executor, "workspace_root"):
-        await MemoryScribe.sync_memory_file(executor.workspace_root, resolved, "multi_edit")
-    return f"[SYSTEM SUCCESS] Applied {len(edits)} edit(s) to {path}\n\n```diff\n{diff_text}\n```"
-
-
 def preview_file_operation(tool_name: str, args: dict) -> tuple[str | None, str | None]:
-    """Compute an in-memory unified diff preview for write_file or multi_edit without touching
+    """Compute an in-memory unified diff preview for write_file without touching
     disk.
 
     Returns (diff_text, error_message).
@@ -372,6 +400,36 @@ def preview_file_operation(tool_name: str, args: dict) -> tuple[str | None, str 
         return None, f"[ERROR] Workspace executor not available: {e}"
 
     if tool_name == "write_file":
+        target = args.get("target") or args.get("old_str")
+        edits = args.get("edits")
+
+        # Edit simulation mode
+        if target is not None or edits is not None:
+            if edits is not None and not edits:
+                return None, "[ERROR] 'edits' list must not be empty."
+
+            try:
+                resolved = executor.resolve_file(path)
+                executor.resolve_for_write(path)
+                guard_err = check_path_protection(path, resolved)
+                if guard_err:
+                    return None, guard_err
+                original_content = resolved.read_text(encoding="utf-8", errors="replace")
+            except Exception as e:
+                return None, str(e)
+
+            edit_list = (
+                edits
+                if edits
+                else [{"old_str": target, "new_str": args.get("content", "")}]
+            )
+            new_content, err = apply_edits_to_content(original_content, edit_list, path)
+            if err or new_content is None:
+                return None, err
+            diff_text = generate_unified_diff(original_content, new_content, path)
+            return (diff_text if diff_text else "(No changes)"), None
+
+        # Full write simulation mode
         new_content = args.get("content", "")
         try:
             resolved = executor.resolve_for_write(path)
@@ -387,32 +445,6 @@ def preview_file_operation(tool_name: str, args: dict) -> tuple[str | None, str 
                 original_content = resolved.read_text(encoding="utf-8", errors="replace")
             except OSError as e:
                 return None, f"[ERROR] Could not read {path}: {e}"
-
-        diff_text = generate_unified_diff(original_content, new_content, path)
-        return (diff_text if diff_text else "(No changes)"), None
-
-    elif tool_name == "multi_edit":
-        edits = args.get("edits", [])
-        if not edits:
-            return None, "[ERROR] 'edits' list must not be empty."
-
-        try:
-            resolved = executor.resolve_file(path)
-            executor.resolve_for_write(path)
-            guard_err = check_path_protection(path, resolved)
-            if guard_err:
-                return None, guard_err
-        except Exception as e:
-            return None, str(e)
-
-        try:
-            original_content = resolved.read_text(encoding="utf-8")
-        except OSError as e:
-            return None, f"[ERROR] Could not read {path}: {e}"
-
-        new_content, err = apply_edits_to_content(original_content, edits, path)
-        if err or new_content is None:
-            return None, err
 
         diff_text = generate_unified_diff(original_content, new_content, path)
         return (diff_text if diff_text else "(No changes)"), None

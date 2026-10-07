@@ -128,7 +128,7 @@ export default function ToolTerminal({
     stdout.startsWith('[NEW FILE')
 
   const isFileEdit =
-    Boolean(effectiveDiff) || name === 'multi_edit' || name === 'write_file'
+    Boolean(effectiveDiff) || name === 'write_file'
 
   // Clean target to strip trailing " new !" for base display
   const cleanTarget = target.replace(/\s+new\s*!$/i, '')

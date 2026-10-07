@@ -1,7 +1,7 @@
 ---
 name: code-intelligence
 description: Use when investigating codebase structure, mapping out files, reading code symbols, or modifying source code.
-allowed-tools: get_project_outline find_function_references find_class_references get_file_outline get_imports get_imported_by read_symbol type_check_file read_file write_file multi_edit run_bash_command check_syntax get_symbol_graph
+allowed-tools: get_project_outline find_function_references find_class_references get_file_outline get_imports get_imported_by read_symbol type_check_file read_file write_file run_bash_command check_syntax get_symbol_graph
 compatibility: ">=gpt-4o, >=claude-3-5-sonnet"
 version: 1.0.0
 author: Citrine Core
@@ -76,7 +76,7 @@ Do not use this skill for:
 - You have mapped file classes and functions using `get_file_outline` or `get_symbol_graph` before reading their contents.
 - You have mapped dependencies using `get_imports` and `get_imported_by` prior to making architectural changes.
 - You have pulled exact function and class definitions dynamically using `read_symbol`.
-- You have made surgical, targeted edits using `multi_edit`.
+- You have made surgical, targeted edits using `write_file`.
 - You have verified syntax and typing with `check_syntax` or `type_check_file` after code modifications.
 - You have captured directory structures efficiently using `run_bash_command` (e.g. `find`) in a single step.
 </success_criteria>
@@ -143,7 +143,7 @@ To use the tools below, you MUST call the `call_tool` base tool, passing the nam
 - Usage: `call_tool(name="type_check_file", arguments={"path": "src/agents/agent_loop.py"})`
 
 **`run_bash_command`**
- 
+
 - Description: Execute a bash command in the workspace (e.g. running tests or linters).
 - Arguments: `{"command": "string"}`
 - Usage: `call_tool(name="run_bash_command", arguments={"command": "pytest tests/"})`
@@ -159,4 +159,3 @@ To use the tools below, you MUST call the `call_tool` base tool, passing the nam
 - Description: Extract a semantic AST symbol graph showing definitions, imports, and relationships for a source file.
 - Arguments: `{"path": "string"}`
 - Usage: `call_tool(name="get_symbol_graph", arguments={"path": "src/tools/registry.py"})`
-

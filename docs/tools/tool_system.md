@@ -19,12 +19,12 @@ src/tools/
 ├── registry.py             ← ToolRegistry (exposed as `toolbox` / `CitrineToolBox`), schema generation, and dispatch
 ├── tool_parser.py          ← Single source of truth for argument deserialization, unwrapping, and 5-tier XML parsing
 ├── workspace_context.py    ← WorkspaceContext sandboxing and path traversal defense
-├── tool_allowlist.py       ← Single source of truth for DEFAULT_UNLOCKED_TOOLS (11 baseline tools)
+├── tool_allowlist.py       ← Single source of truth for DEFAULT_UNLOCKED_TOOLS (10 baseline tools)
 ├── subprocess_utils.py     ← Async subprocess runner with timeout enforcement
 ├── providers/
 │   └── mcp_provider.py     ← Model Context Protocol (MCP) stdio client
 └── builtin/
-    ├── file_ops.py          ← read_file, write_file, multi_edit, grep, diff generation, path protection
+    ├── file_ops.py          ← read_file, write_file, grep, diff generation, path protection
     ├── dispatch_ops.py      ← call_tool meta-dispatcher
     ├── code_ops.py          ← AST navigation and type checking
     ├── skill_ops.py         ← list_skills, load_skill
@@ -42,9 +42,9 @@ src/tools/
 
 ### Baseline Tools (`DEFAULT_UNLOCKED_TOOLS`)
 
-At startup, the model receives exactly 11 active tools:
+At startup, the model receives exactly 10 active tools:
 
-- `read_file`, `write_file`, `multi_edit`, `grep`: File reading, writing, multi-replacement, and pattern search.
+- `read_file`, `write_file`, `grep`: File reading, writing/editing, and pattern search.
 - `update_scratchpad`: Per-iteration scratchpad notes (exempt from the turn tool budget).
 - `list_skills`, `load_skill`: Discovers and unlocks specialized skill playbooks.
 - `web_search`, `read_urls`: Web search and article fetching (blocks private IP ranges to prevent SSRF).
@@ -116,14 +116,14 @@ Tool bindings in `src/tools/builtin/code_ops.py` are thin async facades that dis
 File operations separate simulation from disk writes:
 
 - **Unified Edit Engine:** `apply_edits_to_content()` and `generate_unified_diff()` provide a single source of truth for patch simulation. Both Human-in-the-Loop approval previews and disk writes run through this identical code path to prevent preview divergence.
-- **Decoupled Memory Sync:** Memory indexing and Git versioning are decoupled from file tools. When `write_file` or `multi_edit` touches `.citrine/memory/`, it delegates directly to `MemoryScribe.sync_memory_file()`. No subprocess calls or git CLI invocations exist in `file_ops.py`.
+- **Decoupled Memory Sync:** Memory indexing and Git versioning are decoupled from file tools. When `write_file` touches `.citrine/memory/`, it delegates directly to `MemoryScribe.sync_memory_file()`. No subprocess calls or git CLI invocations exist in `file_ops.py`.
 - **Protected Paths:** `check_path_protection()` blocks writes to injected system prompt files, `.citrine/prompts/`, `AGENTS.md`, and the `PROTECTED_READ_ONLY_DIRS` set from `src.core.paths` (`.git`, `.venv`, `venv`, `.github`). The agent can still read them.
 
 ---
 
 ## Human-in-the-Loop Gating (`hitl.py`)
 
-Tools that run code or mutate state pass through `ToolApprovalGate`. `GATED_TOOLS` (`run_bash_command`, `run_python_snippet`) always gate. `FILE_EDIT_TOOLS` (`write_file`, `multi_edit`) gate unless `agent.gate_file_edits` is false. MCP tools gate unless `agent.gate_mcp_tools` is false.
+Tools that run code or mutate state pass through `ToolApprovalGate`. `GATED_TOOLS` (`run_bash_command`, `run_python_snippet`) always gate. `FILE_EDIT_TOOLS` (`write_file`) gate unless `agent.gate_file_edits` is false. MCP tools gate unless `agent.gate_mcp_tools` is false.
 
 1. Evaluates tool risk tier via `get_tool_risk_level()`: `high` for `GATED_TOOLS`, `medium` for file edits and MCP tools, `low` for everything else.
 2. Generates unified diffs for file edits.

@@ -127,7 +127,7 @@ When the model invokes `call_tool(name="run_bash_command", arguments={...})`, `r
 
 #### 4. Human-in-the-Loop Gating (`hitl.py`)
 
-Tools that mutate state or run code (`run_bash_command`, `run_python_snippet`, `write_file`, `multi_edit`, MCP tools) pass through `ToolApprovalGate`:
+Tools that mutate state or run code (`run_bash_command`, `run_python_snippet`, `write_file`, MCP tools) pass through `ToolApprovalGate`:
 
 - Generates a unified diff preview for file modifications via `generate_unified_diff()`.
 - Suspends the loop and awaits user confirmation via the UI bridge.

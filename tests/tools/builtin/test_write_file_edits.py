@@ -1,12 +1,12 @@
 # Citrine
-# tests/tools/builtin/test_multi_edit.py
-# Purpose: Unit tests for the multi_edit tool.
+# tests/tools/builtin/test_write_file_edits.py
+# Purpose: Unit tests for surgical edits and multi-edits in write_file.
 
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from src.tools.builtin.file_ops import EditOperation, multi_edit
+from src.tools.builtin.file_ops import EditOperation, write_file
 
 
 def _make_executor(tmp_path):
@@ -26,8 +26,8 @@ def _make_executor(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_multi_edit_success(tmp_path):
-    """Test applying multiple edits to a single file atomically."""
+async def test_write_file_multiple_edits_success(tmp_path):
+    """Test applying multiple edits to a single file atomically via write_file."""
     executor = _make_executor(tmp_path)
     file_path = tmp_path / "code.py"
     file_path.write_text(
@@ -41,7 +41,7 @@ async def test_multi_edit_success(tmp_path):
     ]
 
     with patch("src.tools.builtin.file_ops.get_executor", return_value=executor):
-        result = await multi_edit(path="code.py", edits=edits)
+        result = await write_file(path="code.py", edits=edits)
 
     assert "[SYSTEM SUCCESS]" in result
     assert "Applied 2 edit(s)" in result
@@ -55,7 +55,29 @@ async def test_multi_edit_success(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_multi_edit_atomic_rollback_on_missing(tmp_path):
+async def test_write_file_single_target_edit_success(tmp_path):
+    """Test applying a single targeted edit via target and content."""
+    executor = _make_executor(tmp_path)
+    file_path = tmp_path / "code.py"
+    file_path.write_text(
+        "def foo():\n    return 1\n",
+        encoding="utf-8",
+    )
+
+    with patch("src.tools.builtin.file_ops.get_executor", return_value=executor):
+        result = await write_file(path="code.py", target="return 1", content="return 42")
+
+    assert "[SYSTEM SUCCESS]" in result
+    assert "Applied edit to code.py" in result
+    assert "```diff" in result
+
+    updated_content = file_path.read_text(encoding="utf-8")
+    assert "return 42" in updated_content
+    assert "return 1" not in updated_content
+
+
+@pytest.mark.asyncio
+async def test_write_file_atomic_rollback_on_missing(tmp_path):
     """Test that if any edit fails (old_str not found), none are applied."""
     executor = _make_executor(tmp_path)
     file_path = tmp_path / "code.py"
@@ -68,7 +90,7 @@ async def test_multi_edit_atomic_rollback_on_missing(tmp_path):
     ]
 
     with patch("src.tools.builtin.file_ops.get_executor", return_value=executor):
-        result = await multi_edit(path="code.py", edits=edits)
+        result = await write_file(path="code.py", edits=edits)
 
     assert "[ERROR]" in result
     assert "Edit #2 failed" in result
@@ -79,7 +101,7 @@ async def test_multi_edit_atomic_rollback_on_missing(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_multi_edit_atomic_rollback_on_ambiguous(tmp_path):
+async def test_write_file_atomic_rollback_on_ambiguous(tmp_path):
     """Test that if any edit matches multiple times, all edits are aborted."""
     executor = _make_executor(tmp_path)
     file_path = tmp_path / "code.py"
@@ -91,7 +113,7 @@ async def test_multi_edit_atomic_rollback_on_ambiguous(tmp_path):
     ]
 
     with patch("src.tools.builtin.file_ops.get_executor", return_value=executor):
-        result = await multi_edit(path="code.py", edits=edits)
+        result = await write_file(path="code.py", edits=edits)
 
     assert "[ERROR]" in result
     assert "Ambiguous match" in result
@@ -100,28 +122,28 @@ async def test_multi_edit_atomic_rollback_on_ambiguous(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_multi_edit_empty_edits(tmp_path):
+async def test_write_file_empty_edits(tmp_path):
     """Test empty edits list returns an error."""
-    result = await multi_edit(path="code.py", edits=[])
+    result = await write_file(path="code.py", edits=[])
     assert "[ERROR]" in result
     assert "'edits' list must not be empty" in result
 
 
 @pytest.mark.asyncio
-async def test_multi_edit_blocks_read_only_and_system_prompts(tmp_path):
-    """Test that multi_edit protects AGENTS.md and system prompts."""
+async def test_write_file_blocks_read_only_and_system_prompts(tmp_path):
+    """Test that write_file in edit mode protects AGENTS.md and system prompts."""
     executor = _make_executor(tmp_path)
     (tmp_path / "AGENTS.md").write_text("rules", encoding="utf-8")
     (tmp_path / "identity.md").write_text("system", encoding="utf-8")
 
     with patch("src.tools.builtin.file_ops.get_executor", return_value=executor):
-        r1 = await multi_edit(
+        r1 = await write_file(
             path="AGENTS.md",
             edits=[EditOperation(old_str="rules", new_str="new rules")],
         )
         assert "read-only" in r1
 
-        r2 = await multi_edit(
+        r2 = await write_file(
             path="identity.md",
             edits=[EditOperation(old_str="system", new_str="new system")],
         )

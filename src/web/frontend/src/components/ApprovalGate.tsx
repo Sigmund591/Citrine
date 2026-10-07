@@ -302,7 +302,7 @@ export function InteractiveApprovalReview({
   diff,
   onDecision,
 }: InteractiveApprovalReviewProps) {
-  const isFileEdit = Boolean(diff) || name === 'multi_edit' || name === 'write_file'
+  const isFileEdit = Boolean(diff) || name === 'write_file'
   if (isFileEdit && diff) {
     return (
       <CodeDiffApprovalCard

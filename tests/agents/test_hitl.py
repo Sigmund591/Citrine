@@ -13,7 +13,6 @@ from src.agents.turn_budget import TurnBudget
 def test_is_gated_tool_builtins():
     assert is_gated_tool("run_bash_command") is True
     assert is_gated_tool("run_python_snippet") is True
-    assert is_gated_tool("multi_edit") is True
     assert is_gated_tool("write_file") is True
     assert is_gated_tool("read_file") is False
     assert is_gated_tool("grep") is False
@@ -104,7 +103,7 @@ async def test_tool_approval_gate_file_edit_simulation_error():
     ):
         decision = await gate.request_and_wait_approval(
             call_id="call_edit",
-            tool_name="multi_edit",
+            tool_name="write_file",
             target="missing.py",
             args={"path": "missing.py"},
             budget=budget,
@@ -120,7 +119,7 @@ async def test_tool_approval_gate_file_edit_simulation_error():
             "call_edit", "[ERROR] Target not found"
         )
         ui.print_tool_call.assert_called_once_with(
-            "multi_edit", "missing.py", "error", tool_call_id="call_edit"
+            "write_file", "missing.py", "error", tool_call_id="call_edit"
         )
 
 
@@ -129,7 +128,6 @@ def test_get_tool_risk_level():
 
     assert get_tool_risk_level("run_bash_command") == "high"
     assert get_tool_risk_level("run_python_snippet") == "high"
-    assert get_tool_risk_level("multi_edit") == "medium"
     assert get_tool_risk_level("write_file") == "medium"
     assert get_tool_risk_level("read_file") == "low"
 

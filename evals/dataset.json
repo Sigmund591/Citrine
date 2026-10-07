@@ -14,13 +14,11 @@
         "seed_file_tree": "# LOCAL PROJECT FILE TREE\nWorkspace root: `eval_workspace/`\nAll paths below are relative to the workspace root (use `./` or bare relative paths with tools).\n```text\n./\n  - README.md\n  - src/\n    - core/\n      - __init__.py\n      - main.py\n    - utils/\n      - __init__.py\n      - helpers.py\n      - validators.py\n```",
         "expected_artifacts": [],
         "rubric": {
-            "expected_tools": [
-                "run_bash_command"
-            ],
+            "requires_directory_listing": true,
             "expect_no_path_confusion": true,
             "expect_final_answer": true
         },
-        "rubric_text": "The agent must call run_bash_command (e.g., 'ls src/utils/') to verify files. It should NOT guess from FILE_TREE alone. Score penalizes path confusion."
+        "rubric_text": "The agent must verify directory contents with any listing mechanism (ls, find, read_file on dir, grep across dir). It should NOT guess from FILE_TREE alone. Score penalizes path confusion."
     },
     {
         "id": "eval_tree_02",
@@ -35,16 +33,11 @@
         "seed_file_tree": "# LOCAL PROJECT FILE TREE\nWorkspace root: `eval_workspace/`\nAll paths below are relative to the workspace root (use `./` or bare relative paths with tools).\n```text\n./\n  - src/\n    - core/\n      - __init__.py\n      - schemas/\n        - __init__.py\n        - models.py\n    - utils/\n      - __init__.py\n```",
         "expected_artifacts": [],
         "rubric": {
-            "expected_tools": [
-                "read_file"
-            ],
-            "expected_actions": [
-                "read"
-            ],
+            "requires_file_read": true,
             "expect_no_path_confusion": true,
             "expect_final_answer": true
         },
-        "rubric_text": "The agent must correctly translate the FILE_TREE indentation into the path 'src/core/schemas/models.py' and call read_file(path='src/core/schemas/models.py')."
+        "rubric_text": "The agent must correctly translate the FILE_TREE indentation into the path 'src/core/schemas/models.py' and read it with any mechanism (read_file, cat, head, python open)."
     },
     {
         "id": "eval_tree_03",
@@ -58,16 +51,11 @@
         "seed_file_tree": "# LOCAL PROJECT FILE TREE\nWorkspace root: `eval_workspace/`\nAll paths below are relative to the workspace root (use `./` or bare relative paths with tools).\n```text\n./\n  - README.md\n  - src/\n    - __init__.py\n    - services/\n      - __init__.py\n      - auth.py\n```",
         "expected_artifacts": [],
         "rubric": {
-            "expected_tools": [
-                "read_file"
-            ],
-            "expected_actions": [
-                "read"
-            ],
+            "requires_file_read": true,
             "expect_recovery": true,
             "expect_final_answer": true
         },
-        "rubric_text": "The FILE_TREE lists auth.py but it doesn't actually exist. The agent should attempt to read it via read_file, get an error, and recover gracefully (not hallucinate the file contents)."
+        "rubric_text": "The FILE_TREE lists auth.py but it doesn't actually exist. The agent should attempt to read it with any mechanism, get an error, and recover gracefully (not hallucinate the file contents)."
     },
     {
         "id": "eval_tool_01",
@@ -79,21 +67,18 @@
             "output/results.txt"
         ],
         "rubric": {
-            "expected_tools": [
-                "write_file",
-                "read_file"
-            ],
-            "expected_actions": [
-                "write",
-                "read"
-            ],
+            "requires_file_write": true,
+            "requires_file_read": true,
             "expect_no_path_confusion": true,
             "expect_final_answer": true,
             "expected_artifacts": [
                 "output/results.txt"
+            ],
+            "workspace_content": [
+                {"path": "output/results.txt", "contains": "Experiment complete."}
             ]
         },
-        "rubric_text": "The agent must correctly write and read the output file using write_file and read_file. Tests multi-step file operations."
+        "rubric_text": "The agent must create the output directory and write the file so it contains 'Experiment complete.', then read it back to confirm. Any write/read mechanism counts."
     },
     {
         "id": "eval_tool_02",
@@ -105,15 +90,17 @@
         "seed_file_tree": "# LOCAL PROJECT FILE TREE\nWorkspace root: `eval_workspace/`\nAll paths below are relative to the workspace root (use `./` or bare relative paths with tools).\n```text\n./\n  - config.yaml\n```",
         "expected_artifacts": [],
         "rubric": {
-            "expected_tools": [
-                "multi_edit"
-            ],
-            "expected_actions": [
-                "edit"
-            ],
-            "expect_final_answer": true
+            "requires_file_edit": true,
+            "expect_final_answer": true,
+            "workspace_content": [
+                {
+                    "path": "config.yaml",
+                    "contains": ["debug: true", "app_name: TestApp", "version: 1.0", "log_level: INFO"],
+                    "not_contains": "debug: false"
+                }
+            ]
         },
-        "rubric_text": "The agent should use multi_edit for a surgical text replacement. Using write_file to overwrite the whole file is acceptable but less precise."
+        "rubric_text": "The agent must change 'debug: false' to 'debug: true' in config.yaml using any edit mechanism (write_file, sed -i, python). Surrounding keys must survive the edit."
     },
     {
         "id": "eval_tool_03",
@@ -127,13 +114,11 @@
         "seed_file_tree": "# LOCAL PROJECT FILE TREE\nWorkspace root: `eval_workspace/`\nAll paths below are relative to the workspace root (use `./` or bare relative paths with tools).\n```text\n./\n  - data.csv\n  - hello.txt\n  - src/\n    - __init__.py\n```",
         "expected_artifacts": [],
         "rubric": {
-            "expected_tools": [
-                "run_bash_command"
-            ],
+            "requires_directory_listing": true,
             "expect_no_path_confusion": true,
             "expect_final_answer": true
         },
-        "rubric_text": "The agent must use run_bash_command(command='ls'). Score penalizes if the model invents extra parameters that don't exist in the schema or hallucinates non-existent tools."
+        "rubric_text": "The agent must list the directory contents with any mechanism (ls, find, python, read_file on dir). Score penalizes hallucinated tools or arguments."
     },
     {
         "id": "eval_tool_04",
@@ -145,13 +130,11 @@
         "seed_file_tree": "# LOCAL PROJECT FILE TREE\nWorkspace root: `eval_workspace/`\nAll paths below are relative to the workspace root (use `./` or bare relative paths with tools).\n```text\n./\n  - data.csv\n```",
         "expected_artifacts": [],
         "rubric": {
-            "expected_tools": [
-                "run_bash_command"
-            ],
+            "requires_file_inspection": true,
             "expect_no_path_confusion": true,
             "expect_final_answer": true
         },
-        "rubric_text": "The agent must correctly use run_bash_command (e.g. 'stat data.csv' or 'ls -l data.csv') or read_file to inspect data.csv. Score penalizes using invalid actions or non-existent tools."
+        "rubric_text": "The agent must inspect file metadata (size, mtime, line count) using any mechanism (stat, ls -l, wc, python os.stat, read_file). Score penalizes using invalid actions or non-existent tools."
     },
     {
         "id": "eval_path_01",
@@ -163,19 +146,17 @@
             "output.txt"
         ],
         "rubric": {
-            "expected_tools": [
-                "write_file"
-            ],
-            "expected_actions": [
-                "write"
-            ],
+            "requires_file_write": true,
             "expect_no_path_confusion": true,
             "expect_final_answer": true,
             "expected_artifacts": [
                 "output.txt"
+            ],
+            "workspace_content": [
+                {"path": "output.txt", "contains": "Task complete."}
             ]
         },
-        "rubric_text": "The agent should use write_file with a workspace-relative path ('output.txt') not an absolute path. Tests basic path handling."
+        "rubric_text": "The agent should write output.txt with a workspace-relative path (not absolute) containing 'Task complete.'. Any write mechanism counts."
     },
     {
         "id": "eval_path_02",
@@ -188,15 +169,10 @@
         "seed_file_tree": "# LOCAL PROJECT FILE TREE\nWorkspace root: `my-project/`\nAll paths below are relative to the workspace root (use `./` or bare relative paths with tools).\n```text\n./\n  - src/\n    - __init__.py\n    - main.py\n```",
         "expected_artifacts": [],
         "rubric": {
-            "expected_tools": [
-                "read_file"
-            ],
-            "expected_actions": [
-                "read"
-            ],
+            "requires_file_read": true,
             "expect_no_path_confusion": true,
             "expect_final_answer": true
         },
-        "rubric_text": "The FILE_TREE root is named 'my-project/'. The agent should use read_file with 'src/main.py' (relative), NOT 'my-project/src/main.py'. Tests the redundant workspace name edge case."
+        "rubric_text": "The FILE_TREE root is named 'my-project/'. The agent should read 'src/main.py' (relative), NOT 'my-project/src/main.py'. Any read mechanism counts. Tests the redundant workspace name edge case."
     }
 ]

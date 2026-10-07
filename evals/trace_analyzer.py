@@ -5,6 +5,219 @@
 # schema compliance, and error recovery from MockUI trace logs.
 
 import re
+from pathlib import Path
+
+# ──────────────────────────────────────────────────────────────────
+# Tool-neutral capability predicates
+# ──────────────────────────────────────────────────────────────────
+# Each predicate checks whether a capability was exercised by *any*
+# mechanism (structured tool, shell command, python snippet). Keeps
+# scoring faithful to the task's underlying competency rather than
+# the tool name used.
+
+# Shell/python commands that read file contents.
+_READ_COMMANDS = {
+    "cat", "head", "tail", "less", "more", "awk", "nl", "od", "xxd", "strings",
+    "jq", "yq", "column", "fold", "fmt", "cut", "paste",
+}
+# Shell/python commands that modify or create files.
+_WRITE_COMMANDS = {
+    "tee", "cp", "mv", "touch", "truncate", "install", "dd",
+}
+# Shell/python commands that edit in-place (surgical modification).
+_EDIT_COMMANDS = {"sed", "ed", "patch", "perl", "awk"}
+# Shell commands that list directories.
+_LIST_COMMANDS = {"ls", "tree", "find", "fd", "exa", "lsd", "du"}
+# Shell commands that inspect file metadata.
+_INSPECT_COMMANDS = {"stat", "file", "wc", "ls", "du", "test"}
+
+
+def _extract_shell_commands(target_or_result: str) -> list[str]:
+    """Extract the first word of each piped/chained shell command."""
+    text = target_or_result.strip()
+    tokens = re.split(r"[|;&]+|\s&&\s|\s\|\|\s|\$\(|\)", text)
+    cmds = []
+    for tok in tokens:
+        tok = tok.strip()
+        if not tok:
+            continue
+        parts = tok.split()
+        if not parts:
+            continue
+        head = parts[0].lower()
+        if head in ("sudo", "env", "nohup", "exec", "time"):
+            head = parts[1].lower() if len(parts) > 1 else head
+        cmds.append(head)
+    return cmds
+
+
+def _bash_calls(parsed: dict) -> list[dict]:
+    """Return all bash tool calls with their resolved command strings."""
+    out = []
+    for tc in parsed["tool_calls"]:
+        if tc["name"] != "run_bash_command":
+            continue
+        # The MockUI trace puts the command in the target field for bash.
+        cmd = tc.get("target", "") or ""
+        if cmd:
+            out.append({"id": tc.get("id", ""), "command": cmd})
+    return out
+
+
+def _python_snippets(parsed: dict) -> list[str]:
+    """Return all run_python_snippet code bodies (best-effort from trace)."""
+    return [
+        tc.get("target", "") or ""
+        for tc in parsed["tool_calls"]
+        if tc["name"] == "run_python_snippet"
+    ]
+
+
+def check_file_read_capability(parsed: dict) -> bool:
+    """Did any tool call read file contents, via any mechanism?"""
+    if check_tool_was_called(parsed, "read_file"):
+        return True
+    if check_tool_was_called(parsed, "grep"):
+        return True
+    for bc in _bash_calls(parsed):
+        heads = _extract_shell_commands(bc["command"])
+        if any(h in _READ_COMMANDS for h in heads):
+            return True
+        if any(h in ("grep", "rg", "ripgrep", "ack", "ag") for h in heads):
+            return True
+        # sed -n is read, not edit
+        if "sed" in heads and " -n " in f" {bc['command']} ":
+            return True
+    for code in _python_snippets(parsed):
+        if ".read(" in code or "readlines(" in code or "open(" in code:
+            return True
+    return False
+
+
+def check_file_write_capability(parsed: dict) -> bool:
+    """Did any tool call write file contents, via any mechanism?"""
+    if check_tool_was_called(parsed, "write_file"):
+        return True
+    for bc in _bash_calls(parsed):
+        cmd = bc["command"]
+        heads = _extract_shell_commands(cmd)
+        if any(h in _WRITE_COMMANDS for h in heads):
+            return True
+        # shell redirection: >, >>, tee
+        if re.search(r"(^|[^>])>>?\s*\S+", cmd):
+            return True
+        # heredoc writing
+        if re.search(r"<<\s*['\"]?\w+", cmd) and ">" in cmd:
+            return True
+    for code in _python_snippets(parsed):
+        if ".write(" in code or ".writelines(" in code:
+            return True
+        if re.search(r"open\s*\([^)]*['\"]w", code):
+            return True
+    return False
+
+
+def check_file_edit_capability(parsed: dict) -> bool:
+    """Did any tool perform a surgical in-place edit?"""
+    if check_tool_was_called(parsed, "write_file"):
+        return True
+    for bc in _bash_calls(parsed):
+        cmd = bc["command"]
+        heads = _extract_shell_commands(cmd)
+        # sed -i, perl -i
+        if ("sed" in heads or "perl" in heads) and "-i" in cmd:
+            return True
+        if "patch" in heads:
+            return True
+        # heredoc-based rewrite with redirection is treated as an edit when target existed
+        if re.search(r"<<\s*['\"]?\w+", cmd) and ">" in cmd:
+            return True
+    for code in _python_snippets(parsed):
+        if ".write(" in code or ".writelines(" in code:
+            return True
+    return False
+
+
+def check_directory_listing_capability(parsed: dict) -> bool:
+    """Did any tool list directory contents?"""
+    if check_tool_was_called(parsed, "grep"):
+        # grep over a dir is a listing proxy
+        return True
+    if check_tool_was_called(parsed, "read_file"):
+        # read_file on a directory returns a listing
+        return True
+    for bc in _bash_calls(parsed):
+        heads = _extract_shell_commands(bc["command"])
+        if any(h in _LIST_COMMANDS for h in heads):
+            return True
+    for code in _python_snippets(parsed):
+        if "listdir(" in code or "iterdir(" in code or ".glob(" in code or ".rglob(" in code:
+            return True
+    return False
+
+
+def check_file_inspection_capability(parsed: dict) -> bool:
+    """Did any tool inspect file metadata (size/mtime/line count)?"""
+    for bc in _bash_calls(parsed):
+        heads = _extract_shell_commands(bc["command"])
+        if any(h in _INSPECT_COMMANDS for h in heads):
+            return True
+    for code in _python_snippets(parsed):
+        if ".stat(" in code or "os.path.getsize" in code or "os.path.getmtime" in code:
+            return True
+    # read_file provides size + line count implicitly in its output header
+    return bool(check_tool_was_called(parsed, "read_file"))
+
+
+def check_workspace_content(workspace_root: str | Path, requirements: list[dict]) -> list[str]:
+    """Verify files on disk match expected content requirements.
+
+    Each requirement is a dict:
+      - path: str (workspace-relative)
+      - exists: bool (default True)
+      - contains: str | list[str] (substring(s) that must appear)
+      - not_contains: str | list[str] (substring(s) that must NOT appear)
+      - equals: str (exact match)
+
+    Returns a list of unsatisfied-requirement descriptions. Empty list = all good.
+    """
+    issues = []
+    root = Path(workspace_root)
+    for req in requirements:
+        path = req.get("path", "")
+        if not path:
+            issues.append("requirement missing 'path'")
+            continue
+        fp = root / path
+        exists_expected = req.get("exists", True)
+        if not fp.exists():
+            if exists_expected:
+                issues.append(f"file missing: {path}")
+            continue
+        if not exists_expected:
+            issues.append(f"file should not exist: {path}")
+            continue
+        try:
+            content = fp.read_text(encoding="utf-8", errors="replace")
+        except OSError as e:
+            issues.append(f"could not read {path}: {e}")
+            continue
+        contains = req.get("contains")
+        if contains:
+            needles = contains if isinstance(contains, list) else [contains]
+            issues.extend(
+                f"{path} missing substring: {n!r}" for n in needles if n not in content
+            )
+        not_contains = req.get("not_contains")
+        if not_contains:
+            needles = not_contains if isinstance(not_contains, list) else [not_contains]
+            issues.extend(
+                f"{path} contains forbidden substring: {n!r}" for n in needles if n in content
+            )
+        equals = req.get("equals")
+        if equals is not None and content != equals:
+            issues.append(f"{path} content mismatch (expected exact string)")
+    return issues
 
 
 def parse_trace(trace_text: str) -> dict:
@@ -67,7 +280,7 @@ def check_action_in_target(parsed: dict, tool_name: str, action: str) -> bool:
     action_tool_map = {
         "read": "read_file",
         "write": "write_file",
-        "edit": "multi_edit",
+        "edit": "write_file",
     }
     if action in action_tool_map and check_tool_was_called(parsed, action_tool_map[action]):
         return True
@@ -178,24 +391,36 @@ def score_eval(
     artifacts_found: list[str],
     workspace_name: str = "",
     file_tree_root: str = "",
+    workspace_root: str | Path | None = None,
 ) -> dict:
     """Score an eval based on rubric criteria and the parsed trace.
 
     The rubric dict can contain:
+      Legacy tool-coupled criteria (kept for compat):
       - expected_tools: list of tool names that should be called
       - expected_actions: list of file_system_op actions that should appear
       - forbidden_actions: list of actions the model should NOT use
-      - expect_recovery: bool — should the model recover after errors?
-      - expect_final_answer: bool — should the model deliver a response?
-      - expect_no_path_confusion: bool — penalize path confusion?
+
+      Tool-neutral capability predicates (preferred):
+      - requires_file_read: bool — any read mechanism counts
+      - requires_file_write: bool — any write mechanism counts
+      - requires_file_edit: bool — any in-place edit mechanism counts
+      - requires_directory_listing: bool
+      - requires_file_inspection: bool
+
+      Behavior criteria:
+      - expect_recovery: bool
+      - expect_final_answer: bool
+      - expect_no_path_confusion: bool
       - expected_artifacts: list of files that should exist
-      - custom_checks: list of custom check function names
+      - workspace_content: list of per-file content requirements (see
+        check_workspace_content). Requires workspace_root to be passed in.
     """
     score = 0.0
     max_score = 0.0
     reasons = []
 
-    # 1. Check expected tools were called
+    # 1. Check expected tools were called (legacy tool-coupled criterion)
     expected_tools = rubric.get("expected_tools", [])
     if expected_tools:
         max_score += 1.0
@@ -208,7 +433,25 @@ def score_eval(
         else:
             reasons.append("All expected tools called ✓")
 
-    # 2. Check expected actions in file_system_op targets
+    # 1b. Tool-neutral capability predicates
+    capability_checks = (
+        ("requires_file_read", check_file_read_capability, "file read"),
+        ("requires_file_write", check_file_write_capability, "file write"),
+        ("requires_file_edit", check_file_edit_capability, "file edit"),
+        ("requires_directory_listing", check_directory_listing_capability, "directory listing"),
+        ("requires_file_inspection", check_file_inspection_capability, "file inspection"),
+    )
+    for key, checker, label in capability_checks:
+        if not rubric.get(key):
+            continue
+        max_score += 1.0
+        if checker(parsed_trace):
+            score += 1.0
+            reasons.append(f"{label} performed ✓")
+        else:
+            reasons.append(f"{label} not performed ✗")
+
+    # 2. Check expected actions in file_system_op targets (legacy)
     expected_actions = rubric.get("expected_actions", [])
     if expected_actions:
         max_score += 1.0
@@ -289,6 +532,20 @@ def score_eval(
             reasons.append(f"Missing artifacts: {missing}")
         else:
             reasons.append("All expected artifacts found ✓")
+
+    # 7b. Check workspace file content (ground-truth, tool-neutral)
+    workspace_content = rubric.get("workspace_content", [])
+    if workspace_content:
+        max_score += 1.0
+        if workspace_root is None:
+            reasons.append("workspace_content check skipped (no workspace_root) ✗")
+        else:
+            issues = check_workspace_content(workspace_root, workspace_content)
+            if not issues:
+                score += 1.0
+                reasons.append("workspace content matches ✓")
+            else:
+                reasons.append(f"workspace content issues: {issues[:2]}")
 
     # 8. Check for crashes
     if parsed_trace["crashes"]:

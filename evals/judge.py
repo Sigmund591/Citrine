@@ -17,6 +17,7 @@ async def evaluate_trace(
     artifacts_found: list[str],
     workspace_name: str = "",
     file_tree_root: str = "",
+    workspace_root: str | None = None,
 ) -> dict:
     """Evaluate an agent trace deterministically using trace_analyzer.
 
@@ -28,12 +29,22 @@ async def evaluate_trace(
         trace_text: Raw MockUI trace text.
         artifacts_found: List of expected files that actually exist.
         workspace_name: Name of the workspace folder (for path confusion checks).
+        workspace_root: Absolute path to the task workspace; required by
+            the `workspace_content` rubric criterion for ground-truth file reads.
 
     Returns:
         dict with score (0.0–1.0), reasoning, and diagnostic data.
     """
     parsed = parse_trace(trace_text)
-    result = score_eval(task_id, rubric, parsed, artifacts_found, workspace_name, file_tree_root)
+    result = score_eval(
+        task_id,
+        rubric,
+        parsed,
+        artifacts_found,
+        workspace_name,
+        file_tree_root,
+        workspace_root=workspace_root,
+    )
     result["task_id"] = task_id
     result["task"] = task_prompt
     return result

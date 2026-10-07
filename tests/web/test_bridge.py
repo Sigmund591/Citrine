@@ -223,13 +223,13 @@ class TestApprovalGate:
     def test_request_tool_approval_event_with_diff(self, bridge: SubscribedBridge):
         fake_diff = "--- a/test.py\n+++ b/test.py\n@@ -1 +1 @@\n-old\n+new"
         bridge.request_tool_approval(
-            "call_diff_1", "multi_edit", "test.py", {"path": "test.py"}, diff=fake_diff
+            "call_diff_1", "write_file", "test.py", {"path": "test.py"}, diff=fake_diff
         )
         event = bridge.drain_nowait()
         assert event == {
             "type": "approval_request",
             "tool_call_id": "call_diff_1",
-            "name": "multi_edit",
+            "name": "write_file",
             "target": "test.py",
             "arguments": {"path": "test.py"},
             "diff": fake_diff,

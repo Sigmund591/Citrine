@@ -54,7 +54,7 @@ async def test_tool_schema_invariance_permanent(tmp_path: Path):
     # Baseline tool schemas before any skill loading (base tools only, including call_tool)
     initial_tools = registry.get_litellm_tools()
     initial_json = json.dumps(initial_tools, sort_keys=True)
-    assert len(initial_tools) == 11
+    assert len(initial_tools) == 10
     tool_names = {t["function"]["name"] for t in initial_tools}
     assert "call_tool" in tool_names
     assert "read_file" in tool_names
@@ -93,7 +93,7 @@ async def test_dynamic_tool_gating_via_call_tool(tmp_path: Path):
 
     initial_tools = registry.get_litellm_tools()
     tool_names = {t["function"]["name"] for t in initial_tools}
-    assert len(initial_tools) == 11
+    assert len(initial_tools) == 10
     assert "call_tool" in tool_names
     assert "read_file" in tool_names
     assert "final_answer" in tool_names
@@ -109,7 +109,7 @@ async def test_dynamic_tool_gating_via_call_tool(tmp_path: Path):
     unlocked_tools = registry.get_litellm_tools()
     unlocked_names = {t["function"]["name"] for t in unlocked_tools}
     assert "run_bash_command" not in unlocked_names
-    assert len(unlocked_tools) == 11
+    assert len(unlocked_tools) == 10
 
     # Now dispatch succeeds via call_tool
     res_after = await registry.dispatch("call_tool", {"name": "run_bash_command", "arguments": {"command": "echo 'gating_ok'"}})

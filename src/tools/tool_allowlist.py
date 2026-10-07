@@ -17,7 +17,6 @@ DEFAULT_UNLOCKED_TOOLS: frozenset[str] = frozenset(
     {
         "read_file",
         "write_file",
-        "multi_edit",
         "grep",
         "update_scratchpad",
         "load_skill",

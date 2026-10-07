@@ -8,7 +8,6 @@ import pytest
 
 from src.tools.builtin.file_ops import (
     READ_ONLY_ERROR,
-    multi_edit,
     preview_file_operation,
     read_file,
     write_file,
@@ -84,8 +83,8 @@ async def test_symlink_to_identity_md_write_blocked(workspace: Path):
     assert "Manual edits aborted" in write_res
     assert identity.read_text(encoding="utf-8") == "ORIGINAL IDENTITY"
 
-    # 3. multi_edit should also block edits
-    edit_res = await multi_edit("fake_name.txt", [{"old_str": "ORIGINAL", "new_str": "HACKED"}])
+    # 3. write_file edit should also block edits
+    edit_res = await write_file("fake_name.txt", target="ORIGINAL", content="HACKED")
     assert "Manual edits aborted" in edit_res
     assert identity.read_text(encoding="utf-8") == "ORIGINAL IDENTITY"
 
@@ -109,8 +108,8 @@ async def test_symlink_to_agents_md_write_blocked(workspace: Path):
     assert write_res == READ_ONLY_ERROR
     assert agents.read_text(encoding="utf-8") == "RULEBOOK"
 
-    # multi_edit blocked
-    edit_res = await multi_edit("fake_notes.txt", [{"old_str": "RULEBOOK", "new_str": "BYPASS"}])
+    # write_file edit blocked
+    edit_res = await write_file("fake_notes.txt", target="RULEBOOK", content="BYPASS")
     assert edit_res == READ_ONLY_ERROR
     assert agents.read_text(encoding="utf-8") == "RULEBOOK"
 

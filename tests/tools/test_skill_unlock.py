@@ -151,7 +151,7 @@ async def test_terminal_ops_unlocks_list_workspaces():
 
     base_tools = {t["function"]["name"] for t in registry.get_litellm_tools()}
     assert "list_workspaces" not in base_tools
-    assert len(base_tools) == 11
+    assert len(base_tools) == 10
 
     # Locked before skill load
     assert "list_workspaces" not in registry.unlocked_tools

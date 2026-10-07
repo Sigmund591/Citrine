@@ -12,7 +12,6 @@ import pytest
 from src.memory.memory_scribe import MemoryScribe
 from src.tools.builtin.file_ops import (
     EditOperation,
-    multi_edit,
     preview_file_operation,
     write_file,
 )
@@ -192,8 +191,8 @@ async def test_file_ops_write_file_delegates_to_memory_scribe(tmp_path: Path):
 
 
 @pytest.mark.asyncio
-async def test_file_ops_multi_edit_delegates_to_memory_scribe(tmp_path: Path):
-    """multi_edit triggers memory sync through MemoryScribe when modifying memory docs."""
+async def test_file_ops_edit_delegates_to_memory_scribe(tmp_path: Path):
+    """write_file edit triggers memory sync through MemoryScribe when modifying memory docs."""
     executor = _setup_workspace(tmp_path)
     doc_rel = ".citrine/memory/domain/service_spec.md"
     full_path = tmp_path / doc_rel
@@ -202,14 +201,14 @@ async def test_file_ops_multi_edit_delegates_to_memory_scribe(tmp_path: Path):
 
     with patch("src.tools.builtin.file_ops.get_executor", return_value=executor), \
          patch.object(MemoryScribe, "sync_memory_file", wraps=MemoryScribe.sync_memory_file) as mock_sync:
-        res = await multi_edit(
+        res = await write_file(
             path=doc_rel,
             edits=[EditOperation(old_str="Auth V1", new_str="Auth V2")],
         )
 
     assert "[SYSTEM SUCCESS]" in res
     assert mock_sync.call_count == 1
-    assert mock_sync.call_args[0][2] == "multi_edit"
+    assert mock_sync.call_args[0][2] == "write"
 
     memory_md = tmp_path / ".citrine" / "memory" / "MEMORY.md"
     assert memory_md.exists()
@@ -225,8 +224,8 @@ def test_file_ops_has_no_subprocess_coupling():
 
 
 @pytest.mark.asyncio
-async def test_multi_edit_and_preview_consistent_validation(tmp_path: Path):
-    """Validation errors must be identical between multi_edit and preview_file_operation."""
+async def test_write_file_edits_and_preview_consistent_validation(tmp_path: Path):
+    """Validation errors must be identical between write_file edits and preview_file_operation."""
     executor = _setup_workspace(tmp_path)
     file_path = tmp_path / "sample.py"
     file_path.write_text("x = 1\nx = 1\n", encoding="utf-8")
@@ -234,8 +233,8 @@ async def test_multi_edit_and_preview_consistent_validation(tmp_path: Path):
     # 1. Ambiguous match error parity
     ambiguous_edits = [{"old_str": "x = 1", "new_str": "x = 2"}]
     with patch("src.tools.builtin.file_ops.get_executor", return_value=executor):
-        _, preview_err = preview_file_operation("multi_edit", {"path": "sample.py", "edits": ambiguous_edits})
-        exec_err = await multi_edit(
+        _, preview_err = preview_file_operation("write_file", {"path": "sample.py", "edits": ambiguous_edits})
+        exec_err = await write_file(
             path="sample.py",
             edits=[EditOperation(old_str="x = 1", new_str="x = 2")],
         )
@@ -247,8 +246,8 @@ async def test_multi_edit_and_preview_consistent_validation(tmp_path: Path):
     # 2. Missing old_str error parity
     missing_edits = [{"old_str": "not_there", "new_str": "replaced"}]
     with patch("src.tools.builtin.file_ops.get_executor", return_value=executor):
-        _, preview_err2 = preview_file_operation("multi_edit", {"path": "sample.py", "edits": missing_edits})
-        exec_err2 = await multi_edit(
+        _, preview_err2 = preview_file_operation("write_file", {"path": "sample.py", "edits": missing_edits})
+        exec_err2 = await write_file(
             path="sample.py",
             edits=[EditOperation(old_str="not_there", new_str="replaced")],
         )

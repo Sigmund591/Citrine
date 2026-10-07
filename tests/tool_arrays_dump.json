@@ -108,46 +108,6 @@
   {
     "type": "function",
     "function": {
-      "name": "multi_edit",
-      "description": "Apply multiple exact search-and-replace edits to a single file atomically. All edits are validated before any writes occur.",
-      "parameters": {
-        "properties": {
-          "path": {
-            "description": "Workspace-relative path to the target file to edit.",
-            "type": "string"
-          },
-          "edits": {
-            "description": "List of search/replace edits to apply atomically in order.",
-            "items": {
-              "properties": {
-                "old_str": {
-                  "description": "The exact existing text to find (must match uniquely, including whitespace and indentation).",
-                  "type": "string"
-                },
-                "new_str": {
-                  "description": "The replacement text (use empty string to delete).",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "old_str",
-                "new_str"
-              ],
-              "type": "object"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "path",
-          "edits"
-        ]
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
       "name": "read_file",
       "description": "Read the contents of a file. Supports optional line numbering ranges.",
       "parameters": {
@@ -243,21 +203,49 @@
     "type": "function",
     "function": {
       "name": "write_file",
-      "description": "Write full content to a file. Creates parent directories if they don't exist.",
+      "description": "Write full content to a file, or perform an exact substring replacement if `target` is provided. Creates parent directories if they don't exist.",
       "parameters": {
         "properties": {
           "path": {
-            "description": "Workspace-relative file path to write.",
+            "description": "Workspace-relative file path to write or edit.",
             "type": "string"
           },
           "content": {
-            "description": "Content to write to the file.",
+            "description": "Content to write to the file, or replacement text if `target` is provided.",
             "type": "string"
+          },
+          "target": {
+            "type": "string",
+            "description": "Optional exact existing text to replace. If omitted, writes or creates the entire file."
+          },
+          "old_str": {
+            "type": "string",
+            "description": "Alias for target."
+          },
+          "edits": {
+            "items": {
+              "properties": {
+                "old_str": {
+                  "description": "The exact existing text to find (must match uniquely, including whitespace and indentation).",
+                  "type": "string"
+                },
+                "new_str": {
+                  "description": "The replacement text (use empty string to delete).",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "old_str",
+                "new_str"
+              ],
+              "type": "object"
+            },
+            "type": "array",
+            "description": "Optional list of search/replace edits (for multi-replacement)."
           }
         },
         "required": [
-          "path",
-          "content"
+          "path"
         ]
       }
     }

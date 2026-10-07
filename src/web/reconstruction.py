@@ -175,7 +175,7 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict[str, Any]]:
                             b["elapsedMs"] = ev_elapsed
 
                         tool_name = b.get("name") or t_name
-                        if tool_name in ("write_file", "multi_edit", "run_bash_command", "run_python_snippet"):
+                        if tool_name in ("write_file", "run_bash_command", "run_python_snippet"):
                             is_rejected = stripped_content.startswith("[TOOL SKIPPED]")
                             diff = None
                             diff_match = re.search(r"```diff\n([\s\S]*?)\n```", content)
@@ -221,7 +221,7 @@ def reconstruct_turns_from_events(events: list[Any]) -> list[dict[str, Any]]:
                         **({"tps": ev_tps} if ev_tps is not None else {}),
                         **({"elapsedMs": ev_elapsed} if ev_elapsed is not None else {}),
                     }
-                    if t_name in ("write_file", "multi_edit", "run_bash_command", "run_python_snippet"):
+                    if t_name in ("write_file", "run_bash_command", "run_python_snippet"):
                         is_rejected = stripped_content.startswith("[TOOL SKIPPED]")
                         diff = None
                         diff_match = re.search(r"```diff\n([\s\S]*?)\n```", content)

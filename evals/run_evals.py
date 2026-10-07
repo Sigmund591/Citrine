@@ -18,6 +18,7 @@ from src.agents.llm_adapter import LLMAdapter
 from src.agents.prompt_builder import PromptBuilder
 from src.agents.session_log import SessionLog
 from src.tools.registry import discover_builtin_tools, registry
+from src.tools.workspace_context import WorkspaceContext
 
 # Load tools into registry
 discover_builtin_tools()
@@ -181,6 +182,15 @@ async def run_task(task_obj: dict, model_name: str | None = None) -> dict:
         if seed_file_tree:
             print("  FILE_TREE.md injected")
 
+        workspace_root = Path(temp_dir)
+        install_dir = Path(__file__).resolve().parent.parent
+
+        # Initialize the process-wide WorkspaceContext for this task's workspace.
+        # Without this, every tool call fails with "WorkspaceContext not initialized".
+        WorkspaceContext(workspace_root=workspace_root, install_dir=install_dir)
+        # Reset per-session capability state so an unlock in task N does not leak into N+1.
+        registry.clear_discovered_tools()
+
         # Setup harness
         ui = MockUI()
         scribe = MockScribe(temp_dir)
@@ -214,9 +224,6 @@ async def run_task(task_obj: dict, model_name: str | None = None) -> dict:
         session_log.append(
             "user", task_prompt, datetime.now().strftime("%Y-%m-%d %H:%M:%S"), 1
         )
-
-        workspace_root = Path(temp_dir)
-        install_dir = Path(__file__).resolve().parent.parent
 
         try:
             await agent.execute_turn(
@@ -261,6 +268,7 @@ async def run_task(task_obj: dict, model_name: str | None = None) -> dict:
             artifacts_found=artifacts_found,
             workspace_name=workspace_root.name,
             file_tree_root=file_tree_root,
+            workspace_root=str(workspace_root),
         )
 
         result["category"] = category

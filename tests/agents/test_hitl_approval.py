@@ -250,14 +250,15 @@ async def test_file_edit_gated_and_approved(tmp_path):
 
     args = {
         "path": "hello.py",
-        "edits": [{"old_str": "return 'world'", "new_str": "return 'citrine'"}],
+        "target": "return 'world'",
+        "content": "return 'citrine'",
     }
     tool_calls: list[ToolCall] = [
         {
             "id": "call_edit_1",
             "type": "function",
             "function": {
-                "name": "multi_edit",
+                "name": "write_file",
                 "arguments": json.dumps(args),
             },
         }
@@ -279,14 +280,14 @@ async def test_file_edit_gated_and_approved(tmp_path):
     assert ui.request_tool_approval.call_count == 1
     call_args, call_kwargs = ui.request_tool_approval.call_args
     assert call_args[0] == "call_edit_1"
-    assert call_args[1] == "multi_edit"
+    assert call_args[1] == "write_file"
     assert call_args[2] == "hello.py"
     assert "diff" in call_kwargs
     assert "-    return 'world'" in call_kwargs["diff"]
     assert "+    return 'citrine'" in call_kwargs["diff"]
 
     # 2. Dispatched upon approval
-    tool_registry.dispatch.assert_called_once_with("multi_edit", args)
+    tool_registry.dispatch.assert_called_once_with("write_file", args)
 
 
 @pytest.mark.asyncio
@@ -306,14 +307,15 @@ async def test_file_edit_gated_and_rejected(tmp_path):
 
     args = {
         "path": "hello.py",
-        "edits": [{"old_str": "return 'world'", "new_str": "return 'citrine'"}],
+        "target": "return 'world'",
+        "content": "return 'citrine'",
     }
     tool_calls: list[ToolCall] = [
         {
             "id": "call_edit_2",
             "type": "function",
             "function": {
-                "name": "multi_edit",
+                "name": "write_file",
                 "arguments": json.dumps(args),
             },
         }
@@ -352,14 +354,15 @@ async def test_file_edit_simulation_error_aborts_without_approval(tmp_path):
 
     args = {
         "path": "hello.py",
-        "edits": [{"old_str": "nonexistent code", "new_str": "replacement"}],
+        "target": "nonexistent code",
+        "content": "replacement",
     }
     tool_calls: list[ToolCall] = [
         {
             "id": "call_edit_err",
             "type": "function",
             "function": {
-                "name": "multi_edit",
+                "name": "write_file",
                 "arguments": json.dumps(args),
             },
         }

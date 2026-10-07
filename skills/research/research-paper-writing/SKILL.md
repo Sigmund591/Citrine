@@ -7,7 +7,7 @@ author: Orchestra Research
 license: MIT
 dependencies: [semanticscholar, arxiv, habanero, requests, scipy, numpy, matplotlib, SciencePlots]
 platforms: [linux, macos]
-allowed-tools: run_bash_command read_file write_file multi_edit run_python_snippet
+allowed-tools: run_bash_command read_file write_file run_python_snippet
 metadata:
   citrine:
     tags: [Research, Paper Writing, Experiments, ML, AI, NeurIPS, ICML, ICLR, ACL, AAAI, COLM, LaTeX, Citations, Statistical Analysis]
@@ -2207,7 +2207,7 @@ Compose this skill with other Citrine skills for specific phases:
 | **`terminal`** | LaTeX compilation (`latexmk -pdf`), git operations, launching experiments (`nohup python run.py &`), process checks |
 | **`process`** | Background experiment management: `process("start", ...)`, `process("poll", pid)`, `process("log", pid)`, `process("kill", pid)` |
 | **`execute_code`** | Run Python for citation verification, statistical analysis, data aggregation. Has tool access via RPC. |
-| **`read_file`** / **`write_file`** / **`multi_edit`** | Paper editing, experiment scripts, result files. Use `multi_edit` for targeted edits to large .tex files. |
+| **`read_file`** / **`write_file`** | Paper editing, experiment scripts, result files. Use `write_file` for targeted edits to large .tex files. |
 | **`web_search`** | Literature discovery: `web_search("transformer attention mechanism 2024")` |
 | **`web_extract`** | Fetch paper content, verify citations: `web_extract("https://arxiv.org/abs/2303.17651")` |
 | **`delegate_task`** | **Parallel section drafting** — spawn isolated subagents for each section. Also for concurrent citation verification. |

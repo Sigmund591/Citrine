@@ -16,9 +16,9 @@ from evals.run_evals import main as run_evals
 
 # Local Citrine-tuned models available via Ollama
 MODELS = [
-    "qwen35_9b_citrine:latest",
+    "qwen3.5_9b_citrine:latest",
+    "spark_x2.5_4b_citrine:latest",
     "gemma4_12b_citrine:latest",
-    "ornith_9b_citrine:latest",
 ]
 
 

@@ -154,7 +154,7 @@ WorkspaceCheckpointManager.rollback_to_checkpoint()
 
 ## Persistence Authorities & Single Sources of Truth
 
-1. **Memory Indexing & Git Sync:** `MemoryScribe.sync_memory_file()` is the sole authority for `.citrine/memory/` layout, `MEMORY.md` index generation, and Git commits. File tools (`write_file`, `multi_edit`) delegate to `MemoryScribe` directly with zero subprocess coupling in `file_ops.py`.
+1. **Memory Indexing & Git Sync:** `MemoryScribe.sync_memory_file()` is the sole authority for `.citrine/memory/` layout, `MEMORY.md` index generation, and Git commits. File tools (`write_file`) delegate to `MemoryScribe` directly with zero subprocess coupling in `file_ops.py`.
 2. **Turn Rollback & State Pruning:** `src/memory/rollback.py:rollback_turn_state` is the canonical engine for reverting git checkpoints, pruning turn folders, reserializing chat history, and clearing scratchpad across both TUI (`CommandController`) and Web (`src.web.session_store`).
 3. **Session Persistence & Disk Cache:** `src.memory.session_store` is the sole authority for session disk persistence, metadata queries (`list_disk_sessions`), title caching (`_SESSION_TITLE_CACHE`), relative time calculations, and presentation snapshots across TUI (`SessionPanel`, `SessionController`) and Web. All session event ledgers conform to `PersistedSessionHistory` and `PersistedEvent` schemas. `migrate_persisted_events()` transparently normalizes legacy v1 flat-list session files into typed v2 events.
 4. **Path Resolution:**
