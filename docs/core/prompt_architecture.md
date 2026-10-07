@@ -33,7 +33,7 @@ Local inference engines (Ollama, llama.cpp, vLLM) cache the key-value (KV) state
 To guarantee maximum prefix cache hits across multi-turn sessions, Citrine enforces strict prefix invariance assembled by `PromptBuilder` (`src/agents/prompt_builder.py`):
 
 1. **Stable Prefix (Token 0):** `messages[0]` is the system prompt, assembled in this order: `identity.md`, success criteria (from `os_prompts_config.yaml`, with a built-in fallback), `FILE_TREE.md` (agent mode only), `MEMORY.md`, `USER.md`, the `<environment>` block, then the `plan` or `chat` mode block. `FILE_TREE.md`, `MEMORY.md`, and `USER.md` are wrapped in `<system_file name="...">` tags.
-2. **Static Tool Schemas:** `ToolRegistry.get_litellm_tools()` emits an immutable schema array per session (the 11 baseline tools including `call_tool`). Loading skills does not mutate the LiteLLM tool definition array. Instead, dynamic tools run through the `call_tool` meta-dispatcher, keeping the prefix cache warm.
+2. **Static Tool Schemas:** `ToolRegistry.get_litellm_tools()` emits an immutable schema array per session (the 10 baseline tools including `call_tool`). Loading skills does not mutate the LiteLLM tool definition array. Instead, dynamic tools run through the `call_tool` meta-dispatcher, keeping the prefix cache warm.
 3. **Session-Stable Environment:** The `<environment>` block at the end of the system prompt carries only per-session anchors: `session_id`, `current_workspace`, `context_window_limit`, `active_backend`, and `active_model`.
 4. **Volatile Per-Turn Telemetry:** Data that changes every turn (current time, turn number, idle gap, context usage, git branch and dirty-file count, unlocked skills) is stamped onto that turn's user message as a `<system_notice>` YAML block. Scratchpad notes follow in a `<scratchpad>` block. This keeps `messages[0]` untouched. When `_auto_frame_large_payloads` wraps a big user message in `<context_document>`, the notice stays outside the wrapper.
 5. **Tail-Only Growth:** Subsequent conversation turns append strictly to the tail of `chat_history`.
@@ -68,7 +68,7 @@ How the model communicates with tools:
 
 Scaling capabilities without context bloat:
 
-- **Baseline Footprint:** Startup prompts include only the 11 baseline tools (~1,200 tokens).
+- **Baseline Footprint:** Startup prompts include only the 10 baseline tools (~1,200 tokens).
 - **Skill Activation:** Specialized capabilities (AST code intelligence, terminal bash commands, session recall) live in markdown playbooks under `skills/`.
 - **Meta-Dispatch via `call_tool`:** When a skill is loaded via `load_skill`, the agent reads the tool documentation from the playbook and invokes it via `call_tool(name="run_bash_command", arguments={"command": "ls"})`. The base schema array never mutates.
 

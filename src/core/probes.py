@@ -176,10 +176,12 @@ def get_system_info(
     # Tools
     if tool_registry is None:
         try:
-            from src.tools.registry import registry
+            import importlib
 
-            tool_registry = registry
-            tool_registry.discover_builtin_tools()
+            mod = importlib.import_module("src.tools.registry")
+            tool_registry = getattr(mod, "registry", None)
+            if tool_registry is not None:
+                tool_registry.discover_builtin_tools()
         except (ImportError, AttributeError, RuntimeError) as e:
             logger.debug("Could not resolve tool_registry for system info: %s", e)
 

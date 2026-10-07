@@ -191,7 +191,7 @@ Detailed architectural specs live under `docs/`:
 
 ### Tooling & Operations (`docs/tools/`, `docs/ops/`)
 
-- [Tool System](docs/tools/tool_system.md): `CitrineToolBox` registry, 11 baseline unlocked tools, `call_tool` meta-dispatcher, 5-tier fallback XML parsing (`tool_parser.py`), skill playbook resolution and unlocking, MCP stdio bridge, and path sandboxing.
+- [Tool System](docs/tools/tool_system.md): `CitrineToolBox` registry, 10 baseline unlocked tools, unified file editing (`write_file`), `call_tool` meta-dispatcher, 5-tier fallback XML parsing (`tool_parser.py`), skill playbook resolution, MCP stdio bridge, and path sandboxing. See also [Deferred Architecture](docs/tools/deferred_explorations.md) for alternatives evaluated during the tool unification ablation.
 - [Configuration Reference](docs/ops/config.md): Complete guide to `.citrine/config.yaml`, dot-notation access, model and backend resolution, runtime logging separation, and model tuning recommendations.
 - [Evaluation & Benchmarking](docs/ops/evals.md): Headless agent benchmark testbed, workspace seeding, trace scoring, tool ablations, and rubric evaluation.
 - [Performance Audit](docs/ops/performance_audit.md): Import boundary verification, C-level string token estimation, O(1) eviction queues, memory leak guards, and flamegraph analysis.

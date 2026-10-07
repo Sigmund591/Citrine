@@ -230,3 +230,9 @@ async def my_custom_tool(
 1. **Tool Allowlist:**
    - If the tool is always available, add it to `DEFAULT_UNLOCKED_TOOLS` in `src/tools/tool_allowlist.py`.
    - If the tool is specialized, keep it out of the allowlist and add it to the `allowed-tools` frontmatter of its respective `SKILL.md`. Document its arguments in the skill's `## Tool Documentation` section for `call_tool`.
+
+---
+
+## Related Documentation
+
+- [Deferred Architecture & Postmortem](deferred_explorations.md): Evaluation of the pure-shell model, sandboxing considerations, and deferred proposals from the October 2026 tool unification session.
