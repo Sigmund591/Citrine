@@ -1,0 +1,376 @@
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pomodoro Stopwatch</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --panel: #1a1d28;
+    --panel-2: #232735;
+    --accent: #f59e0b;
+    --accent-hover: #d97706;
+    --accent-glow: rgba(245, 158, 11, 0.35);
+    --text: #e8eaf0;
+    --text-dim: #9aa0b4;
+    --danger: #ef4444;
+    --danger-hover: #dc2626;
+    --success: #22c55e;
+    --border: #2d3142;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: auto;
+    padding: 24px;
+  }
+  .widget {
+    width: 100%;
+    max-width: 440px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 32px 28px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.45), 0 0 0 1px var(--accent-glow);
+    overflow: hidden;
+  }
+  .widget-header {
+    text-align: center;
+    margin-bottom: 28px;
+  }
+  .widget-header h1 {
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    margin-bottom: 6px;
+  }
+  .widget-header p {
+    font-size: 0.85rem;
+    color: var(--text-dim);
+  }
+
+  /* Stopwatch Display */
+  .stopwatch {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 28px 24px;
+    text-align: center;
+    margin-bottom: 24px;
+    transition: box-shadow 0.3s ease;
+    overflow: hidden;
+  }
+  .stopwatch.running {
+    box-shadow: 0 0 24px var(--accent-glow);
+    border-color: var(--accent);
+  }
+  .time-display {
+    font-family: 'SF Mono', 'Consolas', 'Monaco', monospace;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum";
+    font-size: 3.4rem;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: 2px;
+    color: var(--accent);
+    text-shadow: 0 0 20px var(--accent-glow);
+    transition: color 0.2s ease;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .time-display.paused { color: var(--text); text-shadow: none; }
+  .time-unit {
+    font-size: 0.95rem;
+    color: var(--text-dim);
+    margin-top: 8px;
+    letter-spacing: 1px;
+  }
+
+  /* Buttons */
+  .buttons {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+  .btn {
+    flex: 1;
+    padding: 14px 16px;
+    border: none;
+    border-radius: 12px;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn-start {
+    background: var(--accent);
+    color: #1a1d28;
+  }
+  .btn-start:hover { background: var(--accent-hover); }
+  .btn-start.running {
+    background: var(--danger);
+    color: #fff;
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 0 0 var(--accent-glow); }
+    50% { box-shadow: 0 0 0 8px transparent; }
+  }
+  .btn-reset {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+  .btn-reset:hover { background: #2c3142; border-color: var(--text-dim); }
+
+  /* Notes Input */
+  .notes-section {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px;
+  }
+  .notes-section label {
+    display: block;
+    font-size: 0.85rem;
+    color: var(--text-dim);
+    margin-bottom: 10px;
+    font-weight: 500;
+  }
+  .notes-input {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-size: 0.95rem;
+    color: var(--text);
+    font-family: inherit;
+    resize: vertical;
+    min-height: 90px;
+    transition: border-color 0.2s ease;
+  }
+  .notes-input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-glow);
+  }
+  .notes-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .btn-small {
+    flex: 1;
+    padding: 9px 12px;
+    border: none;
+    border-radius: 9px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  .btn-save {
+    background: var(--success);
+    color: #0f1117;
+  }
+  .btn-save:hover { background: #16a34a; }
+  .btn-clear {
+    background: transparent;
+    color: var(--text-dim);
+    border: 1px solid var(--border);
+  }
+  .btn-clear:hover { color: var(--danger); border-color: var(--danger); }
+
+  .notes-preview {
+    margin-top: 14px;
+    padding: 12px 14px;
+    background: rgba(34, 197, 94, 0.08);
+    border: 1px solid rgba(34, 197, 94, 0.25);
+    border-radius: 10px;
+    font-size: 0.85rem;
+    color: var(--success);
+    min-height: 20px;
+    word-break: break-word;
+  }
+  .notes-preview:empty { display: none; }
+  .notes-preview .empty-hint {
+    color: var(--text-dim);
+  }
+</style>
+</head>
+<body>
+  <div class="widget">
+    <div class="widget-header">
+      <h1>🔔 Pomodoro Stopwatch</h1>
+      <p>Focus timer with notes — track your sessions</p>
+    </div>
+
+    <!-- Stopwatch Display -->
+    <div class="stopwatch" id="stopwatch">
+      <div class="time-display" id="timeDisplay">00:00.00</div>
+      <div class="time-unit" id="timeUnit">Ready — press Start</div>
+    </div>
+
+    <!-- Buttons -->
+    <div class="buttons">
+      <button class="btn btn-start" id="startBtn" onclick="toggleTimer()">
+        <span id="btnIcon">▶</span>
+        <span id="btnLabel">Start</span>
+      </button>
+      <button class="btn btn-reset" onclick="resetTimer()">
+        Reset
+      </button>
+    </div>
+
+    <!-- Notes Input -->
+    <div class="notes-section">
+      <label for="notesInput">Session Notes</label>
+      <textarea
+        class="notes-input"
+        id="notesInput"
+        placeholder="Write a note for this session..."
+        rows="3"
+      ></textarea>
+      <div class="notes-actions">
+        <button class="btn-small btn-save" onclick="saveNote()">Save Note</button>
+        <button class="btn-small btn-clear" onclick="clearNote()">Clear</button>
+      </div>
+      <div class="notes-preview" id="notesPreview"></div>
+    </div>
+  </div>
+
+<script>
+  // ---- State ----
+  let seconds = 0;
+  let isRunning = false;
+  let timerId = null;
+  let lastTick = 0;
+  const TICK_MS = 250; // display refresh interval
+
+  const timeDisplay = document.getElementById('timeDisplay');
+  const timeUnit = document.getElementById('timeUnit');
+  const startBtn = document.getElementById('startBtn');
+  const btnIcon = document.getElementById('btnIcon');
+  const btnLabel = document.getElementById('btnLabel');
+  const stopwatch = document.getElementById('stopwatch');
+  const notesInput = document.getElementById('notesInput');
+  const notesPreview = document.getElementById('notesPreview');
+
+  // ---- Formatting ----
+  function formatTime(s) {
+    const totalSec = Math.floor(s);
+    const m = Math.floor(totalSec / 60);
+    const sec = totalSec % 60;
+    const ms = Math.floor((s % 1) * 100);
+    return String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0') + '.' + String(ms).padStart(2, '0');
+  }
+
+  function updateDisplay() {
+    timeDisplay.textContent = formatTime(seconds);
+    timeDisplay.classList.toggle('paused', !isRunning);
+  }
+
+  function updateUnit() {
+    if (isRunning) {
+      timeUnit.textContent = 'Running...';
+    } else if (seconds > 0) {
+      timeUnit.textContent = 'Paused — press Start to resume';
+    } else {
+      timeUnit.textContent = 'Ready — press Start';
+    }
+  }
+
+  function updateButtons() {
+    if (isRunning) {
+      startBtn.classList.add('running');
+      btnIcon.textContent = '⏸';
+      btnLabel.textContent = 'Pause';
+    } else {
+      startBtn.classList.remove('running');
+      btnIcon.textContent = '▶';
+      btnLabel.textContent = 'Start';
+    }
+  }
+
+  // ---- Timer Logic ----
+  function toggleTimer() {
+    if (isRunning) {
+      pauseTimer();
+    } else {
+      startTimer();
+    }
+  }
+
+  function startTimer() {
+    isRunning = true;
+    lastTick = performance.now();
+    timerId = setInterval(() => {
+      const now = performance.now();
+      const delta = (now - lastTick) / 1000; // seconds
+      lastTick = now;
+      seconds += delta;
+      updateDisplay();
+      updateUnit();
+    }, TICK_MS);
+    updateButtons();
+  }
+
+  function pauseTimer() {
+    isRunning = false;
+    if (timerId) {
+      clearInterval(timerId);
+      timerId = null;
+    }
+    updateDisplay();
+    updateUnit();
+    updateButtons();
+  }
+
+  function resetTimer() {
+    pauseTimer();
+    seconds = 0;
+    updateDisplay();
+    updateUnit();
+  }
+
+  // ---- Notes Logic ----
+  function saveNote() {
+    const note = notesInput.value.trim();
+    if (note) {
+      notesPreview.innerHTML = '<span style="color:var(--success)">' + escapeHtml(note) + '</span>';
+    } else {
+      notesPreview.innerHTML = '<span class="empty-hint">No note saved yet.</span>';
+    }
+  }
+
+  function clearNote() {
+    notesInput.value = '';
+    notesPreview.innerHTML = '<span class="empty-hint">No note saved yet.</span>';
+  }
+
+  function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  // ---- Init ----
+  updateDisplay();
+  updateUnit();
+  updateButtons();
+</script>
+</body>
+</html>

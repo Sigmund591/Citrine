@@ -239,6 +239,19 @@ Palettes live in one place: the hex values in [`themes.ts`](../../src/web/fronte
 - **Widgets:** `InteractiveWidget` iframes can't see the host stylesheet. The host injects its resolved colors under the `--c-bg`, `--c-surface`, `--c-text`, `--c-text-bright`, `--c-accent`, `--c-primary` and `--c-rule` names, as full colors rather than channels.
 - **Contrast gates:** `tests/themeContrast.test.ts` requires 4.5:1 for text and status colors and 3:1 for `accent-bright` and `rule-strong`, against both `bg` and `surface`, in every theme. Use `border-rule-strong` for control boundaries; `border-rule` and `border-rule-subtle` are decorative dividers.
 
+### 4.4 Visual Widgets & Sandboxed Execution
+
+The Web UI embeds self-contained widgets (declarative charts, interactive mini-apps, and SVG vector maps) inside assistant turns without leaking styles or breaking streaming stability.
+
+- **Classification Service (`widgetMatcher.ts`):** `classifyWidget` inspects code fence languages and AST child strings across both `AgentMessage` and `StreamingAgentBlock`. It identifies declarative charts (`widget:chart`, `json:chart`), explicit interactive widgets (`widget:html`, `widget:map`, `widget:svg`), and auto-promotes HTML blocks containing `<script>`, `onclick`, `<svg>`, or `<canvas>`. `isWidgetPre` prevents `<pre>` from wrapping widgets in standard code blocks.
+- **Iframe Sandboxing (`InteractiveWidget.tsx`):** Mini-apps run inside a sandboxed iframe (`sandbox="allow-scripts allow-forms allow-popups allow-modals"`) using `srcDoc`. The host injects active theme tokens as CSS variables (`--c-*`) and isolates window messaging via strict origin checks (`event.source === iframeRef.current?.contentWindow`).
+- **Jitter Elimination & Height Deadband:** High-frequency timers and stopwatches (60fps rAF loops) can cause subpixel layout shifts. To prevent vertical oscillation loops where the iframe resizes and re-centers content continuously:
+  1. `ResizeObserver` in the iframe debounces height notifications (120ms).
+  2. Both the iframe and the host component enforce an 8px deadband threshold: height delta under 8px is ignored.
+  3. `InteractiveWidget` injects `* { font-variant-numeric: tabular-nums; }` to keep numeric glyphs fixed-width, and clamps containers (`.card { max-width: 100%; overflow: hidden; }`) to prevent blowout.
+  4. An internal `MutationObserver` sanitizes unfloored float seconds (e.g. `01:30.1197000` -> `01:30`).
+- **Lifecycle & Memoization:** `AgentMessage` and prior turn rows in `ChatTimeline` are memoized with custom comparators. New streaming chunks in an active turn never re-render or remount previous turn iframes, keeping running timers and widget state intact.
+
 ---
 
 ## 5. Running the Web Interface

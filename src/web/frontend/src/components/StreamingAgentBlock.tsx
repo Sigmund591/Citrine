@@ -11,7 +11,7 @@
 //  - GFM tables spanning segment boundaries remain intact.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import React, { useMemo } from 'react'
+import React, { useMemo, memo } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeHighlight from 'rehype-highlight'
@@ -21,32 +21,17 @@ import WidgetErrorBoundary from './WidgetErrorBoundary'
 import CodeBlock from './CodeBlock'
 import { splitMarkdownSegments, type MarkdownSegment } from '../utils/markdownSegmenter'
 
+import {
+  classifyWidget,
+  isWidgetPre,
+  extractTextFromChildren,
+  sanitizeMarkdownContent,
+} from '../utils/widgetMatcher'
+
 interface StreamingAgentBlockProps {
   content: string
   title: string
   finalized: boolean
-}
-
-function extractTextFromChildren(children: any): string {
-  if (!children) return ''
-  if (typeof children === 'string') return children
-  if (typeof children === 'number') return String(children)
-  if (Array.isArray(children)) {
-    return children.map(extractTextFromChildren).join('')
-  }
-  if (children.props?.children) {
-    return extractTextFromChildren(children.props.children)
-  }
-  return ''
-}
-
-function sanitizeMarkdownContent(raw: string): string {
-  if (!raw) return ''
-  const match = /^\s*```(?:markdown|md)\s*\n([\s\S]*)$/i.exec(raw)
-  if (match) {
-    return match[1].replace(/\n```\s*$/, '')
-  }
-  return raw
 }
 
 function createMarkdownComponents(isFinalized: boolean) {
@@ -57,32 +42,17 @@ function createMarkdownComponents(isFinalized: boolean) {
       </div>
     ),
     pre: ({ node, children, ...props }: any) => {
-      const codeChild = Array.isArray(children) ? children[0] : children
-      const className = codeChild?.props?.className || ''
-      const codeText = extractTextFromChildren(codeChild?.props?.children)
-
-      const isWidget =
-        className.includes('language-widget') ||
-        className.includes('language-chart') ||
-        className.includes('language-html:widget') ||
-        (className.includes('language-html') &&
-          (codeText.includes('<script') ||
-            codeText.includes('onclick=') ||
-            codeText.includes('onchange=')))
-
-      if (isWidget) {
+      if (isWidgetPre(children)) {
         return <div className="not-prose my-1">{children}</div>
       }
-
       return <CodeBlock {...props}>{children}</CodeBlock>
     },
     code: ({ node, className, children, ...props }: any) => {
       const codeString = extractTextFromChildren(children).replace(/\n$/, '')
-      const langMatch = /language-([\w:-]+)/.exec(className || '')
-      const lang = langMatch ? langMatch[1].toLowerCase() : ''
+      const widget = classifyWidget(className, codeString)
 
       // 1. Declarative Chart (Line, Bar, Area)
-      if (lang === 'widget:chart' || lang === 'chart' || lang === 'json:chart') {
+      if (widget.kind === 'chart') {
         if (!isFinalized) {
           return (
             <div className="my-2 p-2.5 rounded-lg border border-primary/30 bg-primary/5 flex items-center gap-2 text-xs font-mono text-primary animate-pulse-subtle">
@@ -99,15 +69,7 @@ function createMarkdownComponents(isFinalized: boolean) {
       }
 
       // 2. Sandboxed Interactive HTML/SVG (Timeline sliders, maps, mini-apps)
-      if (
-        lang === 'widget:html' ||
-        lang === 'html:widget' ||
-        lang === 'widget' ||
-        (lang === 'html' &&
-          (codeString.includes('<script') ||
-            codeString.includes('onclick=') ||
-            codeString.includes('onchange=')))
-      ) {
+      if (widget.kind === 'interactive') {
         if (!isFinalized) {
           return (
             <div className="my-2 p-2.5 rounded-lg border border-accent/30 bg-accent/5 flex items-center gap-2 text-xs font-mono text-accent animate-pulse-subtle">
@@ -118,7 +80,7 @@ function createMarkdownComponents(isFinalized: boolean) {
         }
         return (
           <WidgetErrorBoundary rawContent={codeString} fallbackTitle="Interactive Widget Error">
-            <InteractiveWidget htmlContent={codeString} />
+            <InteractiveWidget htmlContent={codeString} title={widget.title} />
           </WidgetErrorBoundary>
         )
       }
@@ -170,7 +132,7 @@ const MemoizedMarkdownSegment = React.memo(
   }
 )
 
-export default function StreamingAgentBlock({ content, title, finalized }: StreamingAgentBlockProps) {
+function StreamingAgentBlock({ content, title, finalized }: StreamingAgentBlockProps) {
   const displayContent = sanitizeMarkdownContent(content)
   const { stableSegments, trailingSegment } = useMemo(
     () => splitMarkdownSegments(displayContent, finalized),
@@ -211,3 +173,5 @@ export default function StreamingAgentBlock({ content, title, finalized }: Strea
     </div>
   )
 }
+
+export default memo(StreamingAgentBlock)

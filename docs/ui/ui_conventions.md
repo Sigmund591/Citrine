@@ -158,3 +158,5 @@ When a turn completes, `WorkGroup` collapses to a summary badge (`✓ Completed 
 ### Auto-Scroll Throttling
 
 `_throttled_scroll()` in `MessageHandlersMixin` limits auto-scroll to one call per 250ms (forced scrolls bypass it for turn boundaries) to eliminate UI jitter while streaming fast token runs. If the user scrolls up manually, auto-scroll disengages immediately.
+
+For the Web UI counterpart architecture, including `WorkGroup.tsx`, `AgentMessage.tsx`, memoized timeline rows, and sandboxed visual widgets, refer to [`web_architecture.md`](web_architecture.md#44-visual-widgets--sandboxed-execution).

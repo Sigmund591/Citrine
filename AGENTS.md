@@ -20,6 +20,7 @@ Proactively leverage these skills (`load_skill <name>` or read `SKILL.md`):
 - `humanizer`: **MANDATORY** for `/docs`. Enforces direct, punchy, senior-engineer tone. Strip AI-isms, academic fluff, and excessive passive voice.
 
 **Kiro IDE skills** (activate via Kiro's `disclose_context`, not `load_skill`; lives in `.kiro/skills/`):
+
 - `new-feature`: Start every task in an isolated Git worktree branched from origin/main.
 - `code-structure`: Use when workflows duplicate operational logic or when deciding what belongs in services vs orchestration.
 - `code-structure-cleanup`: Post-feature cleanup pass to extract reusable service-layer modules.
@@ -77,7 +78,7 @@ Read these before modifying subsystems:
 - **Dead Code:** Delete dead code entirely. No commented-out features.
 - **Sandboxing:** `ToolExecutor` handles bash-escapes and workspace-relative paths. Network tools restrict loops/SSRF and validate redirects. Env vars strip secrets. `AGENTS.md` is strictly read-only.
 - **Audio:** STT is isolated in a daemon (`stt_server.py`). TTS uses background threads.
-- **Web UI:** Web integrates via `WebUIBridge`. Websocket `/ws` strictly validates `Origin`. Frontend `chunk` events MUST route through `ChunkBatcher` (one flush per animation frame; flush before any non-chunk event). Streaming benchmarks in `src/web/frontend/tests/browser/` are hard CI gates.
+- **Web UI & Widgets:** Web integrates via `WebUIBridge`. Websocket `/ws` strictly validates `Origin`. Frontend `chunk` events MUST route through `ChunkBatcher` (one flush per animation frame; flush before any non-chunk event). Markdown components (`AgentMessage`, `StreamingAgentBlock`) and prior turn rows in `ChatTimeline` MUST be memoized to prevent iframe unmounting during active streaming. Code block language classification and visual widget promotion route strictly through `widgetMatcher`. Sandboxed widget iframes (`InteractiveWidget`) require 8px deadband hysteresis, debounced `ResizeObserver` (120ms), universal tabular numbers (`tabular-nums`), and strict container containment to eliminate subpixel jitter loops and layout overflow. Streaming benchmarks in `src/web/frontend/tests/browser/` are hard CI gates.
 - **Gated Tools:** `GATED_TOOLS` and `FILE_EDIT_TOOLS` block execution via `request_and_wait_approval()`. Decisions return canonical `ApprovalDecision`. Rejections return `[TOOL SKIPPED]`. User argument modifications re-wrap `call_tool` payloads, re-resolve targets, and update the active turn in-memory and on-disk. Use `try/finally` to clean up dangling pending decisions.
 </architecture_guardrails>
 
@@ -107,4 +108,5 @@ Read these before modifying subsystems:
 - **Lifespan Scoping & Capability Fanout (`b94460f`):** `src.web.server.lifespan` owns one-time workspace indexing (`state.WORKSPACE_INDEXED`); `src.web.api_router` fans out capability toggles across `ACTIVE_SESSIONS.values()`.
 - **Generation Throughput (`0cc894b`):** `LLMAdapter.generate_stream()` is the sole calculator of the final `duration`, `total_duration`, `stream_duration`, and `tps`, including pre-buffered burst detection. Consumers report the telemetry packet's `tps`; only `StreamHandler`'s live in-flight gauge estimates rates itself.
 - **Web Chunk Delivery (`5e6a1ad`):** `src/web/frontend/src/hooks/chunkBatcher.ts` (`ChunkBatcher`) is the sole path from WebSocket `chunk` events into `sessionReducer`; `useSocket` owns flush-before-non-chunk ordering and discard on abort or disconnect.
+- **Web Widget Classification & Sandbox (`src/web/frontend/src/utils/widgetMatcher.ts`, `src/web/frontend/src/components/InteractiveWidget.tsx`):** `widgetMatcher` (`classifyWidget`, `isWidgetPre`, `isInteractiveWidget`, `isChartLanguage`) is the sole authority for code fence language parsing, AST child string extraction, and visual widget classification (`WidgetClassification`: `chart` | `interactive` | `none`) across `AgentMessage` and `StreamingAgentBlock`. `InteractiveWidget` is the sole authority for sandboxed iframe execution (`srcDoc`), theme variable injection (`--c-*`), height deadband stabilization (8px threshold), and fullscreen overlays.
 </single_sources_of_truth>

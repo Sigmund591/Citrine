@@ -3,19 +3,9 @@
 // Keeps the copy button fixed in place while long code lines scroll horizontally.
 
 import React, { useState, useCallback, useRef, useEffect } from 'react'
+import { extractTextFromChildren } from '../utils/widgetMatcher'
 
-export function extractTextFromChildren(children: any): string {
-  if (!children) return ''
-  if (typeof children === 'string') return children
-  if (typeof children === 'number') return String(children)
-  if (Array.isArray(children)) {
-    return children.map(extractTextFromChildren).join('')
-  }
-  if (children?.props?.children) {
-    return extractTextFromChildren(children.props.children)
-  }
-  return ''
-}
+export { extractTextFromChildren }
 
 async function copyToClipboard(text: string): Promise<boolean> {
   if (navigator?.clipboard?.writeText) {

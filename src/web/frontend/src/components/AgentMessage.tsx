@@ -2,7 +2,7 @@
 // Renders the final response with markdown, mirroring src/tui/widgets/messages.py AgentMessage
 // Includes an action toolbar with on-demand TTS synthesis and copy to clipboard.
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, memo } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeHighlight from 'rehype-highlight'
@@ -12,18 +12,12 @@ import WidgetErrorBoundary from './WidgetErrorBoundary'
 import CodeBlock from './CodeBlock'
 import { useTextToSpeech } from '../hooks/useTextToSpeech'
 
-function extractTextFromChildren(children: any): string {
-  if (!children) return ''
-  if (typeof children === 'string') return children
-  if (typeof children === 'number') return String(children)
-  if (Array.isArray(children)) {
-    return children.map(extractTextFromChildren).join('')
-  }
-  if (children.props?.children) {
-    return extractTextFromChildren(children.props.children)
-  }
-  return ''
-}
+import {
+  classifyWidget,
+  isWidgetPre,
+  extractTextFromChildren,
+  sanitizeMarkdownContent,
+} from '../utils/widgetMatcher'
 
 interface AgentMessageProps {
   id?: string
@@ -41,16 +35,50 @@ interface AgentMessageProps {
   }
 }
 
-function sanitizeMarkdownContent(raw: string): string {
-  if (!raw) return ''
-  const match = /^\s*```(?:markdown|md)\s*\n([\s\S]*)$/i.exec(raw)
-  if (match) {
-    return match[1].replace(/\n```\s*$/, '')
-  }
-  return raw
+const REMARK_PLUGINS = [remarkGfm]
+const REHYPE_PLUGINS = [rehypeHighlight]
+
+const MARKDOWN_COMPONENTS = {
+  table: ({ node, ...props }: any) => (
+    <div className="my-3 overflow-x-auto max-w-full rounded-lg border border-rule bg-bg/40 shadow-inner">
+      <table className="min-w-full border-collapse text-left" {...props} />
+    </div>
+  ),
+  pre: ({ node, children, ...props }: any) => {
+    if (isWidgetPre(children)) {
+      return <div className="not-prose my-1">{children}</div>
+    }
+    return <CodeBlock {...props}>{children}</CodeBlock>
+  },
+  code: ({ node, className, children, ...props }: any) => {
+    const codeString = extractTextFromChildren(children).replace(/\n$/, '')
+    const widget = classifyWidget(className, codeString)
+
+    if (widget.kind === 'chart') {
+      return (
+        <WidgetErrorBoundary rawContent={codeString} fallbackTitle="Chart Rendering Error">
+          <ChartWidget specJson={codeString} />
+        </WidgetErrorBoundary>
+      )
+    }
+
+    if (widget.kind === 'interactive') {
+      return (
+        <WidgetErrorBoundary rawContent={codeString} fallbackTitle="Interactive Widget Error">
+          <InteractiveWidget htmlContent={codeString} title={widget.title} />
+        </WidgetErrorBoundary>
+      )
+    }
+
+    return (
+      <code className={className} {...props}>
+        {children}
+      </code>
+    )
+  },
 }
 
-export default function AgentMessage({
+function AgentMessage({
   id,
   content,
   title,
@@ -120,72 +148,9 @@ export default function AgentMessage({
         {/* Markdown content */}
         <div className="markdown-content text-sm leading-relaxed break-words">
           <ReactMarkdown
-            remarkPlugins={[remarkGfm]}
-            rehypePlugins={[rehypeHighlight]}
-            components={{
-              table: ({ node, ...props }) => (
-                <div className="my-3 overflow-x-auto max-w-full rounded-lg border border-rule bg-bg/40 shadow-inner">
-                  <table className="min-w-full border-collapse text-left" {...props} />
-                </div>
-              ),
-              pre: ({ node, children, ...props }: any) => {
-                const codeChild = Array.isArray(children) ? children[0] : children
-                const className = codeChild?.props?.className || ''
-                const codeText = extractTextFromChildren(codeChild?.props?.children)
-
-                const isWidget =
-                  className.includes('language-widget') ||
-                  className.includes('language-chart') ||
-                  className.includes('language-html:widget') ||
-                  (className.includes('language-html') &&
-                    (codeText.includes('<script') ||
-                      codeText.includes('onclick=') ||
-                      codeText.includes('onchange=')))
-
-                if (isWidget) {
-                  return <div className="not-prose my-1">{children}</div>
-                }
-
-                return <CodeBlock {...props}>{children}</CodeBlock>
-              },
-              code: ({ node, className, children, ...props }: any) => {
-                const codeString = extractTextFromChildren(children).replace(/\n$/, '')
-                const langMatch = /language-([\w:-]+)/.exec(className || '')
-                const lang = langMatch ? langMatch[1].toLowerCase() : ''
-
-                // 1. Declarative Chart (Line, Bar, Area)
-                if (lang === 'widget:chart' || lang === 'chart' || lang === 'json:chart') {
-                  return (
-                    <WidgetErrorBoundary rawContent={codeString} fallbackTitle="Chart Rendering Error">
-                      <ChartWidget specJson={codeString} />
-                    </WidgetErrorBoundary>
-                  )
-                }
-
-                // 2. Sandboxed Interactive HTML/SVG (Timeline sliders, maps, mini-apps)
-                if (
-                  lang === 'widget:html' ||
-                  lang === 'html:widget' ||
-                  lang === 'widget' ||
-                  (lang === 'html' &&
-                    (codeString.includes('<script') ||
-                      codeString.includes('onclick=') ||
-                      codeString.includes('onchange=')))
-                ) {
-                  return (
-                    <WidgetErrorBoundary rawContent={codeString} fallbackTitle="Interactive Widget Error">
-                      <InteractiveWidget htmlContent={codeString} />
-                    </WidgetErrorBoundary>
-                  )
-                }
-
-                return (
-                  <code className={className} {...props}>
-                    {children}
-                  </code>
-                )
-              },
-            }}
+            remarkPlugins={REMARK_PLUGINS}
+            rehypePlugins={REHYPE_PLUGINS}
+            components={MARKDOWN_COMPONENTS}
           >
             {displayContent}
           </ReactMarkdown>
@@ -324,3 +289,5 @@ export default function AgentMessage({
     </div>
   )
 }
+
+export default memo(AgentMessage)

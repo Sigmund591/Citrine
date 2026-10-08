@@ -2,7 +2,7 @@
 // Declarative SVG chart renderer for line, bar, and area charts.
 // Resilient number parsing (handles "$44M", "15k", etc.) and guarded SVG coordinates.
 
-import { useState, useMemo, useCallback } from 'react'
+import { useState, useMemo, useCallback, memo } from 'react'
 
 interface ChartSeries {
   name: string
@@ -141,7 +141,7 @@ function normalizeChartSpec(rawJson: string): NormalizedChartData | null {
   }
 }
 
-export default function ChartWidget({ specJson }: { specJson: string }) {
+function ChartWidget({ specJson }: { specJson: string }) {
   const [hoverIndex, setHoverIndex] = useState<number | null>(null)
   const [showRaw, setShowRaw] = useState<boolean>(false)
   const [copied, setCopied] = useState<boolean>(false)
@@ -511,3 +511,5 @@ export default function ChartWidget({ specJson }: { specJson: string }) {
     </div>
   )
 }
+
+export default memo(ChartWidget)

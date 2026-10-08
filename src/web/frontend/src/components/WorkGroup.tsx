@@ -3,7 +3,7 @@
 // Groups thinking blocks, tool terminals, and system notices between
 // a user prompt and the final agent response.
 
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, memo } from 'react'
 import * as Collapsible from '@radix-ui/react-collapsible'
 import type { Block } from '../types'
 import ThinkingBlock from './ThinkingBlock'
@@ -20,7 +20,7 @@ interface WorkGroupProps {
   truncatedFiles?: ReadonlySet<string>
 }
 
-export default function WorkGroup({
+function WorkGroup({
   blocks,
   finalized,
   onApprovalDecision,
@@ -153,3 +153,4 @@ export default function WorkGroup({
   )
 }
 
+export default memo(WorkGroup)

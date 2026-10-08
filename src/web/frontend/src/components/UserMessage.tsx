@@ -1,7 +1,7 @@
 // Citrine Web UI — UserMessage Component
 // Renders the user turn with turn divider, bubble, action toolbar, copy button, and rollback/rewind controls.
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, memo } from 'react'
 
 interface UserMessageProps {
   content: string
@@ -9,7 +9,7 @@ interface UserMessageProps {
   onRewind?: (turnNumber: number, content: string) => void
 }
 
-export default function UserMessage({ content, turnNumber, onRewind }: UserMessageProps) {
+function UserMessage({ content, turnNumber, onRewind }: UserMessageProps) {
   const [copied, setCopied] = useState(false)
   const [confirming, setConfirming] = useState(false)
 
@@ -172,3 +172,5 @@ export default function UserMessage({ content, turnNumber, onRewind }: UserMessa
     </div>
   )
 }
+
+export default memo(UserMessage)
