@@ -173,6 +173,21 @@ class TestMiscellaneous:
         assert event is not None
         assert event["type"] == "telemetry"
         assert event["telemetry"]["tps"] == 12.5
+        assert bridge.drain_nowait() is None
+
+    def test_print_simple_telemetry_emits_ctx_pct(self, bridge: SubscribedBridge):
+        telemetry = {"tps": 12.5, "prompt_tokens": 4000, "context_limit": 16000}
+        bridge.print_simple_telemetry(telemetry)
+        assert bridge.drain_nowait() == {"type": "telemetry", "telemetry": telemetry}
+        status = bridge.drain_nowait()
+        assert status == {"type": "status", "ctx_pct": 25.0}
+        assert bridge.snapshot()["status"]["ctxPct"] == 25.0
+
+    def test_print_simple_telemetry_skips_ctx_without_limit(self, bridge: SubscribedBridge):
+        telemetry = {"tps": 12.5, "prompt_tokens": 4000, "context_limit": 0}
+        bridge.print_simple_telemetry(telemetry)
+        assert bridge.drain_nowait() == {"type": "telemetry", "telemetry": telemetry}
+        assert bridge.drain_nowait() is None
 
     def test_queue_empty_returns_none(self, bridge: SubscribedBridge):
         assert bridge.drain_nowait() is None

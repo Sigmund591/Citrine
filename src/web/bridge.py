@@ -12,6 +12,7 @@ from copy import deepcopy
 from typing import Any
 
 from src.core.schemas import ApprovalDecision, normalize_approval_decision
+from src.core.telemetry import calculate_metrics
 from src.web.reconstruction import PresentationSnapshot, reconstruct_turns_from_events
 
 logger = logging.getLogger("citrine.web.bridge")
@@ -168,6 +169,13 @@ class WebUIBridge:
 
     def print_simple_telemetry(self, telemetry: dict) -> None:
         self._put({"type": "telemetry", "telemetry": telemetry})
+        context_limit = telemetry.get("context_limit") or 0
+        if context_limit > 0:
+            metrics = calculate_metrics(
+                0.0, telemetry.get("prompt_tokens") or 0, 0, context_limit
+            )
+            # calculate_metrics returns a 0-1 ratio; the web status bar expects percent.
+            self.update_status(ctx_pct=metrics["context_filled_pct"] * 100)
 
     # ── Tool terminals ───────────────────────────────────────────────────
 
