@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import tempfile
 from datetime import datetime
 from pathlib import Path
@@ -17,7 +18,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from src.core.paths import get_sessions_dir
+from src.core.paths import get_sessions_dir, get_turns_dir
 from src.core.schemas import ToolCall, TurnEvent
 
 logger = logging.getLogger("citrine.memory.session_store")
@@ -437,7 +438,7 @@ def list_disk_sessions(workspace_root: Path) -> list[SessionMetadata]:
     result: list[SessionMetadata] = []
     for s in session_dirs:
         s_id = s.name
-        turns_dir = s / "turns"
+        turns_dir = get_turns_dir(s)
         turn_count = 0
         if s_id in _SESSION_TITLE_CACHE:
             title = _SESSION_TITLE_CACHE[s_id]
@@ -519,7 +520,7 @@ def load_session_log(workspace_root: Path, session_id: str) -> Any | None:
     if not session_dir.is_relative_to(sessions_dir) or not session_dir.exists():
         return None
 
-    turns_dir = session_dir / "turns"
+    turns_dir = get_turns_dir(session_dir)
     if not turns_dir.exists():
         return None
 
@@ -541,6 +542,25 @@ def load_session_log(workspace_root: Path, session_id: str) -> Any | None:
         return None
 
 
+def delete_disk_session(workspace_root: Path, session_id: str) -> bool:
+    """Safely delete a session directory from disk and clear its title cache."""
+    if not re.match(r"^[a-zA-Z0-9_\-]+$", session_id):
+        raise ValueError("Invalid session ID format")
+
+    sessions_dir = get_sessions_dir(workspace_root).resolve()
+    target_dir = (sessions_dir / session_id).resolve()
+
+    if not target_dir.is_relative_to(sessions_dir):
+        raise ValueError("Path traversal attempt detected")
+
+    if not target_dir.exists():
+        return False
+
+    shutil.rmtree(target_dir)
+    _SESSION_TITLE_CACHE.pop(session_id, None)
+    return True
+
+
 __all__ = [
     "PersistedEvent",
     "PersistedSessionHistory",
@@ -550,6 +570,7 @@ __all__ = [
     "_presentation_path",
     "_relative_time",
     "clear_session_title_cache",
+    "delete_disk_session",
     "list_disk_sessions",
     "load_persisted_session",
     "load_presentation_snapshot",
@@ -559,4 +580,5 @@ __all__ = [
     "save_persisted_session",
     "save_presentation_snapshot",
 ]
+
 

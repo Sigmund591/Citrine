@@ -167,11 +167,24 @@ def get_system_info(
 
     # Skills
     skills: list[str] = []
-    skills_dir = root / "skills"
-    if skills_dir.exists():
-        skills = sorted({p.parent.name for p in skills_dir.rglob("SKILL.md")})
-        if not skills:
-            skills = sorted([p.name for p in skills_dir.iterdir() if p.is_dir()])
+    from src.core import workspace_manifest
+
+    manifest = workspace_manifest.load(root)
+    if manifest.skills:
+        skills = sorted({
+            str(s.get("name", "")).removesuffix(".md")
+            for s in manifest.skills
+            if s.get("name")
+        })
+    else:
+        for candidate_dir in (root / "skills", inst / "skills"):
+            if candidate_dir.exists():
+                discovered = sorted({p.parent.name for p in candidate_dir.rglob("SKILL.md")})
+                if not discovered:
+                    discovered = sorted([p.name for p in candidate_dir.iterdir() if p.is_dir()])
+                if discovered:
+                    skills = discovered
+                    break
 
     # Tools
     if tool_registry is None:

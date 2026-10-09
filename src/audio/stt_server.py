@@ -21,13 +21,14 @@ from src.audio.stt_engine import (
     make_status_message,
     make_transcription_message,
 )
+from src.core.paths import WORKSPACE_ROOT, get_logs_dir
 
 os.environ["REALTIME_STT_NO_LOGS"] = "1"
 
-# Route realtimestt logs to .citrine/logs
-log_dir = os.path.join(os.getcwd(), ".citrine", "logs")
-os.makedirs(log_dir, exist_ok=True)
-log_file = os.path.join(log_dir, "realtimesst.log")
+# Route realtimestt logs to canonical logs dir
+log_dir = get_logs_dir(WORKSPACE_ROOT)
+log_dir.mkdir(parents=True, exist_ok=True)
+log_file = log_dir / "realtimestt.log"
 
 stt_logger = logging.getLogger("realtimestt")
 stt_logger.setLevel(logging.DEBUG)

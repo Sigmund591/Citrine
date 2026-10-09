@@ -85,6 +85,7 @@ When extracting shared logic:
 4. Replace one caller → run `pytest tests/` + `ruff check` → replace remaining callers
 5. Keep domain policy in orchestration (approval gating, turn budget, error messages)
 6. Confirm external signatures in `llm_adapter.py` and `agent_loop.py` are unchanged
+7. Update `AGENTS.md` to document any new or modified SSOTs, helpers, or contracts
 
 ## Anti-Patterns
 

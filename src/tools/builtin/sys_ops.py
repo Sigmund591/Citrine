@@ -16,8 +16,9 @@ from pydantic import Field
 logger = logging.getLogger("citrine.tools.sys_ops")
 
 from src.core import config as citrine_config
-from src.tools.subprocess_utils import run_async_subprocess
+from src.core.paths import get_citrine_dir
 from src.tools.registry import toolbox
+from src.tools.subprocess_utils import run_async_subprocess
 from src.tools.workspace_context import get_executor
 
 
@@ -337,7 +338,7 @@ async def run_bash_command(
 )
 async def list_workspaces() -> str:
     def _blocking_io():
-        master_index_path = get_executor().install_dir / ".citrine" / "MASTER_INDEX.md"
+        master_index_path = get_citrine_dir(get_executor().install_dir) / "MASTER_INDEX.md"
         if not master_index_path.exists():
             return "[INFO] No active workspaces found. You are currently in the first one."
         try:

@@ -11,7 +11,6 @@ import asyncio
 import logging
 from copy import deepcopy
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 
 from src.core.boot import setup_environment
@@ -33,8 +32,8 @@ from src.core.commands import (
 from src.core.paths import get_session_dir
 from src.core.probes import get_memory_metrics, get_system_info
 from src.memory.memory_scribe import MemoryScribe
-from src.web.bridge import WebUIBridge
 from src.memory.session_store import load_session_log
+from src.web.bridge import WebUIBridge
 from src.web.session_store import CITRINE_INSTALL_DIR, WORKSPACE_ROOT, rollback_session
 
 logger = logging.getLogger("citrine.web.session")
@@ -283,14 +282,14 @@ class WebSession:
             if self.scribe:
                 if hasattr(self.scribe, "clear_scratchpad") and callable(self.scribe.clear_scratchpad):
                     self.scribe.clear_scratchpad()
-                try:
-                    s_dir = getattr(self.scribe, "session_dir", None)
-                    if s_dir:
-                        sp_f = Path(s_dir) / "scratchpad.md"
-                        if sp_f.exists():
-                            sp_f.write_text("", encoding="utf-8")
-                except OSError:
-                    pass
+                from src.memory.paths import get_scratchpad_path
+
+                sp_path = get_scratchpad_path(self.scribe)
+                if sp_path and sp_path.exists():
+                    try:
+                        sp_path.write_text("", encoding="utf-8")
+                    except OSError:
+                        pass
             self.bridge.clear_timeline()
             self.bridge.info("Cognitive timeline cleared.")
             return True
@@ -422,21 +421,14 @@ class WebSession:
     def _unlock_skill_tools(self, skill_name: str) -> None:
         """Auto-unlock tools defined in a skill's allowed-tools without requiring an agent turn."""
         try:
-            from src.tools.builtin.skill_ops import _read_skills_manifest
-            manifest = _read_skills_manifest()
-            if isinstance(manifest, list):
-                for s in manifest:
-                    if str(s.get("name", "")).lower() == skill_name.lower():
-                        rel_path = s.get("path", "")
-                        if rel_path:
-                            skill_file = CITRINE_INSTALL_DIR / "skills" / rel_path
-                            if skill_file.exists():
-                                content = skill_file.read_text(encoding="utf-8")
-                                from src.core import workspace_manifest
-                                tools_list = workspace_manifest.parse_skill_allowed_tools(content)
-                                for t in tools_list:
-                                    self.tool_registry.unlock_tool(t.strip())
-                                    self.disabled_tools.discard(t.strip())
+            from src.core.workspace_manifest import get_skill_allowed_tools
+
+            tools_list = get_skill_allowed_tools(
+                skill_name, WORKSPACE_ROOT, CITRINE_INSTALL_DIR
+            )
+            for t in tools_list:
+                self.tool_registry.unlock_tool(t.strip())
+                self.disabled_tools.discard(t.strip())
         except Exception as e:
             logger.debug("Could not auto-unlock tools for skill %s: %s", skill_name, e)
 

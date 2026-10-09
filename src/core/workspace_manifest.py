@@ -195,3 +195,34 @@ def load(workspace_root: Path) -> WorkspaceManifest:
         return _parse_manifest(data, "workspace.yaml")
 
     return WorkspaceManifest()
+
+
+def get_skill_allowed_tools(
+    skill_name: str, workspace_root: Path, install_dir: Path
+) -> list[str]:
+    """Resolve a skill by name from the manifest and return its declared allowed tools list.
+
+    Canonical resolver used across slash commands, WebSession, and tool loading.
+    """
+    manifest = load(workspace_root)
+    clean_name = skill_name.removesuffix(".md").lower()
+    entry = next(
+        (
+            s
+            for s in manifest.skills
+            if str(s.get("name", "")).removesuffix(".md").lower() == clean_name
+        ),
+        None,
+    )
+    if not entry:
+        return []
+    skill_file = resolve_skill_file(entry, workspace_root, install_dir)
+    if not skill_file or not skill_file.exists():
+        return []
+    try:
+        content = skill_file.read_text(encoding="utf-8")
+        return parse_skill_allowed_tools(content)
+    except Exception as e:
+        logger.debug("Could not parse allowed tools for skill %s: %s", skill_name, e)
+        return []
+

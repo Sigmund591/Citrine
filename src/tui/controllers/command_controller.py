@@ -163,30 +163,16 @@ class CommandController:
         from src.tools.registry import registry as tool_registry
 
         workspace_root = app.workspace_mgr.root if hasattr(app, "workspace_mgr") and app.workspace_mgr else Path.cwd().resolve()
-        manifest = workspace_manifest.load(workspace_root)
-        entry = next(
-            (
-                s
-                for s in manifest.skills
-                if str(s.get("name", "")).lower() == skill_clean.lower()
-            ),
-            None,
+        tools_list = workspace_manifest.get_skill_allowed_tools(
+            skill_clean, workspace_root, CITRINE_INSTALL_DIR
         )
-
-        if entry and entry.get("path"):
-            skill_file = workspace_manifest.resolve_skill_file(
-                entry, workspace_root, CITRINE_INSTALL_DIR
+        if tools_list:
+            for t_name in tools_list:
+                tool_registry.unlock_tool(t_name)
+            app.info(
+                f"Active skill switched to {skill_name} ({len(tools_list)} tools unlocked)"
             )
-            if skill_file and skill_file.exists():
-                content = skill_file.read_text(encoding="utf-8")
-                tools_list = workspace_manifest.parse_skill_allowed_tools(content)
-                if tools_list:
-                    for t_name in tools_list:
-                        tool_registry.unlock_tool(t_name)
-                    app.info(
-                        f"Active skill switched to {skill_name} ({len(tools_list)} tools unlocked)"
-                    )
-                    return
+            return
 
         app.info(f"Active skill set to {skill_name}")
 

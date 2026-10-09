@@ -103,11 +103,22 @@ def get_pronunciations_path(root: Path) -> Path:
     return root / CITRINE_SUBDIR / "pronunciations.yaml"
 
 
+def get_turns_dir(session_dir: Path) -> Path:
+    """Return the canonical turns directory for a session: <session_dir>/turns/."""
+    return session_dir / "turns"
+
+
+def get_db_path(root: Path) -> Path:
+    """Return the canonical persistent database path: <root>/.citrine/memory/citrine_memory.db."""
+    return get_memory_dir(root) / "citrine_memory.db"
+
+
 __all__ = [
     "CITRINE_SUBDIR",
     "INSTALL_DIR",
     "WORKSPACE_ROOT",
     "get_citrine_dir",
+    "get_db_path",
     "get_logs_dir",
     "get_memory_dir",
     "get_murmurs_path",
@@ -115,6 +126,8 @@ __all__ = [
     "get_pronunciations_path",
     "get_session_dir",
     "get_sessions_dir",
+    "get_turns_dir",
     "get_workspace_manifest_path",
     "get_workspace_root",
 ]
+

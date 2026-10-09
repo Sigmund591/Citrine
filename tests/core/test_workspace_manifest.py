@@ -8,6 +8,7 @@ from pathlib import Path
 from src.core.workspace_manifest import (
     ToolPolicy,
     _parse_tool_policy,
+    get_skill_allowed_tools,
     load,
 )
 from src.tools.tool_allowlist import DEFAULT_UNLOCKED_TOOLS
@@ -330,4 +331,40 @@ class TestResolveSkillFile:
         abs_file = tmp_path / "standalone_SKILL.md"
         abs_file.write_text("standalone", encoding="utf-8")
         assert resolve_skill_file(str(abs_file), workspace_root, install_dir) == abs_file
+
+
+def test_get_skill_allowed_tools(tmp_path: Path):
+    ws = tmp_path / "ws"
+    install = tmp_path / "install"
+    ws.mkdir()
+    install.mkdir()
+
+    _write_yaml(ws / ".citrine" / "workspace.yaml", """
+skills:
+  - name: test-skill
+    description: "Test skill"
+    path: test-skill/SKILL.md
+""")
+
+    skill_file = ws / ".citrine" / "skills" / "test-skill" / "SKILL.md"
+    skill_file.parent.mkdir(parents=True)
+    skill_file.write_text("""---
+name: test-skill
+allowed-tools:
+  - run_bash_command
+  - list_dir
+---
+# Test Playbook
+""", encoding="utf-8")
+
+    tools = get_skill_allowed_tools("test-skill", ws, install)
+    assert tools == ["run_bash_command", "list_dir"]
+
+    # Also works with .md suffix and case-insensitively
+    tools_md = get_skill_allowed_tools("TEST-SKILL.md", ws, install)
+    assert tools_md == ["run_bash_command", "list_dir"]
+
+    # Unknown skill returns empty list
+    assert get_skill_allowed_tools("unknown-skill", ws, install) == []
+
 

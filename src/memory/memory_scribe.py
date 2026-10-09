@@ -16,7 +16,7 @@ from typing import Any
 import orjson
 import yaml
 
-from src.core.paths import get_memory_dir, get_session_dir
+from src.core.paths import get_memory_dir, get_session_dir, get_turns_dir
 from src.core.schemas import ToolCall
 from src.memory.database import DatabaseManager
 from src.utils import llm_utils
@@ -32,7 +32,7 @@ class MemoryScribe:
 
         self.global_memory_dir = get_memory_dir(self.workspace_root)
         self.session_dir = get_session_dir(self.workspace_root, self.session_id)
-        self.turns_dir = self.session_dir / "turns"
+        self.turns_dir = get_turns_dir(self.session_dir)
 
         self.global_memory_dir.mkdir(parents=True, exist_ok=True)
         # NOTE: session_dir is NOT created here — it is lazily created by

@@ -11,6 +11,7 @@ from src.core.paths import (
     INSTALL_DIR,
     WORKSPACE_ROOT,
     get_citrine_dir,
+    get_db_path,
     get_logs_dir,
     get_memory_dir,
     get_murmurs_path,
@@ -18,6 +19,7 @@ from src.core.paths import (
     get_pronunciations_path,
     get_session_dir,
     get_sessions_dir,
+    get_turns_dir,
     get_workspace_manifest_path,
     get_workspace_root,
 )
@@ -103,9 +105,19 @@ def test_get_pronunciations_path(root):
     assert get_pronunciations_path(root) == root / ".citrine" / "pronunciations.yaml"
 
 
+def test_get_turns_dir(root):
+    session_dir = get_session_dir(root, "session_123")
+    assert get_turns_dir(session_dir) == session_dir / "turns"
+
+
+def test_get_db_path(root):
+    assert get_db_path(root) == root / ".citrine" / "memory" / "citrine_memory.db"
+
+
 def test_helpers_accept_both_install_and_workspace_roots():
     """Helpers must work identically with INSTALL_DIR and WORKSPACE_ROOT to confirm
     they are truly root-agnostic."""
     assert get_memory_dir(INSTALL_DIR).parent.name == ".citrine"
     assert get_sessions_dir(WORKSPACE_ROOT).parent.name == ".citrine"
     assert get_session_dir(INSTALL_DIR, "x").parent == get_sessions_dir(INSTALL_DIR)
+    assert get_db_path(WORKSPACE_ROOT) == WORKSPACE_ROOT / ".citrine" / "memory" / "citrine_memory.db"

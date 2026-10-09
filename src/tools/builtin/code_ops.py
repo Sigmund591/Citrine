@@ -11,8 +11,8 @@ from typing import Annotated
 
 from pydantic import Field
 
-from src.tools.subprocess_utils import run_async_subprocess
 from src.tools.registry import toolbox
+from src.tools.subprocess_utils import run_async_subprocess
 from src.tools.workspace_context import get_executor
 
 try:

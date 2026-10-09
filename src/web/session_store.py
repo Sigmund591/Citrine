@@ -8,8 +8,8 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
-import shutil
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -29,9 +29,6 @@ logger = logging.getLogger("citrine.web.session_store")
 
 # Resolved once at import time — sourced from canonical src.core.paths.
 CITRINE_INSTALL_DIR = INSTALL_DIR
-WORKSPACE_ROOT = WORKSPACE_ROOT
-
-import os
 
 from src.memory.session_store import (
     _SESSION_TITLE_CACHE,
@@ -40,6 +37,7 @@ from src.memory.session_store import (
     _presentation_path,
     _relative_time,
     clear_session_title_cache,
+    delete_disk_session,
     list_disk_sessions,
     load_presentation_snapshot,
     load_session_log,
@@ -55,6 +53,8 @@ __all__ = [
     "_presentation_path",
     "_relative_time",
     "clear_session_title_cache",
+    "delete_disk_session",
+    "delete_session",
     "list_disk_sessions",
     "list_sessions",
     "load_presentation_snapshot",
@@ -173,22 +173,8 @@ def load_session_history(workspace_root: Path, session_id: str) -> list[dict]:
 
 
 def delete_session(workspace_root: Path, session_id: str) -> bool:
-    """Safely delete a session directory from disk."""
-    if not re.match(r"^[a-zA-Z0-9_\-]+$", session_id):
-        raise ValueError("Invalid session ID format")
-
-    sessions_dir = get_sessions_dir(workspace_root).resolve()
-    target_dir = (sessions_dir / session_id).resolve()
-
-    if not target_dir.is_relative_to(sessions_dir):
-        raise ValueError("Path traversal attempt detected")
-
-    if not target_dir.exists():
-        return False
-
-    shutil.rmtree(target_dir)
-    _SESSION_TITLE_CACHE.pop(session_id, None)
-    return True
+    """Safely delete a session directory from disk, delegating to memory session_store."""
+    return delete_disk_session(workspace_root, session_id)
 
 
 # ── Unified rollback ──────────────────────────────────────────────────────────

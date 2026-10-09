@@ -14,6 +14,7 @@ from typing import Any
 import orjson
 
 from src.core.checkpoint import checkpoint_mgr
+from src.core.paths import get_turns_dir
 from src.memory.paths import get_scratchpad_path, get_session_dir
 
 logger = logging.getLogger("citrine.memory.rollback")
@@ -51,7 +52,7 @@ def rollback_turn_state(
 
     # 2. Prune disk turn directories
     session_dir = get_session_dir(session_id, workspace_root=workspace_root)
-    turns_dir = session_dir / "turns"
+    turns_dir = get_turns_dir(session_dir)
 
     if turns_dir.exists():
         for t_dir in sorted(turns_dir.glob("turn_*")):

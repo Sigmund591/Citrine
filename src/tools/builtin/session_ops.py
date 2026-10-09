@@ -12,7 +12,7 @@ from typing import Annotated
 from pydantic import Field
 
 from src.core import config as citrine_config
-from src.core.paths import get_sessions_dir
+from src.core.paths import get_sessions_dir, get_turns_dir
 from src.memory.session_store import migrate_persisted_events
 from src.tools.registry import toolbox
 from src.tools.workspace_context import get_executor
@@ -31,7 +31,7 @@ def _turn_sort_key(d: Path) -> tuple[float, list[int | str]]:
 
 def _get_session_summary(session_dir: Path) -> tuple[int, str]:
     """Returns (turn_count, first_prompt_title) for a given session directory."""
-    turns_dir = session_dir / "turns"
+    turns_dir = get_turns_dir(session_dir)
     if not turns_dir.exists():
         return 0, "No turns recorded"
 
@@ -225,7 +225,7 @@ async def read_past_session(
                 )
 
             # Read actual turn history from turns/ directory
-            turns_dir = target_session / "turns"
+            turns_dir = get_turns_dir(target_session)
             if turns_dir.exists():
                 turn_subdirs = sorted(
                     [d for d in turns_dir.iterdir() if d.is_dir()], key=_turn_sort_key

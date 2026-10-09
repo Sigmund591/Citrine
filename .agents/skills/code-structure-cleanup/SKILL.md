@@ -67,7 +67,8 @@ Process:
 3. Propose the smallest service-layer extraction.
 4. Implement it.
 5. Run pytest tests/ and ruff check.
-6. Summarize exactly what got simpler.
+6. Always update AGENTS.md to document any new or modified SSOTs, contracts, or service boundaries.
+7. Summarize exactly what got simpler.
 ```
 
 ## Good Outcome
@@ -82,6 +83,7 @@ Instead of 3 UI bridges each having their own slightly different token-counting 
 4. **Only formatting code.** Pretty code can still contain duplicated logic.
 5. **Moving domain policy into services.** Services handle mechanics, not approval gating, turn budgets, or error classification.
 6. **Breaking SSOT.** If there's already a canonical source (`session_store`, `paths`, `estimate_tokens`), route through it — don't create a second one.
+7. **Forgetting to update AGENTS.md.** If a service extraction changes an SSOT or introduces a canonical helper, AGENTS.md must reflect it immediately.
 
 ## Verification Checklist
 
@@ -92,3 +94,4 @@ Instead of 3 UI bridges each having their own slightly different token-counting 
 - [ ] `ruff check` passes.
 - [ ] Diff stayed focused on the feature area.
 - [ ] No new SSOT violations (existing canonical sources still the sole authority).
+- [ ] `AGENTS.md` updated with any new or modified SSOT rules, helpers, or contracts.
