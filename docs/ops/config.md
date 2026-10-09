@@ -45,7 +45,7 @@ temp = citrine_config.get("llm.chat_temperature", 0.5)
 
 ## Configuration Reference
 
-### `llm:` — Inference Engine & Transport
+### `llm:`: Inference Engine and Transport
 
 Controls model endpoints, context limits, and generation parameters.
 
@@ -63,7 +63,7 @@ Controls model endpoints, context limits, and generation parameters.
 | `max_retries` | int | `3` | `LLMAdapter` | Max retries on HTTP 429 rate limits or network drops. |
 | `retry_delay` | float | `2.0` | `LLMAdapter` | Base delay (seconds) for exponential backoff. |
 
-#### `llm.backends:` — Provider Profiles
+#### `llm.backends:`: Provider Profiles
 
 Defines per-provider connection options and populates the Model Selector in the web UI:
 
@@ -112,7 +112,7 @@ llm:
 
 ---
 
-### `agent:` — Execution Loop & Budget Controls
+### `agent:`: Execution Loop and Budget Controls
 
 Configures turn limits, context safety margins, and Human-in-the-Loop gating:
 
@@ -134,7 +134,7 @@ Configures turn limits, context safety margins, and Human-in-the-Loop gating:
 
 ---
 
-### `memory:` — Memory & Search
+### `memory:`: Memory and Search
 
 Controls the session timeline, SQLite FTS5 search, and user profile persistence:
 
@@ -148,7 +148,7 @@ Controls the session timeline, SQLite FTS5 search, and user profile persistence:
 
 ---
 
-### `tts:` — Voice Synthesis
+### `tts:`: Voice Synthesis
 
 Configures local Kokoro neural text-to-speech:
 
@@ -189,7 +189,7 @@ Configures local Kokoro neural text-to-speech:
 
 ## Model Tuning Profiles
 
-### High-Capacity Models (32B–70B+)
+### High-Capacity Models (32B to 70B+)
 
 ```yaml
 llm:
@@ -202,7 +202,7 @@ agent:
   max_tool_result_chars: 24000
 ```
 
-### Compact Models (3B–8B)
+### Compact Models (3B to 8B)
 
 ```yaml
 llm:

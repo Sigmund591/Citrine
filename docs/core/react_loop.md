@@ -136,7 +136,7 @@ Tools that mutate state or run code (`run_bash_command`, `run_python_snippet`, `
 
 #### 5. Tool Dispatch & Off-Ramp (`tool_dispatcher.py`)
 
-- Delegated to `ToolDispatcher`: handles batch execution, HITL approval, error rendering, and wire-protocol persistence.
+- Delegated to `ToolDispatcher`: handles batch execution, HITL approval, error rendering, and wire-protocol persistence. `ToolDispatcher.citrine_model` maintains a cached copy of the active model; on runtime model switching, both `ReActAgent.citrine_model` and `ToolDispatcher.citrine_model` update together to keep UI widget titles consistent.
 - Native Python tools execute in-process via `ToolRegistry.dispatch()`.
 - If the model calls `final_answer`, the loop completes immediately, skipping any sibling tool calls in the same batch while recording matching `[TOOL SKIPPED]` events in declaration order.
 - **One Resolver:** `response_parser.resolve_final_answer()` is the only place that turns a `final_answer` payload into the response. It picks the text from `content`, `answer`, `response`, or `text`, falls back to any streamed prose, strips leaked tool syntax, and extracts next steps. The empty-answer guard and `handle_final_answer()` both call it, so the text that gets validated is the text that gets delivered.
@@ -168,4 +168,5 @@ Tools that mutate state or run code (`run_bash_command`, `run_python_snippet`, `
 
 - **Single Source of Truth:** `SessionLog.chat_history` is the sole authority for turns and events. `request_messages` is always derived on demand.
 - **Budget Enforcements:** Soft limit at 15 tools injects a convergence notice; hard limit at 30 tools strips tools from the request, forcing immediate final answers.
+- **Execution Modes:** Mode validation routes strictly through `src.core.commands.SUPPORTED_MODES` (`agent`, `chat`, `plan`), ensuring identical command and prompt behavior across TUI and Web.
 - **Thread Safety:** The agent loop runs in a background worker thread. The TUI bridge (`src/tui/bridge.py`) turns every `AgentUIBridge` call into a typed Textual message via `post_message()`; the Web bridge feeds an `asyncio.Queue`. Agent code never touches widgets directly.

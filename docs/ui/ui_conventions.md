@@ -39,7 +39,7 @@ src/tui/
 `src/tui/app.py` (`CitrineOS`) is a thin composition root. Domain logic belongs in dedicated controllers:
 
 - **`BootstrapController`:** Coordinates boot and teardown: workspace initialization, markdown syntax prewarming (`prewarm_markdown_highlighters`), and safe shutdown.
-- **`CommandController`:** Routes slash commands through `src.core.commands` (`COMMAND_REGISTRY`, `resolve_command`, `CommandAction`). For `/undo`, it delegates state pruning directly to `src.memory.rollback.rollback_turn_state`.
+- **`CommandController`:** Routes slash commands through `src.core.commands` (`COMMAND_REGISTRY`, `SUPPORTED_MODES`, `resolve_command`, `CommandAction`). Validates execution modes against `SUPPORTED_MODES` (`agent`, `chat`, `plan`). For `/undo`, it delegates state pruning directly to `src.memory.rollback.rollback_turn_state`. For `/clear`, it wipes scratchpad notes via `MemoryScribe.clear_scratchpad()`. On model switch (`/model`), it updates both `agent.citrine_model` and `dispatcher.citrine_model` to keep status indicators consistent.
 - **`STTController`:** Owns recording state (`is_recording`). Drives mic button styling and pulse animations; verifies voice dependencies via `is_stt_available()` before toggling.
 - **`SessionController`:** Handles session creation, switching, and replaying turn logs into the timeline.
 - **`MemoryStatusController`:** Updates dynamic memory indicators when files in `.citrine/memory/` change.

@@ -78,18 +78,20 @@ Each turn writes:
 
 ### SQLite FTS5 Full-Text Search
 
-Turns and generated artifacts are indexed into `citrine_memory.db`. When the agent loads the `session-recall` skill, it unlocks:
+Turns and generated artifacts index into `citrine_memory.db`. `DatabaseManager` (`src/memory/database.py`) owns FTS5 table indexing, token sanitization (`sanitize_fts5_query`), and structured queries (`search_turns`), returning typed `SessionSearchResult` and `TurnSearchResult` records.
 
-- `search_past_sessions(query)`: Full-text search with query sanitization.
-- `list_past_sessions(limit)`: Chronological session overview.
-- `read_past_session(offset, session_id)`: Detailed turn transcripts.
+When the agent loads the `session-recall` skill, it unlocks tools in `src/tools/builtin/session_ops.py`, which delegate directly to the memory service layer:
+
+- `search_past_sessions(query)`: delegates to `DatabaseManager.search_turns()`.
+- `list_past_sessions(limit)`: delegates to `src.memory.session_store.list_disk_sessions()`.
+- `read_past_session(offset, session_id)`: delegates to `src.core.paths.get_turns_dir()` and `src.memory.session_store.load_persisted_session()`.
 
 ### FTS5 Query Resilience
 
 The search pipeline protects against malformed SQLite queries:
 
-- **Syntax Injection Defense:** Queries are sanitized against adversarial FTS5 syntax tokens (unbalanced quotes, unclosed brackets, wildcards, NEAR expressions).
-- **Concurrency Locks:** Non-table SQLite operational exceptions (e.g. temporary database locks) return explicit diagnostic errors instead of silently degrading into false "unbuilt index" notices.
+- **Syntax Injection Defense:** `sanitize_fts5_query()` strips control characters and balances double quotes, wrapping tokens in escaped literals to prevent SQLite syntax crashes from colons, brackets, wildcards, or NEAR clauses.
+- **Concurrency Locks:** Non-table SQLite operational exceptions (such as temporary database locks) return explicit diagnostic errors instead of silently degrading into false "unbuilt index" notices.
 - **Input Validation:** Whitespace-only and empty queries return clean warnings without querying the database.
 
 ---
@@ -155,8 +157,9 @@ WorkspaceCheckpointManager.rollback_to_checkpoint()
 ## Persistence Authorities & Single Sources of Truth
 
 1. **Memory Indexing & Git Sync:** `MemoryScribe.sync_memory_file()` is the sole authority for `.citrine/memory/` layout, `MEMORY.md` index generation, and Git commits. File tools (`write_file`) delegate to `MemoryScribe` directly with zero subprocess coupling in `file_ops.py`.
-2. **Turn Rollback & State Pruning:** `src/memory/rollback.py:rollback_turn_state` is the canonical engine for reverting git checkpoints, pruning turn folders, reserializing chat history, and clearing scratchpad across both TUI (`CommandController`) and Web (`src.web.session_store`).
-3. **Session Persistence & Disk Cache:** `src.memory.session_store` is the sole authority for session disk persistence, metadata queries (`list_disk_sessions`), title caching (`_SESSION_TITLE_CACHE`), relative time calculations, and presentation snapshots across TUI (`SessionPanel`, `SessionController`) and Web. All session event ledgers conform to `PersistedSessionHistory` and `PersistedEvent` schemas. `migrate_persisted_events()` transparently normalizes legacy v1 flat-list session files into typed v2 events.
-4. **Path Resolution:**
-   - **Canonical Paths & Protection:** `src.core.paths` owns canonical roots (`INSTALL_DIR`, `WORKSPACE_ROOT`), session directory resolution (`get_session_dir()`, `get_sessions_dir()`), and standard ignore and protection sets (`IGNORED_PARTS`, `PROTECTED_READ_ONLY_DIRS`).
+2. **Turn Search & SQLite FTS5 (`src.memory.database`):** `DatabaseManager.search_turns()` and `sanitize_fts5_query()` are the sole authorities for FTS5 full-text indexing, query token sanitization, and structured turn search returns (`SessionSearchResult`, `TurnSearchResult`) across agent tools and memory systems.
+3. **Turn Rollback & Scrubbing:** `src.memory.rollback.rollback_turn_state()` is the canonical engine for reverting git checkpoints, pruning turn folders, and reserializing chat history. `MemoryScribe.clear_scratchpad()` owns scratchpad scrubbing, and `src.memory.paths.get_scratchpad_path()` is the sole resolver for `scratchpad.md` across MemoryScribe, TUI, and Web.
+4. **Session Persistence & Disk Cache:** `src.memory.session_store` is the sole authority for session disk persistence, metadata queries (`list_disk_sessions`), session deletion (`delete_disk_session`), title caching (`_SESSION_TITLE_CACHE`), relative time calculations, and presentation snapshots. Web consumers access it through the `src.web.session_store` facade, which re-exports canonical symbols and adds web-specific helpers (`list_sessions`, `load_session_history`, `rollback_session`, `delete_session`). TUI accesses `src.memory.session_store` directly. All session event ledgers conform to `PersistedSessionHistory` and `PersistedEvent` schemas. `migrate_persisted_events()` transparently normalizes legacy v1 flat-list session files into typed v2 events.
+5. **Path Resolution:**
+   - **Canonical Paths & Protection:** `src.core.paths` owns canonical roots (`INSTALL_DIR`, `WORKSPACE_ROOT`), subdirectories (`.citrine/`, `sessions/`, `logs/`, `memory/`, `turns/`, `citrine_memory.db`), subpath helpers (`get_citrine_dir()`, `get_sessions_dir()`, `get_session_dir()`, `get_logs_dir()`, `get_memory_dir()`, `get_db_path()`, `get_turns_dir()`), and standard ignore and protection sets (`IGNORED_PARTS`, `PROTECTED_READ_ONLY_DIRS`).
    - **Artifact Shim:** `src/memory/paths.py` serves strictly as an artifact and re-export shim, providing `get_scratchpad_path()` for scribe instances while delegating directory resolution directly to `src.core.paths`.

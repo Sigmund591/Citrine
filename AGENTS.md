@@ -6,6 +6,7 @@
 
 **Target:** AI Coding Agents modifying Citrine.
 **Framework:** Textual (TUI), FastAPI + React (Web), LiteLLM.
+**Core Principle:** Codebase first, docs second. The code is the source of truth as docs may be outdated.
 </project_identity>
 
 <workspace_skills>
@@ -28,6 +29,8 @@ Agents MUST proactively read and apply these skills from `.agents/skills/` (or `
 
 ## ARCHITECTURE POINTERS
 
+Citrine is codebase-first, docs-second. The active code is the source of truth; docs may be outdated or trailing recent changes. Always inspect live execution paths and tests before relying on documentation.
+
 Read these before modifying subsystems:
 
 - **Performance:** `docs/ops/performance_audit.md` (Streaming benchmarks & CI gates)
@@ -44,8 +47,8 @@ Read these before modifying subsystems:
 
 ## CORE DEVELOPMENT & REFACTORING
 
-1. **Tool Creation:** Use `@toolbox.tool()` from `src.tools.tool_executor` with Pydantic-compatible type annotations.
-2. **API Stability:** Preserve external signatures in core modules (`llm_adapter.py`, `agent_loop.py`). Dispatch logic lives in `tool_dispatcher.py` (`ToolDispatcher`) and recovery nudge generation in `turn_recovery.py` — both are core modules whose contracts must not break.
+1. **Tool Creation:** Use `@toolbox.tool()` from `src.tools.registry` with Pydantic-compatible type annotations.
+2. **API Stability:** Preserve external signatures in core modules (`llm_adapter.py`, `agent_loop.py`). Dispatch logic lives in `tool_dispatcher.py` (`ToolDispatcher`) and recovery nudge generation in `turn_recovery.py`: both are core modules whose contracts must not break.
 3. **Prompts:** Isolate boundaries into `<success_criteria>` and `<failure_conditions>`.
 4. **Testing:** `pytest` mirroring `src/`. Heavily mock LLM/Network/FS.
 5. **Evals:** Test core loop changes via `evals/run_evals.py <model>`. Keep `MockUI`/`MockScribe` stubs strictly synchronous.
@@ -57,7 +60,7 @@ Read these before modifying subsystems:
 
 ## EMPIRICAL VERIFICATION PROTOCOL
 
-1. **Code > Comments:** Trust execution paths over docs.
+1. **Code > Comments & Docs:** Citrine is codebase-first, docs-second. The code is the source of truth as documentation may be outdated. Trust execution paths and tests over written documentation.
 2. **Before-and-After Proof:** Prove flaws exist with a trace/test before fixing. Execute exact same workload after fixing.
 3. **Regression:** Run `pytest tests/` and `ruff check`. Attack edge cases and abort safety (`try/finally`).
 </empirical_verification>
@@ -70,11 +73,11 @@ Read these before modifying subsystems:
 - **Context:** Use `history.manage_context_budget()`. Evicting tool calls MUST atomically drop the assistant call and all sibling tool responses to prevent 400 Bad Request errors.
 - **XML Boundaries:** Use strictly static tags (`<tool_result>`, `<system_notice>`, `<evicted_history>`, `<context_document>`).
 - **Think Channel:** Use the `final_answer` tool for terminal responses. Recovery turns MUST pass `think=False` to the backend to lobotomy pure-thought loops. An empty `final_answer` MUST be rejected with `[TOOL ERROR]` and counted via `TurnBudget.record_strand_and_check_terminal()`; successful tools call `reset_strand()`.
-- **Threading:** Agent loop runs in a worker thread. UI mutations MUST use `self.ui._invoke()`.
+- **Threading:** Agent loop runs in a worker thread. UI mutations post typed messages via `AgentUIBridge`.
 - **State:** `chat_history` is the single source of truth.
 - **Module Boundaries:** One purpose per file. Don't inline cross-concern logic.
 - **Dead Code:** Delete dead code entirely. No commented-out features.
-- **Sandboxing:** `ToolExecutor` handles bash-escapes and workspace-relative paths. Network tools restrict loops/SSRF and validate redirects. Env vars strip secrets. `AGENTS.md` must be kept updated by agents whenever architecture rules, SSOTs, or contracts change.
+- **Sandboxing:** `WorkspaceContext` handles bash-escapes and workspace-relative paths. Network tools restrict loops/SSRF and validate redirects. Env vars strip secrets. `AGENTS.md` must be kept updated by agents whenever architecture rules, SSOTs, or contracts change.
 - **Audio:** STT is isolated in a daemon (`stt_server.py`). TTS uses background threads.
 - **Web UI & Widgets:** Web integrates via `WebUIBridge`. Websocket `/ws` strictly validates `Origin`. Frontend `chunk` events MUST route through `ChunkBatcher` (one flush per animation frame; flush before any non-chunk event). Markdown components (`AgentMessage`, `StreamingAgentBlock`) and prior turn rows in `ChatTimeline` MUST be memoized to prevent iframe unmounting during active streaming. Code block language classification and visual widget promotion route strictly through `widgetMatcher`. Sandboxed widget iframes (`InteractiveWidget`) require 8px deadband hysteresis, debounced `ResizeObserver` (120ms), universal tabular numbers (`tabular-nums`), and strict container containment to eliminate subpixel jitter loops and layout overflow. Streaming benchmarks in `src/web/frontend/tests/browser/` are hard CI gates.
 - **Gated Tools:** `GATED_TOOLS` and `FILE_EDIT_TOOLS` block execution via `request_and_wait_approval()`. Decisions return canonical `ApprovalDecision`. Rejections return `[TOOL SKIPPED]`. User argument modifications re-wrap `call_tool` payloads, re-resolve targets, and update the active turn in-memory and on-disk. Use `try/finally` to clean up dangling pending decisions.
@@ -84,6 +87,7 @@ Read these before modifying subsystems:
 
 ## SINGLE SOURCES OF TRUTH (SSOT)
 
+- **Codebase as SSOT:** This project is codebase first, docs second. The active code is the source of truth as docs may be outdated. When documentation conflicts with actual code, follow the code.
 - **Session State (`20668d2`, `c4b4a72`):** `SessionLog.chat_history` is the sole source of truth for turns and tool events. `request_messages` is always derived on demand.
 - **Disk Persistence (`3d04416`, `467fbe7`, `8b1d31b`):** `src.memory.session_store` is the sole authority for session disk persistence, metadata queries (`list_disk_sessions`), session deletion (`delete_disk_session`), title caching (`_SESSION_TITLE_CACHE`), relative time calculations, and presentation snapshot caching. Built-in session listing tools (`list_past_sessions`) route through `list_disk_sessions`. Web consumers access it through the `src.web.session_store` façade, which re-exports the canonical symbols and adds web-specific helpers (`list_sessions`, `load_session_history`, `rollback_session`, `delete_session`). TUI accesses `src.memory.session_store` directly. `SessionMetadata`, `PersistedEvent` (`tool_calls: list[ToolCall] | None`), and `PersistedSessionHistory` define strict schemas; `migrate_persisted_events()` is the sole normalizer for legacy v1 flat lists and v2 envelopes.
 - **Turn Search & SQLite FTS5 (`src.memory.database`):** `DatabaseManager.search_turns()` and `sanitize_fts5_query()` are the sole authorities for FTS5 full-text indexing, query token sanitization, and structured turn search returns (`SessionSearchResult`, `TurnSearchResult`) across agent tools and memory systems.
@@ -93,7 +97,7 @@ Read these before modifying subsystems:
 - **Argument Deserialization (`50007df`):** `tool_parser.sanitize_json_arguments()` is the sole deserializer for tool calls.
 - **Skill Manifest & Resolution (`daac088`):** `src.core.workspace_manifest` is the sole resolver for skill file paths (`resolve_skill_file()`), `SKILL.md` frontmatter tool policy parsing (`parse_skill_allowed_tools()`), and declared allowed tools (`get_skill_allowed_tools()`) across TUI, CLI, and Web.
 - **Diffs & File Edits (`7aba8ea`):** `file_ops` (`apply_edits_to_content()`, `generate_unified_diff()`) unifies simulation across HITL previews and disk writes.
-- **Path Resolution (`3e43d66`):** Canonical workspace paths, subdirectories (`.citrine/`, `sessions/`, `logs/`, `memory/`, `turns/`, `citrine.db`), and directory ignore/protection sets (`IGNORED_PARTS`, `PROTECTED_READ_ONLY_DIRS`) route strictly through `src.core.paths` (`INSTALL_DIR`, `WORKSPACE_ROOT`, `CITRINE_SUBDIR`, `get_citrine_dir()`, `get_sessions_dir()`, `get_session_dir()`, `get_logs_dir()`, `get_memory_dir()`, `get_db_path()`, `get_turns_dir()`).
+- **Path Resolution (`3e43d66`):** Canonical workspace paths, subdirectories (`.citrine/`, `sessions/`, `logs/`, `memory/`, `turns/`, `citrine_memory.db`), and directory ignore/protection sets (`IGNORED_PARTS`, `PROTECTED_READ_ONLY_DIRS`) route strictly through `src.core.paths` (`INSTALL_DIR`, `WORKSPACE_ROOT`, `CITRINE_SUBDIR`, `get_citrine_dir()`, `get_sessions_dir()`, `get_session_dir()`, `get_logs_dir()`, `get_memory_dir()`, `get_db_path()`, `get_turns_dir()`).
 
 - **Model & Backend Resolution (`88afdf1`):** `src.core.config` (`get_active_model()`, `resolve_backend_for_model()`) is the sole resolver for active model selection and backend deduction across TUI widgets, Web sessions, probes, and turn bootstrap. `ToolDispatcher.citrine_model` holds a cached copy of the resolved model name; on model switch, update both `ReActAgent.citrine_model` and `self.dispatcher.citrine_model` to keep UI titles consistent.
 - **Command Dispatch (`2a8d7f8`):** `src.core.commands.COMMAND_REGISTRY`, `SUPPORTED_MODES`, and `resolve_command()` define canonical slash commands, aliases, scoping (`CommandScope`), supported execution modes, and action dispatch across TUI and Web.

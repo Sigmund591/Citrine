@@ -74,8 +74,8 @@ graph TD
 
 Two modules split session responsibilities:
 
-- **`src/memory/session_store.py`:** Core disk persistence authority. Manages disk queries (`list_disk_sessions`), title caching (`_SESSION_TITLE_CACHE`), relative timestamp calculations (`relative_time`), and atomic presentation snapshots.
-- **`src/web/session_store.py`:** Web runtime orchestrator. Merges live memory sessions (`ACTIVE_SESSIONS`) with on-disk records, coordinates turn reconstruction for frontend view models, and handles HTTP/WebSocket payloads.
+- **`src/memory/session_store.py`:** Core disk persistence authority. Manages disk queries (`list_disk_sessions`), session deletion (`delete_disk_session`), title caching (`_SESSION_TITLE_CACHE`), relative timestamp calculations (`relative_time`), and atomic presentation snapshots.
+- **`src/web/session_store.py`:** Web runtime orchestrator. Merges live memory sessions (`ACTIVE_SESSIONS`) with on-disk records, coordinates turn reconstruction for frontend view models, and handles HTTP/WebSocket payloads. Deletion delegates directly to `src.memory.session_store.delete_disk_session`.
 
 ### REST API Highlights (`api_router.py` & `audio_service.py`)
 
@@ -101,12 +101,12 @@ All communication over `/ws` uses structured JSON frames.
 
 Every server frame validates against `WSEventMessage` in `src/web/schemas.py` and carries a monotonic `seq` where order matters.
 
-- `session_init`: Handshake payload with session ID, model, backend, slash commands, tools, skills, disabled tools and skills, busy flag, memory telemetry, and the reconstructed `turns` for the reconnecting client.
+- `session_init`: Handshake payload with session ID, model, backend, slash commands, tools, skills, disabled tools and skills, busy flag, memory telemetry, and the reconstructed `turns` for the reconnecting client. Available modes align with `SUPPORTED_MODES` (`agent`, `chat`, `plan`) in `src.core.commands`.
 - `turn_start` / `set_turn` / `turn_response` / `turn_complete` / `work_group_end`: Turn boundaries, the active skill, the final answer (`content`, `next_steps`, `tps`), and the end of the collapsible work group.
 - `block_start` / `chunk` / `block_end`: Streams incremental thinking blocks or assistant narration. The client coalesces `chunk` frames before they reach the reducer (see [Streaming Render Pipeline](#42-streaming-render-pipeline)).
 - `tool_start` / `tool_stdout` / `tool_end` / `tool_budget`: Real-time terminal stdout for executing tools, and the used/total tool budget.
 - `approval_request` / `approval_resolved`: Pauses execution for gated tools with a unified diff, then reports the decision.
-- `status` / `telemetry`: Live tokens-per-second, agent state, context budget, and workspace memory telemetry.
+- `status` / `telemetry`: Live tokens-per-second, agent state, context budget, context fill ratio percentage (`ctx_pct` calculated by `WebUIBridge.print_simple_telemetry` via `calculate_metrics` and rendered on the status bar), and workspace memory telemetry.
 - `model_changed` / `capabilities_updated`: Active model and backend switches, and tool or skill enable state changes.
 - `turn_rollback`: Result of a rollback, with the pruned `turns` list.
 - `user_message`: Echo of a submitted prompt for other connected clients.
@@ -169,7 +169,7 @@ The browser URL query parameter (`?session_id=...`) is the sole authority for se
 - **Zero State Duplication:** Eliminates split `currentSessionId` or `homeView` boolean state flags.
 - **Derived View State:** Active session view is derived directly from `Boolean(urlSessionId)`.
 - **Browser History Integration:** A native `popstate` listener synchronizes browser Back and Forward navigation directly into React state.
-- **Cold-Start Adoption:** Initial visits to `/` connect to a warm WebSocket session; submitting a prompt or clicking an interactive suggestion seamlessly adopts the session into the URL.
+- **Cold-Start Adoption:** Initial visits to `/` connect to a warm WebSocket session; submitting a prompt or clicking an interactive suggestion adopts the session into the URL directly without page reloads.
 
 #### Tier 2: Stream & Turn Runtime ([`reducer.ts`](../../src/web/frontend/src/reducer.ts) + [`useSocket.ts`](../../src/web/frontend/src/hooks/useSocket.ts))
 
@@ -243,13 +243,15 @@ Palettes live in one place: the hex values in [`themes.ts`](../../src/web/fronte
 
 The Web UI embeds self-contained widgets (declarative charts, interactive mini-apps, and SVG vector maps) inside assistant turns without leaking styles or breaking streaming stability.
 
+- **Interactive Widgets Skill (`interactive-widgets`):** Detailed schemas, templates, theme variable bindings, and timer rules live in `skills/creative/interactive-widgets/SKILL.md`. Loading this skill via `load_skill("interactive-widgets")` gives models complete examples without consuming prompt tokens at startup.
 - **Classification Service (`widgetMatcher.ts`):** `classifyWidget` inspects code fence languages and AST child strings across both `AgentMessage` and `StreamingAgentBlock`. It identifies declarative charts (`widget:chart`, `json:chart`), explicit interactive widgets (`widget:html`, `widget:map`, `widget:svg`), and auto-promotes HTML blocks containing `<script>`, `onclick`, `<svg>`, or `<canvas>`. `isWidgetPre` prevents `<pre>` from wrapping widgets in standard code blocks.
-- **Iframe Sandboxing (`InteractiveWidget.tsx`):** Mini-apps run inside a sandboxed iframe (`sandbox="allow-scripts allow-forms allow-popups allow-modals"`) using `srcDoc`. The host injects active theme tokens as CSS variables (`--c-*`) and isolates window messaging via strict origin checks (`event.source === iframeRef.current?.contentWindow`).
+- **XML Tag Sanitization (`sanitizeMarkdownContent`):** Local models sometimes emit pseudo-XML blocks (`<widget:html>...</widget>`) instead of markdown fences. `widgetMatcher.sanitizeMarkdownContent()` converts these and open streaming tails into valid code fences before markdown rendering, preventing parser crashes.
+- **Iframe Sandboxing (`InteractiveWidget.tsx`):** Mini-apps run inside a sandboxed iframe (`sandbox="allow-scripts allow-forms allow-popups allow-modals"`) using `srcDoc`. The host injects active theme tokens as CSS variables (`--c-*`) and isolates window messaging via strict origin checks (`event.source === iframeRef.current?.contentWindow`). A full-screen button expands the iframe into a modal view.
 - **Jitter Elimination & Height Deadband:** High-frequency timers and stopwatches (60fps rAF loops) can cause subpixel layout shifts. To prevent vertical oscillation loops where the iframe resizes and re-centers content continuously:
   1. `ResizeObserver` in the iframe debounces height notifications (120ms).
   2. Both the iframe and the host component enforce an 8px deadband threshold: height delta under 8px is ignored.
   3. `InteractiveWidget` injects `* { font-variant-numeric: tabular-nums; }` to keep numeric glyphs fixed-width, and clamps containers (`.card { max-width: 100%; overflow: hidden; }`) to prevent blowout.
-  4. An internal `MutationObserver` sanitizes unfloored float seconds (e.g. `01:30.1197000` -> `01:30`).
+  4. An internal `MutationObserver` sanitizes unfloored float seconds (for example `01:30.1197000` becomes `01:30`).
 - **Lifecycle & Memoization:** `AgentMessage` and prior turn rows in `ChatTimeline` are memoized with custom comparators. New streaming chunks in an active turn never re-render or remount previous turn iframes, keeping running timers and widget state intact.
 
 ---

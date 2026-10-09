@@ -7,7 +7,7 @@ How tools are registered, locked, sandboxed, and dispatched.
 Citrine's tool execution pipeline follows three strict principles:
 
 1. **Pydantic Defines Schemas:** Every tool is a typed Python function decorated with `@toolbox.tool()`. We never write JSON Schema by hand.
-2. **Immutable Prefix via `call_tool`:** To preserve the KV cache prefix in local models, `ToolRegistry.get_litellm_tools()` emits an immutable schema array containing only the 11 baseline tools (`DEFAULT_UNLOCKED_TOOLS`). Dynamically unlocked tools run through the `call_tool` meta-dispatcher rather than mutating the schema array.
+2. **Immutable Prefix via `call_tool`:** To preserve the KV cache prefix in local models, `ToolRegistry.get_litellm_tools()` emits an immutable schema array containing only the 10 baseline tools (`DEFAULT_UNLOCKED_TOOLS`). Dynamically unlocked tools run through the `call_tool` meta-dispatcher rather than mutating the schema array.
 3. **Strict Path Sandboxing:** File operations cannot escape the project root. Tools resolve paths through `WorkspaceContext.resolve_file()` / `resolve_for_write()`, which share `_resolve_path()`.
 
 ---
@@ -24,7 +24,7 @@ src/tools/
 ├── providers/
 │   └── mcp_provider.py     ← Model Context Protocol (MCP) stdio client
 └── builtin/
-    ├── file_ops.py          ← read_file, write_file, grep, diff generation, path protection
+    ├── file_ops.py          ← read_file, write_file (creation, overwrite, edits), grep, diff generation
     ├── dispatch_ops.py      ← call_tool meta-dispatcher
     ├── code_ops.py          ← AST navigation and type checking
     ├── skill_ops.py         ← list_skills, load_skill
@@ -79,9 +79,11 @@ When the agent calls `load_skill("terminal-ops")`, the skill's markdown playbook
 
 Because the LiteLLM tool schema array is never modified, the local engine's prompt prefix cache remains 100% warm.
 
-### Skill File Resolution Hierarchy
+### Skill Manifest & Resolution Hierarchy
 
-When the agent invokes `load_skill`, the tool delegates path resolution to `src.core.workspace_manifest.resolve_skill_file()`. Citrine evaluates skill file locations in strict fallback order:
+`src.core.workspace_manifest` is the sole resolver for skill file paths (`resolve_skill_file()`), `SKILL.md` frontmatter tool policy parsing (`parse_skill_allowed_tools()`), and declared allowed tools (`get_skill_allowed_tools()`) across TUI, CLI, and Web.
+
+When the agent invokes `load_skill`, Citrine evaluates locations in strict fallback order:
 
 1. **Absolute path:** Used directly if specified and exists on disk.
 2. **Workspace skill folder:** `<workspace_root>/.citrine/skills/<path>`
@@ -89,7 +91,7 @@ When the agent invokes `load_skill`, the tool delegates path resolution to `src.
 4. **Install skill folder:** `<install_dir>/skills/<path>`
 5. **Install relative path:** `<install_dir>/<path>`
 
-Once resolved, Citrine reads the playbook, parses the `allowed-tools` YAML frontmatter to unlock runtime tools in `ToolRegistry`, and returns the markdown instructions directly into agent context.
+Once resolved, Citrine reads the playbook, parses the `allowed-tools` frontmatter via `parse_skill_allowed_tools()` to unlock runtime tools in `ToolRegistry`, and returns the markdown instructions directly into agent context. Specialized playbooks like `interactive-widgets` (`skills/creative/interactive-widgets/SKILL.md`) provide complete schemas and theme variable rules for charts, maps, and mini-apps without bloating the system prompt.
 
 ---
 
@@ -102,7 +104,7 @@ Structural code exploration tools (`get_project_outline`, `get_file_outline`, `r
 Tool bindings in `src/tools/builtin/code_ops.py` are thin async facades that dispatch via `asyncio.to_thread` directly into `WorkspaceContext.ast_manager` (`src.intelligence.ASTManager`).
 
 - **Python stdlib AST:** Python files parse through Python's built-in `ast` module with zero external dependencies, in every install including the lean core.
-- **Polyglot Tree-Sitter Engine:** JavaScript, TypeScript, Rust, Go, and C/C++ parse via `src.intelligence.tree_sitter_parser`, gated by the `citrine[intelligence]` extra. `is_ast_available()` in `src.core.probes` uses `importlib.util.find_spec` to check availability with no import side effects. Missing tree-sitter degrades cleanly at two layers — `code_ops` tools bail out when `WorkspaceContext` has no `ast_manager`, and `ASTManager` falls back per-file for non-Python sources — both returning the `AST_DISABLED_NOTICE` contract. No stray `ast.parse()` `SyntaxError` leaks to the model.
+- **Polyglot Tree-Sitter Engine:** JavaScript, TypeScript, Rust, Go, and C/C++ parse via `src.intelligence.tree_sitter_parser`, gated by the `citrine[intelligence]` extra. `is_ast_available()` in `src.core.probes` uses `importlib.util.find_spec` to check availability with no import side effects. Missing tree-sitter degrades cleanly at two layers: `code_ops` tools bail out when `WorkspaceContext` has no `ast_manager`, and `ASTManager` falls back per-file for non-Python sources, both returning the `AST_DISABLED_NOTICE` contract. No stray `ast.parse()` `SyntaxError` leaks to the model.
 - **Thread-Local Parser Cache:** Tree-sitter parsers are cached in thread-local storage (`threading.local`), reusing initialized C parser structs across workspace files without lock contention or thread collisions.
 - **Single-Pass Extraction:** Reference searches traverse syntax trees in a single pass, extracting definitions, call sites, and inheritance relationships concurrently.
 - **Syntax Checks & Symbol Graphs:** `check_syntax` verifies source code syntax on disk or in-memory snippets (`SyntaxCheckResult`) without running external linters; `get_symbol_graph` builds structured semantic maps (`ASTSymbolGraph`) of definitions, imports, and relationships across supported languages.

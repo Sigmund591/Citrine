@@ -77,20 +77,20 @@ src/
 │   ├── builtin/
 │   │   ├── code_ops.py          # AST navigation, symbol lookup, and file type checking
 │   │   ├── dispatch_ops.py      # call_tool meta-dispatcher preserving KV cache invariance
-│   │   ├── file_ops.py          # Unified file reading, writing, multi-edit, diffs, and grep
+│   │   ├── file_ops.py          # Unified file reading, writing, surgical edits, diffs, and grep
+│   │   ├── plan_ops.py          # Session-scoped plan.md
+│   │   ├── scratchpad_ops.py    # Free-budget scratchpad notes for intra-turn hypotheses
 │   │   ├── session_ops.py       # Past session queries (list, read, search)
-│   ├── user_profile_ops.py  # USER.md fact mutations
-│   ├── plan_ops.py          # Session-scoped plan.md
 │   │   ├── skill_ops.py         # list_skills and load_skill playbook activation
 │   │   ├── sys_ops.py           # Sandboxed bash, isolated python snippets, and final_answer
-│   │   ├── web_ops.py           # SSRF-guarded web search and URL content fetching
-│   │   └── scratchpad_ops.py# Free-budget scratchpad notes for intra-turn hypotheses
+│   │   ├── user_profile_ops.py  # USER.md fact mutations
+│   │   └── web_ops.py           # SSRF-guarded web search and URL content fetching
 │   ├── providers/
 │   │   ├── __init__.py
 │   │   └── mcp_provider.py      # Model Context Protocol (MCP) stdio client
 │   ├── registry.py              # CitrineToolBox registry, schema minification, and dispatch
 │   ├── subprocess_utils.py      # Async subprocess runner with timeout enforcement
-│   ├── tool_allowlist.py        # SSOT for DEFAULT_UNLOCKED_TOOLS (11 baseline tools)
+│   ├── tool_allowlist.py        # SSOT for DEFAULT_UNLOCKED_TOOLS (10 baseline tools)
 │   ├── tool_parser.py           # 5-tier fallback parser and SSOT argument deserializer
 │   └── workspace_context.py     # Per-process workspace sandbox and path traversal blocker
 └── utils/                       # Shared low-level utilities
@@ -146,7 +146,7 @@ src/web/
 │   ├── src/
 │   │   ├── components/          # UI components (ChatTimeline, ThinkingBlock, ApprovalGate, etc.)
 │   │   ├── hooks/               # useSocket (WebSocket protocol), chunkBatcher (per-frame chunk coalescing), and useAutoScroll
-│   │   ├── utils/               # markdownSegmenter (incremental markdown splitting for streaming blocks)
+│   │   ├── utils/               # markdownSegmenter (incremental markdown) and widgetMatcher (visual widgets)
 │   │   ├── App.tsx              # Root application layout and event routing
 │   │   ├── index.css            # Base stylesheet and theme variable bindings
 │   │   ├── main.tsx             # React entrypoint

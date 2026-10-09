@@ -138,14 +138,20 @@ Embed Citrine's transaction-safe memory scribe, SQLite session index, and Git tu
 
 ```python
 from pathlib import Path
-from src.memory import MemoryScribe, list_disk_sessions, rollback_turn_state
+from src.memory import DatabaseManager, MemoryScribe, list_disk_sessions, rollback_turn_state
 
 workspace = Path("./")
 
 # List all sessions and turn counts
 sessions = list_disk_sessions(workspace)
 for s in sessions:
-    print(f"Session {s['id']} ({s['title']}) - {s['turn_count']} turns")
+    print(f"Session {s.id} ({s.title}) - {s.turn_count} turns")
+
+# Search turns with SQLite FTS5
+db = DatabaseManager(workspace)
+search_res = await db.search_turns("refactor paths")
+for turn in search_res.results:
+    print(f"Turn {turn.turn_id} ({turn.timestamp}): {turn.snippet}")
 
 # Rollback a session to a prior turn checkpoint
 rollback_turn_state(
