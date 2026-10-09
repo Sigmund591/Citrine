@@ -10,6 +10,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from src.memory.paths import get_scratchpad_path
 from src.tools.registry import toolbox
 from src.tools.workspace_context import get_executor
 
@@ -26,9 +27,8 @@ def _scratchpad_path() -> Path | None:
     session_dir = ex.get_session_dir() if hasattr(ex, "get_session_dir") else None
     if session_dir is None:
         return None
-    p = session_dir / "scratchpad.md"
-    p.parent.mkdir(parents=True, exist_ok=True)
-    return p
+    return get_scratchpad_path(session_dir=session_dir, ensure_parent=True)
+
 
 
 @toolbox.tool(

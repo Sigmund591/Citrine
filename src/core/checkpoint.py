@@ -10,7 +10,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from src.core.paths import get_session_dir
+from src.core.paths import CITRINE_SUBDIR, get_session_dir
 
 logger = logging.getLogger("citrine.core.checkpoint")
 
@@ -202,7 +202,7 @@ class WorkspaceCheckpointManager:
                     logger.warning("Skipping path traversal attempt in rollback: %s", rel_path)
                     continue
 
-                if rel_path.startswith((".citrine/", ".citrine\\", ".citrine")):
+                if rel_path.startswith((f"{CITRINE_SUBDIR}/", f"{CITRINE_SUBDIR}\\", CITRINE_SUBDIR)):
                     continue
 
                 if status == "A":

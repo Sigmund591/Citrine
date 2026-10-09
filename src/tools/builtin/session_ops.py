@@ -13,10 +13,14 @@ from pydantic import Field
 
 from src.core import config as citrine_config
 from src.core.paths import get_sessions_dir, get_turns_dir
-from src.memory.session_store import migrate_persisted_events
+from src.memory.database import DatabaseManager, sanitize_fts5_query
+from src.memory.session_store import list_disk_sessions, migrate_persisted_events
 from src.tools.registry import toolbox
 from src.tools.workspace_context import get_executor
 from src.utils import llm_utils
+
+# Backward-compatibility alias for test callers
+_sanitize_fts5_query = sanitize_fts5_query
 
 
 def _turn_sort_key(d: Path) -> tuple[float, list[int | str]]:
@@ -27,70 +31,6 @@ def _turn_sort_key(d: Path) -> tuple[float, list[int | str]]:
         mtime = 0.0
     parts = [int(text) if text.isdigit() else text.lower() for text in re.split(r"(\d+)", d.name)]
     return (mtime, parts)
-
-
-def _get_session_summary(session_dir: Path) -> tuple[int, str]:
-    """Returns (turn_count, first_prompt_title) for a given session directory."""
-    turns_dir = get_turns_dir(session_dir)
-    if not turns_dir.exists():
-        return 0, "No turns recorded"
-
-    turn_subdirs = sorted(
-        [sub for sub in turns_dir.iterdir() if sub.is_dir()], key=_turn_sort_key
-    )
-    turn_count = len(turn_subdirs)
-    if turn_count == 0:
-        return 0, "No turns recorded"
-
-    first_title = ""
-    first_turn_dir = turn_subdirs[0]
-    first_turn_md = first_turn_dir / "turn.md"
-    if first_turn_md.exists():
-        try:
-            content = first_turn_md.read_text(encoding="utf-8")
-            m = re.search(r"\*\*User Goal:\*\*\s*(.+)", content)
-            if m:
-                first_title = m.group(1).strip()
-            else:
-                m_user = re.search(r"###\s*\[TURN\s*01\][^\n]*User\n([^\n]+)", content)
-                if m_user:
-                    first_title = m_user.group(1).strip()
-        except Exception:
-            pass
-
-    if not first_title:
-        telemetry_files = sorted(list(first_turn_dir.glob("*_telemetry.jsonl")))
-        if telemetry_files:
-            try:
-                for line in telemetry_files[0].read_text(encoding="utf-8").splitlines():
-                    data = json.loads(line)
-                    if data.get("event") == "TURN_START":
-                        first_title = data.get("data", {}).get("user_goal", "").strip()
-                        if first_title:
-                            break
-            except Exception:
-                pass
-
-    if not first_title:
-        chat_json = first_turn_dir / "chat_history.json"
-        if chat_json.exists():
-            try:
-                data = json.loads(chat_json.read_text(encoding="utf-8"))
-                events = migrate_persisted_events(data)
-                for ev in events:
-                    if ev.kind == "user" and ev.content:
-                        first_title = ev.content.strip()
-                        break
-            except Exception:
-                pass
-
-    if not first_title:
-        first_title = "Untitled Session"
-
-    if len(first_title) > 80:
-        first_title = first_title[:77] + "..."
-
-    return turn_count, first_title
 
 
 @toolbox.tool(
@@ -110,31 +50,28 @@ async def list_past_sessions(
             return "[ERROR] Tool execution environment is missing workspace_root."
 
         def _blocking_io():
-            sessions_dir = get_sessions_dir(get_executor().workspace_root)
-            if not sessions_dir.exists():
-                return "[SYSTEM NOTICE] No previous sessions found."
-
-            session_dirs = sorted(
-                [d for d in sessions_dir.iterdir() if d.is_dir()], key=lambda x: x.name
-            )
+            root = get_executor().workspace_root
+            disk_sessions = list_disk_sessions(root)
             current_session_id = getattr(get_executor(), "session_id", None)
             if current_session_id:
-                session_dirs = [d for d in session_dirs if d.name != current_session_id]
+                disk_sessions = [s for s in disk_sessions if s.id != current_session_id]
 
-            if not session_dirs:
+            if not disk_sessions:
                 return "[SYSTEM NOTICE] No previous sessions found."
 
-            recent_sessions = session_dirs[-limit:]
+            recent_sessions = disk_sessions[:limit]
             output_parts = [f"--- Past Sessions (Most Recent {len(recent_sessions)}) ---\n"]
-            for d in reversed(recent_sessions):
-                turn_cnt, prompt_title = _get_session_summary(d)
+            for s in recent_sessions:
+                turn_cnt = s.turn_count
                 turn_label = f"{turn_cnt} turn" if turn_cnt == 1 else f"{turn_cnt} turns"
-                output_parts.append(f"- {d.name} ({turn_label}): \"{prompt_title}\"\n")
+                title = "No turns recorded" if turn_cnt == 0 and s.title == s.id else s.title
+                output_parts.append(f"- {s.id} ({turn_label}): \"{title}\"\n")
             return "".join(output_parts)
 
         return await asyncio.to_thread(_blocking_io)
     except Exception as e:
         return f"[ERROR] Could not list sessions: {e}"
+
 
 
 @toolbox.tool(
@@ -287,33 +224,6 @@ async def read_past_session(
         return f"[ERROR] Could not read session: {e}"
 
 
-def _sanitize_fts5_query(query: str) -> str:
-    """Sanitize arbitrary search queries for safe SQLite FTS5 MATCH evaluation.
-
-    Extracts terms or quoted phrases and wraps them as escaped FTS5 string literals
-    to prevent syntax errors or column lookup failures caused by colons, brackets,
-    boolean keywords (AND, OR, NOT), or unmatched quotes.
-    """
-    if not query:
-        return ""
-
-    # Strip null bytes and ASCII control characters that break SQLite FTS5
-    query = re.sub(r"[\x00-\x1f\x7f]", " ", query)
-
-    tokens = re.findall(r'"[^"]*"|\S+', query)
-    safe_tokens: list[str] = []
-    for tok in tokens:
-        if tok.startswith('"') and tok.endswith('"') and len(tok) >= 2:
-            clean = tok[1:-1].replace('"', '""')
-        else:
-            clean = tok.replace('"', '""')
-        clean = clean.strip()
-        if clean:
-            safe_tokens.append(f'"{clean}"')
-
-    return " ".join(safe_tokens)
-
-
 @toolbox.tool(
     name="search_past_sessions",
     description="Keyword search across past conversation turns using SQLite FTS5 index.",
@@ -333,61 +243,27 @@ async def search_past_sessions(
         if not query or not query.strip():
             return "[ERROR] Must provide 'query' for search action."
 
-        safe_query = _sanitize_fts5_query(query)
-        if not safe_query:
-            return f"No results found in past sessions for '{query}'."
-
-        import sqlite3
-
-        from src.memory.database import DatabaseManager
-
         db = DatabaseManager(get_executor().workspace_root)
         search_limit = int(citrine_config.get("memory.session_search_limit", 5))
-        try:
-            async with db.session() as conn:
-                count_cursor = await conn.execute("SELECT 1 FROM turns_fts LIMIT 1;")
-                has_rows = await count_cursor.fetchone()
-                if not has_rows:
-                    return (
-                        "[SYSTEM NOTICE] Search index not yet built. Use the app for a few sessions first."
-                    )
 
-                cursor = await conn.execute(
-                    """
-                    SELECT session_id, turn_id, timestamp,
-                           snippet(turns_fts, -1, '[', ']', '...', 64) as snippet
-                    FROM turns_fts
-                    WHERE turns_fts MATCH ?
-                    ORDER BY rank
-                    LIMIT ?;
-                """,
-                    (safe_query, search_limit),
-                )
+        search_result = await db.search_turns(query, limit=search_limit)
+        if not search_result.index_built:
+            return (
+                "[SYSTEM NOTICE] Search index not yet built. Use the app for a few sessions first."
+            )
 
-                results = await cursor.fetchall()
-        except sqlite3.OperationalError as e:
-            if "no such table" in str(e).lower():
-                return (
-                    "[SYSTEM NOTICE] Search index not yet built. Use the app for a few sessions first."
-                )
-            return f"[ERROR] Search failed: {e}"
-        if not results:
+        if not search_result.results:
             return f"No results found in past sessions for '{query}'."
 
         out = [f"=== SESSION SEARCH RESULTS FOR: '{query}' ==="]
-        for row in results:
-            sess_id = (
-                row["session_id"]
-                if "session_id" in row.keys() and row["session_id"]
-                else None
-            )
+        for item in search_result.results:
             header = (
-                f"Session {sess_id} | Turn {row['turn_id']}"
-                if sess_id
-                else f"Turn {row['turn_id']}"
+                f"Session {item.session_id} | Turn {item.turn_id}"
+                if item.session_id and item.session_id not in ("None", "Unknown")
+                else f"Turn {item.turn_id}"
             )
-            out.append(f"\n[{header}] ({row['timestamp']})")
-            out.append(f"  {row['snippet']}")
+            out.append(f"\n[{header}] ({item.timestamp})")
+            out.append(f"  {item.snippet}")
 
         return "\n".join(out)
     except Exception as e:

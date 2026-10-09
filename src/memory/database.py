@@ -7,6 +7,8 @@
 import asyncio
 import contextlib
 import logging
+import re
+from dataclasses import dataclass
 from pathlib import Path
 
 import aiosqlite
@@ -14,6 +16,58 @@ import aiosqlite
 from src.core.paths import get_db_path
 
 logger = logging.getLogger(__name__)
+
+__all__ = [
+    "DatabaseManager",
+    "SessionSearchResult",
+    "TurnSearchResult",
+    "sanitize_fts5_query",
+]
+
+
+@dataclass(frozen=True, slots=True)
+class TurnSearchResult:
+    """Structured search result for a turn matching an FTS5 query."""
+
+    session_id: str
+    turn_id: str
+    timestamp: str
+    snippet: str
+
+
+@dataclass(frozen=True, slots=True)
+class SessionSearchResult:
+    """Container for FTS5 turn search results and index status."""
+
+    index_built: bool
+    results: list[TurnSearchResult]
+
+
+def sanitize_fts5_query(query: str) -> str:
+    """Sanitize arbitrary search queries for safe SQLite FTS5 MATCH evaluation.
+
+    Extracts terms or quoted phrases and wraps them as escaped FTS5 string literals
+    to prevent syntax errors or column lookup failures caused by colons, brackets,
+    boolean keywords (AND, OR, NOT), or unmatched quotes.
+    """
+    if not query:
+        return ""
+
+    # Strip null bytes and ASCII control characters that break SQLite FTS5
+    query = re.sub(r"[\x00-\x1f\x7f]", " ", query)
+
+    tokens = re.findall(r'"[^"]*"|\S+', query)
+    safe_tokens: list[str] = []
+    for tok in tokens:
+        if tok.startswith('"') and tok.endswith('"') and len(tok) >= 2:
+            clean = tok[1:-1].replace('"', '""')
+        else:
+            clean = tok.replace('"', '""')
+        clean = clean.strip()
+        if clean:
+            safe_tokens.append(f'"{clean}"')
+
+    return " ".join(safe_tokens)
 
 
 class DatabaseManager:
@@ -78,3 +132,53 @@ class DatabaseManager:
         """)
         await conn.commit()
 
+    async def search_turns(self, query: str, limit: int = 5) -> SessionSearchResult:
+        """Search past turns in turns_fts using sanitized query tokens.
+
+        Returns:
+            SessionSearchResult with index_built=True/False and a list of TurnSearchResult.
+        """
+        safe_query = sanitize_fts5_query(query)
+        if not safe_query:
+            return SessionSearchResult(index_built=True, results=[])
+
+        try:
+            async with self.session() as conn:
+                count_cursor = await conn.execute("SELECT 1 FROM turns_fts LIMIT 1;")
+                has_rows = await count_cursor.fetchone()
+                if not has_rows:
+                    return SessionSearchResult(index_built=False, results=[])
+
+                cursor = await conn.execute(
+                    """
+                    SELECT session_id, turn_id, timestamp,
+                           snippet(turns_fts, -1, '[', ']', '...', 64) as snippet
+                    FROM turns_fts
+                    WHERE turns_fts MATCH ?
+                    ORDER BY rank
+                    LIMIT ?;
+                    """,
+                    (safe_query, limit),
+                )
+                rows = await cursor.fetchall()
+                results = []
+                for row in rows:
+                    try:
+                        raw_sid = row["session_id"]
+                        sess_id_str = str(raw_sid) if raw_sid else ""
+                    except (IndexError, KeyError):
+                        sess_id_str = ""
+                    results.append(
+                        TurnSearchResult(
+                            session_id=sess_id_str,
+                            turn_id=str(row["turn_id"] or "Unknown"),
+                            timestamp=str(row["timestamp"] or "Unknown"),
+                            snippet=str(row["snippet"] or "").strip(),
+                        )
+                    )
+
+                return SessionSearchResult(index_built=True, results=results)
+        except (aiosqlite.OperationalError, Exception) as e:
+            if "no such table" in str(e).lower():
+                return SessionSearchResult(index_built=False, results=[])
+            raise
