@@ -129,7 +129,18 @@ def resolve_backend_for_model(model_name: str, override_cfg: dict | None = None)
                 return str(b_name)
 
     name = model_name.lower()
-    if name.startswith("gpt-") or name.startswith("o1") or name.startswith("o3"):
+    if name.startswith("openrouter/"):
+        return "openrouter"
+
+    try:
+        from src.core.openrouter_models import find_openrouter_model
+
+        if find_openrouter_model(model_name):
+            return "openrouter"
+    except Exception as e:  # noqa: BLE001
+        logger.debug("OpenRouter model resolution skipped: %s", e)
+
+    if name.startswith(("gpt-", "o1", "o3")):
         return "openai"
     elif name.startswith("claude"):
         return "anthropic"

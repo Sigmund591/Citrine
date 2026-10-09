@@ -99,7 +99,7 @@ def test_prepare_kwargs_across_providers():
         assert kwargs["num_keep"] == 4096
         assert kwargs["think"] is True
 
-        # 2. OpenRouter
+        # 2. OpenRouter with default thinking
         llm.set_backend("openrouter")
         req_openrouter = LLMRequest(
             model="anthropic/claude-3.7-sonnet",
@@ -113,6 +113,45 @@ def test_prepare_kwargs_across_providers():
         assert kwargs["model"] == "openrouter/anthropic/claude-3.7-sonnet"
         assert "api_base" not in kwargs
         assert kwargs["include_reasoning"] is True
+        assert kwargs["extra_body"]["reasoning"]["exclude"] is False
+
+        # 2b. OpenRouter with custom reasoning effort
+        req_or_effort = LLMRequest(
+            model="anthropic/claude-3.7-sonnet",
+            messages=[{"role": "user", "content": "hi"}],
+            enable_thinking=True,
+            reasoning_effort="high",
+            temperature=0.5,
+            max_output_tokens=4096,
+            context_window=200000,
+        )
+        kwargs_effort, _ = llm._prepare_litellm_kwargs(req_or_effort)
+        assert kwargs_effort["extra_body"]["reasoning"]["effort"] == "high"
+
+        # 2c. OpenRouter with custom reasoning tokens
+        req_or_tokens = LLMRequest(
+            model="anthropic/claude-3.7-sonnet",
+            messages=[{"role": "user", "content": "hi"}],
+            enable_thinking=True,
+            reasoning_tokens=4096,
+            temperature=0.5,
+            max_output_tokens=4096,
+            context_window=200000,
+        )
+        kwargs_tokens, _ = llm._prepare_litellm_kwargs(req_or_tokens)
+        assert kwargs_tokens["extra_body"]["reasoning"]["max_tokens"] == 4096
+
+        # 2d. OpenRouter with thinking disabled (stranded recovery lobotomy)
+        req_or_lobotomy = LLMRequest(
+            model="anthropic/claude-3.7-sonnet",
+            messages=[{"role": "user", "content": "hi"}],
+            enable_thinking=False,
+            temperature=0.5,
+            max_output_tokens=4096,
+            context_window=200000,
+        )
+        kwargs_lobotomy, _ = llm._prepare_litellm_kwargs(req_or_lobotomy)
+        assert kwargs_lobotomy["extra_body"]["reasoning"]["effort"] == "none"
 
         # 3. Gemini
         llm.set_backend("gemini")
@@ -134,6 +173,7 @@ def test_prepare_kwargs_across_providers():
             model="gpt-4o",
             messages=[{"role": "user", "content": "hi"}],
             enable_thinking=False,
+            reasoning_effort="high",
             temperature=0.7,
             max_output_tokens=4096,
             context_window=128000,
@@ -141,6 +181,7 @@ def test_prepare_kwargs_across_providers():
         kwargs, _ = llm._prepare_litellm_kwargs(req_openai)
         assert kwargs["model"] == "gpt-4o"
         assert "api_key" in kwargs
+        assert kwargs["reasoning_effort"] == "high"
 
         # 5. llama.cpp
         llm.set_backend("llamacpp")

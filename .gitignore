@@ -15,6 +15,7 @@ env/
 
 # Memory & State
 .citrine/.sys_backup/
+.citrine/cache/
 .citrine/memory/
 .citrine/logs
 .citrine/sessions/**

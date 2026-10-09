@@ -74,6 +74,8 @@ class ReActAgent:
         self.enable_model_thinking = self.llm.config.get(
             "enable_model_thinking", False
         )
+        self.reasoning_effort: str | None = self.llm.config.get("reasoning_effort")
+        self.reasoning_tokens: int | None = self.llm.config.get("reasoning_tokens")
 
         self.turn_tool_budget = config.get("agent.turn_tool_budget", 15)
         self.turn_hard_tool_budget = config.get(
@@ -262,6 +264,16 @@ class ReActAgent:
                         self.enable_model_thinking
                         and not budget_exhausted
                         and budget.stranded_count == 0
+                    ),
+                    reasoning_effort=(
+                        (getattr(self, "reasoning_effort", None) or self.llm.config.get("reasoning_effort"))
+                        if (self.enable_model_thinking and not budget_exhausted and budget.stranded_count == 0)
+                        else ("none" if (budget_exhausted or budget.stranded_count > 0) else None)
+                    ),
+                    reasoning_tokens=(
+                        (getattr(self, "reasoning_tokens", None) or self.llm.config.get("reasoning_tokens"))
+                        if (self.enable_model_thinking and not budget_exhausted and budget.stranded_count == 0)
+                        else None
                     ),
                     tools=(
                         self._get_chat_mode_tools()

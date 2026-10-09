@@ -137,4 +137,27 @@ describe('ModelSelector', () => {
 
     expect(onSelect).toHaveBeenCalledWith('google/gemini-2.5-flash', 'openrouter')
   })
+
+  it('renders OpenRouter models in alphabetical order', async () => {
+    render(
+      <ModelSelector
+        currentModel="google/gemini-2.5-flash"
+        currentBackend="openrouter"
+        onSelectModel={vi.fn()}
+      />
+    )
+    await act(async () => {})
+
+    // Open models popover
+    fireEvent.click(screen.getByText('google/gemini-2.5-flash'))
+
+    // In sampleModels: 'google/gemini-2.5-flash' is listed before 'anthropic/claude-3.5-sonnet'.
+    // In alphabetical order, 'anthropic/claude-3.5-sonnet' must be displayed before 'google/gemini-2.5-flash'.
+    const claudeOption = screen.getByText('anthropic/claude-3.5-sonnet')
+    const geminiOptions = screen.getAllByText('google/gemini-2.5-flash')
+    const geminiOption = geminiOptions[geminiOptions.length - 1] // list option inside popover
+
+    // claudeOption precedes geminiOption in DOM order
+    expect(claudeOption.compareDocumentPosition(geminiOption) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
 })

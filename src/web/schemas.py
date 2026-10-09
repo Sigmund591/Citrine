@@ -27,6 +27,8 @@ class SelectModelRequest(BaseWebSchema):
     model: str
     backend: str | None = None
     session_id: str | None = None
+    reasoning_effort: str | None = None
+    reasoning_tokens: int | None = None
 
 
 class ToggleCapabilityRequest(BaseWebSchema):
@@ -90,6 +92,8 @@ class WSSelectModelMessage(BaseWebSchema):
     type: Literal["select_model"] = "select_model"
     model: str
     backend: str | None = None
+    reasoning_effort: str | None = None
+    reasoning_tokens: int | None = None
 
 
 class WSToggleToolMessage(BaseWebSchema):

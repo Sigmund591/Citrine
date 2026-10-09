@@ -247,11 +247,17 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
                     model_name = msg.model.strip()
                     backend_name = msg.backend.strip() if msg.backend else None
                     if model_name:
-                        session.set_model(model_name, backend=backend_name)
+                        session.set_model(
+                            model_name,
+                            backend=backend_name,
+                            reasoning_effort=msg.reasoning_effort,
+                            reasoning_tokens=msg.reasoning_tokens,
+                        )
                         await ws.send_json({
                             "type": "model_changed",
                             "model": model_name,
                             "backend": session.llm.backend,
+                            "reasoning_effort": msg.reasoning_effort,
                         })
 
                 elif isinstance(msg, WSToggleToolMessage):

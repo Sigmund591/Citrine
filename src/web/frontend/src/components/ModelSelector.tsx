@@ -1,7 +1,8 @@
 // Citrine Web UI — ModelSelector Component
-// Dual provider selector + model selector:
+// Dual provider selector + model selector with per-model reasoning & dynamic catalog support:
 // 1. Provider selector chooses the active backend (OpenRouter, Gemini, OpenAI, Ollama, etc.)
-// 2. Model selector strictly displays models belonging to the selected backend.
+// 2. Model selector filters models belonging to the selected backend with instant search.
+// 3. Reasoning controls adapt dynamically to the selected model's reasoning capabilities.
 
 import { useState, useEffect, useRef, useMemo } from 'react'
 import type { ModelInfo } from '../types'
@@ -10,7 +11,8 @@ import { useModelsCache } from '../hooks/useModelsCache'
 interface ModelSelectorProps {
   currentModel: string
   currentBackend?: string
-  onSelectModel: (modelName: string, backend?: string) => void
+  currentReasoningEffort?: string
+  onSelectModel: (modelName: string, backend?: string, reasoningEffort?: string) => void
   disabled?: boolean
 }
 
@@ -25,16 +27,23 @@ const BACKEND_METADATA: Record<string, { label: string; icon: string; badgeColor
 export default function ModelSelector({
   currentModel,
   currentBackend,
+  currentReasoningEffort,
   onSelectModel,
   disabled = false,
 }: ModelSelectorProps) {
   const [isProviderOpen, setIsProviderOpen] = useState(false)
   const [isModelOpen, setIsModelOpen] = useState(false)
+  const [isReasoningOpen, setIsReasoningOpen] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [isRefreshing, setIsRefreshing] = useState(false)
+
   const containerRef = useRef<HTMLDivElement>(null)
+  const searchInputRef = useRef<HTMLInputElement>(null)
 
   const {
     models,
     activeBackend: cachedActiveBackend,
+    reasoningEffort: cachedReasoningEffort,
     loading,
     error,
     refetch,
@@ -61,19 +70,48 @@ export default function ModelSelector({
     return 'ollama'
   }, [currentBackend, currentModel, models, cachedActiveBackend])
 
-  // Close when clicking outside or pressing Escape
+  // Current selected model metadata
+  const selectedModelMeta = useMemo(() => {
+    return models.find(
+      (m) =>
+        m.name === currentModel ||
+        m.name.replace(/:latest$/, '') === currentModel.replace(/:latest$/, '')
+    )
+  }, [models, currentModel])
+
+  const reasoningInfo = selectedModelMeta?.reasoning
+  const isReasoningSupported = Boolean(reasoningInfo?.supported)
+  const isReasoningMandatory = Boolean(reasoningInfo?.mandatory)
+
+  const effectiveEffort = useMemo(() => {
+    if (currentReasoningEffort) return currentReasoningEffort.toLowerCase()
+    if (cachedReasoningEffort) return cachedReasoningEffort.toLowerCase()
+    if (reasoningInfo?.default_effort) return reasoningInfo.default_effort.toLowerCase()
+    return isReasoningSupported ? 'medium' : 'none'
+  }, [currentReasoningEffort, cachedReasoningEffort, reasoningInfo, isReasoningSupported])
+
+  const availableEfforts = useMemo(() => {
+    if (reasoningInfo?.supported_efforts && reasoningInfo.supported_efforts.length > 0) {
+      return ['none', ...reasoningInfo.supported_efforts]
+    }
+    return ['none', 'low', 'medium', 'high', 'max']
+  }, [reasoningInfo])
+
+  // Close dropdowns on outside click or Escape
   useEffect(() => {
-    if (!isProviderOpen && !isModelOpen) return
+    if (!isProviderOpen && !isModelOpen && !isReasoningOpen) return
     const handleClickOutside = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setIsProviderOpen(false)
         setIsModelOpen(false)
+        setIsReasoningOpen(false)
       }
     }
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setIsProviderOpen(false)
         setIsModelOpen(false)
+        setIsReasoningOpen(false)
       }
     }
     document.addEventListener('mousedown', handleClickOutside)
@@ -82,18 +120,38 @@ export default function ModelSelector({
       document.removeEventListener('mousedown', handleClickOutside)
       document.removeEventListener('keydown', handleKeyDown)
     }
-  }, [isProviderOpen, isModelOpen])
+  }, [isProviderOpen, isModelOpen, isReasoningOpen])
+
+  // Auto-focus search input when model picker opens
+  useEffect(() => {
+    if (isModelOpen) {
+      setTimeout(() => {
+        searchInputRef.current?.focus()
+      }, 50)
+    } else {
+      setSearchQuery('')
+    }
+  }, [isModelOpen])
 
   const handleToggleProvider = () => {
     if (disabled) return
     setIsModelOpen(false)
+    setIsReasoningOpen(false)
     setIsProviderOpen((prev) => !prev)
   }
 
   const handleToggleModel = () => {
     if (disabled) return
     setIsProviderOpen(false)
+    setIsReasoningOpen(false)
     setIsModelOpen((prev) => !prev)
+  }
+
+  const handleToggleReasoning = () => {
+    if (disabled || isReasoningMandatory) return
+    setIsProviderOpen(false)
+    setIsModelOpen(false)
+    setIsReasoningOpen((prev) => !prev)
   }
 
   // Group models by backend
@@ -133,16 +191,27 @@ export default function ModelSelector({
     )
   }, [activeBackend])
 
-  // Models strictly for the selected backend
-  const modelsForSelectedBackend = useMemo(() => {
-    return grouped[activeBackend] || []
-  }, [grouped, activeBackend])
+  // Filtered models for current backend
+  const filteredModels = useMemo(() => {
+    let list = grouped[activeBackend] || []
+    if (activeBackend === 'openrouter') {
+      list = [...list].sort((a, b) =>
+        a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+      )
+    }
+    if (!searchQuery.trim()) return list
+    const q = searchQuery.toLowerCase().trim()
+    return list.filter((m) =>
+      m.name.toLowerCase().includes(q) ||
+      (m.label && m.label.toLowerCase().includes(q)) ||
+      (m.family && m.family.toLowerCase().includes(q))
+    )
+  }, [grouped, activeBackend, searchQuery])
 
   const handleSelectProvider = (backendKey: string) => {
     const normKey = backendKey.toLowerCase()
     setIsProviderOpen(false)
 
-    // If current model is not part of this backend, auto-select first model
     const backendModels = grouped[normKey] || []
     const currentInBackend = backendModels.some(
       (m) =>
@@ -152,16 +221,50 @@ export default function ModelSelector({
 
     if (!currentInBackend && backendModels.length > 0) {
       const nextModel = backendModels[0].name
-      onSelectModel(nextModel, normKey)
+      const defaultEffort = backendModels[0].reasoning?.default_effort || (backendModels[0].reasoning?.supported ? 'medium' : undefined)
+      if (defaultEffort !== undefined) {
+        onSelectModel(nextModel, normKey, defaultEffort)
+      } else {
+        onSelectModel(nextModel, normKey)
+      }
     } else if (normKey !== activeBackend) {
-      onSelectModel(currentModel, normKey)
+      if (effectiveEffort && effectiveEffort !== 'none') {
+        onSelectModel(currentModel, normKey, effectiveEffort)
+      } else {
+        onSelectModel(currentModel, normKey)
+      }
     }
   }
 
   const handleSelectModel = (modelName: string, backend?: string) => {
     const targetBackend = backend || activeBackend
-    onSelectModel(modelName, targetBackend)
+    const found = models.find((m) => m.name === modelName)
+    const defaultEffort = found?.reasoning?.default_effort || (found?.reasoning?.supported ? 'medium' : undefined)
+    if (defaultEffort !== undefined) {
+      onSelectModel(modelName, targetBackend, defaultEffort)
+    } else {
+      onSelectModel(modelName, targetBackend)
+    }
     setIsModelOpen(false)
+    setSearchQuery('')
+  }
+
+  const handleSelectEffort = (effort: string) => {
+    setIsReasoningOpen(false)
+    onSelectModel(currentModel, activeBackend, effort)
+  }
+
+  const handleForceRefresh = async (e: React.MouseEvent) => {
+    e.stopPropagation()
+    setIsRefreshing(true)
+    try {
+      await fetch('/api/models/refresh', { method: 'POST' })
+    } catch {
+      // Ignore network errors on refresh endpoint
+    } finally {
+      await refetch()
+      setIsRefreshing(false)
+    }
   }
 
   return (
@@ -194,10 +297,9 @@ export default function ModelSelector({
           </span>
         </button>
 
-        {/* Provider Popover (Opens upward above status bar) */}
+        {/* Provider Popover */}
         {isProviderOpen && (
           <div className="absolute bottom-full left-0 mb-2 w-64 bg-surface-elevated/95 backdrop-blur-md rounded-lg border border-rule shadow-2xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-100">
-            {/* Header */}
             <div className="flex items-center justify-between px-3 py-2 border-b border-rule/70 bg-bg/50 text-[11px] font-mono">
               <span className="text-text-bright font-bold flex items-center gap-1.5">
                 <span className="text-accent">◆</span> Providers
@@ -207,7 +309,6 @@ export default function ModelSelector({
               </span>
             </div>
 
-            {/* Provider List */}
             <div className="max-h-64 overflow-y-auto p-1 font-mono text-xs space-y-0.5">
               {backendKeys.length === 0 ? (
                 <div className="py-4 px-3 text-center text-dim text-xs">
@@ -272,7 +373,7 @@ export default function ModelSelector({
         >
           <span className="text-[11px] text-accent/80 font-bold">λ</span>
           <span className="truncate max-w-[150px] sm:max-w-[200px] font-medium">
-            {currentModel || 'Select Model'}
+            {selectedModelMeta?.label || currentModel || 'Select Model'}
           </span>
           <span
             className={`text-[9px] text-dim transition-transform duration-200 ${
@@ -283,9 +384,9 @@ export default function ModelSelector({
           </span>
         </button>
 
-        {/* Model Popover (Opens upward above status bar, strictly showing selected provider's models) */}
+        {/* Model Popover */}
         {isModelOpen && (
-          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-72 sm:w-84 bg-surface-elevated/95 backdrop-blur-md rounded-lg border border-rule shadow-2xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-100">
+          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-80 sm:w-96 bg-surface-elevated/95 backdrop-blur-md rounded-lg border border-rule shadow-2xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-100">
             {/* Header */}
             <div className="flex items-center justify-between px-3 py-2 border-b border-rule/70 bg-bg/50 text-[11px] font-mono">
               <span className="text-text-bright font-bold flex items-center gap-1.5 truncate">
@@ -294,23 +395,35 @@ export default function ModelSelector({
               </span>
               <div className="flex items-center gap-2 shrink-0">
                 <span className="text-dim text-[10px] bg-surface px-1.5 py-0.5 rounded border border-rule-subtle">
-                  {modelsForSelectedBackend.length} available
+                  {filteredModels.length} of {(grouped[activeBackend] || []).length}
                 </span>
                 <button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    refetch()
-                  }}
-                  title="Refresh models"
-                  className="text-dim hover:text-text-bright transition-colors p-0.5 cursor-pointer"
+                  onClick={handleForceRefresh}
+                  disabled={isRefreshing}
+                  title="Force refresh model list"
+                  className={`text-dim hover:text-text-bright transition-colors p-0.5 cursor-pointer ${
+                    isRefreshing ? 'animate-spin text-accent' : ''
+                  }`}
                 >
                   ↻
                 </button>
               </div>
             </div>
 
-            {/* Model List (Filtered strictly to selected provider) */}
+            {/* Instant Filter Search Bar */}
+            <div className="p-1.5 border-b border-rule/50 bg-bg/30">
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Filter models (e.g. claude, gpt, deepseek)..."
+                className="w-full px-2.5 py-1 bg-surface border border-rule-subtle rounded text-xs text-text placeholder:text-dim/60 focus:outline-none focus:border-accent font-mono"
+              />
+            </div>
+
+            {/* Model List */}
             <div className="max-h-72 overflow-y-auto p-1 font-mono text-xs space-y-0.5">
               {loading && models.length === 0 ? (
                 <div className="py-6 text-center text-dim text-xs">
@@ -328,12 +441,12 @@ export default function ModelSelector({
                     Retry
                   </button>
                 </div>
-              ) : modelsForSelectedBackend.length === 0 ? (
+              ) : filteredModels.length === 0 ? (
                 <div className="py-6 px-3 text-center text-dim text-xs">
-                  No models found for {currentProviderMeta.label}.
+                  {searchQuery ? `No models matching "${searchQuery}"` : `No models found for ${currentProviderMeta.label}.`}
                 </div>
               ) : (
-                modelsForSelectedBackend.map((m) => {
+                filteredModels.map((m) => {
                   const isSelected =
                     m.name === currentModel ||
                     m.name.replace(/:latest$/, '') === currentModel.replace(/:latest$/, '')
@@ -350,21 +463,31 @@ export default function ModelSelector({
                       }`}
                     >
                       <div className="flex items-center gap-2 min-w-0 pr-2">
-                        <span
-                          className={`text-xs select-none ${
-                            isSelected ? 'text-accent' : 'text-dim/40'
-                          }`}
-                        >
+                        <span className={`text-xs select-none ${isSelected ? 'text-accent' : 'text-dim/40'}`}>
                           {isSelected ? '✓' : '○'}
                         </span>
-                        <div className="truncate">
-                          <div className="truncate text-xs font-mono">{m.name}</div>
-                          {m.family && m.family !== activeBackend && (
-                            <div className="text-[10px] text-dim/80 flex items-center gap-1.5">
-                              <span>{m.family}</span>
-                              {m.quantization && <span>• {m.quantization}</span>}
+                        <div className="truncate min-w-0">
+                          <div className="truncate text-xs font-mono font-medium">
+                            {m.label || m.name}
+                          </div>
+                          {m.label && m.label !== m.name && (
+                            <div className="text-[10px] text-dim/70 truncate font-mono">
+                              {m.name}
                             </div>
                           )}
+                          <div className="text-[10px] text-dim/80 flex items-center gap-1.5 mt-0.5">
+                            {m.family && m.family !== activeBackend && (
+                              <span>{m.family}</span>
+                            )}
+                            {m.reasoning?.supported && (
+                              <span className="text-warning flex items-center gap-0.5 font-semibold">
+                                ⚡ {m.reasoning.mandatory ? 'always-on' : 'reasoning'}
+                              </span>
+                            )}
+                            {m.supports_tools === false && (
+                              <span className="text-danger/80">no-tools</span>
+                            )}
+                          </div>
                         </div>
                       </div>
 
@@ -381,7 +504,79 @@ export default function ModelSelector({
           </div>
         )}
       </div>
+
+      {/* ── 3. Reasoning / Thinking Selector ── */}
+      {isReasoningSupported && (
+        <>
+          <span className="text-rule/60 text-[11px] select-none">/</span>
+          <div className="relative">
+            {isReasoningMandatory ? (
+              <span
+                title="Reasoning is mandatory for this model"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-warning/30 bg-warning/10 text-warning text-[10px] font-medium"
+              >
+                <span>⚡</span>
+                <span>Mandatory</span>
+              </span>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={handleToggleReasoning}
+                  disabled={disabled}
+                  title="Configure model reasoning / thinking effort"
+                  className={`flex items-center gap-1 px-1.5 py-0.5 rounded transition-all duration-150 border text-[10px] ${
+                    isReasoningOpen
+                      ? 'bg-warning/20 border-warning text-warning shadow-xs'
+                      : effectiveEffort === 'none'
+                      ? 'border-rule/40 text-dim hover:text-text hover:bg-surface-hover/80 cursor-pointer'
+                      : 'border-warning/30 hover:border-warning/60 bg-warning/10 text-warning cursor-pointer font-semibold'
+                  }`}
+                >
+                  <span>⚡</span>
+                  <span className="uppercase tracking-wider">
+                    {effectiveEffort === 'none' ? 'Off' : effectiveEffort}
+                  </span>
+                  <span
+                    className={`text-[8px] transition-transform duration-200 ${
+                      isReasoningOpen ? '-rotate-180 text-warning' : ''
+                    }`}
+                  >
+                    ▾
+                  </span>
+                </button>
+
+                {isReasoningOpen && (
+                  <div className="absolute bottom-full right-0 mb-2 w-36 bg-surface-elevated/95 backdrop-blur-md rounded-lg border border-rule shadow-2xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-100 font-mono text-xs p-1">
+                    <div className="px-2 py-1 text-[10px] text-dim border-b border-rule/50 mb-0.5 font-bold uppercase tracking-wider">
+                      Reasoning Effort
+                    </div>
+                    {availableEfforts.map((effort) => {
+                      const isSelected = effectiveEffort === effort.toLowerCase()
+                      const label = effort === 'none' ? 'Off (Disabled)' : effort.charAt(0).toUpperCase() + effort.slice(1)
+                      return (
+                        <button
+                          key={effort}
+                          type="button"
+                          onClick={() => handleSelectEffort(effort)}
+                          className={`w-full flex items-center justify-between px-2 py-1 rounded text-left transition-colors cursor-pointer text-xs ${
+                            isSelected
+                              ? 'bg-warning/20 text-warning font-semibold'
+                              : 'hover:bg-surface-hover text-text hover:text-text-bright'
+                          }`}
+                        >
+                          <span>{label}</span>
+                          {isSelected && <span className="text-warning">✓</span>}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </>
+      )}
     </div>
   )
 }
-

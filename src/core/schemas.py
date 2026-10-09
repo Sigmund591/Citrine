@@ -184,6 +184,8 @@ class LLMRequest(BaseModel):
     enable_thinking: bool = (
         False  # Triggers native out-of-band reasoning via kwargs["think"]=True
     )
+    reasoning_effort: str | None = None  # e.g. "low", "medium", "high", "max", "none"
+    reasoning_tokens: int | None = None  # Specific token budget for reasoning
 
     tools: list[dict[str, Any]] | None = None
 

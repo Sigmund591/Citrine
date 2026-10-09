@@ -23,7 +23,7 @@ interface CommandPaletteProps {
   onNewSession: () => void
   onToggleSidebar: () => void
   onToggleInspector?: () => void
-  onSelectModel?: (modelName: string, backend?: string) => void
+  onSelectModel?: (modelName: string, backend?: string, reasoningEffort?: string) => void
 }
 
 export default function CommandPalette({

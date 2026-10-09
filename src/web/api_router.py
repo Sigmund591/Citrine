@@ -199,7 +199,17 @@ async def api_get_models(session_id: str | None = None):
     )
     if sess_llm:
         active_backend = sess_llm.backend
-    return {"models": models, "current_model": current, "active_backend": active_backend}
+    current_effort = (
+        sess_llm.config.get("reasoning_effort")
+        if sess_llm
+        else citrine_config.get("llm.reasoning_effort")
+    )
+    return {
+        "models": models,
+        "current_model": current,
+        "active_backend": active_backend,
+        "reasoning_effort": current_effort,
+    }
 
 
 @router.post("/api/models/select")
@@ -213,15 +223,39 @@ async def api_select_model(req: SelectModelRequest):
     new_backend = req.backend.strip() if req.backend else None
     session = _target_session(req.session_id)
     if session is not None:
-        session.set_model(new_model, backend=new_backend)
+        session.set_model(
+            new_model,
+            backend=new_backend,
+            reasoning_effort=req.reasoning_effort,
+            reasoning_tokens=req.reasoning_tokens,
+        )
     else:
         llm_cfg = citrine_config.raw().setdefault("llm", {})
         llm_cfg["citrine_model"] = new_model
         if new_backend:
             llm_cfg["backend"] = new_backend
             llm_cfg["active_backend"] = new_backend
+        if req.reasoning_effort is not None:
+            llm_cfg["reasoning_effort"] = req.reasoning_effort
+        if req.reasoning_tokens is not None:
+            llm_cfg["reasoning_tokens"] = req.reasoning_tokens
 
-    return {"status": "ok", "model": new_model, "backend": new_backend}
+    return {
+        "status": "ok",
+        "model": new_model,
+        "backend": new_backend,
+        "reasoning_effort": req.reasoning_effort,
+    }
+
+
+@router.post("/api/models/refresh")
+async def api_refresh_models():
+    """Force-refresh model discovery including OpenRouter catalog."""
+    from src.core.openrouter_models import fetch_openrouter_models
+
+    await fetch_openrouter_models(force=True, timeout=8.0)
+    models = await get_pulled_models()
+    return {"status": "ok", "count": len(models)}
 
 
 @router.get("/api/system/capabilities")

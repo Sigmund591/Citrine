@@ -87,11 +87,24 @@ def test_api_models_select_endpoint(client):
     assert res.status_code == 400
 
     # With valid model name and backend (no active session)
-    res = client.post("/api/models/select", json={"model": "test-model:latest", "backend": "openrouter"})
+    res = client.post(
+        "/api/models/select",
+        json={"model": "test-model:latest", "backend": "openrouter", "reasoning_effort": "high"},
+    )
     assert res.status_code == 200
     assert res.json()["status"] == "ok"
     assert res.json()["model"] == "test-model:latest"
     assert res.json()["backend"] == "openrouter"
+    assert res.json()["reasoning_effort"] == "high"
+
+
+def test_api_models_refresh_endpoint(client, monkeypatch):
+    monkeypatch.setattr(api_router, "get_pulled_models", AsyncMock(return_value=[{"name": "test"}]))
+    res = client.post("/api/models/refresh")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["status"] == "ok"
+    assert data["count"] == 1
 
 
 def test_api_system_capabilities_endpoint(client):

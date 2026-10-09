@@ -224,10 +224,10 @@ export default function App() {
   )
 
   const handleSelectModel = useCallback(
-    (modelName: string, backend?: string) => {
+    (modelName: string, backend?: string, reasoningEffort?: string) => {
       // Home also owns an implicit session. Never mutate global defaults here;
       // model_changed confirms the selection for this socket's session.
-      send({ type: 'select_model', model: modelName, backend })
+      send({ type: 'select_model', model: modelName, backend, reasoning_effort: reasoningEffort })
     },
     [send],
   )

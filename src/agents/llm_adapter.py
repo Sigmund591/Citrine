@@ -9,6 +9,7 @@ import logging
 import os
 import re
 import time
+from typing import Any
 
 import litellm
 from litellm.exceptions import (
@@ -155,8 +156,8 @@ class LLMAdapter:
 
     def _prepare_litellm_kwargs(
         self, request: LLMRequest, stream: bool = False
-    ) -> tuple[dict, list]:
-        kwargs = {
+    ) -> tuple[dict[str, Any], list]:
+        kwargs: dict[str, Any] = {
             "model": request.model,
             "messages": request.messages,
             "temperature": request.temperature,
@@ -220,10 +221,26 @@ class LLMAdapter:
             if api_key:
                 kwargs["api_key"] = api_key
 
-            # OpenRouter requires an explicit flag to return reasoning tokens
-            # for toggleable models. Uses LiteLLM's native kwarg.
-            if self.config.get("enable_model_thinking", False) and request.enable_thinking:
+            # OpenRouter standardized reasoning payload:
+            # Accepts top-level `reasoning: {"effort": ..., "max_tokens": ..., "exclude": false}`
+            extra_body_val = kwargs.setdefault("extra_body", {})
+            extra_body: dict[str, Any] = (
+                extra_body_val if isinstance(extra_body_val, dict) else {}
+            )
+            kwargs["extra_body"] = extra_body
+            if request.enable_thinking:
+                reasoning_payload: dict[str, Any] = {"exclude": False}
+                if request.reasoning_effort and request.reasoning_effort != "none":
+                    reasoning_payload["effort"] = request.reasoning_effort
+                elif request.reasoning_tokens:
+                    reasoning_payload["max_tokens"] = request.reasoning_tokens
+
+                extra_body["reasoning"] = reasoning_payload
                 kwargs["include_reasoning"] = True
+            elif self.config.get("enable_model_thinking", False) and not request.enable_thinking:
+                # Forced finalization or stranded recovery turn lobotomy:
+                # suppress reasoning for models where thinking is toggleable.
+                extra_body["reasoning"] = {"effort": "none", "exclude": True}
 
         elif self.backend == "openai":
             kwargs["api_base"] = self.base_url
@@ -231,6 +248,8 @@ class LLMAdapter:
             b_cfg = backends.get("openai", {}) if isinstance(backends, dict) else {}
             api_key = b_cfg.get("api_key") or os.environ.get("OPENAI_API_KEY", "dummy")
             kwargs["api_key"] = api_key
+            if request.reasoning_effort and request.reasoning_effort != "none":
+                kwargs["reasoning_effort"] = request.reasoning_effort
 
         elif self.backend == "llamacpp":
             model_name = request.model

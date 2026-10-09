@@ -9,6 +9,7 @@ export interface ModelsCacheSnapshot {
   models: ModelInfo[]
   activeBackend: string | null
   currentModel: string | null
+  reasoningEffort: string | null
   loading: boolean
   error: Error | null
   isStale: boolean
@@ -18,6 +19,7 @@ let currentSnapshot: ModelsCacheSnapshot = {
   models: [],
   activeBackend: null,
   currentModel: null,
+  reasoningEffort: null,
   loading: false,
   error: null,
   isStale: true,
@@ -89,6 +91,7 @@ export function fetchModels(force = false): Promise<ModelInfo[]> {
         models: Array.isArray(data.models) ? data.models : [],
         activeBackend: data.active_backend || null,
         currentModel: data.current_model || null,
+        reasoningEffort: data.reasoning_effort || null,
         loading: false,
         error: null,
         isStale: false,
@@ -162,6 +165,7 @@ export function _resetModelsCache(): void {
     models: [],
     activeBackend: null,
     currentModel: null,
+    reasoningEffort: null,
     loading: false,
     error: null,
     isStale: true,
@@ -194,6 +198,7 @@ export function useModelsCache({ enabled = true }: UseModelsCacheOptions = {}) {
     models: snapshot.models,
     activeBackend: snapshot.activeBackend,
     currentModel: snapshot.currentModel,
+    reasoningEffort: snapshot.reasoningEffort,
     loading: snapshot.loading,
     error: snapshot.error,
     isStale: snapshot.isStale,

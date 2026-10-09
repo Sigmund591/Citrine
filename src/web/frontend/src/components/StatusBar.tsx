@@ -11,7 +11,7 @@ interface StatusBarProps {
   agentBusy: boolean
   model: string
   backend?: string
-  onSelectModel?: (modelName: string, backend?: string) => void
+  onSelectModel?: (modelName: string, backend?: string, reasoningEffort?: string) => void
 }
 
 function statusColor(state: string): string {

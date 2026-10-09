@@ -117,12 +117,18 @@ def get_db_path(root: Path) -> Path:
     return get_memory_dir(root) / "citrine_memory.db"
 
 
+def get_cache_dir(root: Path) -> Path:
+    """Return the canonical cache directory: <root>/.citrine/cache/."""
+    return root / CITRINE_SUBDIR / "cache"
+
+
 __all__ = [
     "CITRINE_SUBDIR",
     "IGNORED_PARTS",
     "INSTALL_DIR",
     "PROTECTED_READ_ONLY_DIRS",
     "WORKSPACE_ROOT",
+    "get_cache_dir",
     "get_citrine_dir",
     "get_db_path",
     "get_logs_dir",
@@ -136,4 +142,5 @@ __all__ = [
     "get_workspace_manifest_path",
     "get_workspace_root",
 ]
+
 

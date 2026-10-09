@@ -24,12 +24,24 @@ export interface MemoryMetrics {
   docs_count: number
 }
 
+export interface ModelReasoningInfo {
+  supported?: boolean
+  mandatory?: boolean
+  supported_efforts?: string[]
+  default_effort?: string | null
+  default_enabled?: boolean | null
+}
+
 export interface ModelInfo {
   name: string
+  label?: string
   size: string
   family: string
   quantization: string
   backend?: string
+  context_length?: number
+  supports_tools?: boolean
+  reasoning?: ModelReasoningInfo | null
 }
 
 export interface SystemInfo {
@@ -73,7 +85,7 @@ export type ServerEvent = ({ seq?: number } & (
   | { type: 'user_message'; turn_number: number; content: string }
   | { type: 'approval_resolved'; tool_call_id: string; decision: 'approved' | 'rejected' }
   | { type: 'session_closing' }
-  | { type: 'model_changed'; model: string; backend?: string }
+  | { type: 'model_changed'; model: string; backend?: string; reasoning_effort?: string }
   | { type: 'capabilities_updated'; disabled_tools: string[]; disabled_skills: string[] }
   | { type: 'block_start'; title: string; kind: string; style: string }
   | { type: 'chunk'; text: string }
@@ -116,7 +128,7 @@ export type ClientMessage =
   | { type: 'command'; command: string }
   | { type: 'abort' }
   | { type: 'rollback_turn'; turn_number: number }
-  | { type: 'select_model'; model: string; backend?: string }
+  | { type: 'select_model'; model: string; backend?: string; reasoning_effort?: string }
   | { type: 'toggle_tool'; name: string; enabled: boolean }
   | { type: 'toggle_all_tools'; enabled: boolean }
   | { type: 'toggle_skill'; name: string; enabled: boolean }

@@ -290,6 +290,59 @@ async def get_pulled_models() -> list[dict[str, Any]]:
     except Exception as e:  # noqa: BLE001
         logger.debug("Could not reach Ollama for pulled models: %s", e)
 
+    # 3. Query OpenRouter models catalog (from cache or API)
+    try:
+        from src.core.openrouter_models import fetch_openrouter_models
+
+        or_models = await fetch_openrouter_models(force=False, timeout=3.0)
+        for om in or_models:
+            key = (om.id, "openrouter")
+            reasoning_dict = None
+            if om.reasoning:
+                reasoning_dict = {
+                    "mandatory": om.reasoning.mandatory,
+                    "supported_efforts": om.reasoning.supported_efforts,
+                    "default_effort": om.reasoning.default_effort,
+                    "default_enabled": om.reasoning.default_enabled,
+                }
+            elif "reasoning" in om.supported_parameters or "include_reasoning" in om.supported_parameters:
+                reasoning_dict = {
+                    "mandatory": False,
+                    "supported_efforts": [],
+                    "default_effort": None,
+                    "default_enabled": None,
+                }
+
+            family = om.id.split("/")[0] if "/" in om.id else "openrouter"
+            size_label = f"{om.context_length // 1000}k ctx" if om.context_length else ""
+
+            if key not in seen:
+                seen.add(key)
+                models.append({
+                    "name": om.id,
+                    "label": om.name,
+                    "backend": "openrouter",
+                    "size": size_label,
+                    "family": family,
+                    "quantization": "",
+                    "context_length": om.context_length,
+                    "supports_tools": om.supports_tools,
+                    "reasoning": reasoning_dict,
+                })
+            else:
+                for existing in models:
+                    if existing.get("name") == om.id and existing.get("backend") == "openrouter":
+                        existing.setdefault("label", om.name)
+                        existing.setdefault("supports_tools", om.supports_tools)
+                        existing.setdefault("context_length", om.context_length)
+                        if size_label and not existing.get("size"):
+                            existing["size"] = size_label
+                        if reasoning_dict and not existing.get("reasoning"):
+                            existing["reasoning"] = reasoning_dict
+                        break
+    except Exception as e:  # noqa: BLE001
+        logger.debug("Could not retrieve OpenRouter models: %s", e)
+
     # Ensure current model is present
     current_key = (current_model, active_backend)
     if current_key not in seen and not any(m["name"] == current_model for m in models):

@@ -348,8 +348,14 @@ class WebSession:
 
         return False
 
-    def set_model(self, model_name: str, backend: str | None = None) -> None:
-        """Switch model/backend in this session's private LLM configuration."""
+    def set_model(
+        self,
+        model_name: str,
+        backend: str | None = None,
+        reasoning_effort: str | None = None,
+        reasoning_tokens: int | None = None,
+    ) -> None:
+        """Switch model/backend and reasoning parameters in this session's private LLM configuration."""
         from src.core.config import resolve_backend_for_model
 
         if not backend:
@@ -359,17 +365,32 @@ class WebSession:
             self.llm.set_backend(backend)
 
         self.llm.config["citrine_model"] = model_name
+        if reasoning_effort is not None:
+            self.llm.config["reasoning_effort"] = reasoning_effort
+            if reasoning_effort in ("none", "off"):
+                self.llm.config["enable_model_thinking"] = False
+            else:
+                self.llm.config["enable_model_thinking"] = True
+        if reasoning_tokens is not None:
+            self.llm.config["reasoning_tokens"] = reasoning_tokens
+
         if self.agent:
             self.agent.citrine_model = model_name
+            if reasoning_effort is not None:
+                self.agent.reasoning_effort = reasoning_effort
+                self.agent.enable_model_thinking = reasoning_effort not in ("none", "off")
+            if reasoning_tokens is not None:
+                self.agent.reasoning_tokens = reasoning_tokens
             if hasattr(self.agent, "stream_handler"):
                 self.agent.stream_handler.citrine_model = model_name
             if hasattr(self.agent, "dispatcher"):
                 self.agent.dispatcher.citrine_model = model_name
         logger.info(
-            "WebSession %s switched model to %s (backend: %s)",
+            "WebSession %s switched model to %s (backend: %s, reasoning_effort: %s)",
             self.session_id,
             model_name,
             backend or self.llm.backend,
+            reasoning_effort or self.llm.config.get("reasoning_effort"),
         )
 
     def toggle_tool(self, name: str, enabled: bool) -> None:
