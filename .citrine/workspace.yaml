@@ -65,6 +65,10 @@ skills:
     description: "Humanize text: strip AI-isms and add real voice."
     path: creative/humanizer/SKILL.md
 
+  - name: interactive-widgets
+    description: "Visual widgets: declarative charts (widget:chart), SVG maps & vector visualizations (widget:html), and sandboxed mini-apps."
+    path: creative/interactive-widgets/SKILL.md
+
 # ── MCP Servers ─────────────────────────────────────────────────────────
 # External tool providers connected via the Model Context Protocol.
 # Each entry requires: name, command, and optionally args.

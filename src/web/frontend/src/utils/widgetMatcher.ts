@@ -169,14 +169,47 @@ export function isWidgetPre(children: unknown): boolean {
 }
 
 /**
- * Strips outer triple-backtick markdown/md code fence wrappers that some LLMs wrap around responses.
+ * Strips outer triple-backtick markdown/md code fence wrappers that some LLMs wrap around responses,
+ * and normalizes pseudo-XML widget tags (<widget:html>...</widget>) into markdown code fences.
  */
 export function sanitizeMarkdownContent(raw: string): string {
   if (!raw) return ''
-  const match = /^\s*```(?:markdown|md)\s*\n([\s\S]*)$/i.exec(raw)
+  let text = raw
+  const match = /^\s*```(?:markdown|md)\s*\n([\s\S]*)$/i.exec(text)
   if (match) {
-    return match[1].replace(/\n```\s*$/, '')
+    text = match[1].replace(/\n```\s*$/, '')
   }
-  return raw
+
+  // Defensively convert pseudo-XML widget tags emitted by LLMs
+  // e.g. <widget:html>...</widget> or <widget:chart>...</widget:chart> or <widget>...</widget>
+  // into standard markdown code fences (```widget:html ... ```)
+  text = text.replace(
+    /<widget(?::([a-zA-Z0-9_-]+))?[^>]*>([\s\S]*?)<\/(?:widget(?::[a-zA-Z0-9_-]+)?|widget)>/gi,
+    (_match, type, body) => {
+      const widgetType = type ? `widget:${type.toLowerCase()}` : 'widget:html'
+      const cleanBody = body
+        .replace(/^\s*```(?:[a-zA-Z0-9_-]+)?\s*\n?/, '')
+        .replace(/\n?```\s*$/, '')
+        .trim()
+      return `\n\`\`\`${widgetType}\n${cleanBody}\n\`\`\`\n`
+    }
+  )
+
+  // Also normalize unclosed widget tag at the tail of content (e.g. in-flight stream or truncated EOF)
+  if (/<widget(?::[a-zA-Z0-9_-]+)?[^>]*>/i.test(text) && !/<\/(?:widget(?::[a-zA-Z0-9_-]+)?|widget)>/i.test(text)) {
+    text = text.replace(
+      /<widget(?::([a-zA-Z0-9_-]+))?[^>]*>([\s\S]*)$/i,
+      (_match, type, body) => {
+        const widgetType = type ? `widget:${type.toLowerCase()}` : 'widget:html'
+        const cleanBody = body
+          .replace(/^\s*```(?:[a-zA-Z0-9_-]+)?\s*\n?/, '')
+          .replace(/\n?```\s*$/, '')
+          .trim()
+        return `\n\`\`\`${widgetType}\n${cleanBody}\n\`\`\`\n`
+      }
+    )
+  }
+
+  return text.replace(/\n{3,}/g, '\n\n')
 }
 

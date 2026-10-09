@@ -181,5 +181,49 @@ describe('widgetMatcher service', () => {
       expect(sanitizeMarkdownContent(plain)).toBe(plain)
       expect(sanitizeMarkdownContent('')).toBe('')
     })
+
+    it('normalizes pseudo-XML <widget:html>...</widget> tags into fenced code blocks', () => {
+      const xmlInput = [
+        "Here's your map:",
+        '',
+        '<widget:html>',
+        '<style>.road-map { background: #f4e8c1; }</style>',
+        '<div class="road-map">',
+        '  <h2>The Via Appia</h2>',
+        '  <svg class="map-svg" viewBox="0 0 700 480"><rect fill="#f4e8c1"/></svg>',
+        '</div>',
+        '</widget>',
+        '',
+        '## Practical Tips for Your Roman Road Trip',
+      ].join('\n')
+
+      const sanitized = sanitizeMarkdownContent(xmlInput)
+      expect(sanitized).toContain('```widget:html')
+      expect(sanitized).toContain('```\n\n## Practical Tips')
+      expect(sanitized).not.toContain('<widget:html>')
+      expect(sanitized).not.toContain('</widget>')
+      expect(sanitized).toContain('<svg class="map-svg"')
+    })
+
+    it('normalizes matched closing tags like </widget:chart>', () => {
+      const xmlChart = '<widget:chart>\n{"type": "bar"}\n</widget:chart>'
+      const sanitized = sanitizeMarkdownContent(xmlChart)
+      expect(sanitized).toContain('```widget:chart')
+      expect(sanitized).toContain('{"type": "bar"}')
+    })
+
+    it('normalizes plain <widget>...</widget> tags defaulting to widget:html', () => {
+      const plainWidget = '<widget>\n<div>Widget content</div>\n</widget>'
+      const sanitized = sanitizeMarkdownContent(plainWidget)
+      expect(sanitized).toContain('```widget:html')
+      expect(sanitized).toContain('<div>Widget content</div>')
+    })
+
+    it('normalizes unclosed <widget:html> at the end of streaming content', () => {
+      const streamingInput = '<widget:html>\n<style>.map{}</style>\n<svg></svg>'
+      const sanitized = sanitizeMarkdownContent(streamingInput)
+      expect(sanitized).toContain('```widget:html')
+      expect(sanitized).toContain('<svg></svg>\n```')
+    })
   })
 })

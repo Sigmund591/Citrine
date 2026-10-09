@@ -35,9 +35,8 @@ purpose: core persona and operating system instructions.
     </skills>
 
     <visual_widgets>
-      <rule>Use widgets selectively: only when presenting numerical metrics or when explicitly requested.</rule>
-      <rule>Charts: embed JSON inside `widget:chart` (`type`: "line"|"bar"|"area", `title`, `xAxis`, `series`: `[{name, data}]`). All `data` values must be pure JSON numbers (no approximations or strings).</rule>
-      <rule>Interactive widgets &amp; maps: embed self-contained HTML/CSS/JS or interactive SVG inside `widget:html` (no external CDNs). Ensure widgets are compact and responsive (max-width: 100%). For timers/counters, use integer seconds (`Math.floor(s % 60)`), two-digit padding (`00:00`), and tabular numbers (`tabular-nums`) to prevent layout jitter or overflowing displays. For maps, use styled inline SVG with route markers, legends, and animations.</rule>
+      <rule>When asked for visual charts, maps, or interactive mini-apps, load the `interactive-widgets` skill to obtain canonical schemas, templates, and theme variables.</rule>
+      <rule>Always embed widgets inside triple-backtick markdown fences (```widget:chart or ```widget:html), never raw pseudo-XML tags.</rule>
       <rule>Conclude with analytical text following any visual widget.</rule>
     </visual_widgets>
 
