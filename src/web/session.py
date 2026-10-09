@@ -24,6 +24,7 @@ from src.agents.session_log import SessionLog
 from src.core import config as citrine_config
 from src.core.checkpoint import checkpoint_mgr
 from src.core.commands import (
+    SUPPORTED_MODES,
     CommandAction,
     CommandScope,
     get_help_text,
@@ -321,7 +322,7 @@ class WebSession:
                 self._active_mode = "plan"
                 self.bridge.info("Mode: Planning — produce a structured plan before acting.")
                 return True
-            self.bridge.warn(f"Unknown mode: {mode}. Supported modes: agent, chat, plan.")
+            self.bridge.warn(f"Unknown mode: {mode}. Supported modes: {', '.join(SUPPORTED_MODES)}.")
             return True
 
         if resolved.action == CommandAction.SIDEBAR_TOGGLE:

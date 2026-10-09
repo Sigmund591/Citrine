@@ -4,10 +4,16 @@
 
 from src.core import config
 from src.core.checkpoint import WorkspaceCheckpointManager, checkpoint_mgr
-from src.core.commands import COMMAND_REGISTRY, CommandScope, resolve_command
+from src.core.commands import (
+    COMMAND_REGISTRY,
+    SUPPORTED_MODES,
+    CommandScope,
+    resolve_command,
+)
 from src.core.config import DEFAULT_MODEL, get_active_model, resolve_backend_for_model
 from src.core.paths import (
     CITRINE_SUBDIR,
+    IGNORED_PARTS,
     INSTALL_DIR,
     WORKSPACE_ROOT,
     get_citrine_dir,
@@ -40,9 +46,11 @@ __all__ = [
     "COMMAND_REGISTRY",
     "CommandScope",
     "DEFAULT_MODEL",
+    "IGNORED_PARTS",
     "INSTALL_DIR",
     "LLMRequest",
     "LLMResponse",
+    "SUPPORTED_MODES",
     "TurnEvent",
     "VERSION",
     "WORKSPACE_ROOT",

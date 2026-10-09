@@ -19,6 +19,7 @@ import yaml
 from src.core.paths import get_memory_dir, get_session_dir, get_turns_dir
 from src.core.schemas import ToolCall
 from src.memory.database import DatabaseManager
+from src.memory.paths import get_scratchpad_path
 from src.utils import llm_utils
 
 logger = logging.getLogger("citrine.memory.scribe")
@@ -70,7 +71,8 @@ class MemoryScribe:
     @property
     def scratchpad_path(self) -> Path:
         """Return the path to this session's scratchpad.md."""
-        return self.session_dir / "scratchpad.md"
+        path = get_scratchpad_path(self, session_dir=self.session_dir)
+        return path if path is not None else (self.session_dir / "scratchpad.md")
 
     def clear_scratchpad(self) -> None:
         """Clear or truncate the active session's scratchpad.md file."""

@@ -127,7 +127,7 @@ class PromptBuilder:
                 self._read_optional(local_citrine / "FILE_TREE.md", tag_name="FILE_TREE.md")
             )
         system_parts.append(
-            self._read_optional(local_citrine / "memory" / "MEMORY.md", tag_name="MEMORY.md")
+            self._read_optional(get_memory_dir(workspace_root) / "MEMORY.md", tag_name="MEMORY.md")
         )
         system_parts.append(
             self._read_optional(global_memory / "USER.md", tag_name="USER.md")

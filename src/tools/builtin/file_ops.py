@@ -32,7 +32,13 @@ def _is_system_prompt(path: str | Path) -> bool:
 # Read-only workspace rules and internal metadata:
 # The agent may read AGENTS.md for explicit rule discovery and inspect .git for repository
 # state, but must NEVER overwrite project operating constraints or tamper with git metadata.
-from src.core.paths import PROTECTED_READ_ONLY_DIRS, get_logs_dir, get_sessions_dir
+from src.core.paths import (
+    CITRINE_SUBDIR,
+    IGNORED_PARTS,
+    PROTECTED_READ_ONLY_DIRS,
+    get_logs_dir,
+    get_sessions_dir,
+)
 
 READ_ONLY_FILES = {"AGENTS.md"}
 READ_ONLY_DIRS = set(PROTECTED_READ_ONLY_DIRS)
@@ -52,7 +58,7 @@ def _is_read_only(path: str | Path) -> bool:
     parts = p.parts
     if any(part in READ_ONLY_DIRS for part in parts):
         return True
-    if ".citrine" in parts and "prompts" in parts:
+    if CITRINE_SUBDIR in parts and "prompts" in parts:
         return True
     return False
 
@@ -290,17 +296,7 @@ async def write_file(
         return f"[ERROR] Could not write file: {e}"
 
 
-IGNORED_DIRECTORIES = {
-    ".git",
-    ".venv",
-    "__pycache__",
-    ".pytest_cache",
-    ".import_linter_cache",
-    "node_modules",
-    "sessions",
-    "logs",
-    ".sys_backup",
-}
+IGNORED_DIRECTORIES = set(IGNORED_PARTS) | {"sessions", "logs"}
 
 
 def generate_unified_diff(

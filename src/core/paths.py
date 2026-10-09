@@ -33,6 +33,10 @@ IGNORED_PARTS: frozenset[str] = frozenset({
     "dist",
     "build",
     ".citrine",
+    ".pytest_cache",
+    ".import_linter_cache",
+    ".ruff_cache",
+    ".sys_backup",
 })
 
 PROTECTED_READ_ONLY_DIRS: frozenset[str] = frozenset({
@@ -115,7 +119,9 @@ def get_db_path(root: Path) -> Path:
 
 __all__ = [
     "CITRINE_SUBDIR",
+    "IGNORED_PARTS",
     "INSTALL_DIR",
+    "PROTECTED_READ_ONLY_DIRS",
     "WORKSPACE_ROOT",
     "get_citrine_dir",
     "get_db_path",

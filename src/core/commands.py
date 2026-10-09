@@ -14,6 +14,9 @@ class CommandScope(str, Enum):
     WEB = "web"
 
 
+SUPPORTED_MODES: tuple[str, ...] = ("agent", "chat", "plan")
+
+
 class CommandAction(str, Enum):
     """Core domain action triggered by a slash command."""
 

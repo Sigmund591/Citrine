@@ -12,7 +12,7 @@ from typing import Any
 
 import yaml
 
-from src.core.paths import get_workspace_manifest_path
+from src.core.paths import get_citrine_dir, get_workspace_manifest_path
 
 logger = logging.getLogger(__name__)
 
@@ -164,7 +164,7 @@ def resolve_skill_file(
         return p
 
     candidates = [
-        workspace_root / ".citrine" / "skills" / rel_path,
+        get_citrine_dir(workspace_root) / "skills" / rel_path,
         workspace_root / rel_path,
         install_dir / "skills" / rel_path,
         install_dir / rel_path,

@@ -4,7 +4,6 @@
 # Primary: list_past_sessions, read_past_session, search_past_sessions.
 
 import asyncio
-import json
 import re
 from pathlib import Path
 from typing import Annotated
@@ -14,7 +13,10 @@ from pydantic import Field
 from src.core import config as citrine_config
 from src.core.paths import get_sessions_dir, get_turns_dir
 from src.memory.database import DatabaseManager, sanitize_fts5_query
-from src.memory.session_store import list_disk_sessions, migrate_persisted_events
+from src.memory.session_store import (
+    list_disk_sessions,
+    load_persisted_session,
+)
 from src.tools.registry import toolbox
 from src.tools.workspace_context import get_executor
 from src.utils import llm_utils
@@ -118,7 +120,7 @@ async def read_past_session(
                     # Fallback: check if session_id is a turn_id or prefix
                     matched_session = None
                     for s_dir in session_dirs:
-                        turns_folder = s_dir / "turns"
+                        turns_folder = get_turns_dir(s_dir)
                         if turns_folder.exists():
                             matching_turns = [
                                 t for t in turns_folder.iterdir()
@@ -182,8 +184,8 @@ async def read_past_session(
                             json_history = turn_sub / "chat_history.json"
                             if json_history.exists():
                                 try:
-                                    data = json.loads(json_history.read_text(encoding="utf-8"))
-                                    events = migrate_persisted_events(data)
+                                    persisted = load_persisted_session(json_history)
+                                    events = persisted.events if persisted else []
                                     turn_lines = [f"\n--- [Turn {idx}] ---"]
                                     turn_lines.extend(
                                         f"[{ev.kind.capitalize()}]: {text}"

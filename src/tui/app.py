@@ -301,14 +301,14 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
         if hasattr(self, "scribe") and self.scribe:
             if hasattr(self.scribe, "clear_scratchpad") and callable(self.scribe.clear_scratchpad):
                 self.scribe.clear_scratchpad()
-            try:
-                s_dir = getattr(self.scribe, "session_dir", None)
-                if s_dir:
-                    sp_f = Path(s_dir) / "scratchpad.md"
-                    if sp_f.exists():
-                        sp_f.write_text("", encoding="utf-8")
-            except OSError:
-                pass
+            from src.memory.paths import get_scratchpad_path
+
+            sp_f = get_scratchpad_path(self.scribe)
+            if sp_f and sp_f.exists():
+                try:
+                    sp_f.write_text("", encoding="utf-8")
+                except OSError:
+                    pass
 
         if self._panel:
             self._panel.turn_count = 1

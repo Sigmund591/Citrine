@@ -18,6 +18,7 @@ from rich.table import Table
 from src.core import workspace_manifest
 from src.core.commands import (
     COMMAND_REGISTRY,
+    SUPPORTED_MODES,
     CommandAction,
     CommandScope,
     ResolvedCommand,
@@ -96,7 +97,7 @@ class CommandController:
         elif target == "chat":
             self._cmd_chat("")
         else:
-            self.app.warn(f"Unknown mode: {target}. Available modes: agent, plan, chat.")
+            self.app.warn(f"Unknown mode: {target}. Available modes: {', '.join(SUPPORTED_MODES)}.")
 
     # ── Info commands ───────────────────────────────────────────────────────────
 
