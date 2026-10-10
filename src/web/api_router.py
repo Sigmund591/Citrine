@@ -195,11 +195,10 @@ async def api_get_models(session_id: str | None = None):
     sess_llm = active_sess.llm if active_sess else None
     current = citrine_config.get_active_model(sess_llm.config if sess_llm else None)
     active_backend = (
-        citrine_config.get("llm.active_backend")
-        or citrine_config.get("llm.backend", "ollama")
+        sess_llm.backend
+        if sess_llm and getattr(sess_llm, "backend", None)
+        else citrine_config.get_active_backend(sess_llm.config if sess_llm else None, model=current)
     )
-    if sess_llm:
-        active_backend = sess_llm.backend
     current_effort = (
         sess_llm.config.get("reasoning_effort")
         if sess_llm
@@ -229,7 +228,11 @@ async def api_select_model(req: SelectModelRequest):
             backend=new_backend,
             reasoning_effort=req.reasoning_effort,
             reasoning_tokens=req.reasoning_tokens,
+            context_window=req.context_window,
+            max_output_tokens=req.max_output_tokens,
         )
+        ctx_win = citrine_config.get_active_context_window(session.llm.config)
+        max_out = citrine_config.get_active_max_output_tokens(session.llm.config)
     else:
         llm_cfg = citrine_config.raw().setdefault("llm", {})
         citrine_config.apply_model_selection(
@@ -239,12 +242,20 @@ async def api_select_model(req: SelectModelRequest):
             reasoning_effort=req.reasoning_effort,
             reasoning_tokens=req.reasoning_tokens,
         )
+        if req.context_window is not None:
+            llm_cfg["context_window"] = req.context_window
+        if req.max_output_tokens is not None:
+            llm_cfg["max_output_tokens"] = req.max_output_tokens
+        ctx_win = citrine_config.get_active_context_window(llm_cfg)
+        max_out = citrine_config.get_active_max_output_tokens(llm_cfg)
 
     return {
         "status": "ok",
         "model": new_model,
         "backend": new_backend,
         "reasoning_effort": req.reasoning_effort,
+        "context_window": ctx_win,
+        "max_output_tokens": max_out,
     }
 
 

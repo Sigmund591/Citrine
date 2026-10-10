@@ -39,6 +39,9 @@ temp = citrine_config.get("llm.chat_temperature", 0.5)
 | `raw()` | Returns the complete parsed configuration dictionary. |
 | `reload()` | Clears in-memory caches and re-reads `.citrine/config.yaml` from disk. |
 | `get_active_model(override_cfg=None)` | Canonical active model resolver. Evaluates `override_cfg`, `llm.citrine_model`, `citrine_model`, and system fallback defaults. |
+| `get_active_backend(override_cfg=None, model=None)` | Canonical active backend resolver. Evaluates `override_cfg`, provider deduction for explicit model, and configured defaults. |
+| `get_active_context_window(override_cfg=None)` | Canonical context window resolver. Reads session overrides, `llm.context_window`, or defaults to 65535. |
+| `get_active_max_output_tokens(override_cfg=None)` | Canonical max output token limit resolver. Reads session overrides, `llm.max_output_tokens`, or defaults to 4096. |
 | `resolve_backend_for_model(model_name, override_cfg=None)` | Deduces backend provider (`openrouter`, `openai`, `anthropic`, `gemini`, `ollama`) from model name prefixes or configured `llm.backends` profiles. |
 | `apply_model_selection(llm_cfg, model, backend=None, reasoning_effort=None, reasoning_tokens=None)` | Applies model, backend, and reasoning parameters to an LLM config dictionary. Normalizes reasoning effort, resets stale reasoning on model switches, derives `enable_model_thinking`, and aligns backend selection. |
 | `get_backend_config(llm_cfg, backend)` | Retrieves configuration dictionary for a given backend from `llm.backends`. |
@@ -132,6 +135,7 @@ OpenRouter models and reasoning capabilities are discovered and cached dynamical
   - `default_effort`: Upstream default reasoning effort.
   - `default_enabled`: True if thinking is enabled by default.
 - **Wire payload translation:** `LLMAdapter.generate_stream()` formats reasoning configuration into OpenRouter's standardized payload:
+
   ```json
   "extra_body": {
     "reasoning": {
@@ -140,6 +144,7 @@ OpenRouter models and reasoning capabilities are discovered and cached dynamical
     }
   }
   ```
+
   When `reasoning_tokens` is configured instead of effort, the payload sets `"max_tokens"`.
 - **Think lobotomy:** When the agent gets stuck in pure thought loops or returns an empty `final_answer`, recovery turns set `reasoning: {"effort": "none", "exclude": true}` to force terminal execution.
 

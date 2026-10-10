@@ -107,10 +107,14 @@ class TestInboundClientMessages:
             "type": "select_model",
             "model": "claude-3-7-sonnet",
             "backend": "openrouter",
+            "context_window": 128000,
+            "max_output_tokens": 8192,
         })
         assert isinstance(msg, WSSelectModelMessage)
         assert msg.model == "claude-3-7-sonnet"
         assert msg.backend == "openrouter"
+        assert msg.context_window == 128000
+        assert msg.max_output_tokens == 8192
 
     def test_parse_toggle_tool(self):
         msg = parse_client_message({
@@ -214,6 +218,8 @@ class TestOutboundServerEvents:
             "session_id": "sess_001",
             "model": "gemini-2.5-pro",
             "backend": "gemini",
+            "context_window": 1048576,
+            "max_output_tokens": 8192,
             "commands": [{"name": "/clear", "description": "clear"}],
             "tools": ["bash"],
             "skills": ["code-intelligence"],
@@ -228,6 +234,9 @@ class TestOutboundServerEvents:
         assert isinstance(evt, WSSessionInitEvent)
         assert evt.session_id == "sess_001"
         assert evt.model == "gemini-2.5-pro"
+        assert evt.backend == "gemini"
+        assert evt.context_window == 1048576
+        assert evt.max_output_tokens == 8192
 
     def test_parse_notice_event(self):
         evt = parse_server_event({
@@ -348,7 +357,14 @@ class TestOutboundServerEvents:
             ({"type": "block_end", "seq": 15}, WSBlockEndEvent),
             ({"type": "work_group_end", "seq": 16}, WSWorkGroupEndEvent),
             (
-                {"type": "model_changed", "model": "m", "backend": "b", "seq": 17},
+                {
+                    "type": "model_changed",
+                    "model": "m",
+                    "backend": "b",
+                    "context_window": 65536,
+                    "max_output_tokens": 4096,
+                    "seq": 17,
+                },
                 WSModelChangedEvent,
             ),
             (
@@ -396,9 +412,16 @@ class TestRESTModelConsistency:
         req1 = RollbackSessionRequest(turn_number=2)
         assert req1.turn_number == 2
 
-        req2 = SelectModelRequest(model="test-model", backend="ollama")
+        req2 = SelectModelRequest(
+            model="test-model",
+            backend="ollama",
+            context_window=32768,
+            max_output_tokens=2048,
+        )
         assert req2.model == "test-model"
         assert req2.backend == "ollama"
+        assert req2.context_window == 32768
+        assert req2.max_output_tokens == 2048
 
         req3 = ToggleCapabilityRequest(kind="tool", name="bash", enabled=False)
         assert req3.name == "bash"
@@ -418,6 +441,8 @@ def test_websocket_inbound_validation_error_recovery(client: TestClient):
     with client.websocket_connect("/ws") as ws:
         init_msg = ws.receive_json()
         assert init_msg["type"] == "session_init"
+        assert "context_window" in init_msg
+        assert "max_output_tokens" in init_msg
 
         # 1. Send invalid unknown message type
         ws.send_json({"type": "unsupported_unknown_foo"})

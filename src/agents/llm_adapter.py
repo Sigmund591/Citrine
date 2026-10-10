@@ -38,7 +38,7 @@ class LLMAdapter:
         self.config = _raw.get("llm", {})
         self.verbose = _raw.get("verbose", False)
 
-        self.backend = self.config.get("active_backend", "ollama")
+        self.backend = citrine_config.get_active_backend(self.config)
 
         self.max_retries = int(self.config.get("max_retries", 3))
         self.retry_delay = float(self.config.get("retry_delay", 2.0))
@@ -163,9 +163,16 @@ class LLMAdapter:
         if request.tools:
             kwargs["tools"] = request.tools
 
-        if self.backend == "ollama":
+        backend = request.backend or self.backend
+        base_url = (
+            citrine_config.resolve_backend_base_url(backend, self.config)
+            if request.backend and request.backend != self.backend
+            else self.base_url
+        )
+
+        if backend == "ollama":
             model_name = request.model
-            api_base = self.base_url
+            api_base = base_url
             if model_name.startswith("ollama/") or model_name.startswith(
                 "ollama_chat/"
             ):
@@ -185,7 +192,7 @@ class LLMAdapter:
             if think is not None:
                 kwargs["think"] = think
 
-        elif self.backend in ("gemini", "google"):
+        elif backend in ("gemini", "google"):
             model_name = request.model
             if not model_name.startswith("gemini/"):
                 kwargs["model"] = f"gemini/{model_name}"
@@ -194,7 +201,7 @@ class LLMAdapter:
             if api_key:
                 kwargs["api_key"] = api_key
 
-        elif self.backend == "openrouter":
+        elif backend == "openrouter":
             # LiteLLM natively routes openrouter/* models using
             # OPENROUTER_API_KEY from environment or config. Auto-prefix
             # the model name if the user didn't include it.
@@ -245,14 +252,14 @@ class LLMAdapter:
                 else:
                     extra_body["reasoning"] = {"effort": "none", "exclude": True}
 
-        elif self.backend == "openai":
-            kwargs["api_base"] = self.base_url
+        elif backend == "openai":
+            kwargs["api_base"] = base_url
             api_key = citrine_config.resolve_backend_api_key("openai", self.config) or "dummy"
             kwargs["api_key"] = api_key
             if request.reasoning_effort and not citrine_config.is_reasoning_disabled(request.reasoning_effort):
                 kwargs["reasoning_effort"] = request.reasoning_effort
 
-        elif self.backend == "anthropic":
+        elif backend == "anthropic":
             model_name = request.model
             if not model_name.startswith("anthropic/"):
                 kwargs["model"] = f"anthropic/{model_name}"
@@ -261,12 +268,12 @@ class LLMAdapter:
             if api_key:
                 kwargs["api_key"] = api_key
 
-        elif self.backend == "llamacpp":
+        elif backend == "llamacpp":
             model_name = request.model
             if not model_name.startswith("openai/"):
                 kwargs["model"] = f"openai/{model_name}"
 
-            api_base = self.base_url
+            api_base = base_url
             # Auto-correct the base URL if the user left the Ollama default in config
             if api_base == citrine_config.DEFAULT_OLLAMA_URL:
                 api_base = "http://127.0.0.1:8080/v1"

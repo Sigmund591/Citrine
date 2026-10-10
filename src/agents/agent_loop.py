@@ -70,9 +70,9 @@ class ReActAgent:
             tool_registry = registry
         self.tool_registry = tool_registry
 
-        self.citrine_model = self.llm.config["citrine_model"]
-        self.context_window = self.llm.config.get("context_window", 8192)
-        self.max_output_tokens = self.llm.config.get("max_output_tokens", 8192)
+        self.citrine_model = config.get_active_model(getattr(self.llm, "config", None))
+        self.context_window = config.get_active_context_window(getattr(self.llm, "config", None))
+        self.max_output_tokens = config.get_active_max_output_tokens(getattr(self.llm, "config", None))
         self.turn_tool_budget = config.get("agent.turn_tool_budget", 15)
         self.turn_hard_tool_budget = config.get(
             "agent.turn_hard_tool_budget", self.turn_tool_budget * 2
@@ -132,6 +132,15 @@ class ReActAgent:
     @property
     def reasoning_tokens(self) -> int | None:
         return self.llm.config.get("reasoning_tokens")
+
+    @property
+    def backend(self) -> str:
+        backend_attr = getattr(self.llm, "backend", None)
+        if isinstance(backend_attr, str):
+            return backend_attr
+        return config.get_active_backend(
+            getattr(self.llm, "config", None), model=self.citrine_model
+        )
 
     def set_model(self, model_name: str) -> None:
         """Update model identity across agent, dispatcher, and stream handler."""
@@ -287,6 +296,7 @@ class ReActAgent:
                 request = LLMRequest(
                     messages=loop_messages,
                     model=self.citrine_model,
+                    backend=self.backend,
                     max_output_tokens=self.max_output_tokens,
                     context_window=self.context_window,
                     temperature=self.chat_temperature,

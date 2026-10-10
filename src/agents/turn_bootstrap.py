@@ -168,23 +168,16 @@ async def bootstrap_turn(
 
         # Invariant session data (messages[0] / system prompt)
         effective_model = model or _cfg.get_active_model(llm_config)
-        effective_backend = (
-            backend
-            or (llm_config.get("backend") if llm_config else None)
-            or (llm_config.get("active_backend") if llm_config else None)
-            or _cfg.resolve_backend_for_model(effective_model, llm_config)
-            or str(_cfg.get("llm.active_backend") or _cfg.get("llm.backend", "ollama"))
-        )
-        context_limit = int(
+        effective_backend = backend or _cfg.get_active_backend(llm_config, model=effective_model)
+        context_limit = (
             context_window
-            or (llm_config.get("context_window") if llm_config else None)
-            or _cfg.get("llm.context_window", 65535)
+            or _cfg.get_active_context_window(llm_config)
         )
         session_environment = {
             "session_id": session_id,
             "current_workspace": str(workspace_root),
             "context_window_limit": context_limit,
-            "active_backend": str(effective_backend),
+            "active_backend": effective_backend,
             "active_model": effective_model,
         }
 
@@ -233,7 +226,7 @@ async def bootstrap_turn(
                 turn_telemetry["git_dirty_files_count"] = dirty_cnt
 
         # Unlocked Skills
-        unlocked = sorted(list(getattr(tool_registry, "discovered_skills", [])))
+        unlocked = sorted(getattr(tool_registry, "discovered_skills", []))
         if unlocked:
             turn_telemetry["unlocked_skills"] = unlocked
 

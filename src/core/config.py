@@ -1,9 +1,11 @@
 # Citrine
 # src/core/config.py
-# Purpose: Single source of truth for application configuration, active model selection,
-#          backend deduction (`resolve_backend_for_model()`), backend configurations
-#          (`get_backend_config()`, `get_backends_config()`), base URLs, and reasoning
-#          parameters (`apply_model_selection()`, `get_active_model()`) across TUI widgets,
+# Purpose: Single source of truth for application configuration, active model selection
+#          (`get_active_model()`), active backend resolution (`get_active_backend()`,
+#          `resolve_backend_for_model()`), context window and output limits
+#          (`get_active_context_window()`, `get_active_max_output_tokens()`), backend
+#          configurations (`get_backend_config()`, `get_backends_config()`), base URLs,
+#          and reasoning parameters (`apply_model_selection()`) across TUI widgets,
 #          Web sessions, probes, and turn bootstrap.
 
 import logging
@@ -117,6 +119,114 @@ def get_active_model(override_cfg: dict | None = None) -> str:
     )
 
 
+DEFAULT_BACKEND = "ollama"
+DEFAULT_CONTEXT_WINDOW = 65535
+DEFAULT_MAX_OUTPUT_TOKENS = 4096
+
+
+def get_active_backend(
+    override_cfg: dict[str, Any] | None = None,
+    model: str | None = None,
+) -> str:
+    """Canonical active backend resolution across all subsystems.
+
+    Evaluation precedence:
+      1. override_cfg["active_backend"]
+      2. override_cfg["backend"]
+      3. resolve_backend_for_model(model, override_cfg) if explicit model is provided
+      4. config.get("llm.active_backend")
+      5. config.get("llm.backend")
+      6. resolve_backend_for_model(get_active_model(override_cfg), override_cfg)
+      7. DEFAULT_BACKEND ("ollama")
+
+    Args:
+        override_cfg: Optional private LLM configuration dictionary.
+        model: Optional model identifier.
+
+    Returns:
+        The canonical active backend provider name.
+    """
+    if override_cfg:
+        val = override_cfg.get("active_backend") or override_cfg.get("backend")
+        if val:
+            return str(val)
+
+    target_model = model or (get_active_model(override_cfg) if override_cfg else None)
+    if target_model:
+        deduced = resolve_backend_for_model(target_model, override_cfg)
+        if deduced and deduced != DEFAULT_BACKEND:
+            return deduced
+
+    val = get("llm.active_backend") or get("llm.backend")
+    if val:
+        return str(val)
+
+    if target_model:
+        return resolve_backend_for_model(target_model, override_cfg)
+
+    return DEFAULT_BACKEND
+
+
+def get_active_context_window(override_cfg: dict[str, Any] | None = None) -> int:
+    """Canonical active context window resolution across all subsystems.
+
+    Args:
+        override_cfg: Optional private LLM configuration dictionary.
+
+    Returns:
+        Context window budget in tokens.
+    """
+    if override_cfg:
+        val = (
+            override_cfg.get("llm.context_window")
+            or override_cfg.get("context_window")
+        )
+        if val is None and isinstance(override_cfg.get("llm"), dict):
+            val = override_cfg["llm"].get("context_window")
+        if val is not None:
+            try:
+                return int(val)
+            except (ValueError, TypeError):
+                pass
+    val = get("llm.context_window")
+    if val is not None:
+        try:
+            return int(val)
+        except (ValueError, TypeError):
+            pass
+    return DEFAULT_CONTEXT_WINDOW
+
+
+def get_active_max_output_tokens(override_cfg: dict[str, Any] | None = None) -> int:
+    """Canonical max output tokens reserve resolution across all subsystems.
+
+    Args:
+        override_cfg: Optional private LLM configuration dictionary.
+
+    Returns:
+        Max output tokens reserve limit.
+    """
+    if override_cfg:
+        val = (
+            override_cfg.get("llm.max_output_tokens")
+            or override_cfg.get("max_output_tokens")
+        )
+        if val is None and isinstance(override_cfg.get("llm"), dict):
+            val = override_cfg["llm"].get("max_output_tokens")
+        if val is not None:
+            try:
+                return int(val)
+            except (ValueError, TypeError):
+                pass
+    val = get("llm.max_output_tokens")
+    if val is not None:
+        try:
+            return int(val)
+        except (ValueError, TypeError):
+            pass
+    return DEFAULT_MAX_OUTPUT_TOKENS
+
+
 def get_backends_config(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     """Extract backends configuration mapping from a config dictionary or global config."""
     c = cfg if cfg is not None else raw().get("llm", {})
@@ -136,7 +246,8 @@ def resolve_backend_for_model(model_name: str, override_cfg: dict | None = None)
     if not model_name:
         return str(
             get("llm.active_backend")
-            or "ollama"
+            or get("llm.backend")
+            or DEFAULT_BACKEND
         )
 
     backends_cfg = get_backends_config(override_cfg)
@@ -162,7 +273,11 @@ def resolve_backend_for_model(model_name: str, override_cfg: dict | None = None)
         return "anthropic"
     elif name.startswith(("google/", "gemini")):
         return "gemini"
-    return "ollama"
+    return str(
+        get("llm.active_backend")
+        or get("llm.backend")
+        or DEFAULT_BACKEND
+    )
 
 
 def is_reasoning_disabled(effort: str | None) -> bool:

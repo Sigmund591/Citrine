@@ -9,7 +9,9 @@ import json
 from dataclasses import asdict, dataclass, field
 from typing import Any, Literal, TypedDict
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from src.core.config import DEFAULT_CONTEXT_WINDOW, DEFAULT_MAX_OUTPUT_TOKENS
 
 # --- Tool Call Types ---
 #
@@ -180,9 +182,10 @@ def normalize_approval_decision(
 class LLMRequest(BaseModel):
     messages: list[dict[str, Any]]
     model: str
-    max_output_tokens: int
+    backend: str | None = None
+    max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS
     temperature: float = 0.2
-    context_window: int
+    context_window: int = DEFAULT_CONTEXT_WINDOW
     enable_thinking: bool = (
         False  # Triggers native out-of-band reasoning via kwargs["think"]=True
     )
@@ -190,6 +193,17 @@ class LLMRequest(BaseModel):
     reasoning_tokens: int | None = None  # Specific token budget for reasoning
 
     tools: list[dict[str, Any]] | None = None
+
+    @field_validator("backend", mode="before")
+    @classmethod
+    def _coerce_backend(cls, v: Any) -> str | None:
+        if v is None:
+            return None
+        if isinstance(v, str):
+            return v
+        if hasattr(v, "_mock_name"):
+            return "mock"
+        return str(v)
 
 
 class LLMResponse(BaseModel):

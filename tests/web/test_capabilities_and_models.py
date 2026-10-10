@@ -275,6 +275,26 @@ def test_rest_model_target_and_home_defaults_do_not_broadcast(client, live_sessi
     assert fresh.llm.backend == "ollama"
 
 
+def test_rest_model_select_with_token_limits(client, live_sessions):
+    a, _ = live_sessions
+    res = client.post("/api/models/select", json={
+        "session_id": a.session_id,
+        "model": "claude-custom",
+        "backend": "openrouter",
+        "context_window": 131072,
+        "max_output_tokens": 8192,
+    })
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "ok"
+    assert body["model"] == "claude-custom"
+    assert body["backend"] == "openrouter"
+    assert body["context_window"] == 131072
+    assert body["max_output_tokens"] == 8192
+    assert a.llm.config["context_window"] == 131072
+    assert a.llm.config["max_output_tokens"] == 8192
+
+
 @pytest.mark.parametrize("kind,name", [("tool", "read_file"), ("skill", "terminal-ops")])
 def test_rest_capability_target_and_home_defaults_do_not_broadcast(client, live_sessions, kind, name):
     a, b = live_sessions

@@ -230,10 +230,7 @@ async def get_pulled_models() -> list[dict[str, Any]]:
 
     citrine_config.reload()
     current_model = citrine_config.get_active_model()
-    active_backend = (
-        citrine_config.get("llm.active_backend")
-        or citrine_config.get("llm.backend", "ollama")
-    )
+    active_backend = citrine_config.get_active_backend(model=current_model)
     models: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()
 

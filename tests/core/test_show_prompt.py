@@ -19,6 +19,7 @@ def test_show_prompt_help():
         cwd=WORKSPACE_ROOT,
         capture_output=True,
         text=True,
+        check=False,
     )
     assert res.returncode == 0
     assert "Citrine Turn 1 Wire Inspector" in res.stdout or "--goal" in res.stdout
@@ -31,6 +32,7 @@ def test_show_prompt_json_output():
         cwd=WORKSPACE_ROOT,
         capture_output=True,
         text=True,
+        check=False,
     )
     assert res.returncode == 0
     payload = json.loads(res.stdout)
@@ -51,6 +53,7 @@ def test_show_prompt_chat_mode_tool_filter():
         cwd=WORKSPACE_ROOT,
         capture_output=True,
         text=True,
+        check=False,
     )
     assert res.returncode == 0
     payload = json.loads(res.stdout)
@@ -65,6 +68,7 @@ def test_show_prompt_specific_tool_filter():
         cwd=WORKSPACE_ROOT,
         capture_output=True,
         text=True,
+        check=False,
     )
     assert res.returncode == 0
     payload = json.loads(res.stdout)
@@ -85,6 +89,7 @@ def test_show_prompt_custom_model_resolution():
         cwd=WORKSPACE_ROOT,
         capture_output=True,
         text=True,
+        check=False,
     )
     assert res.returncode == 0
     payload = json.loads(res.stdout)
@@ -99,6 +104,7 @@ def test_show_prompt_ephemeral_cleanup():
         cwd=WORKSPACE_ROOT,
         capture_output=True,
         text=True,
+        check=False,
     )
     assert res.returncode == 0
 

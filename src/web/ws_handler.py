@@ -20,6 +20,7 @@ except ImportError:
 
 from pydantic import ValidationError
 
+from src.core import config as citrine_config
 from src.core.commands import COMMAND_REGISTRY, CommandScope
 from src.core.probes import get_memory_metrics, get_system_info
 from src.web.schemas import (
@@ -119,6 +120,8 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
             "session_id": session.session_id,
             "model": session.llm.config.get("citrine_model", "unknown"),
             "backend": session.llm.backend,
+            "context_window": citrine_config.get_active_context_window(session.llm.config),
+            "max_output_tokens": citrine_config.get_active_max_output_tokens(session.llm.config),
             "reasoning_effort": session.llm.config.get("reasoning_effort"),
             "commands": [
                 {
@@ -253,12 +256,16 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
                             backend=backend_name,
                             reasoning_effort=msg.reasoning_effort,
                             reasoning_tokens=msg.reasoning_tokens,
+                            context_window=msg.context_window,
+                            max_output_tokens=msg.max_output_tokens,
                         )
                         await ws.send_json({
                             "type": "model_changed",
                             "model": model_name,
                             "backend": session.llm.backend,
                             "reasoning_effort": msg.reasoning_effort,
+                            "context_window": citrine_config.get_active_context_window(session.llm.config),
+                            "max_output_tokens": citrine_config.get_active_max_output_tokens(session.llm.config),
                         })
 
                 elif isinstance(msg, WSToggleToolMessage):

@@ -354,6 +354,8 @@ class WebSession:
         backend: str | None = None,
         reasoning_effort: str | None = None,
         reasoning_tokens: int | None = None,
+        context_window: int | None = None,
+        max_output_tokens: int | None = None,
     ) -> None:
         """Switch model/backend and reasoning parameters in this session's private LLM configuration."""
         from src.core.config import apply_model_selection
@@ -365,6 +367,14 @@ class WebSession:
             reasoning_effort=reasoning_effort,
             reasoning_tokens=reasoning_tokens,
         )
+        if context_window is not None:
+            self.llm.config["context_window"] = context_window
+            if self.agent:
+                self.agent.context_window = context_window
+        if max_output_tokens is not None:
+            self.llm.config["max_output_tokens"] = max_output_tokens
+            if self.agent:
+                self.agent.max_output_tokens = max_output_tokens
 
         resolved_backend = self.llm.config.get("backend") or self.llm.backend
         if resolved_backend:

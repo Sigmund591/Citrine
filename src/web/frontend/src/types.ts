@@ -69,6 +69,8 @@ export type ServerEvent = ({ seq?: number } & (
       session_id: string
       model: string
       backend?: string
+      context_window?: number
+      max_output_tokens?: number
       commands?: SlashCommandDef[]
       memory?: MemoryMetrics
       tools?: string[]
@@ -86,7 +88,7 @@ export type ServerEvent = ({ seq?: number } & (
   | { type: 'user_message'; turn_number: number; content: string }
   | { type: 'approval_resolved'; tool_call_id: string; decision: 'approved' | 'rejected' }
   | { type: 'session_closing' }
-  | { type: 'model_changed'; model: string; backend?: string; reasoning_effort?: string }
+  | { type: 'model_changed'; model: string; backend?: string; reasoning_effort?: string; context_window?: number; max_output_tokens?: number }
   | { type: 'capabilities_updated'; disabled_tools: string[]; disabled_skills: string[] }
   | { type: 'block_start'; title: string; kind: string; style: string }
   | { type: 'chunk'; text: string }
@@ -129,7 +131,7 @@ export type ClientMessage =
   | { type: 'command'; command: string }
   | { type: 'abort' }
   | { type: 'rollback_turn'; turn_number: number }
-  | { type: 'select_model'; model: string; backend?: string; reasoning_effort?: string }
+  | { type: 'select_model'; model: string; backend?: string; reasoning_effort?: string; context_window?: number; max_output_tokens?: number }
   | { type: 'toggle_tool'; name: string; enabled: boolean }
   | { type: 'toggle_all_tools'; enabled: boolean }
   | { type: 'toggle_skill'; name: string; enabled: boolean }

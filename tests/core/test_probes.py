@@ -189,6 +189,29 @@ def test_get_active_model_and_resolve_backend():
     assert citrine_config.resolve_backend_for_model("custom-model", flat_cfg) == "custom_ollama"
 
 
+def test_get_active_backend_and_context_window():
+    from src.core import config as citrine_config
+
+    # Active backend resolution precedence
+    assert citrine_config.get_active_backend({"active_backend": "openrouter", "backend": "ollama"}) == "openrouter"
+    assert citrine_config.get_active_backend({"backend": "gemini"}) == "gemini"
+    assert citrine_config.get_active_backend(model="gpt-4o") == "openai"
+    assert citrine_config.get_active_backend(model="claude-3-5-sonnet") == "anthropic"
+
+    # Context window & max output tokens resolution
+    assert citrine_config.get_active_context_window({"context_window": 128000}) == 128000
+    assert citrine_config.get_active_context_window({"llm": {"context_window": 256000}}) == 256000
+    assert citrine_config.get_active_context_window() == int(citrine_config.get("llm.context_window", 65535))
+    assert citrine_config.get_active_max_output_tokens({"max_output_tokens": 16384}) == 16384
+    assert citrine_config.get_active_max_output_tokens({"llm": {"max_output_tokens": 8192}}) == 8192
+    assert citrine_config.get_active_max_output_tokens() == int(citrine_config.get("llm.max_output_tokens", 4096))
+
+    # Verify fallback defaults when unconfigured
+    with patch("src.core.config.get", return_value=None):
+        assert citrine_config.get_active_context_window() == 65535
+        assert citrine_config.get_active_max_output_tokens() == 4096
+
+
 def test_reasoning_helpers_and_predicates():
     from src.core.config import is_reasoning_disabled, normalize_reasoning_effort
 

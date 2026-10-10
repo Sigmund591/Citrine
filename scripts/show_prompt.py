@@ -209,9 +209,9 @@ async def main():
     builder = PromptBuilder()
 
     model_name = args.model if args.model else citrine_config.get_active_model()
-    backend = citrine_config.resolve_backend_for_model(model_name)
-    context_window = int(citrine_config.get("llm.context_window", 65535))
-    reserve_tokens = int(citrine_config.get("llm.max_output_tokens", 4096))
+    backend = citrine_config.get_active_backend(model=model_name)
+    context_window = citrine_config.get_active_context_window()
+    reserve_tokens = citrine_config.get_active_max_output_tokens()
     payload_token_threshold = int(citrine_config.get("agent.payload_token_threshold", 2000))
 
     turn_setup = None

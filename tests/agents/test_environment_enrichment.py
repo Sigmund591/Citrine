@@ -283,6 +283,52 @@ async def test_bootstrap_turn_resolves_from_llm_config(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_bootstrap_turn_active_backend_precedence_over_legacy(tmp_path):
+    """bootstrap_turn must ensure active_backend takes precedence over legacy backend key in llm_config."""
+    scribe = MagicMock()
+    scribe.session_id = "precedence_sess"
+    scribe.create_turn_context.return_value = tmp_path / "turns" / "turn_1"
+
+    tool_registry = MagicMock()
+    tool_registry.discovered_skills = []
+
+    session_log = MagicMock()
+    session_log.events = []
+    session_log.to_disk.return_value = {"events": []}
+
+    prompt_builder = MagicMock()
+    prompt_builder.build_master_index_prompt.return_value = "System prompt"
+
+    setup = await bootstrap_turn(
+        scribe,
+        tool_registry,
+        session_log,
+        prompt_builder,
+        "Precedence goal",
+        workspace_root=tmp_path,
+        install_dir=tmp_path,
+        session_id="precedence_sess",
+        active_mode="agent",
+        llm_config={
+            "citrine_model": "custom-model",
+            "active_backend": "openrouter",
+            "backend": "ollama",
+            "context_window": 131072,
+        },
+    )
+
+    assert setup is not None
+    assert prompt_builder.build_master_index_prompt.called
+    call_kwargs = prompt_builder.build_master_index_prompt.call_args.kwargs
+    env = call_kwargs.get("environment") or {}
+
+    assert env["active_model"] == "custom-model"
+    assert env["active_backend"] == "openrouter"
+    assert env["context_window_limit"] == 131072
+
+
+
+@pytest.mark.asyncio
 async def test_agent_execute_turn_forwards_model_and_backend_to_bootstrap(tmp_path):
     """ReActAgent.execute_turn must pass its active model, backend, and config to bootstrap_turn."""
     llm = MagicMock()

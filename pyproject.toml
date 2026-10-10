@@ -116,4 +116,25 @@ forbidden_modules = [
     "src.intelligence",
 ]
 
+# ── Code Linting & Formatting (ruff) ──────────────────────────────────────────
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+select = [
+    "E4",
+    "E7",
+    "E9",
+    "F",
+]
+ignore = [
+    "E402",  # Module level import not at top of file (used for mock setups & facades)
+    "E722",  # Do not use bare except
+    "E731",  # Do not assign a lambda expression
+    "E741",  # Ambiguous variable name
+    "F401",  # Unused imports in __init__ / facades
+    "F841",  # Local variable never used
+]
+
 

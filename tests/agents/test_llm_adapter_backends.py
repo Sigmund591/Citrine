@@ -8,6 +8,7 @@ from unittest.mock import patch
 import pytest
 
 from src.agents.llm_adapter import LLMAdapter
+from src.core import config as citrine_config
 from src.core.schemas import LLMRequest
 
 
@@ -426,4 +427,25 @@ async def test_generate_stream_buffered_burst_telemetry():
     # TPS must be bounded to real round-trip (~1200 / 0.08s ≈ 15,000 max, but strictly < 20,000)
     assert tps < 20000
     assert tps == pytest.approx(1200 / total_dur, rel=1e-3)
+
+
+def test_llm_request_schema_defaults_and_backend_override():
+    """LLMRequest must default context_window and max_output_tokens, and allow per-request backend override."""
+    req = LLMRequest(model="test-model", messages=[{"role": "user", "content": "hi"}])
+    assert req.context_window == citrine_config.DEFAULT_CONTEXT_WINDOW
+    assert req.max_output_tokens == citrine_config.DEFAULT_MAX_OUTPUT_TOKENS
+    assert req.backend is None
+
+    # Verify per-request backend override in LLMAdapter._prepare_litellm_kwargs
+    llm = LLMAdapter()
+    llm.set_backend("ollama")
+
+    req_override = LLMRequest(
+        model="anthropic/claude-3.5-haiku",
+        messages=[{"role": "user", "content": "hi"}],
+        backend="openrouter",
+    )
+    kwargs, _ = llm._prepare_litellm_kwargs(req_override)
+    assert kwargs["model"] == "openrouter/anthropic/claude-3.5-haiku"
+    assert "api_base" not in kwargs
 

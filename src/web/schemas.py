@@ -31,6 +31,8 @@ class SelectModelRequest(BaseWebSchema):
     session_id: str | None = None
     reasoning_effort: str | None = None
     reasoning_tokens: int | None = None
+    context_window: int | None = None
+    max_output_tokens: int | None = None
 
 
 class ToggleCapabilityRequest(BaseWebSchema):
@@ -96,6 +98,8 @@ class WSSelectModelMessage(BaseWebSchema):
     backend: str | None = None
     reasoning_effort: str | None = None
     reasoning_tokens: int | None = None
+    context_window: int | None = None
+    max_output_tokens: int | None = None
 
 
 class WSToggleToolMessage(BaseWebSchema):
@@ -165,6 +169,8 @@ class WSSessionInitEvent(BaseWSEvent):
     session_id: str
     model: str
     backend: str = "unknown"
+    context_window: int | None = None
+    max_output_tokens: int | None = None
     commands: list[dict[str, Any]] = Field(default_factory=list)
     memory: dict[str, Any] = Field(default_factory=dict)
     tools: list[str] = Field(default_factory=list)
@@ -356,6 +362,8 @@ class WSModelChangedEvent(BaseWSEvent):
     model: str
     backend: str
     reasoning_effort: str | None = None
+    context_window: int | None = None
+    max_output_tokens: int | None = None
     seq: int | None = None
 
 
