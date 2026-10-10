@@ -26,7 +26,9 @@ const BACKEND_METADATA: Record<string, { label: string; icon: string; badgeColor
 
 function isSameModel(a: string, b: string): boolean {
   if (a === b) return true
-  return a.replace(/:latest$/, '') === b.replace(/:latest$/, '')
+  const normA = a.toLowerCase().replace(/^openrouter\//, '').replace(/:latest$/, '')
+  const normB = b.toLowerCase().replace(/^openrouter\//, '').replace(/:latest$/, '')
+  return normA === normB
 }
 
 function defaultEffortFor(model?: ModelInfo): string | undefined {
@@ -85,20 +87,62 @@ export default function ModelSelector({
   const isReasoningSupported = Boolean(reasoningInfo?.supported ?? reasoningInfo != null)
   const isReasoningMandatory = Boolean(reasoningInfo?.mandatory)
 
-  const effectiveEffort = useMemo(() => {
-    if (currentReasoningEffort) return currentReasoningEffort.toLowerCase()
-    if (cachedReasoningEffort) return cachedReasoningEffort.toLowerCase()
-    const def = defaultEffortFor(selectedModelMeta)
-    if (def) return def.toLowerCase()
-    return isReasoningSupported ? 'medium' : 'none'
-  }, [currentReasoningEffort, cachedReasoningEffort, selectedModelMeta, isReasoningSupported])
-
   const availableEfforts = useMemo(() => {
-    if (reasoningInfo?.supported_efforts && reasoningInfo.supported_efforts.length > 0) {
-      return ['none', ...reasoningInfo.supported_efforts]
+    const rawEfforts =
+      reasoningInfo?.supported_efforts && reasoningInfo.supported_efforts.length > 0
+        ? reasoningInfo.supported_efforts
+        : (isReasoningMandatory ? [] : ['none', 'low', 'medium', 'high', 'max'])
+
+    if (isReasoningMandatory) {
+      return rawEfforts.filter((e) => e.toLowerCase() !== 'none')
     }
-    return ['none', 'low', 'medium', 'high', 'max']
-  }, [reasoningInfo])
+    const withoutNone = rawEfforts.filter((e) => e.toLowerCase() !== 'none')
+    return ['none', ...withoutNone]
+  }, [reasoningInfo, isReasoningMandatory])
+
+  const canTuneEffort = useMemo(() => {
+    if (!isReasoningSupported) return false
+    if (isReasoningMandatory) {
+      return availableEfforts.length > 1
+    }
+    return true
+  }, [isReasoningSupported, isReasoningMandatory, availableEfforts])
+
+  const effectiveEffort = useMemo(() => {
+    let effort: string | undefined
+    if (currentReasoningEffort) {
+      effort = currentReasoningEffort.toLowerCase()
+    } else if (cachedReasoningEffort) {
+      effort = cachedReasoningEffort.toLowerCase()
+    } else {
+      const def = defaultEffortFor(selectedModelMeta)
+      if (def) {
+        effort = def.toLowerCase()
+      } else {
+        effort = isReasoningSupported ? 'medium' : 'none'
+      }
+    }
+
+    if (isReasoningMandatory && effort === 'none') {
+      const def = defaultEffortFor(selectedModelMeta)
+      if (def && def.toLowerCase() !== 'none') {
+        effort = def.toLowerCase()
+      } else if (availableEfforts.length > 0) {
+        effort = availableEfforts[0].toLowerCase()
+      } else {
+        effort = 'medium'
+      }
+    }
+
+    return effort || (isReasoningSupported ? 'medium' : 'none')
+  }, [
+    currentReasoningEffort,
+    cachedReasoningEffort,
+    selectedModelMeta,
+    isReasoningSupported,
+    isReasoningMandatory,
+    availableEfforts,
+  ])
 
   // Close dropdowns on outside click or Escape
   useEffect(() => {
@@ -151,7 +195,7 @@ export default function ModelSelector({
   }
 
   const handleToggleReasoning = () => {
-    if (disabled || isReasoningMandatory) return
+    if (disabled || !canTuneEffort) return
     setIsProviderOpen(false)
     setIsModelOpen(false)
     setIsReasoningOpen((prev) => !prev)
@@ -509,13 +553,13 @@ export default function ModelSelector({
         <>
           <span className="text-rule/60 text-[11px] select-none">/</span>
           <div className="relative">
-            {isReasoningMandatory ? (
+            {!canTuneEffort ? (
               <span
-                title="Reasoning is mandatory for this model"
+                title="Reasoning is mandatory for this model with fixed compute"
                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-warning/30 bg-warning/10 text-warning text-[10px] font-medium"
               >
                 <span>⚡</span>
-                <span>Mandatory</span>
+                <span>Always-on</span>
               </span>
             ) : (
               <>
@@ -523,7 +567,11 @@ export default function ModelSelector({
                   type="button"
                   onClick={handleToggleReasoning}
                   disabled={disabled}
-                  title="Configure model reasoning / thinking effort"
+                  title={
+                    isReasoningMandatory
+                      ? 'Reasoning is mandatory for this model (select effort level)'
+                      : 'Configure model reasoning / thinking effort'
+                  }
                   className={`flex items-center gap-1 px-1.5 py-0.5 rounded transition-all duration-150 border text-[10px] ${
                     isReasoningOpen
                       ? 'bg-warning/20 border-warning text-warning shadow-xs'
@@ -547,8 +595,11 @@ export default function ModelSelector({
 
                 {isReasoningOpen && (
                   <div className="absolute bottom-full right-0 mb-2 w-36 bg-surface-elevated/95 backdrop-blur-md rounded-lg border border-rule shadow-2xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-100 font-mono text-xs p-1">
-                    <div className="px-2 py-1 text-[10px] text-dim border-b border-rule/50 mb-0.5 font-bold uppercase tracking-wider">
-                      Reasoning Effort
+                    <div className="px-2 py-1 text-[10px] text-dim border-b border-rule/50 mb-0.5 font-bold uppercase tracking-wider flex items-center justify-between">
+                      <span>Reasoning Effort</span>
+                      {isReasoningMandatory && (
+                        <span className="text-[9px] text-warning/80 lowercase">(always-on)</span>
+                      )}
                     </div>
                     {availableEfforts.map((effort) => {
                       const isSelected = effectiveEffort === effort.toLowerCase()

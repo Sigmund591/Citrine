@@ -1,9 +1,10 @@
 # Citrine
 # src/core/config.py
 # Purpose: Single source of truth for application configuration, active model selection,
-#          backend deduction (`resolve_backend_for_model()`), base URLs, and reasoning
-#          parameters (`apply_model_selection()`, `get_active_model()`, `get_backend_config()`)
-#          across TUI widgets, Web sessions, probes, and turn bootstrap.
+#          backend deduction (`resolve_backend_for_model()`), backend configurations
+#          (`get_backend_config()`, `get_backends_config()`), base URLs, and reasoning
+#          parameters (`apply_model_selection()`, `get_active_model()`) across TUI widgets,
+#          Web sessions, probes, and turn bootstrap.
 
 import logging
 import os
@@ -116,6 +117,20 @@ def get_active_model(override_cfg: dict | None = None) -> str:
     )
 
 
+def get_backends_config(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Extract backends configuration mapping from a config dictionary or global config."""
+    c = cfg if cfg is not None else raw().get("llm", {})
+    if isinstance(c, dict):
+        if "backends" in c and isinstance(c["backends"], dict):
+            return c["backends"]
+        if "llm" in c and isinstance(c["llm"], dict) and isinstance(c["llm"].get("backends"), dict):
+            return c["llm"]["backends"]
+    raw_llm = raw().get("llm")
+    if isinstance(raw_llm, dict) and isinstance(raw_llm.get("backends"), dict):
+        return raw_llm["backends"]
+    return {}
+
+
 def resolve_backend_for_model(model_name: str, override_cfg: dict | None = None) -> str:
     """Deduce backend provider ('ollama', 'openai', 'gemini', 'anthropic', etc.) from model name or config."""
     if not model_name:
@@ -124,22 +139,10 @@ def resolve_backend_for_model(model_name: str, override_cfg: dict | None = None)
             or "ollama"
         )
 
-    cfg = override_cfg or raw()
-    backends_cfg = None
-    if isinstance(cfg, dict):
-        if "backends" in cfg and isinstance(cfg["backends"], dict):
-            backends_cfg = cfg["backends"]
-        elif "llm" in cfg and isinstance(cfg["llm"], dict):
-            backends_cfg = cfg["llm"].get("backends")
-    if not backends_cfg and isinstance(raw().get("llm"), dict):
-        backends_cfg = raw()["llm"].get("backends")
-    if not backends_cfg:
-        backends_cfg = {}
-
-    if isinstance(backends_cfg, dict):
-        for b_name, b_info in backends_cfg.items():
-            if isinstance(b_info, dict) and model_name in b_info.get("models", []):
-                return str(b_name)
+    backends_cfg = get_backends_config(override_cfg)
+    for b_name, b_info in backends_cfg.items():
+        if isinstance(b_info, dict) and model_name in b_info.get("models", []):
+            return str(b_name)
 
     name = model_name.lower()
     if name.startswith("openrouter/"):
@@ -181,20 +184,9 @@ def normalize_reasoning_effort(effort: str | None) -> str | None:
 
 def get_backend_config(llm_cfg: dict[str, Any] | None, backend: str) -> dict[str, Any]:
     """Retrieve backend configuration dictionary for a given backend name."""
-    cfg = llm_cfg if llm_cfg is not None else raw().get("llm", {})
-    backends = None
-    if isinstance(cfg, dict):
-        if "backends" in cfg and isinstance(cfg["backends"], dict):
-            backends = cfg["backends"]
-        elif "llm" in cfg and isinstance(cfg["llm"], dict):
-            backends = cfg["llm"].get("backends")
-    if not backends and isinstance(raw().get("llm"), dict):
-        backends = raw()["llm"].get("backends")
-    if isinstance(backends, dict):
-        b = backends.get(backend, {})
-        if isinstance(b, dict):
-            return b
-    return {}
+    backends = get_backends_config(llm_cfg)
+    b = backends.get(backend, {})
+    return b if isinstance(b, dict) else {}
 
 
 def resolve_backend_base_url(backend: str, llm_cfg: dict[str, Any] | None = None) -> str:
@@ -259,27 +251,41 @@ def apply_model_selection(
         llm_cfg["active_backend"] = backend
 
     # Reasoning state management
+    om = None
+    try:
+        from src.core.openrouter_models import find_openrouter_model
+
+        om = find_openrouter_model(model)
+    except Exception:  # noqa: BLE001
+        om = None
+
     if reasoning_effort is not None:
         norm_effort = normalize_reasoning_effort(reasoning_effort)
-        llm_cfg["reasoning_effort"] = norm_effort
-        llm_cfg["enable_model_thinking"] = not is_reasoning_disabled(norm_effort)
+        if om and om.reasoning and om.reasoning.mandatory and is_reasoning_disabled(norm_effort):
+            logger.debug("Reasoning is mandatory for %s; disabling ignored.", model)
+            fallback_effort = (
+                om.reasoning.default_effort
+                or om.reasoning.get_lowest_effort()
+                or "medium"
+            )
+            llm_cfg["reasoning_effort"] = fallback_effort
+            llm_cfg["enable_model_thinking"] = True
+        else:
+            llm_cfg["reasoning_effort"] = norm_effort
+            llm_cfg["enable_model_thinking"] = not is_reasoning_disabled(norm_effort)
     elif model_changed:
         # Reset stale reasoning parameters when switching models without explicit effort
-        try:
-            from src.core.openrouter_models import find_openrouter_model
-
-            om = find_openrouter_model(model)
-            if om and om.reasoning:
-                llm_cfg["reasoning_effort"] = om.reasoning.default_effort
-                llm_cfg["enable_model_thinking"] = (
-                    om.reasoning.default_enabled
-                    if om.reasoning.default_enabled is not None
-                    else (om.reasoning.mandatory or bool(om.reasoning.supported_efforts))
-                )
-            else:
-                llm_cfg.pop("reasoning_effort", None)
-                llm_cfg["enable_model_thinking"] = True
-        except Exception:
+        if om and om.reasoning:
+            default_eff = om.reasoning.default_effort
+            if not default_eff and om.reasoning.supported_efforts:
+                default_eff = om.reasoning.get_lowest_effort()
+            llm_cfg["reasoning_effort"] = default_eff
+            llm_cfg["enable_model_thinking"] = (
+                om.reasoning.default_enabled
+                if om.reasoning.default_enabled is not None
+                else (om.reasoning.mandatory or bool(om.reasoning.supported_efforts))
+            )
+        else:
             llm_cfg.pop("reasoning_effort", None)
             llm_cfg["enable_model_thinking"] = True
 

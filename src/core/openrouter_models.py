@@ -1,9 +1,10 @@
 # Citrine
 # src/core/openrouter_models.py
 # Purpose: Single source of truth for OpenRouter model discovery and reasoning metadata.
-#          `fetch_openrouter_models()`, `find_openrouter_model()`, and `load_cached_openrouter_models()`
-#          are the sole authorities for fetching, caching (24h TTL in `.citrine/cache/`),
-#          and extracting reasoning specifications (`OpenRouterReasoningSpec`).
+#          `fetch_openrouter_models()`, `find_openrouter_model()`, `load_cached_openrouter_models()`,
+#          and `get_default_openrouter_models()` are the sole authorities for fetching, caching
+#          (24h TTL in `.citrine/cache/`), extracting reasoning specifications (`OpenRouterReasoningSpec`),
+#          and default fallback catalog models for OpenRouter.
 
 from __future__ import annotations
 
@@ -33,6 +34,17 @@ class OpenRouterReasoningSpec(BaseModel):
     supported_efforts: list[str] = Field(default_factory=list)
     default_effort: str | None = None
     default_enabled: bool | None = None
+
+    def get_lowest_effort(self) -> str | None:
+        """Return the lowest available reasoning effort for this model."""
+        if not self.supported_efforts:
+            return self.default_effort or "low"
+        effort_rank = {"minimal": 1, "low": 2, "medium": 3, "high": 4, "max": 5}
+        sorted_efforts = sorted(
+            self.supported_efforts,
+            key=lambda e: effort_rank.get(e.lower(), 99),
+        )
+        return sorted_efforts[0]
 
 
 class OpenRouterModel(BaseModel):
@@ -210,6 +222,11 @@ async def fetch_openrouter_models(force: bool = False, timeout: float = 6.0) -> 
         return fallback_cached
 
     # Ultimate fallback: configured default models in config.yaml or built-in defaults
+    return get_default_openrouter_models()
+
+
+def get_default_openrouter_models() -> list[OpenRouterModel]:
+    """Return default fallback OpenRouter models when cache or API is unavailable."""
     default_openrouter_models = citrine_config.get(
         "llm.backends.openrouter.models"
     ) or [
@@ -236,9 +253,11 @@ async def fetch_openrouter_models(force: bool = False, timeout: float = 6.0) -> 
 
 def find_openrouter_model(model_id: str) -> OpenRouterModel | None:
     """Find a specific model in the OpenRouter models catalog."""
-    norm = model_id.removeprefix("openrouter/").strip().lower()
+    norm = model_id.removeprefix("openrouter/").strip().lower().removesuffix(":latest")
     models = load_cached_openrouter_models()
+    if not models:
+        models = get_default_openrouter_models()
     for m in models:
-        if m.id.lower() == norm:
+        if m.id.lower().removesuffix(":latest") == norm:
             return m
     return None

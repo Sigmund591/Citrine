@@ -3,7 +3,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import ModelSelector from '@src/components/ModelSelector'
 import { _resetModelsCache } from '@src/hooks/useModelsCache'
 
-const sampleModels = [
+import type { ModelInfo } from '@src/types'
+
+const sampleModels: ModelInfo[] = [
   { name: 'llama3:8b', backend: 'ollama', size: '4.7GB', family: 'llama' },
   { name: 'qwen2.5:7b', backend: 'ollama', size: '4.4GB', family: 'qwen' },
   { name: 'google/gemini-2.5-flash', backend: 'openrouter', family: 'gemini' },
@@ -11,7 +13,7 @@ const sampleModels = [
   { name: 'gemini-1.5-pro', backend: 'gemini', family: 'gemini' },
 ]
 
-const mockResponse = (models = sampleModels) =>
+const mockResponse = (models: ModelInfo[] = sampleModels) =>
   ({
     ok: true,
     json: async () => ({
@@ -160,4 +162,76 @@ describe('ModelSelector', () => {
     // claudeOption precedes geminiOption in DOM order
     expect(claudeOption.compareDocumentPosition(geminiOption) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
+
+  it('allows tuning reasoning effort on mandatory models when supported_efforts are available', async () => {
+    const onSelect = vi.fn()
+    const modelsWithReasoning = [
+      {
+        name: 'stepfun/step-5-preview',
+        backend: 'openrouter',
+        reasoning: {
+          supported: true,
+          mandatory: true,
+          supported_efforts: ['high', 'medium', 'low'],
+          default_effort: 'medium',
+        },
+      },
+    ]
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(mockResponse(modelsWithReasoning)))
+
+    render(
+      <ModelSelector
+        currentModel="stepfun/step-5-preview"
+        currentBackend="openrouter"
+        currentReasoningEffort="medium"
+        onSelectModel={onSelect}
+      />
+    )
+    await act(async () => {})
+
+    // Should display medium, not a static unclickable Mandatory badge
+    const effortBtn = screen.getByText(/medium/i)
+    expect(effortBtn).toBeDefined()
+
+    // Clicking effort button opens popover
+    fireEvent.click(effortBtn)
+
+    // Popover options: High, Medium, Low (no 'Off (Disabled)')
+    expect(screen.queryByText('Off (Disabled)')).toBeNull()
+    const highBtn = screen.getByText('High')
+    expect(highBtn).toBeDefined()
+
+    fireEvent.click(highBtn)
+    expect(onSelect).toHaveBeenCalledWith('stepfun/step-5-preview', 'openrouter', 'high')
+  })
+
+  it('displays static Always-on badge when mandatory model has no tunable efforts', async () => {
+    const onSelect = vi.fn()
+    const fixedMandatoryModel = [
+      {
+        name: 'kimi-k2.7',
+        backend: 'openrouter',
+        reasoning: {
+          supported: true,
+          mandatory: true,
+          supported_efforts: [],
+        },
+      },
+    ]
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(mockResponse(fixedMandatoryModel)))
+
+    render(
+      <ModelSelector
+        currentModel="kimi-k2.7"
+        currentBackend="openrouter"
+        onSelectModel={onSelect}
+      />
+    )
+    await act(async () => {})
+
+    expect(screen.getByText('Always-on')).toBeDefined()
+  })
 })
+

@@ -152,6 +152,32 @@ def test_prepare_kwargs_across_providers():
         )
         kwargs_lobotomy, _ = llm._prepare_litellm_kwargs(req_or_lobotomy)
         assert kwargs_lobotomy["extra_body"]["reasoning"]["effort"] == "none"
+        assert kwargs_lobotomy["extra_body"]["reasoning"]["exclude"] is True
+
+        # 2e. OpenRouter with mandatory reasoning on stranded recovery turn
+        from src.core.openrouter_models import OpenRouterModel, OpenRouterReasoningSpec
+        mock_mand = OpenRouterModel(
+            id="stepfun/step-5-preview",
+            name="Step-5 Preview",
+            reasoning=OpenRouterReasoningSpec(
+                mandatory=True,
+                supported_efforts=["high", "medium", "low"],
+                default_effort="medium",
+            ),
+        )
+        with patch("src.agents.llm_adapter.citrine_config.raw", return_value=raw_cfg), \
+             patch("src.core.openrouter_models.find_openrouter_model", return_value=mock_mand):
+            req_or_mand = LLMRequest(
+                model="stepfun/step-5-preview",
+                messages=[{"role": "user", "content": "hi"}],
+                enable_thinking=False,
+                temperature=0.5,
+                max_output_tokens=4096,
+                context_window=200000,
+            )
+            kwargs_mand, _ = llm._prepare_litellm_kwargs(req_or_mand)
+            assert kwargs_mand["extra_body"]["reasoning"]["effort"] == "low"
+            assert kwargs_mand["extra_body"]["reasoning"]["exclude"] is False
 
         # 3. Gemini
         llm.set_backend("gemini")

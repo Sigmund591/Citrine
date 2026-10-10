@@ -234,3 +234,70 @@ def test_apply_model_selection_resets_stale_effort():
     cfg = apply_model_selection(cfg, model="model-b", reasoning_effort="high")
     assert cfg["reasoning_effort"] == "high"
     assert cfg["enable_model_thinking"] is True
+
+
+def test_get_backends_config_hierarchy():
+    from src.core.config import get_backends_config
+
+    # Direct "backends" key
+    cfg1 = {"backends": {"ollama": {"models": ["m1"]}}}
+    assert get_backends_config(cfg1) == {"ollama": {"models": ["m1"]}}
+
+    # Nested "llm.backends" key
+    cfg2 = {"llm": {"backends": {"openai": {"models": ["m2"]}}}}
+    assert get_backends_config(cfg2) == {"openai": {"models": ["m2"]}}
+
+
+def test_openrouter_reasoning_spec_lowest_effort():
+    from src.core.openrouter_models import OpenRouterReasoningSpec
+
+    spec = OpenRouterReasoningSpec(
+        mandatory=True,
+        supported_efforts=["high", "medium", "low"],
+        default_effort="medium",
+    )
+    assert spec.get_lowest_effort() == "low"
+
+    empty_spec = OpenRouterReasoningSpec(
+        mandatory=True,
+        supported_efforts=[],
+        default_effort="minimal",
+    )
+    assert empty_spec.get_lowest_effort() == "minimal"
+
+
+def test_find_openrouter_model_normalization():
+    from src.core.openrouter_models import find_openrouter_model
+
+    # Match via fallback default models with openrouter/ prefix and :latest suffix
+    m1 = find_openrouter_model("openrouter/z-ai/glm-5.3-flash:latest")
+    assert m1 is not None
+    assert m1.id == "z-ai/glm-5.3-flash"
+
+    m2 = find_openrouter_model("z-ai/glm-5.3-flash")
+    assert m2 is not None
+    assert m2.id == "z-ai/glm-5.3-flash"
+
+
+def test_apply_model_selection_mandatory_reasoning_guard():
+    from src.core.config import apply_model_selection
+    from src.core.openrouter_models import OpenRouterModel, OpenRouterReasoningSpec
+
+    mock_mand = OpenRouterModel(
+        id="stepfun/step-5-preview",
+        name="Step-5 Preview",
+        reasoning=OpenRouterReasoningSpec(
+            mandatory=True,
+            supported_efforts=["high", "medium", "low"],
+            default_effort="medium",
+        ),
+    )
+
+    with patch("src.core.openrouter_models.find_openrouter_model", return_value=mock_mand):
+        cfg: dict[str, Any] = {"citrine_model": "old-model"}
+        # Attempting to turn reasoning "off" on a mandatory model should preserve thinking=True
+        # and fallback to default or lowest effort
+        cfg = apply_model_selection(cfg, model="stepfun/step-5-preview", reasoning_effort="off")
+        assert cfg["enable_model_thinking"] is True
+        assert cfg["reasoning_effort"] == "medium"
+

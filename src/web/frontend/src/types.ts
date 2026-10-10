@@ -35,9 +35,9 @@ export interface ModelReasoningInfo {
 export interface ModelInfo {
   name: string
   label?: string
-  size: string
-  family: string
-  quantization: string
+  size?: string
+  family?: string
+  quantization?: string
   backend?: string
   context_length?: number
   supports_tools?: boolean

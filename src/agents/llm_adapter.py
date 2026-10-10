@@ -226,7 +226,24 @@ class LLMAdapter:
             elif self.config.get("enable_model_thinking", False) and not request.enable_thinking:
                 # Forced finalization or stranded recovery turn lobotomy:
                 # suppress reasoning for models where thinking is toggleable.
-                extra_body["reasoning"] = {"effort": "none", "exclude": True}
+                # For models with mandatory reasoning on OpenRouter, exclude: True / effort: "none"
+                # returns HTTP 400 Bad Request. Fall back to lowest supported effort with exclude: False.
+                is_mandatory = False
+                fallback_effort = "low"
+                try:
+                    from src.core.openrouter_models import find_openrouter_model
+
+                    om = find_openrouter_model(request.model)
+                    if om and om.reasoning and om.reasoning.mandatory:
+                        is_mandatory = True
+                        fallback_effort = om.reasoning.get_lowest_effort() or "low"
+                except Exception:  # noqa: BLE001
+                    pass
+
+                if is_mandatory:
+                    extra_body["reasoning"] = {"effort": fallback_effort, "exclude": False}
+                else:
+                    extra_body["reasoning"] = {"effort": "none", "exclude": True}
 
         elif self.backend == "openai":
             kwargs["api_base"] = self.base_url
