@@ -6,33 +6,39 @@
 import argparse
 import asyncio
 import json
-import os
 import shutil
+import signal
 import sys
 import urllib.request
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+# Prevent BrokenPipeError when output is piped to head, grep, or less
+try:
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+except (AttributeError, ValueError):
+    pass
+
 # Add project root to sys.path
 project_root = Path(__file__).parent.parent.resolve()
 sys.path.insert(0, str(project_root))
 
+from src.agents.hitl import CHAT_MODE_TOOLS
 from src.agents.prompt_builder import PromptBuilder
 from src.agents.session_log import SessionLog
 from src.agents.turn_bootstrap import bootstrap_turn
 from src.core import config as citrine_config
+from src.core.paths import INSTALL_DIR, WORKSPACE_ROOT, get_session_dir, get_turns_dir
 from src.memory.memory_scribe import MemoryScribe
-from src.tools.tool_allowlist import DEFAULT_UNLOCKED_TOOLS
 from src.tools.registry import discover_builtin_tools, registry
+from src.tools.tool_allowlist import DEFAULT_UNLOCKED_TOOLS
 from src.utils.llm_utils import estimate_tokens
-
-_CHAT_MODE_TOOLS: frozenset[str] = frozenset({"final_answer", "web_search"})
 
 
 def _extract_turn_1_from_disk(session_dir: Path) -> tuple[str | None, str | None]:
     """Attempt to locate Turn 1's user prompt and timestamp from an existing session on disk."""
-    turns_dir = session_dir / "turns"
+    turns_dir = get_turns_dir(session_dir)
     if not turns_dir.exists():
         return None, None
 
@@ -46,8 +52,8 @@ def _extract_turn_1_from_disk(session_dir: Path) -> tuple[str | None, str | None
         try:
             log = SessionLog.from_disk(chat_json)
             for ev in log.events:
-                if ev.kind == "user" and ev.turn == 1:
-                    return ev.content, ev.timestamp
+                if getattr(ev, "kind", None) == "user":
+                    return ev.content, getattr(ev, "timestamp", None)
         except Exception:
             pass
 
@@ -66,7 +72,8 @@ def _render_ollama_template(model_name: str, messages: list[dict], tools: list[d
     try:
         import jinja2
 
-        api_url = base_url.rstrip("/") + "/api/show"
+        clean_base = base_url.replace("/v1", "").rstrip("/")
+        api_url = clean_base + "/api/show"
         req = urllib.request.Request(
             api_url,
             data=json.dumps({"name": model_name}).encode("utf-8"),
@@ -148,14 +155,20 @@ async def main():
         help="Hide the Turn 1 user message and telemetry notice (Message 1).",
     )
     parser.add_argument(
+        "--model",
+        type=str,
+        default=None,
+        help="Target model to inspect (default: active model from config).",
+    )
+    parser.add_argument(
         "--json",
         action="store_true",
         help="Output the complete wire request as raw JSON (as delivered to LiteLLM).",
     )
     args = parser.parse_args()
 
-    workspace_root = Path.cwd()
-    install_dir = project_root
+    workspace_root = WORKSPACE_ROOT
+    install_dir = INSTALL_DIR
 
     # Discover all built-in tools and workspace skills
     discover_builtin_tools()
@@ -168,7 +181,7 @@ async def main():
     turn_1_time_disk = None
 
     if session_id:
-        existing_session_dir = workspace_root / ".citrine" / "sessions" / session_id
+        existing_session_dir = get_session_dir(workspace_root, session_id)
         if existing_session_dir.exists():
             turn_1_content_disk, turn_1_time_disk = _extract_turn_1_from_disk(existing_session_dir)
         else:
@@ -195,6 +208,12 @@ async def main():
 
     builder = PromptBuilder()
 
+    model_name = args.model if args.model else citrine_config.get_active_model()
+    backend = citrine_config.resolve_backend_for_model(model_name)
+    context_window = int(citrine_config.get("llm.context_window", 65535))
+    reserve_tokens = int(citrine_config.get("llm.max_output_tokens", 4096))
+    payload_token_threshold = int(citrine_config.get("agent.payload_token_threshold", 2000))
+
     turn_setup = None
     try:
         turn_setup = await bootstrap_turn(
@@ -207,11 +226,10 @@ async def main():
             install_dir=install_dir,
             session_id=session_id,
             active_mode=args.mode,
+            model=model_name,
+            backend=backend,
+            context_window=context_window,
         )
-
-        context_window = int(citrine_config.get("llm.context_window", 65535))
-        reserve_tokens = int(citrine_config.get("llm.max_output_tokens", 4096))
-        payload_token_threshold = int(citrine_config.get("agent.payload_token_threshold", 2000))
 
         # Project the exact request messages wire payload
         request_messages = session_log.to_request(
@@ -227,7 +245,7 @@ async def main():
         if args.mode == "chat":
             litellm_tools = [
                 t for t in all_litellm_tools
-                if t.get("function", {}).get("name") in _CHAT_MODE_TOOLS
+                if t.get("function", {}).get("name") in CHAT_MODE_TOOLS
             ]
         else:
             litellm_tools = all_litellm_tools
@@ -246,21 +264,22 @@ async def main():
         total_prompt_tokens = tok_system + tok_user + tok_tools
         pct_used = (total_prompt_tokens / context_window * 100) if context_window > 0 else 0.0
 
-        model_name = str(citrine_config.get("llm.citrine_model", "qwen3.5_9b_citrine:latest"))
-        backend = str(citrine_config.get("llm.active_backend") or citrine_config.get("llm.backend", "ollama"))
         temperature = float(citrine_config.get("llm.chat_temperature", 0.2))
         enable_thinking = bool(citrine_config.get("llm.enable_model_thinking", False))
-        base_url = str(citrine_config.get("llm.base_url", "http://127.0.0.1:11434"))
+        reasoning_effort = citrine_config.get("llm.reasoning_effort")
+        base_url = citrine_config.resolve_backend_base_url(backend)
 
         # JSON Output Mode
         if args.json:
             wire_payload: dict[str, Any] = {
                 "model": model_name,
                 "backend": backend,
+                "base_url": base_url,
                 "temperature": temperature,
                 "context_window": context_window,
                 "max_output_tokens": reserve_tokens,
                 "enable_thinking": enable_thinking,
+                "reasoning_effort": reasoning_effort,
                 "mode": args.mode,
                 "session_id": session_id,
                 "messages": request_messages,
@@ -293,7 +312,8 @@ async def main():
         print("├──────────────────────────────────────────────────────────────────────────────┤")
         print(f"│ • Total Turn 1 Wire Size:    {total_prompt_tokens:>7,d} tokens / {context_window:<7,d} ({pct_used:>5.1f}% capacity)       │")
         print(f"│ • Max Output Reserve:        {reserve_tokens:>7,d} tokens                                       │")
-        print(f"│ • Thinking Enabled:          {enable_thinking!s:<8s} | Chat Temperature: {temperature:<4.2f}                   │")
+        thinking_str = f"True ({reasoning_effort})" if enable_thinking and reasoning_effort else str(enable_thinking)
+        print(f"│ • Thinking Enabled:          {thinking_str:<12s} | Chat Temperature: {temperature:<4.2f}                   │")
         print("└──────────────────────────────────────────────────────────────────────────────┘")
 
         # Message 0: System Prompt
@@ -355,19 +375,12 @@ async def main():
             print("═" * 88)
 
     finally:
-        # Clean up ephemeral turn directory created during preview
-        if is_ephemeral and turn_setup and turn_setup.turn_dir.exists():
+        # Clean up ephemeral session directory created during preview
+        if is_ephemeral:
             try:
-                shutil.rmtree(turn_setup.turn_dir)
-                preview_session_dir = workspace_root / ".citrine" / "sessions" / session_id
+                preview_session_dir = get_session_dir(workspace_root, session_id)
                 if preview_session_dir.exists():
-                    for root, dirs, files in os.walk(preview_session_dir, topdown=False):
-                        for d in dirs:
-                            dp = Path(root) / d
-                            if dp.exists() and not any(dp.iterdir()):
-                                dp.rmdir()
-                    if preview_session_dir.exists() and not any(preview_session_dir.iterdir()):
-                        preview_session_dir.rmdir()
+                    shutil.rmtree(preview_session_dir, ignore_errors=True)
             except Exception:
                 pass
 

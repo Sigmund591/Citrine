@@ -2,10 +2,11 @@
 # tests/agents/test_environment_enrichment.py
 # Purpose: Unit tests for separated session invariants and turn telemetry.
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from src.agents.agent_loop import ReActAgent
 from src.agents.prompt_builder import PromptBuilder
 from src.agents.session_log import SessionLog
 from src.agents.turn_bootstrap import bootstrap_turn
@@ -193,3 +194,144 @@ async def test_system_prompt_is_bit_for_bit_identical_across_turns(tmp_path):
     assert ev2_ctx["current_turn"] == 2
     assert "time_since_last_activity" in ev2_ctx
     assert isinstance(ev2_ctx["time_since_last_activity"], str)
+
+
+@pytest.mark.asyncio
+async def test_bootstrap_turn_respects_custom_model_and_backend(tmp_path):
+    """bootstrap_turn must inject caller-provided model, backend, and context_window into session_environment."""
+    scribe = MagicMock()
+    scribe.session_id = "custom_model_sess"
+    scribe.create_turn_context.return_value = tmp_path / "turns" / "turn_1"
+
+    tool_registry = MagicMock()
+    tool_registry.discovered_skills = []
+
+    session_log = MagicMock()
+    session_log.events = []
+    session_log.to_disk.return_value = {"events": []}
+
+    prompt_builder = MagicMock()
+    prompt_builder.build_master_index_prompt.return_value = "System prompt"
+
+    setup = await bootstrap_turn(
+        scribe,
+        tool_registry,
+        session_log,
+        prompt_builder,
+        "Custom model goal",
+        workspace_root=tmp_path,
+        install_dir=tmp_path,
+        session_id="custom_model_sess",
+        active_mode="agent",
+        model="anthropic/claude-3.5-haiku",
+        backend="openrouter",
+        context_window=200000,
+    )
+
+    assert setup is not None
+    assert prompt_builder.build_master_index_prompt.called
+    call_kwargs = prompt_builder.build_master_index_prompt.call_args.kwargs
+    env = call_kwargs.get("environment") or {}
+
+    assert env["active_model"] == "anthropic/claude-3.5-haiku"
+    assert env["active_backend"] == "openrouter"
+    assert env["context_window_limit"] == 200000
+
+
+@pytest.mark.asyncio
+async def test_bootstrap_turn_resolves_from_llm_config(tmp_path):
+    """bootstrap_turn must resolve model and backend from private session llm_config when not passed directly."""
+    scribe = MagicMock()
+    scribe.session_id = "config_model_sess"
+    scribe.create_turn_context.return_value = tmp_path / "turns" / "turn_1"
+
+    tool_registry = MagicMock()
+    tool_registry.discovered_skills = []
+
+    session_log = MagicMock()
+    session_log.events = []
+    session_log.to_disk.return_value = {"events": []}
+
+    prompt_builder = MagicMock()
+    prompt_builder.build_master_index_prompt.return_value = "System prompt"
+
+    setup = await bootstrap_turn(
+        scribe,
+        tool_registry,
+        session_log,
+        prompt_builder,
+        "Config model goal",
+        workspace_root=tmp_path,
+        install_dir=tmp_path,
+        session_id="config_model_sess",
+        active_mode="agent",
+        llm_config={
+            "citrine_model": "google/gemini-2.5-flash",
+            "backend": "gemini",
+            "context_window": 1048576,
+        },
+    )
+
+    assert setup is not None
+    assert prompt_builder.build_master_index_prompt.called
+    call_kwargs = prompt_builder.build_master_index_prompt.call_args.kwargs
+    env = call_kwargs.get("environment") or {}
+
+    assert env["active_model"] == "google/gemini-2.5-flash"
+    assert env["active_backend"] == "gemini"
+    assert env["context_window_limit"] == 1048576
+
+
+@pytest.mark.asyncio
+async def test_agent_execute_turn_forwards_model_and_backend_to_bootstrap(tmp_path):
+    """ReActAgent.execute_turn must pass its active model, backend, and config to bootstrap_turn."""
+    llm = MagicMock()
+    llm.backend = "openrouter"
+    llm.config = {
+        "citrine_model": "anthropic/claude-3.5-haiku",
+        "backend": "openrouter",
+        "context_window": 262144,
+    }
+    ui = MagicMock()
+    scribe = MagicMock()
+    scribe.session_id = "agent_forward_sess"
+    scribe.write_turn = AsyncMock()
+    scribe.log_raw_request = AsyncMock()
+    tool_registry = MagicMock()
+
+    agent = ReActAgent(
+        llm=llm,
+        ui=ui,
+        scribe=scribe,
+        tool_registry=tool_registry,
+    )
+    assert agent.citrine_model == "anthropic/claude-3.5-haiku"
+
+    session_log = SessionLog()
+    prompt_builder = MagicMock()
+
+    with patch("src.agents.agent_loop.bootstrap_turn") as mock_bootstrap:
+        setup_mock = MagicMock()
+        setup_mock.turn_id = "test-turn-id"
+        setup_mock.turn_dir = tmp_path / "turn_dir"
+        setup_mock.system_content = "system"
+        mock_bootstrap.return_value = setup_mock
+
+        agent.run_loop = AsyncMock(return_value=None)
+
+        with patch("src.agents.agent_loop.TelemetryEmitter"):
+            await agent.execute_turn(
+                session_log=session_log,
+                prompt_builder=prompt_builder,
+                turn_count=1,
+                workspace_root=tmp_path,
+                install_dir=tmp_path,
+            )
+
+        assert mock_bootstrap.called
+        kwargs = mock_bootstrap.call_args.kwargs
+        assert kwargs["model"] == "anthropic/claude-3.5-haiku"
+        assert kwargs["backend"] == "openrouter"
+        assert kwargs["llm_config"] == llm.config
+        assert kwargs["context_window"] == 262144
+

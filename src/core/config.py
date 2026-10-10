@@ -142,7 +142,7 @@ def resolve_backend_for_model(model_name: str, override_cfg: dict | None = None)
     backends_cfg = get_backends_config(override_cfg)
     for b_name, b_info in backends_cfg.items():
         if isinstance(b_info, dict) and model_name in b_info.get("models", []):
-            return str(b_name)
+            return b_name
 
     name = model_name.lower()
     if name.startswith("openrouter/"):
@@ -156,11 +156,11 @@ def resolve_backend_for_model(model_name: str, override_cfg: dict | None = None)
     except Exception as e:  # noqa: BLE001
         logger.debug("OpenRouter model resolution skipped: %s", e)
 
-    if name.startswith(("gpt-", "o1", "o3")):
+    if name.startswith(("openai/", "gpt-", "o1", "o3")):
         return "openai"
-    elif name.startswith("claude"):
+    elif name.startswith(("anthropic/", "claude")):
         return "anthropic"
-    elif name.startswith("gemini"):
+    elif name.startswith(("google/", "gemini")):
         return "gemini"
     return "ollama"
 

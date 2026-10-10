@@ -166,6 +166,10 @@ class ReActAgent:
                 session_id=sid,
                 active_mode=active_mode,
                 ui=self.ui,
+                model=self.citrine_model,
+                backend=getattr(self.llm, "backend", None),
+                llm_config=getattr(self.llm, "config", None),
+                context_window=self.context_window,
             )
 
             self.output_folder = str(setup.turn_dir / "Artifacts")

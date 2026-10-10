@@ -122,12 +122,35 @@ async def bootstrap_turn(
     session_id: str | None,
     active_mode: str,
     ui: Any | None = None,
+    model: str | None = None,
+    backend: str | None = None,
+    llm_config: dict[str, Any] | None = None,
+    context_window: int | None = None,
 ) -> TurnSetup:
     """Single entry point for all pre-loop setup.
 
     Creates the turn directory, replays tool unlocks, and assembles the
     system prompt. Returns a `TurnSetup` the caller uses to bind session
     state and start `run_loop`.
+
+    Args:
+        scribe: Persistence and directory manager for the active session.
+        tool_registry: Registry of available and discovered tools.
+        session_log: Chat history log for turn context and wire formatting.
+        prompt_builder: Builder instance assembling system prompt parts.
+        user_goal: The user prompt or instruction initiating this turn.
+        workspace_root: Absolute path to the active workspace.
+        install_dir: Absolute path to the Citrine installation root.
+        session_id: Unique identifier for the active session.
+        active_mode: Execution mode ('agent', 'plan', 'chat').
+        ui: Optional UI bridge instance for posting updates.
+        model: Active model identifier overriding global disk configuration.
+        backend: Active LLM backend provider overriding global disk configuration.
+        llm_config: Optional private LLM configuration dictionary.
+        context_window: Optional context window limit in tokens.
+
+    Returns:
+        TurnSetup containing turn ID, directories, system content, and turn telemetry.
     """
     turn_id = str(uuid.uuid4())
     turn_dir = scribe.create_turn_context(turn_id)
@@ -144,16 +167,25 @@ async def bootstrap_turn(
         from src.utils import llm_utils
 
         # Invariant session data (messages[0] / system prompt)
-        context_limit = int(_cfg.get("llm.context_window", 65535))
+        effective_model = model or _cfg.get_active_model(llm_config)
+        effective_backend = (
+            backend
+            or (llm_config.get("backend") if llm_config else None)
+            or (llm_config.get("active_backend") if llm_config else None)
+            or _cfg.resolve_backend_for_model(effective_model, llm_config)
+            or str(_cfg.get("llm.active_backend") or _cfg.get("llm.backend", "ollama"))
+        )
+        context_limit = int(
+            context_window
+            or (llm_config.get("context_window") if llm_config else None)
+            or _cfg.get("llm.context_window", 65535)
+        )
         session_environment = {
             "session_id": session_id,
             "current_workspace": str(workspace_root),
             "context_window_limit": context_limit,
-            "active_backend": str(
-                _cfg.get("llm.active_backend")
-                or _cfg.get("llm.backend", "ollama")
-            ),
-            "active_model": _cfg.get_active_model(),
+            "active_backend": str(effective_backend),
+            "active_model": effective_model,
         }
 
         # Volatile per-turn telemetry (stamped at turn boundary on user message)
