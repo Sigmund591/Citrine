@@ -1,8 +1,8 @@
 # Citrine
 # src/memory/paths.py
-# Purpose: Canonical path resolution for memory/session artifacts.
-# Owns: session filesystem paths derived from MemoryScribe or an explicit
-#       session directory.
+# Purpose: Single source of truth for memory and session artifact path resolution.
+#          Sole resolver for `scratchpad.md` (`get_scratchpad_path()`) across MemoryScribe,
+#          TUI, and Web, and session filesystem paths derived from MemoryScribe or explicit dirs.
 # Does NOT own: tool executor workspace paths (workspace_context.py) — those
 #       live in the tools layer and must not be imported here.
 

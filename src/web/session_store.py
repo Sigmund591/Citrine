@@ -1,8 +1,8 @@
 # Citrine
 # src/web/session_store.py
-# Purpose: Single source of truth for all session disk persistence.
-#          Moved from src/web/session.py to eliminate duplicated rollback logic
-#          and scattered disk queries.
+# Purpose: Web façade for session disk persistence. Re-exports canonical symbols from
+#          `src.memory.session_store` (the disk persistence SSOT) and adds web-specific
+#          helpers (`list_sessions`, `load_session_history`, `rollback_session`, `delete_session`).
 #
 
 from __future__ import annotations

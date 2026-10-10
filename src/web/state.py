@@ -1,6 +1,7 @@
 # Citrine
 # src/web/state.py
-# Purpose: Shared in-memory active session registry for Web UI.
+# Purpose: Single source of truth for live web connections (`ACTIVE_SESSIONS`)
+#          and workspace indexing state (`WORKSPACE_INDEXED`).
 
 from __future__ import annotations
 

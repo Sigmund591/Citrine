@@ -1,7 +1,9 @@
 # Citrine
 # src/core/config.py
-# Purpose: Singleton config loader for .citrine/config.yaml. Decoupled from LLMAdapter.
-#          Auto-generates config.yaml from config.default.yaml on first run.
+# Purpose: Single source of truth for application configuration, active model selection,
+#          backend deduction (`resolve_backend_for_model()`), base URLs, and reasoning
+#          parameters (`apply_model_selection()`, `get_active_model()`, `get_backend_config()`)
+#          across TUI widgets, Web sessions, probes, and turn bootstrap.
 
 import logging
 import os

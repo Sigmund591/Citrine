@@ -1,6 +1,7 @@
 # Citrine
 # src/core/probes.py
-# Purpose: System, hardware, memory metrics, murmurs, and model discovery probes.
+# Purpose: Single source of truth for hardware, memory, murmur, and model telemetry.
+#          Sole provider of system telemetry probes across TUI controllers and Web endpoints.
 #
 # Owns:
 #   - get_memory_metrics: line and document metrics for memory subsystem.

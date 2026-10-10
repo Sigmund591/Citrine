@@ -1,5 +1,10 @@
 # Citrine
 # src/core/commands.py
+# Purpose: Single source of truth for slash commands, aliases, scoping, and dispatch.
+#          `COMMAND_REGISTRY`, `SUPPORTED_MODES`, and `resolve_command()` define canonical
+#          slash commands, aliases, scoping (`CommandScope`), supported execution modes,
+#          and action dispatch across TUI and Web.
+
 from __future__ import annotations
 
 from dataclasses import dataclass

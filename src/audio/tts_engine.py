@@ -1,8 +1,8 @@
 # Citrine
 # src/audio/tts_engine.py
-# Purpose: Handles text-to-speech using Kokoro, with lazy initialization,
-#          interrupt/flush support, incremental audio streaming, and robust
-#          lifecycle management.
+# Purpose: Single source of truth for text-to-speech synthesis caching and pipeline prewarming.
+#          Owns `_TTS_CACHE`, `_tts_cache_key`, and `prewarm_tts()` across runtimes; defines
+#          canonical streaming contracts (`TTSStreamChunk`, `TTSChunkResult`).
 
 import hashlib
 import logging

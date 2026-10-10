@@ -1,7 +1,9 @@
 # Citrine
 # src/agents/agent_loop.py
 # Purpose: Bounded ReAct execution loop — iterates LLM ↔ tool dispatch until
-#          the model calls `final_answer` or the budget is exhausted.
+#          the model calls `final_answer` or the budget is exhausted. `ReActAgent.set_model()`
+#          is the authority for synchronizing runtime model identity across citrine_model,
+#          stream_handler, and dispatcher.
 #
 
 import asyncio

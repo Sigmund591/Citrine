@@ -1,6 +1,7 @@
 # Citrine
 # src/intelligence/schemas.py
-# Purpose: Strict data contracts for AST symbol resolution, symbol graphs, and syntax verification.
+# Purpose: Single source of truth for code intelligence data contracts, syntax verification
+#          results (`SyntaxCheckResult`), and AST semantic symbol graphs (`ASTSymbolGraph`).
 
 from __future__ import annotations
 

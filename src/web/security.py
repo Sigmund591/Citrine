@@ -1,6 +1,6 @@
 # Citrine
 # src/web/security.py
-# Purpose: Origin validation and CSRF/CSWSH defense middleware for Web UI.
+# Purpose: Single source of truth for Web UI origin validation and CSRF/CSWSH defenses.
 
 import logging
 import urllib.parse

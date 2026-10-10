@@ -1,6 +1,8 @@
 # Citrine
 # src/agents/llm_adapter.py
-# Purpose: Sends validated generation requests to the configured model backend.
+# Purpose: Single source of truth for generation throughput calculation (`generate_stream()`),
+#          OpenRouter reasoning configuration payloads, and backend LLM execution. Sole calculator
+#          of final duration, stream duration, and TPS metrics (with pre-buffered burst detection).
 # Primary: LLMAdapter - Loads model config and normalizes responses into LLMResponse using LiteLLM.
 #
 

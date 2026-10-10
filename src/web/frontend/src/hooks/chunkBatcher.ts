@@ -1,4 +1,5 @@
 // Citrine Web UI — Chunk Batcher
+// Purpose: Single source of truth for streaming WebSocket chunk delivery into sessionReducer.
 // Owns: buffering of streaming `chunk` events and frame-aligned flush scheduling.
 // Does NOT own: WebSocket lifecycle (useSocket.ts) or state updates (reducer.ts).
 //

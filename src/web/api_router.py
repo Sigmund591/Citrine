@@ -1,6 +1,7 @@
 # Citrine
 # src/web/api_router.py
 # Purpose: REST API endpoints for sessions, commands, models, and capabilities.
+#          Owns capability toggle fan-out across `ACTIVE_SESSIONS.values()`.
 
 import asyncio
 import logging

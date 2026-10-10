@@ -1,6 +1,7 @@
 # Citrine
 # src/tui/controllers/stt_controller.py
-# Purpose: Speech-to-Text (STT) recording state and transcription handling controller.
+# Purpose: Single source of truth for voice recording state (`STTController.is_recording`)
+#          and Speech-to-Text transcription handling controller for the Textual TUI.
 
 from __future__ import annotations
 

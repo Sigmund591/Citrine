@@ -1,7 +1,8 @@
 # Citrine
 # src/core/workspace_manifest.py
-# Purpose: Single reader for .citrine/workspace.yaml — the per-workspace
-#          capability manifest that declares skills, MCP servers, and tool policies.
+# Purpose: Single source of truth for skill file resolution and workspace capability declarations.
+#          Sole resolver for skill file paths (`resolve_skill_file()`), `SKILL.md` frontmatter tool
+#          policy parsing (`parse_skill_allowed_tools()`), and declared allowed tools (`get_skill_allowed_tools()`).
 
 from __future__ import annotations
 

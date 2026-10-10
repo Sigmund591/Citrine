@@ -1,5 +1,6 @@
 // Citrine Web UI — WebSocket Hook
-// Manages the WebSocket lifecycle and dispatches server events to the reducer.
+// Purpose: Single source of truth for WebSocket connection lifecycle and event routing.
+//          Owns flush-before-non-chunk ordering and chunk discard on abort or disconnect.
 
 import { useEffect, useRef, useCallback } from 'react'
 import type { ServerEvent, ClientMessage, SessionAction } from '../types'

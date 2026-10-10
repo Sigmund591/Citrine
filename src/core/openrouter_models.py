@@ -1,6 +1,9 @@
 # Citrine
 # src/core/openrouter_models.py
-# Purpose: Service for discovering, caching, and querying OpenRouter models and reasoning specifications.
+# Purpose: Single source of truth for OpenRouter model discovery and reasoning metadata.
+#          `fetch_openrouter_models()`, `find_openrouter_model()`, and `load_cached_openrouter_models()`
+#          are the sole authorities for fetching, caching (24h TTL in `.citrine/cache/`),
+#          and extracting reasoning specifications (`OpenRouterReasoningSpec`).
 
 from __future__ import annotations
 

@@ -5,8 +5,10 @@
 # Owns:
 #   - INSTALL_DIR: Canonical project root directory.
 #   - WORKSPACE_ROOT: Canonical workspace directory (defaults to cwd or CITRINE_WORKSPACE_ROOT).
-#   - Subpath helpers for all .citrine/ subdirectories — use these instead of
-#     hardcoding layout strings (e.g. root / ".citrine" / "sessions") inline.
+#   - CITRINE_SUBDIR: Canonical hidden data directory name (`.citrine`).
+#   - Directory ignore/protection sets: `IGNORED_PARTS`, `PROTECTED_READ_ONLY_DIRS`.
+#   - Subpath helpers for all .citrine/ subdirectories (`sessions/`, `logs/`, `memory/`,
+#     `turns/`, `cache/`, `citrine_memory.db`) — use these instead of hardcoding layout strings.
 #
 # Subpath helpers accept an explicit root so callers can target either the
 # install directory (global prompts, memory, pronunciations) or the workspace

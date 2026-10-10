@@ -1,6 +1,8 @@
 # Citrine
 # src/memory/memory_scribe.py
-# Purpose: Session filesystem layout and structured data persistence.
+# Purpose: Single source of truth for `.citrine/memory/` layout, `MEMORY.md` index generation,
+#          and Git auto-commits (`MemoryScribe.sync_memory_file()`). Owns scratchpad scrubbing
+#          (`clear_scratchpad()`) and session directory initialization.
 # Primary: MemoryScribe
 #
 

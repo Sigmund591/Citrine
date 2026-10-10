@@ -1,6 +1,8 @@
 # Citrine
 # src/tools/builtin/file_ops.py
-# Purpose: Built-in tools for file system operations.
+# Purpose: Built-in tools for filesystem operations and Single Source of Truth for diff simulation.
+#          `file_ops` (`apply_edits_to_content()`, `generate_unified_diff()`) unifies simulation
+#          across HITL previews and disk writes.
 
 import asyncio
 from collections.abc import Sequence

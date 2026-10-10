@@ -1,8 +1,8 @@
 # Citrine
 # src/tools/tool_parser.py
-# Purpose: Tool-call input validation and extraction.
-#
-# Provides defensive extraction and sanitization of LLM tool calls.
+# Purpose: Single source of truth for tool call argument deserialization and parsing.
+#          `tool_parser.sanitize_json_arguments()` is the sole deserializer for tool calls,
+#          providing defensive extraction and validation across native JSON and XML fallbacks.
 #
 # Fallback Tiers:
 # 1. Native Function Calling: Standard structured JSON tool_calls parsed directly by LiteLLM.

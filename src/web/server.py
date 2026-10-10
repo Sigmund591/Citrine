@@ -1,7 +1,7 @@
 # Citrine
 # src/web/server.py
-# Purpose: FastAPI application orchestrator — mounts routes, security middleware,
-#          and the WebSocket channel bridging the ReActAgent to the browser frontend.
+# Purpose: FastAPI application orchestrator — mounts routes, security middleware, and
+#          the WebSocket channel. Owns lifespan context and one-time workspace indexing (`state.WORKSPACE_INDEXED`).
 
 import asyncio
 import logging

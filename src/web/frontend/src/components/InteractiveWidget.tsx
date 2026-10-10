@@ -1,6 +1,6 @@
 // Citrine Web UI — InteractiveWidget Component
-// Renders self-contained HTML/CSS/JS widgets safely inside an isolated, sandboxed iframe using srcDoc.
-// Auto-resizes to content, isolates event messaging, and inherits active Citrine theme styling variables.
+// Purpose: Single source of truth for sandboxed widget iframe execution (`srcDoc`), theme variable
+//          injection (`--c-*`), height deadband stabilization (8px threshold), and fullscreen overlays.
 
 import { useState, useEffect, useMemo, useCallback, useRef, memo } from 'react'
 import { DEFAULT_THEME_ID, THEMES } from '../themes'

@@ -1,6 +1,8 @@
 # Citrine
 # src/web/schemas.py
-# Purpose: Strict Pydantic data contracts for Web subsystem (WebSocket & REST API).
+# Purpose: Single source of truth for Web WebSocket protocol and REST data contracts.
+#          Sole authority for inbound client commands (`WSCommandMessage`, `parse_client_message()`),
+#          outbound server broadcasts (`WSEventMessage`), and REST request/response models.
 
 from __future__ import annotations
 

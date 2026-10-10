@@ -1,7 +1,9 @@
 # Citrine
 # src/memory/session_store.py
-# Purpose: Single source of truth for session disk persistence, metadata queries,
-#          session listing, presentation snapshots, and log loading across TUI and Web.
+# Purpose: Single source of truth for session disk persistence, metadata queries
+#          (`list_disk_sessions`), session deletion (`delete_disk_session`), title caching
+#          (`_SESSION_TITLE_CACHE`), relative time calculations, presentation snapshots, and
+#          persisted event normalization (`migrate_persisted_events`).
 
 from __future__ import annotations
 

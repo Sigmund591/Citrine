@@ -54,7 +54,8 @@ Read these before modifying subsystems:
 5. **Evals:** Test core loop changes via `evals/run_evals.py <model>`. Keep `MockUI`/`MockScribe` stubs strictly synchronous.
 6. **Commits:** NEVER commit prematurely. Wait for user verification. Use Conventional Commits. Body must explain *why* and *impact*.
 7. **Skill Mandates:** Always invoke `code-structure` during design, run `code-structure-cleanup` post-implementation to keep services clean and update `AGENTS.md`, and apply `unslop` before committing.
-8. **Documentation Hierarchy:** Follow three distinct layers:
+8. **Documentation Hierarchy:** Follow four distinct layers:
+   - **File Purpose Headers:** Every source file begins with a header comment (`# Purpose:` / `// Purpose:`). Any file acting as a Single Source of Truth (SSOT) MUST explicitly declare its SSOT authority, scope, and canonical contracts in its purpose header.
    - **Type Hints:** Explicit `typing` annotations for all signatures and data flow.
    - **Docstrings (PEP 257 / Google Style):** Document caller contracts on modules, classes, functions, and tools using imperative summaries, `Args:`, `Returns:`, and `Raises:`.
    - **Inline Comments:** Use comments (`#`) strictly to explain internal intent, edge cases, trade-offs, and workarounds. Never restate syntax.
@@ -90,6 +91,8 @@ Read these before modifying subsystems:
 <single_sources_of_truth>
 
 ## SINGLE SOURCES OF TRUTH (SSOT)
+
+Citrine is codebase first, docs second. Every SSOT listed below is explicitly declared in the `# Purpose:` (or `// Purpose:`) header of its corresponding file. When modifying, creating, or extending an SSOT, always declare it in the file header and keep this central index synchronized.
 
 - **Codebase as SSOT:** This project is codebase first, docs second. The active code is the source of truth as docs may be outdated. When documentation conflicts with actual code, follow the code.
 - **Session State (`20668d2`, `c4b4a72`):** `SessionLog.chat_history` is the sole source of truth for turns and tool events. `request_messages` is always derived on demand.

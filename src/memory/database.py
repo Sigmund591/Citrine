@@ -1,7 +1,9 @@
 # Citrine
 # src/memory/database.py
-# Purpose: Manages the SQLite database for persistent memory — FTS5 full-text
-#          search over turns and artifacts.
+# Purpose: Single source of truth for SQLite persistent memory and FTS5 turn indexing.
+#          `DatabaseManager.search_turns()` and `sanitize_fts5_query()` are the sole authorities
+#          for FTS5 full-text indexing, query token sanitization, and structured turn search
+#          returns (`SessionSearchResult`, `TurnSearchResult`) across agent tools and memory systems.
 #
 
 import asyncio

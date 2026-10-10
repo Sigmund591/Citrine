@@ -1,7 +1,8 @@
 # Citrine
 # src/audio/stt_engine.py
-# Purpose: Handles speech-to-text using Whisper, running in a separate daemon
-#          process to prevent GIL blocking.
+# Purpose: Single source of truth for Speech-to-Text daemon IPC protocol contracts
+#          (`STTIPCMessage`, `parse_stt_ipc_message()`, `format_stt_ipc_message()`).
+#          Runs Whisper in an isolated daemon process to prevent GIL blocking.
 
 import json
 import logging

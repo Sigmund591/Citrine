@@ -1,7 +1,7 @@
 # Citrine
 # src/intelligence/ast_manager.py
-# Purpose: Structural codebase awareness and AST manager for Python and tree-sitter languages.
-# Primary: ASTManager — parses ASTs to provide outline, references, and symbol definitions without reading full files.
+# Purpose: Single source of truth for AST semantic symbol extraction and multi-language syntax verification.
+# Primary: ASTManager — structural codebase awareness and symbol graphs for Python and tree-sitter languages.
 
 import ast
 from pathlib import Path

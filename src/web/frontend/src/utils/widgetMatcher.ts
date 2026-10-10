@@ -1,6 +1,7 @@
 // Citrine Web UI — Widget Detection & Classification Service
-// Centralizes language detection, content inspection, and classification for visual widgets
-// (charts, interactive mini-apps, maps, SVG/Canvas) across static and streaming markdown renderers.
+// Purpose: Single source of truth for code fence language parsing, AST child string extraction,
+//          and visual widget classification (`WidgetClassification`: chart | interactive | none)
+//          across AgentMessage and StreamingAgentBlock.
 
 export type WidgetKind = 'chart' | 'interactive' | 'none'
 

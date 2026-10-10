@@ -1,6 +1,7 @@
 # Citrine
 # src/agents/turn_budget.py
-# Purpose: State machine for turn tool budget, iteration limits, and stranded agent tracking.
+# Purpose: Single source of truth for turn quotas, iteration limits, stuck detection,
+#          and the stranded counter (`TurnBudget.record_strand_and_check_terminal()`, `reset_strand()`).
 
 from __future__ import annotations
 

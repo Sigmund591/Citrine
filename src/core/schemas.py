@@ -1,7 +1,9 @@
 # Citrine
 # src/core/schemas.py
-# Purpose: Shared data schemas for LLM payloads and session event types.
-# Primary: LLMRequest, LLMResponse, TurnEvent, ToolCall
+# Purpose: Single source of truth for LLM payloads, session event types, and tool contracts.
+#          Governs wire format payloads (`ToolCall`, `SanitizedToolCall`) and execution contracts
+#          (`ToolExecutionResult` consumed by `ToolResultFormatter` and `SessionLog`).
+# Primary: LLMRequest, LLMResponse, TurnEvent, ToolCall, ToolExecutionResult
 
 import json
 from dataclasses import asdict, dataclass, field

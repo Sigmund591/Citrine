@@ -1,6 +1,7 @@
 # Citrine
 # src/agents/session_log.py
-# Purpose: Typed turn-event storage, serialization, and LLM-payload projection pipeline.
+# Purpose: Single source of truth for in-memory session state, turn events, and tool
+#          event history (`SessionLog.chat_history`). Request messages are derived on demand.
 # Primary: SessionLog
 
 from __future__ import annotations

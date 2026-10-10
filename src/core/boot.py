@@ -1,6 +1,7 @@
 # Citrine
 # src/core/boot.py
 # Purpose: Initialize environmental settings, mute audio drivers, and sanitize loggers.
+#          Single source of truth for voice dependency detection (`is_stt_available()`).
 
 import ctypes
 import importlib.util

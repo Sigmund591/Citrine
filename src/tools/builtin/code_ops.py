@@ -1,6 +1,7 @@
 # Citrine
 # src/tools/builtin/code_ops.py
 # Purpose: Built-in tools for code structure analysis and file operations.
+#          Sole tool exposure point for `check_syntax` and `get_symbol_graph`.
 
 import asyncio
 import os

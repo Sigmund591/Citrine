@@ -1,6 +1,8 @@
 # Citrine
 # src/tools/registry.py
-# Purpose: In-process tool registry, schema generator, and dispatch engine.
+# Purpose: Single source of truth for tool schemas and dispatch. `registry.get_litellm_tools()`
+#          emits baseline tools + `call_tool`; dispatch emits canonical `ToolExecutionResult`.
+#          Dynamic tools execute strictly via `call_tool`.
 
 from __future__ import annotations
 

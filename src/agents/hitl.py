@@ -1,7 +1,8 @@
 # Citrine
 # src/agents/hitl.py
-# Purpose: Human-in-the-Loop (HITL) approval gating, diff preview generation,
-#          and user decision resolution for tool execution.
+# Purpose: Single source of truth for Human-in-the-Loop (HITL) approval gating and contracts.
+#          `ToolApprovalGate`, `is_gated_tool()`, and `get_tool_risk_level()` govern HITL gating;
+#          `ApprovalRequest` and `ApprovalDecision` are the canonical contracts across UI bridges.
 
 from __future__ import annotations
 

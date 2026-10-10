@@ -1,6 +1,7 @@
 # Citrine
 # src/memory/rollback.py
-# Purpose: Canonical session state rollback and turn pruning engine.
+# Purpose: Single source of truth for session state rollback (`rollback_turn_state()`).
+#          Sole engine for Git checkpoint restoration, turn pruning, and history reserialization.
 # Primary: rollback_turn_state
 #
 
