@@ -38,6 +38,7 @@ def test_parse_model_entry_with_reasoning():
     assert model.context_length == 200000
     assert model.supports_tools is True
     assert model.reasoning is not None
+    assert model.reasoning.supported is True
     assert model.reasoning.mandatory is False
     assert model.reasoning.default_effort == "medium"
     assert "high" in model.reasoning.supported_efforts
@@ -59,6 +60,7 @@ def test_parse_model_entry_mandatory_reasoning():
     assert model is not None
     assert model.supports_tools is True
     assert model.reasoning is not None
+    assert model.reasoning.supported is True
     assert model.reasoning.mandatory is True
 
 

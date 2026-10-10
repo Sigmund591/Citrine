@@ -58,18 +58,7 @@ class LLMAdapter:
 
     def _resolve_backend_settings(self) -> None:
         """Resolve base_url and timeout for the current active backend."""
-        _backend_defaults = {
-            "ollama": "http://127.0.0.1:11434",
-            "llamacpp": "http://127.0.0.1:8080/v1",
-            "openai": "https://api.openai.com/v1",
-        }
-        backends = self.config.get("backends", {})
-        backend_cfg = backends.get(self.backend, {}) if isinstance(backends, dict) else {}
-        self.base_url = (
-            self.config.get("custom_base_url")
-            or backend_cfg.get("base_url")
-            or _backend_defaults.get(self.backend, "http://127.0.0.1:11434")
-        )
+        self.base_url = citrine_config.resolve_backend_base_url(self.backend, self.config)
         self.timeout = self.config.get("timeout_seconds", 300)
 
     def set_backend(self, backend: str) -> None:
@@ -184,8 +173,7 @@ class LLMAdapter:
                 api_base = api_base.replace("/v1", "").rstrip("/")
             kwargs["api_base"] = api_base
 
-            backends = self.config.get("backends", {})
-            backend_cfg = backends.get("ollama", {}) if isinstance(backends, dict) else {}
+            backend_cfg = citrine_config.get_backend_config(self.config, "ollama")
             for k, v in backend_cfg.items():
                 if k in ("base_url", "models"):
                     continue  # Citrine-only; already resolved in __init__
@@ -195,14 +183,12 @@ class LLMAdapter:
             if think is not None:
                 kwargs["think"] = think
 
-        elif self.backend == "gemini":
+        elif self.backend in ("gemini", "google"):
             model_name = request.model
             if not model_name.startswith("gemini/"):
                 kwargs["model"] = f"gemini/{model_name}"
             kwargs.pop("api_base", None)
-            backends = self.config.get("backends", {})
-            b_cfg = backends.get("gemini", {}) if isinstance(backends, dict) else {}
-            api_key = b_cfg.get("api_key") or os.environ.get("GEMINI_API_KEY")
+            api_key = citrine_config.resolve_backend_api_key("gemini", self.config) or citrine_config.resolve_backend_api_key("google", self.config)
             if api_key:
                 kwargs["api_key"] = api_key
 
@@ -215,9 +201,7 @@ class LLMAdapter:
                 kwargs["model"] = f"openrouter/{model_name}"
             kwargs.pop("api_base", None)
 
-            backends = self.config.get("backends", {})
-            b_cfg = backends.get("openrouter", {}) if isinstance(backends, dict) else {}
-            api_key = b_cfg.get("api_key") or os.environ.get("OPENROUTER_API_KEY")
+            api_key = citrine_config.resolve_backend_api_key("openrouter", self.config)
             if api_key:
                 kwargs["api_key"] = api_key
 
@@ -230,7 +214,7 @@ class LLMAdapter:
             kwargs["extra_body"] = extra_body
             if request.enable_thinking:
                 reasoning_payload: dict[str, Any] = {"exclude": False}
-                if request.reasoning_effort and request.reasoning_effort != "none":
+                if request.reasoning_effort and not citrine_config.is_reasoning_disabled(request.reasoning_effort):
                     reasoning_payload["effort"] = request.reasoning_effort
                 elif request.reasoning_tokens:
                     reasoning_payload["max_tokens"] = request.reasoning_tokens
@@ -244,12 +228,19 @@ class LLMAdapter:
 
         elif self.backend == "openai":
             kwargs["api_base"] = self.base_url
-            backends = self.config.get("backends", {})
-            b_cfg = backends.get("openai", {}) if isinstance(backends, dict) else {}
-            api_key = b_cfg.get("api_key") or os.environ.get("OPENAI_API_KEY", "dummy")
+            api_key = citrine_config.resolve_backend_api_key("openai", self.config) or "dummy"
             kwargs["api_key"] = api_key
-            if request.reasoning_effort and request.reasoning_effort != "none":
+            if request.reasoning_effort and not citrine_config.is_reasoning_disabled(request.reasoning_effort):
                 kwargs["reasoning_effort"] = request.reasoning_effort
+
+        elif self.backend == "anthropic":
+            model_name = request.model
+            if not model_name.startswith("anthropic/"):
+                kwargs["model"] = f"anthropic/{model_name}"
+            kwargs.pop("api_base", None)
+            api_key = citrine_config.resolve_backend_api_key("anthropic", self.config)
+            if api_key:
+                kwargs["api_key"] = api_key
 
         elif self.backend == "llamacpp":
             model_name = request.model
@@ -258,7 +249,7 @@ class LLMAdapter:
 
             api_base = self.base_url
             # Auto-correct the base URL if the user left the Ollama default in config
-            if api_base == "http://127.0.0.1:11434":
+            if api_base == citrine_config.DEFAULT_OLLAMA_URL:
                 api_base = "http://127.0.0.1:8080/v1"
             elif not (api_base.endswith("/v1") or api_base.endswith("/v1/")):
                 api_base = api_base.rstrip("/") + "/v1"

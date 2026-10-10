@@ -197,16 +197,18 @@ async def run_task(task_obj: dict, model_name: str | None = None) -> dict:
         llm = LLMAdapter()
 
         if model_name:
-            llm.config["citrine_model"] = model_name
-
             # Force Ollama backend for local models (the user's config.yaml
             # may have backend=openrouter, which rejects local model names).
-            if any(tag in model_name for tag in ("citrine:", "ornith", "gemma4", "qwen")):
-                llm.config["backend"] = "ollama"
-                llm.backend = "ollama"
-                llm.config["base_url"] = "http://127.0.0.1:11434"
-                llm.base_url = "http://127.0.0.1:11434"
-                llm.config["enable_model_thinking"] = True
+            forced_backend = (
+                "ollama"
+                if any(tag in model_name for tag in ("citrine:", "ornith", "gemma4", "qwen"))
+                else None
+            )
+            from src.core.config import apply_model_selection
+
+            apply_model_selection(llm.config, model=model_name, backend=forced_backend)
+            if forced_backend:
+                llm.set_backend(forced_backend)
 
         # Conservative budgets for evals
         llm.config["turn_max_iterations"] = 10

@@ -119,6 +119,7 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
             "session_id": session.session_id,
             "model": session.llm.config.get("citrine_model", "unknown"),
             "backend": session.llm.backend,
+            "reasoning_effort": session.llm.config.get("reasoning_effort"),
             "commands": [
                 {
                     "name": cmd.name,
@@ -217,7 +218,7 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
                     session._active_task.add_done_callback(turn_finished)
 
                 elif isinstance(msg, WSApprovalResponse):
-                    tool_call_id = str(msg.tool_call_id)
+                    tool_call_id = msg.tool_call_id
                     raw_decision = msg.decision
                     if isinstance(raw_decision, dict):
                         decision_payload = raw_decision

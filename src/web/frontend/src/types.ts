@@ -81,6 +81,7 @@ export type ServerEvent = ({ seq?: number } & (
       status?: StatusState
       tool_budget?: ToolBudgetState
       skill?: string
+      reasoning_effort?: string
     }
   | { type: 'user_message'; turn_number: number; content: string }
   | { type: 'approval_resolved'; tool_call_id: string; decision: 'approved' | 'rejected' }
@@ -241,6 +242,7 @@ export interface SessionState {
   skills: string[]
   disabledTools: string[]
   disabledSkills: string[]
+  reasoningEffort?: string
 }
 
 // ── Reducer Actions ─────────────────────────────────────────────────────

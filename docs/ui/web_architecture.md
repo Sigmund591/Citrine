@@ -87,7 +87,7 @@ Two modules split session responsibilities:
 
   Chunk 0 arrives in ~400ms, enabling low-latency web playback while the rest of the text is generated in the background. Responses are cached by SHA-256 hash in `_TTS_CACHE`.
 - **Capability Scoping & Global Fanout:** `POST /api/system/capabilities/toggle` and `toggle-all` can target a single active session or update default templates for future sessions. When `fanout=True`, default changes are immediately broadcast across all currently live sessions.
-- **Other Routes:** `GET/POST /api/sessions`, `GET /api/sessions/{id}/history`, `GET /api/commands`, `GET /api/system/info`, `GET /api/system/state`, `GET /api/system/capabilities`, `GET /api/models`, `POST /api/models/select`, and the non-streaming `POST /api/tts`.
+- **Other Routes:** `GET/POST /api/sessions`, `GET /api/sessions/{id}/history`, `GET /api/commands`, `GET /api/system/info`, `GET /api/system/state`, `GET /api/system/capabilities`, `GET /api/models`, `POST /api/models/select` (accepts target `model`, optional `backend`, and `reasoning_effort`), and the non-streaming `POST /api/tts`.
 - **Offline Session Rollback (`POST /api/sessions/{session_id}/rollback`):** Reverts workspace state and session logs for any session on disk, even when the session is closed and not loaded into memory.
 - **Deletion Fencing & Async Shielding (`DELETE /api/sessions/{session_id}`):** When a session is deleted, Citrine adds the ID to `DELETED_SESSION_IDS` to block reconnection attempts, awaits active background writers, and executes the deletion under `asyncio.shield()` so network disconnects do not corrupt the filesystem mid-write.
 
@@ -101,13 +101,13 @@ All communication over `/ws` uses structured JSON frames.
 
 Every server frame validates against `WSEventMessage` in `src/web/schemas.py` and carries a monotonic `seq` where order matters.
 
-- `session_init`: Handshake payload with session ID, model, backend, slash commands, tools, skills, disabled tools and skills, busy flag, memory telemetry, and the reconstructed `turns` for the reconnecting client. Available modes align with `SUPPORTED_MODES` (`agent`, `chat`, `plan`) in `src.core.commands`.
+- `session_init`: Handshake payload with session ID, model, backend, `reasoning_effort`, slash commands, tools, skills, disabled tools and skills, busy flag, memory telemetry, and the reconstructed `turns` for the reconnecting client. Available modes align with `SUPPORTED_MODES` (`agent`, `chat`, `plan`) in `src.core.commands`.
 - `turn_start` / `set_turn` / `turn_response` / `turn_complete` / `work_group_end`: Turn boundaries, the active skill, the final answer (`content`, `next_steps`, `tps`), and the end of the collapsible work group.
 - `block_start` / `chunk` / `block_end`: Streams incremental thinking blocks or assistant narration. The client coalesces `chunk` frames before they reach the reducer (see [Streaming Render Pipeline](#42-streaming-render-pipeline)).
 - `tool_start` / `tool_stdout` / `tool_end` / `tool_budget`: Real-time terminal stdout for executing tools, and the used/total tool budget.
 - `approval_request` / `approval_resolved`: Pauses execution for gated tools with a unified diff, then reports the decision.
 - `status` / `telemetry`: Live tokens-per-second, agent state, context budget, context fill ratio percentage (`ctx_pct` calculated by `WebUIBridge.print_simple_telemetry` via `calculate_metrics` and rendered on the status bar), and workspace memory telemetry.
-- `model_changed` / `capabilities_updated`: Active model and backend switches, and tool or skill enable state changes.
+- `model_changed` / `capabilities_updated`: Active model, backend, and `reasoning_effort` switches, and tool or skill enable state changes.
 - `turn_rollback`: Result of a rollback, with the pruned `turns` list.
 - `user_message`: Echo of a submitted prompt for other connected clients.
 - `notice` / `error`: Info, warning, or error text (`level`).

@@ -365,6 +365,7 @@ export default function App() {
           agentBusy={state.agentBusy}
           model={state.model}
           backend={state.backend}
+          currentReasoningEffort={state.reasoningEffort}
           onSelectModel={handleSelectModel}
         />
 

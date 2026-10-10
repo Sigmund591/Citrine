@@ -11,6 +11,7 @@ interface StatusBarProps {
   agentBusy: boolean
   model: string
   backend?: string
+  currentReasoningEffort?: string
   onSelectModel?: (modelName: string, backend?: string, reasoningEffort?: string) => void
 }
 
@@ -42,6 +43,7 @@ export default function StatusBar({
   agentBusy,
   model,
   backend,
+  currentReasoningEffort,
   onSelectModel,
 }: StatusBarProps) {
   const budgetRatio = toolBudget.total > 0 ? toolBudget.used / toolBudget.total : 0
@@ -67,6 +69,7 @@ export default function StatusBar({
           <ModelSelector
             currentModel={model}
             currentBackend={backend}
+            currentReasoningEffort={currentReasoningEffort}
             onSelectModel={onSelectModel}
             disabled={agentBusy || !connected}
           />

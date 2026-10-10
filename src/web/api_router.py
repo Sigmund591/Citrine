@@ -231,14 +231,13 @@ async def api_select_model(req: SelectModelRequest):
         )
     else:
         llm_cfg = citrine_config.raw().setdefault("llm", {})
-        llm_cfg["citrine_model"] = new_model
-        if new_backend:
-            llm_cfg["backend"] = new_backend
-            llm_cfg["active_backend"] = new_backend
-        if req.reasoning_effort is not None:
-            llm_cfg["reasoning_effort"] = req.reasoning_effort
-        if req.reasoning_tokens is not None:
-            llm_cfg["reasoning_tokens"] = req.reasoning_tokens
+        citrine_config.apply_model_selection(
+            llm_cfg,
+            model=new_model,
+            backend=new_backend,
+            reasoning_effort=req.reasoning_effort,
+            reasoning_tokens=req.reasoning_tokens,
+        )
 
     return {
         "status": "ok",

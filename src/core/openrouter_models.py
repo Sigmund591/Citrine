@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import time
 from pathlib import Path
 from typing import Any
@@ -26,6 +25,7 @@ CACHE_TTL_SECONDS = 86400.0  # 24 hours
 class OpenRouterReasoningSpec(BaseModel):
     """Reasoning and thinking parameter capabilities for an OpenRouter model."""
 
+    supported: bool = True
     mandatory: bool = False
     supported_efforts: list[str] = Field(default_factory=list)
     default_effort: str | None = None
@@ -66,7 +66,7 @@ def _parse_model_entry(item: dict[str, Any]) -> OpenRouterModel | None:
     name = item.get("name") or model_id
     context_length = int(item.get("context_length") or 4096)
     supported_parameters = [
-        str(p) for p in item.get("supported_parameters", []) if isinstance(p, str)
+        p for p in item.get("supported_parameters", []) if isinstance(p, str)
     ]
     supports_tools = "tools" in supported_parameters
 
@@ -76,7 +76,7 @@ def _parse_model_entry(item: dict[str, Any]) -> OpenRouterModel | None:
         efforts = raw_reasoning.get("supported_efforts") or []
         reasoning_spec = OpenRouterReasoningSpec(
             mandatory=bool(raw_reasoning.get("mandatory", False)),
-            supported_efforts=[str(e) for e in efforts if isinstance(e, str)],
+            supported_efforts=[e for e in efforts if isinstance(e, str)],
             default_effort=raw_reasoning.get("default_effort"),
             default_enabled=raw_reasoning.get("default_enabled"),
         )
@@ -173,10 +173,7 @@ async def fetch_openrouter_models(force: bool = False, timeout: float = 6.0) -> 
             return cached
 
     # Resolve API Key if available
-    api_key = (
-        citrine_config.get("llm.backends.openrouter.api_key")
-        or os.environ.get("OPENROUTER_API_KEY")
-    )
+    api_key = citrine_config.resolve_backend_api_key("openrouter")
     headers = {"Accept": "application/json"}
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"

@@ -71,12 +71,6 @@ class ReActAgent:
         self.citrine_model = self.llm.config["citrine_model"]
         self.context_window = self.llm.config.get("context_window", 8192)
         self.max_output_tokens = self.llm.config.get("max_output_tokens", 8192)
-        self.enable_model_thinking = self.llm.config.get(
-            "enable_model_thinking", False
-        )
-        self.reasoning_effort: str | None = self.llm.config.get("reasoning_effort")
-        self.reasoning_tokens: int | None = self.llm.config.get("reasoning_tokens")
-
         self.turn_tool_budget = config.get("agent.turn_tool_budget", 15)
         self.turn_hard_tool_budget = config.get(
             "agent.turn_hard_tool_budget", self.turn_tool_budget * 2
@@ -120,6 +114,30 @@ class ReActAgent:
             archiver=self.scribe.archive_if_large if self.scribe else None,
             agent_parent=self,
         )
+
+    @property
+    def enable_model_thinking(self) -> bool:
+        return bool(self.llm.config.get("enable_model_thinking", False))
+
+    @enable_model_thinking.setter
+    def enable_model_thinking(self, val: bool) -> None:
+        self.llm.config["enable_model_thinking"] = val
+
+    @property
+    def reasoning_effort(self) -> str | None:
+        return self.llm.config.get("reasoning_effort")
+
+    @property
+    def reasoning_tokens(self) -> int | None:
+        return self.llm.config.get("reasoning_tokens")
+
+    def set_model(self, model_name: str) -> None:
+        """Update model identity across agent, dispatcher, and stream handler."""
+        self.citrine_model = model_name
+        if hasattr(self, "stream_handler"):
+            self.stream_handler.citrine_model = model_name
+        if hasattr(self, "dispatcher"):
+            self.dispatcher.citrine_model = model_name
 
     async def execute_turn(
         self,
@@ -250,29 +268,31 @@ class ReActAgent:
                     request_messages, iteration, budget
                 )
 
+                # Structural backstop: when finalization is forced (tools
+                # stripped) or the agent just stranded a pure-thought turn,
+                # disable the think channel so the answer CANNOT be buried
+                # in a <think> block.
+                think_allowed = (
+                    self.enable_model_thinking
+                    and not budget_exhausted
+                    and budget.stranded_count == 0
+                )
+
                 request = LLMRequest(
                     messages=loop_messages,
                     model=self.citrine_model,
                     max_output_tokens=self.max_output_tokens,
                     context_window=self.context_window,
                     temperature=self.chat_temperature,
-                    # Structural backstop: when finalization is forced (tools
-                    # stripped) or the agent just stranded a pure-thought turn,
-                    # disable the think channel so the answer CANNOT be buried
-                    # in a <think> block.
-                    enable_thinking=(
-                        self.enable_model_thinking
-                        and not budget_exhausted
-                        and budget.stranded_count == 0
-                    ),
+                    enable_thinking=think_allowed,
                     reasoning_effort=(
-                        (getattr(self, "reasoning_effort", None) or self.llm.config.get("reasoning_effort"))
-                        if (self.enable_model_thinking and not budget_exhausted and budget.stranded_count == 0)
+                        self.llm.config.get("reasoning_effort")
+                        if think_allowed
                         else ("none" if (budget_exhausted or budget.stranded_count > 0) else None)
                     ),
                     reasoning_tokens=(
-                        (getattr(self, "reasoning_tokens", None) or self.llm.config.get("reasoning_tokens"))
-                        if (self.enable_model_thinking and not budget_exhausted and budget.stranded_count == 0)
+                        self.llm.config.get("reasoning_tokens")
+                        if think_allowed
                         else None
                     ),
                     tools=(

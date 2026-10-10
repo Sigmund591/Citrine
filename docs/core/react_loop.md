@@ -102,8 +102,10 @@ The engine delegates network transport to `LLMAdapter.generate_stream()`:
 - **Provider Normalization:**
   - **Ollama:** Strips `/v1` from base URLs and prefixes models with `ollama_chat/`. Resolves `keep_alive`, `num_keep`, and options. Fixes Ollama's duplicate `index=0` bug on parallel tool calls by re-indexing dynamically.
   - **Llama.cpp (llama-server):** Prefixes models with `openai/`, points to port `8080/v1`, and forwards sampling parameters (`min_p`, `top_k`, jinja `think`) through LiteLLM's `extra_body`.
-  - **OpenAI & vLLM:** Supplies dummy API keys (`"dummy"`) for unauthenticated local endpoints so LiteLLM does not abort.
-  - **Gemini & OpenRouter:** Automatically resolves upstream API keys and injects `include_reasoning=True` where required.
+  - **OpenAI & vLLM:** Supplies dummy API keys (`"dummy"`) for unauthenticated local endpoints so LiteLLM does not abort. Forwards `reasoning_effort` for reasoning models.
+  - **Gemini:** Resolves `GEMINI_API_KEY` from configuration or environment.
+  - **OpenRouter:** Prefixes models with `openrouter/`, resolves `OPENROUTER_API_KEY`, and injects standardized reasoning payloads (`extra_body.reasoning: {"effort": ..., "exclude": false}`). Injects `{"effort": "none", "exclude": true}` on stuck recovery turns.
+  - **Anthropic:** Prefixes models with `anthropic/` and resolves `ANTHROPIC_API_KEY` from configuration or environment.
 - **Thinking Channels:** Supports tri-state reasoning control:
   - `True`: Test-time reasoning enabled (DeepSeek-R1, QwQ).
   - `False`: Explicitly disabled during stuck recovery turns ("Think Lobotomy") to pull the model out of thought loops.

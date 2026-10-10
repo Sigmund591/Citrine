@@ -27,6 +27,7 @@ export const initialState: SessionState = {
   skills: [],
   disabledTools: [],
   disabledSkills: [],
+  reasoningEffort: undefined,
 }
 
 function createEmptyTurn(turnNumber: number, userMessage: string): Turn {
@@ -108,6 +109,7 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
         skills: event.skills || state.skills,
         disabledTools: event.disabled_tools || state.disabledTools,
         disabledSkills: event.disabled_skills || state.disabledSkills,
+        reasoningEffort: event.reasoning_effort !== undefined ? event.reasoning_effort : state.reasoningEffort,
         connected: true,
         agentBusy: isBusy,
         status: event.status ?? { ...initialState.status, state: isBusy ? 'Working' : 'Idle' },
@@ -142,6 +144,7 @@ function handleServerEvent(state: SessionState, event: ServerEvent): SessionStat
         ...state,
         model: event.model,
         backend: event.backend || state.backend,
+        reasoningEffort: event.reasoning_effort !== undefined ? event.reasoning_effort : state.reasoningEffort,
       }
 
     case 'capabilities_updated':

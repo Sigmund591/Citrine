@@ -24,6 +24,16 @@ const BACKEND_METADATA: Record<string, { label: string; icon: string; badgeColor
   llamacpp: { label: 'llama.cpp', icon: '▲', badgeColor: 'text-dim border-rule-subtle' },
 }
 
+function isSameModel(a: string, b: string): boolean {
+  if (a === b) return true
+  return a.replace(/:latest$/, '') === b.replace(/:latest$/, '')
+}
+
+function defaultEffortFor(model?: ModelInfo): string | undefined {
+  if (!model?.reasoning) return undefined
+  return model.reasoning.default_effort || (model.reasoning.supported ? 'medium' : undefined)
+}
+
 export default function ModelSelector({
   currentModel,
   currentBackend,
@@ -55,11 +65,7 @@ export default function ModelSelector({
       return currentBackend.toLowerCase()
     }
     if (currentModel) {
-      const found = models.find(
-        (m) =>
-          m.name === currentModel ||
-          m.name.replace(/:latest$/, '') === currentModel.replace(/:latest$/, '')
-      )
+      const found = models.find((m) => isSameModel(m.name, currentModel))
       if (found?.backend) {
         return found.backend.toLowerCase()
       }
@@ -72,23 +78,20 @@ export default function ModelSelector({
 
   // Current selected model metadata
   const selectedModelMeta = useMemo(() => {
-    return models.find(
-      (m) =>
-        m.name === currentModel ||
-        m.name.replace(/:latest$/, '') === currentModel.replace(/:latest$/, '')
-    )
+    return models.find((m) => isSameModel(m.name, currentModel))
   }, [models, currentModel])
 
   const reasoningInfo = selectedModelMeta?.reasoning
-  const isReasoningSupported = Boolean(reasoningInfo?.supported)
+  const isReasoningSupported = Boolean(reasoningInfo?.supported ?? reasoningInfo != null)
   const isReasoningMandatory = Boolean(reasoningInfo?.mandatory)
 
   const effectiveEffort = useMemo(() => {
     if (currentReasoningEffort) return currentReasoningEffort.toLowerCase()
     if (cachedReasoningEffort) return cachedReasoningEffort.toLowerCase()
-    if (reasoningInfo?.default_effort) return reasoningInfo.default_effort.toLowerCase()
+    const def = defaultEffortFor(selectedModelMeta)
+    if (def) return def.toLowerCase()
     return isReasoningSupported ? 'medium' : 'none'
-  }, [currentReasoningEffort, cachedReasoningEffort, reasoningInfo, isReasoningSupported])
+  }, [currentReasoningEffort, cachedReasoningEffort, selectedModelMeta, isReasoningSupported])
 
   const availableEfforts = useMemo(() => {
     if (reasoningInfo?.supported_efforts && reasoningInfo.supported_efforts.length > 0) {
@@ -213,15 +216,11 @@ export default function ModelSelector({
     setIsProviderOpen(false)
 
     const backendModels = grouped[normKey] || []
-    const currentInBackend = backendModels.some(
-      (m) =>
-        m.name === currentModel ||
-        m.name.replace(/:latest$/, '') === currentModel.replace(/:latest$/, '')
-    )
+    const currentInBackend = backendModels.some((m) => isSameModel(m.name, currentModel))
 
     if (!currentInBackend && backendModels.length > 0) {
       const nextModel = backendModels[0].name
-      const defaultEffort = backendModels[0].reasoning?.default_effort || (backendModels[0].reasoning?.supported ? 'medium' : undefined)
+      const defaultEffort = defaultEffortFor(backendModels[0])
       if (defaultEffort !== undefined) {
         onSelectModel(nextModel, normKey, defaultEffort)
       } else {
@@ -239,7 +238,7 @@ export default function ModelSelector({
   const handleSelectModel = (modelName: string, backend?: string) => {
     const targetBackend = backend || activeBackend
     const found = models.find((m) => m.name === modelName)
-    const defaultEffort = found?.reasoning?.default_effort || (found?.reasoning?.supported ? 'medium' : undefined)
+    const defaultEffort = defaultEffortFor(found)
     if (defaultEffort !== undefined) {
       onSelectModel(modelName, targetBackend, defaultEffort)
     } else {

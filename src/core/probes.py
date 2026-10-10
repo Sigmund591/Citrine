@@ -261,8 +261,9 @@ async def get_pulled_models() -> list[dict[str, Any]]:
 
     # 2. Query Ollama for pulled local models
     try:
+        ollama_url = citrine_config.resolve_backend_base_url("ollama").rstrip("/")
         async with httpx.AsyncClient(timeout=2.0) as client:
-            resp = await client.get("http://127.0.0.1:11434/api/tags")
+            resp = await client.get(f"{ollama_url}/api/tags")
             if resp.status_code == 200:
                 data = resp.json()
                 for item in data.get("models", []):
@@ -297,21 +298,7 @@ async def get_pulled_models() -> list[dict[str, Any]]:
         or_models = await fetch_openrouter_models(force=False, timeout=3.0)
         for om in or_models:
             key = (om.id, "openrouter")
-            reasoning_dict = None
-            if om.reasoning:
-                reasoning_dict = {
-                    "mandatory": om.reasoning.mandatory,
-                    "supported_efforts": om.reasoning.supported_efforts,
-                    "default_effort": om.reasoning.default_effort,
-                    "default_enabled": om.reasoning.default_enabled,
-                }
-            elif "reasoning" in om.supported_parameters or "include_reasoning" in om.supported_parameters:
-                reasoning_dict = {
-                    "mandatory": False,
-                    "supported_efforts": [],
-                    "default_effort": None,
-                    "default_enabled": None,
-                }
+            reasoning_dict = om.reasoning.model_dump() if om.reasoning else None
 
             family = om.id.split("/")[0] if "/" in om.id else "openrouter"
             size_label = f"{om.context_length // 1000}k ctx" if om.context_length else ""

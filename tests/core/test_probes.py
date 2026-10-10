@@ -3,6 +3,7 @@
 # Purpose: Unit tests for hardware, OS, memory, and model discovery probes in src.core.probes.
 
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -135,7 +136,7 @@ def test_is_web_available():
     import importlib.util
 
     # Dynamic check against current venv
-    expected = bool(
+    expected = (
         importlib.util.find_spec("fastapi") is not None
         and importlib.util.find_spec("uvicorn") is not None
         and importlib.util.find_spec("websockets") is not None
@@ -180,5 +181,56 @@ def test_get_active_model_and_resolve_backend():
     assert citrine_config.get_active_model({"citrine_model": "gpt-4o"}) == "gpt-4o"
     assert citrine_config.resolve_backend_for_model("gpt-4o") == "openai"
     assert citrine_config.resolve_backend_for_model("claude-3-5-sonnet") == "anthropic"
-    assert citrine_config.resolve_backend_for_model("gemini-2.0-flash") == "google"
+    assert citrine_config.resolve_backend_for_model("gemini-2.0-flash") == "gemini"
     assert citrine_config.resolve_backend_for_model("qwen3.5_9b_citrine:latest") == "ollama"
+
+    # Verify override_cfg with flat backends dict (B6 fix)
+    flat_cfg = {"backends": {"custom_ollama": {"models": ["custom-model"]}}}
+    assert citrine_config.resolve_backend_for_model("custom-model", flat_cfg) == "custom_ollama"
+
+
+def test_reasoning_helpers_and_predicates():
+    from src.core.config import is_reasoning_disabled, normalize_reasoning_effort
+
+    assert is_reasoning_disabled("none") is True
+    assert is_reasoning_disabled("off") is True
+    assert is_reasoning_disabled("disabled") is True
+    assert is_reasoning_disabled("low") is False
+    assert is_reasoning_disabled("medium") is False
+    assert is_reasoning_disabled("high") is False
+    assert is_reasoning_disabled(None) is False
+
+    assert normalize_reasoning_effort("OFF") == "none"
+    assert normalize_reasoning_effort("none") == "none"
+    assert normalize_reasoning_effort("High") == "high"
+    assert normalize_reasoning_effort(None) is None
+
+
+def test_apply_model_selection_resets_stale_effort():
+    from src.core.config import apply_model_selection
+
+    cfg: dict[str, Any] = {
+        "citrine_model": "model-a",
+        "backend": "openai",
+        "reasoning_effort": "high",
+        "enable_model_thinking": True,
+        "reasoning_tokens": 2048,
+    }
+
+    # Switch to model-b without explicit effort -> resets stale reasoning
+    cfg = apply_model_selection(cfg, model="model-b", backend="ollama")
+    assert cfg["citrine_model"] == "model-b"
+    assert cfg["backend"] == "ollama"
+    assert "reasoning_effort" not in cfg
+    assert "reasoning_tokens" not in cfg
+    assert cfg["enable_model_thinking"] is True
+
+    # Explicit effort "none" / "off" sets thinking False
+    cfg = apply_model_selection(cfg, model="model-b", reasoning_effort="off")
+    assert cfg["reasoning_effort"] == "none"
+    assert cfg["enable_model_thinking"] is False
+
+    # Explicit effort "high" sets thinking True
+    cfg = apply_model_selection(cfg, model="model-b", reasoning_effort="high")
+    assert cfg["reasoning_effort"] == "high"
+    assert cfg["enable_model_thinking"] is True

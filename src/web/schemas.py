@@ -175,6 +175,7 @@ class WSSessionInitEvent(BaseWSEvent):
     status: dict[str, Any] = Field(default_factory=dict)
     tool_budget: dict[str, Any] = Field(default_factory=dict)
     skill: str = "—"
+    reasoning_effort: str | None = None
 
 
 class WSNoticeEvent(BaseWSEvent):
@@ -352,6 +353,7 @@ class WSModelChangedEvent(BaseWSEvent):
     type: Literal["model_changed"] = "model_changed"
     model: str
     backend: str
+    reasoning_effort: str | None = None
     seq: int | None = None
 
 
