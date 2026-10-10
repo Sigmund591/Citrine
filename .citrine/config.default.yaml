@@ -60,7 +60,7 @@ verbose: false                              # When true, prints each agent's pro
 agent:
   turn_tool_budget: 15                      # Maximum number of tool calls the agent can make per conversational turn.
   turn_max_iterations: 20                   # Maximum number of ReAct loop iterations (model round-trips) allowed per conversational turn.
-  max_thinking_chars: 8000                  # Max chars of thinking blocks preserved when the agent gets stuck. Larger models may benefit from more headroom.
+  max_thinking_chars: 16000                 # Max chars of thinking blocks preserved when the agent gets stuck. Larger models may benefit from more headroom.
   max_tool_result_chars: 12000              # Base cap on tool output chars before truncation. Dynamically scaled down by context window utilization.
   stream_flush_ms: 150                      # Min interval (ms) between UI flushes during streaming. Lower = smoother but heavier.
   stream_telemetry_interval: 10             # How often (every Nth chunk) to recalculate tok/s during streaming.

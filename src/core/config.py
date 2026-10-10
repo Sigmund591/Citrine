@@ -121,7 +121,7 @@ def get_active_model(override_cfg: dict | None = None) -> str:
 
 DEFAULT_BACKEND = "ollama"
 DEFAULT_CONTEXT_WINDOW = 65535
-DEFAULT_MAX_OUTPUT_TOKENS = 4096
+DEFAULT_MAX_OUTPUT_TOKENS = 32768
 
 
 def get_active_backend(

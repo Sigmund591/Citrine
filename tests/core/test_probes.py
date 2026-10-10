@@ -204,12 +204,12 @@ def test_get_active_backend_and_context_window():
     assert citrine_config.get_active_context_window() == int(citrine_config.get("llm.context_window", 65535))
     assert citrine_config.get_active_max_output_tokens({"max_output_tokens": 16384}) == 16384
     assert citrine_config.get_active_max_output_tokens({"llm": {"max_output_tokens": 8192}}) == 8192
-    assert citrine_config.get_active_max_output_tokens() == int(citrine_config.get("llm.max_output_tokens", 4096))
+    assert citrine_config.get_active_max_output_tokens() == int(citrine_config.get("llm.max_output_tokens", 32768))
 
     # Verify fallback defaults when unconfigured
     with patch("src.core.config.get", return_value=None):
         assert citrine_config.get_active_context_window() == 65535
-        assert citrine_config.get_active_max_output_tokens() == 4096
+        assert citrine_config.get_active_max_output_tokens() == 32768
 
 
 def test_reasoning_helpers_and_predicates():
