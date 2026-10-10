@@ -9,36 +9,63 @@ import { useTextToSpeech } from '../hooks/useTextToSpeech'
 
 
 
-const SUGGESTIONS = [
+interface StarterSuggestion {
+  title: string
+  desc: string
+  prompt: string
+  icon: string
+}
+
+const SUGGESTIONS: StarterSuggestion[] = [
   {
-    title: 'Depth Psychology',
-    prompt: 'Explore an archetypal motif through the analytical psychology of C.G. Jung and Marie-Louise von Franz.',
-    icon: '🕯️',
+    title: 'Explore Workspace',
+    desc: 'Map project architecture & entry points',
+    prompt: 'Explore the workspace file tree and summarize the project structure, entry points, and capabilities.',
+    icon: '📂',
   },
   {
-    title: 'Existential Philosophy',
-    prompt: "Discuss Friedrich Nietzsche's critique of traditional values and the path toward human potential.",
-    icon: '📜',
-  },
-  {
-    title: 'Classic Cinema & Epics',
-    prompt: "Dive into the history of the great 1950s–1960s Hollywood epics — what they accomplished for cinema, the behind-the-scenes scandals, on-set turmoil, and the financial disasters that nearly destroyed studios (e.g. Cleopatra, Ben-Hur, Fall of the Roman Empire).",
-    icon: '🎬',
-  },
-  {
-    title: 'Gaming Rabbit Holes',
-    prompt: "Pick a fascinating gaming rabbit hole to dive into — whether it's an infamous fall-and-redemption arc, a chaotic development saga, or an engrossing community mystery — and unpack the full story in depth.",
-    icon: '🕹️',
+    title: 'Run & Diagnose Tests',
+    desc: 'Execute pytest & inspect suite health',
+    prompt: 'Inspect the test suite in tests/, run pytest, and diagnose passing vs failing suites.',
+    icon: '🧪',
   },
   {
     title: 'Agentic Architecture',
+    desc: 'Explain 3-tier memory & ReAct loop',
     prompt: "Explain Citrine's 3-level memory system, ReAct execution loop, and architectural design.",
     icon: '🧠',
   },
   {
-    title: 'Explore Workspace',
-    prompt: 'Explore the workspace file tree and summarize the project structure and capabilities.',
-    icon: '📂',
+    title: 'Deep Research',
+    desc: 'Synthesize literature & design patterns',
+    prompt: 'Conduct a deep research overview on emerging architectures in agentic tool-use and speculative execution.',
+    icon: '🔬',
+  },
+  {
+    title: 'Depth Psychology',
+    desc: 'Jungian archetypes & the unconscious',
+    prompt: 'Explore an archetypal motif through the analytical psychology of C.G. Jung and Marie-Louise von Franz.',
+    icon: '🕯️',
+  },
+  {
+    title: 'Classic Cinema & Epics',
+    desc: '1950s–60s studio turmoil & production chaos',
+    prompt: "Dive into the history of the great 1950s–1960s Hollywood epics — what they accomplished for cinema, the behind-the-scenes scandals, on-set turmoil, and the financial disasters that nearly destroyed studios (e.g. Cleopatra, Ben-Hur, Fall of the Roman Empire).",
+    icon: '🎬',
+  },
+  {
+    title: 'Time-Travel: Roman Overland',
+    desc: 'Traverse the peak Roman highway system by vehicle',
+    prompt:
+      'Plan an overland time-travel expedition driving a vehicle across the Roman road network at the peak of the empire (c. 117 AD under Trajan). Detail: 1) When and where we land, 2) Our final destination across the imperial paved highway, 3) Vehicle selection, fuel/power logistics, and terrain capability, 4) Provisions, tools, medical supplies, and trade currency, and 5) How we navigate legionary checkpoints, tolls, and ancient road etiquette.',
+    icon: '🏛️',
+  },
+  {
+    title: 'Generation Ship Odyssey',
+    desc: 'Architect a 200-year interstellar colony voyage',
+    prompt:
+      'Design a scientifically grounded interstellar generation starship embarking on a 200-year voyage to Proxima Centauri b. Detail propulsion physics and radiation shielding, closed-loop life support and food production, multi-generational social governance, and contingency plans for catastrophic hull or societal failure.',
+    icon: '🚀',
   },
 ]
 
@@ -237,7 +264,8 @@ export default function DashboardBanner({ onSelectPrompt }: DashboardBannerProps
               key={s.title}
               type="button"
               onClick={() => onSelectPrompt(s.prompt)}
-              className="p-3 rounded-lg bg-surface/60 hover:bg-surface-hover border border-rule/80 hover:border-primary/40 text-left transition-all flex items-start space-x-3 group"
+              title={s.prompt}
+              className="p-3 rounded-lg bg-surface/60 hover:bg-surface-hover border border-rule/80 hover:border-primary/40 text-left transition-all flex items-start space-x-3 group cursor-pointer"
             >
               <span className="text-lg select-none group-hover:scale-110 transition-transform">
                 {s.icon}
@@ -246,7 +274,7 @@ export default function DashboardBanner({ onSelectPrompt }: DashboardBannerProps
                 <div className="text-xs font-medium text-text-bright group-hover:text-primary transition-colors">
                   {s.title}
                 </div>
-                <div className="text-[11px] text-dim line-clamp-1 mt-0.5">{s.prompt}</div>
+                <div className="text-[11px] text-dim line-clamp-1 mt-0.5">{s.desc}</div>
               </div>
             </button>
           ))}
