@@ -38,6 +38,7 @@ from src.memory.session_store import (
     _relative_time,
     clear_session_title_cache,
     delete_disk_session,
+    generate_session_id,
     list_disk_sessions,
     load_presentation_snapshot,
     load_session_log,
@@ -55,6 +56,7 @@ __all__ = [
     "clear_session_title_cache",
     "delete_disk_session",
     "delete_session",
+    "generate_session_id",
     "list_disk_sessions",
     "list_sessions",
     "load_presentation_snapshot",
@@ -107,9 +109,9 @@ def list_sessions(workspace_root: Path) -> list[SessionMetadata]:
                 title = _SESSION_TITLE_CACHE.get(s_id, s_id)
                 created_at = s_id
                 try:
-                    dt = datetime.strptime(s_id, "%Y%m%d_%H%M%S")
+                    dt = datetime.strptime(s_id[:15], "%Y%m%d_%H%M%S")
                     created_at = dt.isoformat()
-                except ValueError:
+                except (ValueError, TypeError):
                     pass
                 is_busy = bool(active._active_task and not active._active_task.done())
                 result.append(

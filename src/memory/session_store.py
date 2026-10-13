@@ -1,9 +1,10 @@
 # Citrine
 # src/memory/session_store.py
-# Purpose: Single source of truth for session disk persistence, metadata queries
-#          (`list_disk_sessions`), session deletion (`delete_disk_session`), title caching
-#          (`_SESSION_TITLE_CACHE`), relative time calculations, presentation snapshots, and
-#          persisted event normalization (`migrate_persisted_events`).
+# Purpose: Single source of truth for session disk persistence, session ID generation
+#          (`generate_session_id`), metadata queries (`list_disk_sessions`), session deletion
+#          (`delete_disk_session`), title caching (`_SESSION_TITLE_CACHE`), relative time
+#          calculations, presentation snapshots, and persisted event normalization
+#          (`migrate_persisted_events`).
 
 from __future__ import annotations
 
@@ -311,30 +312,52 @@ def save_persisted_session(path: Path, session_history: PersistedSessionHistory)
             temporary.unlink(missing_ok=True)
 
 
-# ── Relative time calculation ───────────────────────────────────────────────────
+# ── Session ID generation & relative time calculation ───────────────────────────
+
+
+def generate_session_id(now: datetime | None = None, suffix: str | None = None) -> str:
+    """Generate a canonical session ID formatted as YYYYMMDD_HHMMSS[_suffix].
+
+    Uses local naive datetime by default to maintain consistency with `relative_time()`
+    and turn event timestamps across TUI and Web interfaces.
+
+    Args:
+        now: Optional datetime override. If None, uses datetime.now().
+        suffix: Optional unique suffix string to append (e.g. hex or counter).
+
+    Returns:
+        Canonical session identifier string.
+    """
+    ts = (now or datetime.now()).strftime("%Y%m%d_%H%M%S")
+    if suffix:
+        clean_suffix = str(suffix).strip("_")
+        if clean_suffix:
+            return f"{ts}_{clean_suffix}"
+    return ts
 
 
 def relative_time(session_name: str) -> str:
-    """Convert a session ID (YYYYMMDD_HHMMSS) to a relative time string."""
+    """Convert a session ID (YYYYMMDD_HHMMSS...) to a relative time string."""
     try:
-        dt = datetime.strptime(session_name, "%Y%m%d_%H%M%S")
+        dt = datetime.strptime(session_name[:15], "%Y%m%d_%H%M%S")
         now = datetime.now()
         delta = now - dt
+        total_seconds = int(delta.total_seconds())
 
-        if delta.days > 30:
+        if total_seconds < 60:
+            return "just now"
+        elif total_seconds < 3600:
+            minutes = total_seconds // 60
+            return f"{minutes}m ago"
+        elif total_seconds < 86400:
+            hours = total_seconds // 3600
+            return f"{hours}h ago"
+        elif delta.days <= 30:
+            return f"{delta.days}d ago"
+        else:
             months = delta.days // 30
             return f"{months}mo ago"
-        elif delta.days > 0:
-            return f"{delta.days}d ago"
-        elif delta.seconds > 3600:
-            hours = delta.seconds // 3600
-            return f"{hours}h ago"
-        elif delta.seconds > 60:
-            minutes = delta.seconds // 60
-            return f"{minutes}m ago"
-        else:
-            return "just now"
-    except ValueError:
+    except (ValueError, TypeError):
         return session_name
 
 
@@ -491,9 +514,9 @@ def list_disk_sessions(workspace_root: Path) -> list[SessionMetadata]:
 
         created_at = s_id
         try:
-            dt = datetime.strptime(s_id, "%Y%m%d_%H%M%S")
+            dt = datetime.strptime(s_id[:15], "%Y%m%d_%H%M%S")
             created_at = dt.isoformat()
-        except ValueError:
+        except (ValueError, TypeError):
             pass
 
         result.append(
@@ -573,6 +596,7 @@ __all__ = [
     "_relative_time",
     "clear_session_title_cache",
     "delete_disk_session",
+    "generate_session_id",
     "list_disk_sessions",
     "load_persisted_session",
     "load_presentation_snapshot",

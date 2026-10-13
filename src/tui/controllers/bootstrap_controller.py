@@ -71,9 +71,9 @@ class BootstrapController:
         if hasattr(app, "sessions") and app.sessions:
             await app.sessions.create_new_session()
         else:
-            from datetime import UTC, datetime
+            from src.memory.session_store import generate_session_id
 
-            app.session_id = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
+            app.session_id = generate_session_id()
             app.scribe = MemoryScribe(WORKSPACE_ROOT, app.session_id)
             await app.scribe.initialize()
             app.workspace_context.bind_session(app.session_id, app.scribe)

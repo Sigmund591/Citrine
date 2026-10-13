@@ -3,6 +3,8 @@
 # Purpose: Regression and unit tests for src.memory.session_store (SSOT).
 
 import json
+import re
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from src.memory.session_store import (
@@ -10,10 +12,26 @@ from src.memory.session_store import (
     PersistedEvent,
     SessionMetadata,
     clear_session_title_cache,
+    generate_session_id,
     list_disk_sessions,
     load_session_log,
     relative_time,
 )
+
+
+def test_generate_session_id():
+    # 1. Default generates valid timestamp format
+    s_id = generate_session_id()
+    assert re.match(r"^\d{8}_\d{6}$", s_id)
+
+    # 2. Explicit datetime
+    fixed = datetime(2026, 10, 13, 5, 30, 45)
+    assert generate_session_id(now=fixed) == "20261013_053045"
+
+    # 3. Suffix support
+    assert generate_session_id(now=fixed, suffix="preview") == "20261013_053045_preview"
+    assert generate_session_id(now=fixed, suffix="_abc_") == "20261013_053045_abc"
+    assert generate_session_id(now=fixed, suffix="") == "20261013_053045"
 
 
 def test_relative_time_formatting():
@@ -21,6 +39,15 @@ def test_relative_time_formatting():
     # Format YYYYMMDD_HHMMSS
     res = relative_time("20260101_120000")
     assert isinstance(res, str)
+
+    # Suffixed session ID is properly parsed
+    now = datetime.now()
+    now_id_suffixed = generate_session_id(now=now, suffix="preview")
+    assert relative_time(now_id_suffixed) == "just now"
+
+    # Slight negative clock skew / future timestamps safely clamped
+    future_id = generate_session_id(now=now + timedelta(seconds=10))
+    assert relative_time(future_id) == "just now"
 
 
 def test_clear_session_title_cache():

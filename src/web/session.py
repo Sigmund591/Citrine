@@ -35,7 +35,12 @@ from src.core.probes import get_memory_metrics, get_system_info
 from src.memory.memory_scribe import MemoryScribe
 from src.memory.session_store import load_session_log
 from src.web.bridge import WebUIBridge
-from src.web.session_store import CITRINE_INSTALL_DIR, WORKSPACE_ROOT, rollback_session
+from src.web.session_store import (
+    CITRINE_INSTALL_DIR,
+    WORKSPACE_ROOT,
+    generate_session_id,
+    rollback_session,
+)
 
 logger = logging.getLogger("citrine.web.session")
 
@@ -51,7 +56,7 @@ class WebSession:
     """
 
     def __init__(self, session_id: str | None = None) -> None:
-        self.session_id = session_id or datetime.now().strftime("%Y%m%d_%H%M%S")
+        self.session_id = session_id or generate_session_id()
         self.bridge = WebUIBridge()
 
         self.llm = LLMAdapter()

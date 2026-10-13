@@ -31,6 +31,7 @@ from src.agents.turn_bootstrap import bootstrap_turn
 from src.core import config as citrine_config
 from src.core.paths import INSTALL_DIR, WORKSPACE_ROOT, get_session_dir, get_turns_dir
 from src.memory.memory_scribe import MemoryScribe
+from src.memory.session_store import generate_session_id
 from src.tools.registry import discover_builtin_tools, registry
 from src.tools.tool_allowlist import DEFAULT_UNLOCKED_TOOLS
 from src.utils.llm_utils import estimate_tokens
@@ -187,8 +188,7 @@ async def main():
         else:
             is_ephemeral = True
     else:
-        now_str = datetime.now().strftime("%Y%m%d_%H%M%S")
-        session_id = f"preview_{now_str}"
+        session_id = generate_session_id(suffix="preview")
         is_ephemeral = True
 
     # Resolve Turn 1 user goal

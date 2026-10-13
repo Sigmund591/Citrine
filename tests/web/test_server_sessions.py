@@ -21,6 +21,7 @@ from src.web.server import app
 from src.web.session_store import (
     _relative_time,
     delete_session,
+    generate_session_id,
     list_sessions,
     load_session_history,
 )
@@ -33,23 +34,28 @@ def client():
 
 class TestRelativeTime:
     def test_just_now(self):
-        now_str = datetime.now().strftime("%Y%m%d_%H%M%S")
+        now_str = generate_session_id()
         assert _relative_time(now_str) == "just now"
 
     def test_minutes_ago(self):
         past = datetime.now() - timedelta(minutes=5)
-        past_str = past.strftime("%Y%m%d_%H%M%S")
+        past_str = generate_session_id(now=past)
         assert _relative_time(past_str) == "5m ago"
 
     def test_hours_ago(self):
         past = datetime.now() - timedelta(hours=3)
-        past_str = past.strftime("%Y%m%d_%H%M%S")
+        past_str = generate_session_id(now=past)
         assert _relative_time(past_str) == "3h ago"
 
     def test_days_ago(self):
         past = datetime.now() - timedelta(days=4)
-        past_str = past.strftime("%Y%m%d_%H%M%S")
+        past_str = generate_session_id(now=past)
         assert _relative_time(past_str) == "4d ago"
+
+    def test_suffixed_session_relative_time(self):
+        past = datetime.now() - timedelta(minutes=10)
+        past_str = generate_session_id(now=past, suffix="preview123")
+        assert _relative_time(past_str) == "10m ago"
 
     def test_invalid_string_fallback(self):
         assert _relative_time("invalid_format") == "invalid_format"
@@ -701,11 +707,13 @@ class TestRestEndpoints:
         assert "agent" in names
 
     def test_create_session(self, client: TestClient):
+        import re
+
         response = client.post("/api/sessions")
         assert response.status_code == 200
         data = response.json()
         assert "sessionId" in data
-        assert len(data["sessionId"]) > 0
+        assert re.match(r"^\d{8}_\d{6}", data["sessionId"])
 
     def test_list_sessions_endpoint(self, client: TestClient):
         response = client.get("/api/sessions")

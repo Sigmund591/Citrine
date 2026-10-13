@@ -6,7 +6,6 @@
 import asyncio
 import logging
 import re
-from datetime import datetime
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException
@@ -29,6 +28,7 @@ from src.web.session_store import (
     CITRINE_INSTALL_DIR,
     WORKSPACE_ROOT,
     delete_session,
+    generate_session_id,
     list_sessions,
     load_session_history,
     rollback_session,
@@ -83,9 +83,9 @@ async def api_get_session_history(session_id: str):
 async def api_create_session():
     """Generate a new session ID for a fresh conversation."""
     _require_open()
-    new_id = datetime.now().strftime("%Y%m%d_%H%M%S")
+    new_id = generate_session_id()
     if new_id in ACTIVE_SESSIONS or new_id in state.DELETED_SESSION_IDS:
-        new_id = f"{new_id}_{uuid4().hex}"
+        new_id = generate_session_id(suffix=uuid4().hex)
     return {"sessionId": new_id}
 
 
