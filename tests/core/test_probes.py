@@ -2,6 +2,7 @@
 # tests/core/test_probes.py
 # Purpose: Unit tests for hardware, OS, memory, and model discovery probes in src.core.probes.
 
+import subprocess
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -10,6 +11,7 @@ import pytest
 import yaml
 
 from src.core.probes import (
+    get_git_status,
     get_memory_metrics,
     get_pulled_models,
     get_system_info,
@@ -74,6 +76,111 @@ def test_get_system_info(tmp_path: Path):
     assert info["disabled_skills"] == ["git"]
     assert "memory" in info
     assert "murmurs" in info
+    assert "git" in info
+    assert info["git"]["branch"] is None
+    assert info["git"]["dirty_files"] is None
+
+
+def test_get_git_status_non_git_directory(tmp_path: Path):
+    """Verify get_git_status returns (None, None) for non-git directories."""
+    branch, dirty = get_git_status(tmp_path)
+    assert branch is None
+    assert dirty is None
+
+
+def test_get_git_status_clean_repo(tmp_path: Path):
+    """Verify get_git_status returns branch name and 0 dirty files for clean repo."""
+    git_dir = tmp_path / ".git"
+    git_dir.mkdir(parents=True, exist_ok=True)
+    (git_dir / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+
+    with patch("subprocess.run") as mock_run:
+        mock_run.return_value = MagicMock(returncode=0, stdout="")
+        branch, dirty = get_git_status(tmp_path)
+        assert branch == "main"
+        assert dirty == 0
+        mock_run.assert_called_once_with(
+            ["git", "status", "--porcelain"],
+            cwd=str(tmp_path),
+            capture_output=True,
+            text=True,
+            timeout=1.0,
+        )
+
+
+def test_get_git_status_dirty_repo(tmp_path: Path):
+    """Verify get_git_status counts uncommitted and untracked files."""
+    git_dir = tmp_path / ".git"
+    git_dir.mkdir(parents=True, exist_ok=True)
+    (git_dir / "HEAD").write_text("ref: refs/heads/feature/probe-consolidation\n", encoding="utf-8")
+
+    with patch("subprocess.run") as mock_run:
+        mock_run.return_value = MagicMock(
+            returncode=0,
+            stdout=" M src/core/probes.py\n?? tests/core/test_git.py\n D old_file.py\n",
+        )
+        branch, dirty = get_git_status(tmp_path)
+        assert branch == "feature/probe-consolidation"
+        assert dirty == 3
+
+
+def test_get_git_status_detached_head(tmp_path: Path):
+    """Verify get_git_status truncates detached commit SHA to 8 characters."""
+    git_dir = tmp_path / ".git"
+    git_dir.mkdir(parents=True, exist_ok=True)
+    (git_dir / "HEAD").write_text("e4d3c2b1a0f987654321fedcba09876543210000\n", encoding="utf-8")
+
+    with patch("subprocess.run") as mock_run:
+        mock_run.return_value = MagicMock(returncode=0, stdout="")
+        branch, dirty = get_git_status(tmp_path)
+        assert branch == "e4d3c2b1"
+        assert dirty == 0
+
+
+def test_get_git_status_worktree_file_pointer(tmp_path: Path):
+    """Verify get_git_status resolves worktree .git file pointers."""
+    common_git_dir = tmp_path / "actual_git_dir"
+    common_git_dir.mkdir(parents=True, exist_ok=True)
+    (common_git_dir / "HEAD").write_text("ref: refs/heads/worktree-branch\n", encoding="utf-8")
+
+    worktree_dir = tmp_path / "worktree"
+    worktree_dir.mkdir(parents=True, exist_ok=True)
+    (worktree_dir / ".git").write_text(f"gitdir: {common_git_dir}\n", encoding="utf-8")
+
+    with patch("subprocess.run") as mock_run:
+        mock_run.return_value = MagicMock(returncode=0, stdout="")
+        branch, dirty = get_git_status(worktree_dir)
+        assert branch == "worktree-branch"
+        assert dirty == 0
+
+
+def test_get_git_status_error_and_timeout(tmp_path: Path):
+    """Verify get_git_status handles timeout or execution errors gracefully."""
+    git_dir = tmp_path / ".git"
+    git_dir.mkdir(parents=True, exist_ok=True)
+    (git_dir / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+
+    # Non-zero returncode falls back to (branch, 0)
+    with patch("subprocess.run") as mock_run:
+        mock_run.return_value = MagicMock(returncode=128, stdout="")
+        branch, dirty = get_git_status(tmp_path)
+        assert branch == "main"
+        assert dirty == 0
+
+    # Subprocess exception returns (None, None)
+    with patch("subprocess.run", side_effect=subprocess.TimeoutExpired(cmd="git", timeout=1.0)):
+        branch, dirty = get_git_status(tmp_path)
+        assert branch is None
+        assert dirty is None
+
+
+def test_get_git_status_default_workspace():
+    """Verify get_git_status defaults to WORKSPACE_ROOT when workspace_root is None."""
+    branch, dirty = get_git_status(None)
+    assert branch is not None
+    assert isinstance(branch, str)
+    assert dirty is not None
+    assert isinstance(dirty, int)
 
 
 @pytest.mark.asyncio

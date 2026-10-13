@@ -1,11 +1,12 @@
 # Citrine
 # src/core/probes.py
-# Purpose: Single source of truth for hardware, memory, murmur, and model telemetry.
-#          Sole provider of system telemetry probes across TUI controllers and Web endpoints.
+# Purpose: Single source of truth for hardware, memory, murmur, Git status, and model telemetry.
+#          Sole provider of system telemetry probes across TUI controllers, Web endpoints, and turn bootstrap.
 #
 # Owns:
 #   - get_memory_metrics: line and document metrics for memory subsystem.
 #   - load_murmurs: parse and cache ambient murmurs from murmurs.yaml.
+#   - get_git_status: branch name and uncommitted file count for workspace Git repository.
 #   - get_system_info: aggregated workspace, murmurs, tool, and skill discovery.
 #   - get_pulled_models: local Ollama and configured inference backend model discovery.
 
@@ -13,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import re
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +27,7 @@ from src.core.version import __version__
 logger = logging.getLogger("citrine.core.probes")
 
 __all__ = [
+    "get_git_status",
     "get_memory_metrics",
     "get_pulled_models",
     "get_system_info",
@@ -155,6 +158,59 @@ def load_murmurs(
     return murmurs
 
 
+def get_git_status(
+    workspace_root: Path | None = None,
+) -> tuple[str | None, int | None]:
+    """Inspect the workspace Git repository for branch name and uncommitted changes.
+
+    Args:
+        workspace_root: Root path of the workspace. Defaults to WORKSPACE_ROOT.
+
+    Returns:
+        A tuple of (branch_name, dirty_files_count), or (None, None) if not a git repository
+        or if an unexpected error occurs.
+    """
+    root = workspace_root if workspace_root is not None else WORKSPACE_ROOT
+    git_dir = root / ".git"
+    if not git_dir.exists():
+        return None, None
+
+    try:
+        actual_git_dir = git_dir
+        if git_dir.is_file():
+            gitdir_content = git_dir.read_text(encoding="utf-8").strip()
+            if gitdir_content.startswith("gitdir:"):
+                raw_path = gitdir_content[7:].strip()
+                resolved = Path(raw_path)
+                if not resolved.is_absolute():
+                    resolved = (root / resolved).resolve()
+                if resolved.exists():
+                    actual_git_dir = resolved
+
+        branch = None
+        head_file = actual_git_dir / "HEAD"
+        if head_file.exists():
+            head_content = head_file.read_text(encoding="utf-8").strip()
+            if head_content.startswith("ref: refs/heads/"):
+                branch = head_content[16:]
+            else:
+                branch = head_content[:8]
+
+        res = subprocess.run(
+            ["git", "status", "--porcelain"],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            timeout=1.0,
+        )
+        if res.returncode == 0:
+            dirty_count = len([line for line in res.stdout.splitlines() if line.strip()])
+            return branch, dirty_count
+        return branch, 0
+    except Exception:
+        return None, None
+
+
 def get_system_info(
     workspace_root: Path | None = None,
     install_dir: Path | None = None,
@@ -210,6 +266,9 @@ def get_system_info(
     # Model
     model = citrine_config.get_active_model()
 
+    # Git
+    git_branch, git_dirty = get_git_status(root)
+
     return {
         "version": __version__,
         "model": model,
@@ -221,6 +280,10 @@ def get_system_info(
         "disabled_skills": disabled_skills,
         "murmurs": murmurs,
         "memory": get_memory_metrics(root, inst),
+        "git": {
+            "branch": git_branch,
+            "dirty_files": git_dirty,
+        },
     }
 
 

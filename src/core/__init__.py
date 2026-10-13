@@ -40,6 +40,7 @@ from src.core.paths import (
     get_workspace_root,
 )
 from src.core.probes import (
+    get_git_status,
     get_memory_metrics,
     get_pulled_models,
     get_system_info,
@@ -77,6 +78,7 @@ __all__ = [
     "get_active_model",
     "get_citrine_dir",
     "get_db_path",
+    "get_git_status",
     "get_logs_dir",
     "get_memory_dir",
     "get_memory_metrics",

@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from src.core.probes import get_git_status
 from src.memory.paths import get_scratchpad_path
 
 logger = logging.getLogger("citrine.turn_bootstrap")
@@ -77,37 +78,6 @@ def replay_tool_unlocks(tool_registry: Any, session_log: Any) -> None:
                 tool_registry.unlock_tool(str(t_name))
 
     tool_registry.drain_unlock_events()
-
-
-def _get_git_info(workspace_root: Path) -> tuple[str | None, int | None]:
-    """Returns (branch_name, dirty_file_count) or (None, None) if not a git repo."""
-    git_dir = workspace_root / ".git"
-    if not git_dir.exists():
-        return None, None
-    try:
-        branch = None
-        head_file = git_dir / "HEAD"
-        if head_file.exists():
-            head_content = head_file.read_text(encoding="utf-8").strip()
-            if head_content.startswith("ref: refs/heads/"):
-                branch = head_content[16:]
-            else:
-                branch = head_content[:8]
-
-        import subprocess
-        res = subprocess.run(
-            ["git", "status", "--porcelain"],
-            cwd=str(workspace_root),
-            capture_output=True,
-            text=True,
-            timeout=1.0,
-        )
-        if res.returncode == 0:
-            dirty_count = len([line for line in res.stdout.splitlines() if line.strip()])
-            return branch, dirty_count
-        return branch, 0
-    except Exception:
-        return None, None
 
 
 async def bootstrap_turn(
@@ -219,7 +189,7 @@ async def bootstrap_turn(
         turn_telemetry["context_utilization_pct"] = f"{pct}%"
 
         # Git Status Anchor
-        branch, dirty_cnt = _get_git_info(workspace_root)
+        branch, dirty_cnt = get_git_status(workspace_root)
         if branch:
             turn_telemetry["git_branch"] = branch
             if dirty_cnt is not None:
