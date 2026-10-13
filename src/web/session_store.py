@@ -2,7 +2,8 @@
 # src/web/session_store.py
 # Purpose: Web façade for session disk persistence. Re-exports canonical symbols from
 #          `src.memory.session_store` (the disk persistence SSOT) and adds web-specific
-#          helpers (`list_sessions`, `load_session_history`, `rollback_session`, `delete_session`).
+#          helpers (`list_sessions`, `load_session_history`, `rollback_session`, `delete_session`,
+#          `generate_session_id`, `format_session_title`, `set_session_title`).
 #
 
 from __future__ import annotations
@@ -38,11 +39,13 @@ from src.memory.session_store import (
     _relative_time,
     clear_session_title_cache,
     delete_disk_session,
+    format_session_title,
     generate_session_id,
     list_disk_sessions,
     load_presentation_snapshot,
     load_session_log,
     save_presentation_snapshot,
+    set_session_title,
 )
 
 __all__ = [
@@ -56,6 +59,7 @@ __all__ = [
     "clear_session_title_cache",
     "delete_disk_session",
     "delete_session",
+    "format_session_title",
     "generate_session_id",
     "list_disk_sessions",
     "list_sessions",
@@ -65,6 +69,7 @@ __all__ = [
     "os",
     "rollback_turn_state",
     "save_presentation_snapshot",
+    "set_session_title",
 ]
 
 # ── Disk-level session queries ─────────────────────────────────────────────────
@@ -102,9 +107,7 @@ def list_sessions(workspace_root: Path) -> list[SessionMetadata]:
                 if s_id not in _SESSION_TITLE_CACHE or _SESSION_TITLE_CACHE[s_id] == s_id:
                     for ev in active.session_log.events:
                         if ev.kind == "user" and ev.content and not ev.content.strip().startswith("<system_notice>"):
-                            prompt_text = " ".join(ev.content.strip().split())
-                            if prompt_text and prompt_text.lower() != "chat":
-                                _SESSION_TITLE_CACHE[s_id] = prompt_text[:60] + ("…" if len(prompt_text) > 60 else "")
+                            if set_session_title(s_id, ev.content):
                                 break
                 title = _SESSION_TITLE_CACHE.get(s_id, s_id)
                 created_at = s_id

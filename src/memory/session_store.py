@@ -2,9 +2,9 @@
 # src/memory/session_store.py
 # Purpose: Single source of truth for session disk persistence, session ID generation
 #          (`generate_session_id`), metadata queries (`list_disk_sessions`), session deletion
-#          (`delete_disk_session`), title caching (`_SESSION_TITLE_CACHE`), relative time
-#          calculations, presentation snapshots, and persisted event normalization
-#          (`migrate_persisted_events`).
+#          (`delete_disk_session`), title formatting and caching (`format_session_title`,
+#          `set_session_title`, `_SESSION_TITLE_CACHE`), relative time calculations,
+#          presentation snapshots, and persisted event normalization (`migrate_persisted_events`).
 
 from __future__ import annotations
 
@@ -330,7 +330,7 @@ def generate_session_id(now: datetime | None = None, suffix: str | None = None) 
     """
     ts = (now or datetime.now()).strftime("%Y%m%d_%H%M%S")
     if suffix:
-        clean_suffix = str(suffix).strip("_")
+        clean_suffix = (suffix).strip("_")
         if clean_suffix:
             return f"{ts}_{clean_suffix}"
     return ts
@@ -372,6 +372,60 @@ _SESSION_TITLE_CACHE: dict[str, str] = {}
 def clear_session_title_cache() -> None:
     """Clear the in-memory cache of session titles."""
     _SESSION_TITLE_CACHE.clear()
+
+
+def format_session_title(text: str, max_length: int = 60) -> str | None:
+    """Format and sanitize a session title candidate.
+
+    Normalizes whitespace and strips input. Rejects empty strings and the
+    default 'chat' placeholder (case-insensitive). Truncates long strings to
+    max_length characters and appends an ellipsis.
+
+    Args:
+        text: Raw text to format into a title.
+        max_length: Maximum character length before truncation (default 60).
+
+    Returns:
+        Formatted title string, or None if text is empty or a placeholder.
+    """
+    if not text or not isinstance(text, str):
+        return None
+    cleaned = " ".join(text.strip().split())
+    if not cleaned or cleaned.lower() == "chat":
+        return None
+    if len(cleaned) > max_length:
+        return cleaned[:max_length] + "…"
+    return cleaned
+
+
+def set_session_title(
+    session_id: str,
+    raw_text: str,
+    force: bool = False,
+    max_length: int = 60,
+) -> str | None:
+    """Sanitize and record a session title in the title cache.
+
+    Formats raw text via format_session_title. If valid, updates
+    _SESSION_TITLE_CACHE[session_id] when force is True, or if the session ID
+    currently lacks a title, or if the existing cached title is the raw session ID.
+
+    Args:
+        session_id: Identifier of the target session.
+        raw_text: Candidate title string to format and cache.
+        force: Whether to overwrite an existing non-default title.
+        max_length: Maximum title length before truncation (default 60).
+
+    Returns:
+        The formatted title string, or None if raw_text is invalid.
+    """
+    formatted = format_session_title(raw_text, max_length=max_length)
+    if not formatted:
+        return None
+    current = _SESSION_TITLE_CACHE.get(session_id)
+    if force or current is None or current == session_id:
+        _SESSION_TITLE_CACHE[session_id] = formatted
+    return formatted
 
 
 # ── Derived presentation cache ──────────────────────────────────────────────────
@@ -484,9 +538,9 @@ def list_disk_sessions(workspace_root: Path) -> list[SessionMetadata]:
                                 events = migrate_persisted_events(data)
                                 for ev in events:
                                     if ev.kind == "user" and ev.content:
-                                        prompt_text = " ".join(ev.content.strip().split())
-                                        if prompt_text and prompt_text.lower() != "chat":
-                                            title = prompt_text[:60] + ("…" if len(prompt_text) > 60 else "")
+                                        fmt = format_session_title(ev.content)
+                                        if fmt:
+                                            title = fmt
                                             break
                                 if title != s_id:
                                     break
@@ -502,9 +556,9 @@ def list_disk_sessions(workspace_root: Path) -> list[SessionMetadata]:
                                     content = first_turn_md.read_text(encoding="utf-8")
                                     goal_match = re.search(r"\*\*User Goal:\*\*\s*(.*)", content)
                                     if goal_match:
-                                        goal = " ".join(goal_match.group(1).strip().split())
-                                        if goal and goal.lower() != "chat":
-                                            title = goal[:60] + ("…" if len(goal) > 60 else "")
+                                        fmt = format_session_title(goal_match.group(1))
+                                        if fmt:
+                                            title = fmt
                                             break
                                 except Exception:
                                     pass
@@ -596,6 +650,7 @@ __all__ = [
     "_relative_time",
     "clear_session_title_cache",
     "delete_disk_session",
+    "format_session_title",
     "generate_session_id",
     "list_disk_sessions",
     "load_persisted_session",
@@ -605,6 +660,7 @@ __all__ = [
     "relative_time",
     "save_persisted_session",
     "save_presentation_snapshot",
+    "set_session_title",
 ]
 
 

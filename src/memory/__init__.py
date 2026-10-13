@@ -16,6 +16,7 @@ from src.memory.session_store import (
     PersistedSessionHistory,
     SessionMetadata,
     clear_session_title_cache,
+    format_session_title,
     generate_session_id,
     list_disk_sessions,
     load_persisted_session,
@@ -25,6 +26,7 @@ from src.memory.session_store import (
     relative_time,
     save_persisted_session,
     save_presentation_snapshot,
+    set_session_title,
 )
 
 __all__ = [
@@ -37,6 +39,7 @@ __all__ = [
     "TurnSearchResult",
     "clear_scratchpad",
     "clear_session_title_cache",
+    "format_session_title",
     "generate_session_id",
     "get_scratchpad_path",
     "get_session_dir",
@@ -50,4 +53,6 @@ __all__ = [
     "sanitize_fts5_query",
     "save_persisted_session",
     "save_presentation_snapshot",
+    "set_session_title",
 ]
+

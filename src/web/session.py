@@ -40,6 +40,7 @@ from src.web.session_store import (
     WORKSPACE_ROOT,
     generate_session_id,
     rollback_session,
+    set_session_title,
 )
 
 logger = logging.getLogger("citrine.web.session")
@@ -187,12 +188,7 @@ class WebSession:
         self.session_log.append("user", user_input, timestamp, self.turn_count)
 
         # Eagerly cache title for immediate sidebar discovery from first user prompt
-        prompt_text = " ".join(user_input.strip().split())
-        if prompt_text and prompt_text.lower() != "chat":
-            clean_title = prompt_text[:60] + ("…" if len(prompt_text) > 60 else "")
-            from src.web.session_store import _SESSION_TITLE_CACHE
-            if self.session_id not in _SESSION_TITLE_CACHE or _SESSION_TITLE_CACHE[self.session_id] == self.session_id:
-                _SESSION_TITLE_CACHE[self.session_id] = clean_title
+        set_session_title(self.session_id, user_input)
 
         # Ensure session and turns directories exist on disk immediately
         if self.scribe:

@@ -12,10 +12,12 @@ from src.memory.session_store import (
     PersistedEvent,
     SessionMetadata,
     clear_session_title_cache,
+    format_session_title,
     generate_session_id,
     list_disk_sessions,
     load_session_log,
     relative_time,
+    set_session_title,
 )
 
 
@@ -55,6 +57,75 @@ def test_clear_session_title_cache():
     assert "test_sess" in _SESSION_TITLE_CACHE
     clear_session_title_cache()
     assert "test_sess" not in _SESSION_TITLE_CACHE
+
+
+def test_format_session_title():
+    # Whitespace normalization
+    assert format_session_title("   hello   \n\t  world  ") == "hello world"
+
+    # Empty and whitespace-only rejection
+    assert format_session_title("") is None
+    assert format_session_title("   \n\t ") is None
+    assert format_session_title(None) is None  # type: ignore[arg-type]
+
+    # Default placeholder rejection (case-insensitive)
+    assert format_session_title("chat") is None
+    assert format_session_title("Chat") is None
+    assert format_session_title("CHAT") is None
+    assert format_session_title("  chat  ") is None
+
+    # Length truncation at default 60 chars
+    short_text = "Short title"
+    assert format_session_title(short_text) == "Short title"
+
+    exact_60 = "a" * 60
+    assert format_session_title(exact_60) == exact_60
+
+    over_60 = "a" * 65
+    assert format_session_title(over_60) == ("a" * 60) + "…"
+
+    # Custom max_length truncation
+    assert format_session_title("Hello Citrine Agent", max_length=10) == "Hello Citr…"
+
+
+def test_set_session_title():
+    clear_session_title_cache()
+
+    # Invalid title is rejected and returns None
+    assert set_session_title("sess_1", "   chat   ") is None
+    assert "sess_1" not in _SESSION_TITLE_CACHE
+
+    # Valid title sets cache and returns formatted string
+    result = set_session_title("sess_1", "  Initial User Query  ")
+    assert result == "Initial User Query"
+    assert _SESSION_TITLE_CACHE["sess_1"] == "Initial User Query"
+
+    # Subsequent call with force=False preserves initial title in cache
+    result2 = set_session_title("sess_1", "Second User Query", force=False)
+    assert result2 == "Second User Query"
+    assert _SESSION_TITLE_CACHE["sess_1"] == "Initial User Query"
+
+    # Subsequent call with force=True updates cache
+    result3 = set_session_title("sess_1", "Updated User Query", force=True)
+    assert result3 == "Updated User Query"
+    assert _SESSION_TITLE_CACHE["sess_1"] == "Updated User Query"
+
+    # Session ID whose cached title is the raw ID itself gets updated even without force
+    _SESSION_TITLE_CACHE["sess_2"] = "sess_2"
+    result4 = set_session_title("sess_2", "Discovered Title")
+    assert result4 == "Discovered Title"
+    assert _SESSION_TITLE_CACHE["sess_2"] == "Discovered Title"
+
+    # Facade re-exports match canonical symbols
+    from src.memory import format_session_title as mem_fmt
+    from src.memory import set_session_title as mem_set
+    from src.web.session_store import format_session_title as web_fmt
+    from src.web.session_store import set_session_title as web_set
+
+    assert mem_fmt is format_session_title
+    assert mem_set is set_session_title
+    assert web_fmt is format_session_title
+    assert web_set is set_session_title
 
 
 def test_list_disk_sessions_empty(tmp_path: Path):
