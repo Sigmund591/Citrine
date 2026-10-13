@@ -3,7 +3,7 @@
 # Purpose: Single source of truth for `.citrine/memory/` layout, `MEMORY.md` index generation,
 #          and Git auto-commits (`MemoryScribe.sync_memory_file()`). Owns scratchpad scrubbing
 #          (`clear_scratchpad()`) and session directory initialization.
-# Primary: MemoryScribe
+# Primary: MemoryScribe, clear_scratchpad
 #
 
 import asyncio
@@ -496,3 +496,30 @@ class MemoryScribe:
         except OSError as e:
             import logging
             logging.getLogger(__name__).warning(f"Failed to write raw response to session_raw.log: {e}")
+
+
+def clear_scratchpad(
+    scribe: Any = None,
+    session_dir: Path | str | None = None,
+) -> None:
+    """Clear or truncate the active session's scratchpad.md file.
+
+    Convenience authority for scratchpad wiping across orchestration
+    and recovery layers (TUI, Web, rollback).
+
+    Args:
+        scribe: MemoryScribe instance or duck-typed object exposing clear_scratchpad or session_dir.
+        session_dir: Optional session directory path if scribe is omitted.
+    """
+    if scribe is not None and hasattr(scribe, "clear_scratchpad") and callable(scribe.clear_scratchpad):
+        try:
+            scribe.clear_scratchpad()
+        except Exception as e:
+            logger.warning("Failed to invoke clear_scratchpad on scribe: %s", e)
+
+    sp_file = get_scratchpad_path(scribe=scribe, session_dir=session_dir)
+    if sp_file and sp_file.exists():
+        try:
+            sp_file.write_text("", encoding="utf-8")
+        except OSError as e:
+            logger.warning("Failed to clear scratchpad at %s: %s", sp_file, e)

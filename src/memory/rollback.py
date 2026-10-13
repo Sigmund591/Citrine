@@ -16,7 +16,8 @@ import orjson
 
 from src.core.checkpoint import checkpoint_mgr
 from src.core.paths import get_turns_dir
-from src.memory.paths import get_scratchpad_path, get_session_dir
+from src.memory.memory_scribe import clear_scratchpad
+from src.memory.paths import get_session_dir
 
 logger = logging.getLogger("citrine.memory.rollback")
 
@@ -137,15 +138,7 @@ def rollback_turn_state(
 
     # 5. Reset scratchpad if rolling back to initial turn or prior
     if target_turn <= 1:
-        if scribe is not None and hasattr(scribe, "clear_scratchpad"):
-            scribe.clear_scratchpad()
-        else:
-            sp_file = get_scratchpad_path(session_dir=session_dir)
-            if sp_file and sp_file.exists():
-                try:
-                    sp_file.write_text("", encoding="utf-8")
-                except OSError as e:
-                    logger.warning("Failed to reset scratchpad at %s: %s", sp_file, e)
+        clear_scratchpad(scribe=scribe, session_dir=session_dir)
 
     return {
         "success": True,

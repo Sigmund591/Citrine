@@ -34,6 +34,7 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, Footer, Label, TextArea
 
 from src.agents.session_log import SessionLog
+from src.memory import clear_scratchpad
 
 if TYPE_CHECKING:
     from src.agents.agent_loop import ReActAgent
@@ -298,17 +299,7 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
         self._active_work_group = None
         self._active_mode = "agent"
 
-        if hasattr(self, "scribe") and self.scribe:
-            if hasattr(self.scribe, "clear_scratchpad") and callable(self.scribe.clear_scratchpad):
-                self.scribe.clear_scratchpad()
-            from src.memory.paths import get_scratchpad_path
-
-            sp_f = get_scratchpad_path(self.scribe)
-            if sp_f and sp_f.exists():
-                try:
-                    sp_f.write_text("", encoding="utf-8")
-                except OSError:
-                    pass
+        clear_scratchpad(self.scribe)
 
         if self._panel:
             self._panel.turn_count = 1

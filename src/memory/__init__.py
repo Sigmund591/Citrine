@@ -8,7 +8,7 @@ from src.memory.database import (
     TurnSearchResult,
     sanitize_fts5_query,
 )
-from src.memory.memory_scribe import MemoryScribe
+from src.memory.memory_scribe import MemoryScribe, clear_scratchpad
 from src.memory.paths import get_scratchpad_path, get_session_dir
 from src.memory.rollback import rollback_turn_state
 from src.memory.session_store import (
@@ -35,6 +35,7 @@ __all__ = [
     "SessionMetadata",
     "SessionSearchResult",
     "TurnSearchResult",
+    "clear_scratchpad",
     "clear_session_title_cache",
     "generate_session_id",
     "get_scratchpad_path",

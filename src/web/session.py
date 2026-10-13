@@ -32,7 +32,7 @@ from src.core.commands import (
 )
 from src.core.paths import get_session_dir
 from src.core.probes import get_memory_metrics, get_system_info
-from src.memory.memory_scribe import MemoryScribe
+from src.memory.memory_scribe import MemoryScribe, clear_scratchpad
 from src.memory.session_store import load_session_log
 from src.web.bridge import WebUIBridge
 from src.web.session_store import (
@@ -282,17 +282,7 @@ class WebSession:
         if resolved.action == CommandAction.CLEAR:
             self.session_log = SessionLog()
             self.turn_count = 1
-            if self.scribe:
-                if hasattr(self.scribe, "clear_scratchpad") and callable(self.scribe.clear_scratchpad):
-                    self.scribe.clear_scratchpad()
-                from src.memory.paths import get_scratchpad_path
-
-                sp_path = get_scratchpad_path(self.scribe)
-                if sp_path and sp_path.exists():
-                    try:
-                        sp_path.write_text("", encoding="utf-8")
-                    except OSError:
-                        pass
+            clear_scratchpad(self.scribe)
             self.bridge.clear_timeline()
             self.bridge.info("Cognitive timeline cleared.")
             return True

@@ -1,13 +1,14 @@
 # Citrine
 # tests/memory/test_memory_scribe.py
-# Purpose: Unit tests for MemoryScribe, focusing on OKF frontmatter parsing,
-#          MEMORY.md index generation, and OKF conformance validation.
+# Purpose: Unit tests for MemoryScribe and clear_scratchpad, focusing on OKF frontmatter parsing,
+#          MEMORY.md index generation, OKF conformance validation, and scratchpad scrubbing.
 
 from pathlib import Path
 
 import pytest
 
-from src.memory.memory_scribe import MemoryScribe
+from src.memory import clear_scratchpad as clear_scratchpad_reexported
+from src.memory.memory_scribe import MemoryScribe, clear_scratchpad
 
 
 def test_parse_frontmatter_valid():
@@ -261,5 +262,61 @@ async def test_write_turn_persists_files_and_fts(tmp_path: Path):
         row = await cursor.fetchone()
         assert row is not None
         assert row["turn_id"] == "turn_001"
+
+
+def test_clear_scratchpad_with_scribe_instance(tmp_path: Path):
+    """clear_scratchpad(scribe) must truncate an existing scratchpad file."""
+    scribe = MemoryScribe(tmp_path, "session_sp_scribe")
+    scribe.session_dir.mkdir(parents=True, exist_ok=True)
+    sp_path = scribe.scratchpad_path
+    sp_path.write_text("# Hypotheses\nSome intermediate notes.", encoding="utf-8")
+    assert sp_path.read_text(encoding="utf-8") != ""
+
+    clear_scratchpad(scribe)
+    assert sp_path.read_text(encoding="utf-8") == ""
+
+
+def test_clear_scratchpad_with_session_dir_path(tmp_path: Path):
+    """clear_scratchpad(session_dir=...) must truncate scratchpad when scribe is None."""
+    session_dir = tmp_path / "sessions" / "session_sp_dir"
+    session_dir.mkdir(parents=True, exist_ok=True)
+    sp_path = session_dir / "scratchpad.md"
+    sp_path.write_text("# Hypotheses via explicit session_dir.", encoding="utf-8")
+    assert sp_path.read_text(encoding="utf-8") != ""
+
+    clear_scratchpad(session_dir=session_dir)
+    assert sp_path.read_text(encoding="utf-8") == ""
+
+
+def test_clear_scratchpad_none_safe():
+    """clear_scratchpad with no scribe and no session_dir must safely no-op without raising."""
+    clear_scratchpad()
+    clear_scratchpad(scribe=None, session_dir=None)
+
+
+def test_clear_scratchpad_nonexistent_dir(tmp_path: Path):
+    """clear_scratchpad with a nonexistent session directory must safely no-op."""
+    nonexistent = tmp_path / "nonexistent_session"
+    clear_scratchpad(session_dir=nonexistent)
+    assert not (nonexistent / "scratchpad.md").exists()
+
+
+def test_clear_scratchpad_duck_typed_callable():
+    """clear_scratchpad must invoke clear_scratchpad on any object providing that method."""
+    class MockScribe:
+        def __init__(self):
+            self.calls = 0
+
+        def clear_scratchpad(self):
+            self.calls += 1
+
+    mock = MockScribe()
+    clear_scratchpad(mock)
+    assert mock.calls == 1
+
+
+def test_clear_scratchpad_reexport_contract():
+    """src.memory must re-export clear_scratchpad matching the canonical definition."""
+    assert clear_scratchpad_reexported is clear_scratchpad
 
 
