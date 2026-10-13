@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 from src.core.paths import INSTALL_DIR as CITRINE_INSTALL_DIR
 from src.core.paths import WORKSPACE_ROOT
-from src.core.workspace import WorkspaceManager
+from src.core.workspace import initialize_workspace
 
 if TYPE_CHECKING:
     from src.tui.app import CitrineOS
@@ -39,10 +39,7 @@ class BootstrapController:
 
         # ── Workspace & system files ──────────────────────────────────────────
 
-        app.workspace_mgr = WorkspaceManager(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
-        app.workspace_mgr.ensure_critical_system_files()
-        app.workspace_mgr.generate_local_index()
-        app.workspace_mgr.update_master_index()
+        app.workspace_mgr = initialize_workspace(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
 
         # ── Idle tracking (shared with MurmurController) ───────────────────────
 

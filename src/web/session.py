@@ -159,12 +159,9 @@ class WebSession:
         from src.web import state
 
         if not getattr(state, "WORKSPACE_INDEXED", False):
-            from src.core.workspace import WorkspaceManager
+            from src.core.workspace import initialize_workspace
 
-            workspace_mgr = WorkspaceManager(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
-            workspace_mgr.ensure_critical_system_files()
-            workspace_mgr.generate_local_index()
-            workspace_mgr.update_master_index()
+            initialize_workspace(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
             state.WORKSPACE_INDEXED = True
 
         logger.info("WebSession %s initialized", self.session_id)

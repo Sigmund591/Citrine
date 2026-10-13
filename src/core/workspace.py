@@ -1,7 +1,8 @@
 # Citrine
 # src/core/workspace.py
-# Purpose: Manages non-UI filesystem operations including critical file backups, local indexing, and master registry.
-#
+# Purpose: Single Source of Truth (SSOT) for workspace non-UI filesystem lifecycle operations,
+#          including critical file backups, local indexing, master registry management,
+#          and canonical one-shot workspace lifecycle initialization (`initialize_workspace`).
 
 import logging
 import shutil
@@ -17,6 +18,12 @@ class WorkspaceManager:
     def __init__(self, workspace_root: Path, install_dir: Path):
         self.root = workspace_root.resolve()
         self.install_dir = install_dir.resolve()
+
+    def initialize_workspace(self) -> None:
+        """Run standard workspace bootstrap: restore system files and build indices."""
+        self.ensure_critical_system_files()
+        self.generate_local_index()
+        self.update_master_index()
 
     def ensure_critical_system_files(self) -> None:
         """Ported from main.py boilerplate."""
@@ -162,3 +169,23 @@ class WorkspaceManager:
                 shutil.copy2(file_path, backup_path)
             except Exception as e:
                 logger.error(f"Failed to backup {file_path.name} to sys_backup: {e}")
+
+
+def initialize_workspace(
+    workspace_root: Path | None = None,
+    install_dir: Path | None = None,
+) -> WorkspaceManager:
+    """Canonical one-shot workspace initializer across TUI and Web runtimes.
+
+    Creates WorkspaceManager, restores critical files, and regenerates local/master indices.
+    """
+    from src.core.paths import INSTALL_DIR, WORKSPACE_ROOT
+
+    root = workspace_root if workspace_root is not None else WORKSPACE_ROOT
+    install = install_dir if install_dir is not None else INSTALL_DIR
+    mgr = WorkspaceManager(root, install)
+    mgr.initialize_workspace()
+    return mgr
+
+
+__all__ = ["WorkspaceManager", "initialize_workspace"]

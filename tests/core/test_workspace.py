@@ -6,7 +6,31 @@ from pathlib import Path
 
 import pytest
 
-from src.core.workspace import WorkspaceManager
+from src.core.workspace import WorkspaceManager, initialize_workspace
+
+
+def test_initialize_workspace(tmp_path: Path):
+    """Verify initialize_workspace performs one-shot setup and indexing."""
+    install_citrine = tmp_path / "install" / ".citrine"
+    install_citrine.mkdir(parents=True)
+    (install_citrine / "config.default.yaml").write_text("llm: test", encoding="utf-8")
+
+    ws_root = tmp_path / "workspace"
+    ws_root.mkdir()
+    (ws_root / "app.py").write_text("print('test')", encoding="utf-8")
+
+    mgr = initialize_workspace(workspace_root=ws_root, install_dir=tmp_path / "install")
+    assert isinstance(mgr, WorkspaceManager)
+
+    # Local index generated
+    file_tree = ws_root / ".citrine" / "FILE_TREE.md"
+    assert file_tree.exists()
+    assert "app.py" in file_tree.read_text(encoding="utf-8")
+
+    # Master index updated
+    master_index = install_citrine / "MASTER_INDEX.md"
+    assert master_index.exists()
+    assert str(ws_root.resolve()) in master_index.read_text(encoding="utf-8")
 
 
 def test_generate_local_index_same_root_and_install_dir(tmp_path: Path):

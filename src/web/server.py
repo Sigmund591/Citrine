@@ -78,14 +78,11 @@ async def lifespan(app: FastAPI):
     state.SERVER_CLOSING = False
     threading.Thread(target=_prewarm_tts, daemon=True, name="TTS_Prewarm").start()
     try:
-        from src.core.workspace import WorkspaceManager
+        from src.core.workspace import initialize_workspace
         from src.tools.registry import registry
         from src.web.session_store import CITRINE_INSTALL_DIR, WORKSPACE_ROOT
 
-        workspace_mgr = WorkspaceManager(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
-        workspace_mgr.ensure_critical_system_files()
-        workspace_mgr.generate_local_index()
-        workspace_mgr.update_master_index()
+        initialize_workspace(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
         state.WORKSPACE_INDEXED = True
 
         registry.discover_builtin_tools()
