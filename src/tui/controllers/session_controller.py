@@ -22,13 +22,16 @@ class SessionController:
 
     async def create_new_session(self) -> str:
         """Create a new session, re-bind scribe, tool executor, and agent."""
+        from src.core.paths import get_session_dir
         from src.memory.memory_scribe import MemoryScribe
         from src.memory.session_store import generate_session_id
 
         workspace_context = getattr(self.app, "workspace_context", None)
         workspace_root = workspace_context.workspace_root if workspace_context else Path.cwd().resolve()
 
-        session_id = generate_session_id()
+        session_id = generate_session_id(
+            is_taken=lambda s_id: get_session_dir(workspace_root, s_id).exists(),
+        )
         self.app.session_id = session_id
         self.app.scribe = MemoryScribe(workspace_root, session_id)
         await self.app.scribe.initialize()

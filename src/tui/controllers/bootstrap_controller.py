@@ -68,9 +68,12 @@ class BootstrapController:
         if hasattr(app, "sessions") and app.sessions:
             await app.sessions.create_new_session()
         else:
+            from src.core.paths import get_session_dir
             from src.memory.session_store import generate_session_id
 
-            app.session_id = generate_session_id()
+            app.session_id = generate_session_id(
+                is_taken=lambda s_id: get_session_dir(WORKSPACE_ROOT, s_id).exists(),
+            )
             app.scribe = MemoryScribe(WORKSPACE_ROOT, app.session_id)
             await app.scribe.initialize()
             app.workspace_context.bind_session(app.session_id, app.scribe)

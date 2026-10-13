@@ -104,11 +104,10 @@ def list_sessions(workspace_root: Path) -> list[SessionMetadata]:
             )
             if has_user_prompt:
                 seen_ids.add(s_id)
-                if s_id not in _SESSION_TITLE_CACHE or _SESSION_TITLE_CACHE[s_id] == s_id:
-                    for ev in active.session_log.events:
-                        if ev.kind == "user" and ev.content and not ev.content.strip().startswith("<system_notice>"):
-                            if set_session_title(s_id, ev.content):
-                                break
+                for ev in active.session_log.events:
+                    if ev.kind == "user" and ev.content and not ev.content.strip().startswith("<system_notice>"):
+                        if set_session_title(s_id, ev.content):
+                            break
                 title = _SESSION_TITLE_CACHE.get(s_id, s_id)
                 created_at = s_id
                 try:

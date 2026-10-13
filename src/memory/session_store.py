@@ -1,10 +1,11 @@
 # Citrine
 # src/memory/session_store.py
 # Purpose: Single source of truth for session disk persistence, session ID generation
-#          (`generate_session_id`), metadata queries (`list_disk_sessions`), session deletion
-#          (`delete_disk_session`), title formatting and caching (`format_session_title`,
-#          `set_session_title`, `_SESSION_TITLE_CACHE`), relative time calculations,
-#          presentation snapshots, and persisted event normalization (`migrate_persisted_events`).
+#          and same-second collision avoidance (`generate_session_id`), metadata queries
+#          (`list_disk_sessions`), session deletion (`delete_disk_session`), title formatting
+#          and caching (`format_session_title`, `set_session_title`, `_SESSION_TITLE_CACHE`),
+#          relative time calculations, presentation snapshots, and persisted event
+#          normalization (`migrate_persisted_events`).
 
 from __future__ import annotations
 
@@ -15,9 +16,11 @@ import os
 import re
 import shutil
 import tempfile
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
+from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -315,7 +318,11 @@ def save_persisted_session(path: Path, session_history: PersistedSessionHistory)
 # ── Session ID generation & relative time calculation ───────────────────────────
 
 
-def generate_session_id(now: datetime | None = None, suffix: str | None = None) -> str:
+def generate_session_id(
+    now: datetime | None = None,
+    suffix: str | int | None = None,
+    is_taken: Callable[[str], bool] | None = None,
+) -> str:
     """Generate a canonical session ID formatted as YYYYMMDD_HHMMSS[_suffix].
 
     Uses local naive datetime by default to maintain consistency with `relative_time()`
@@ -323,17 +330,21 @@ def generate_session_id(now: datetime | None = None, suffix: str | None = None) 
 
     Args:
         now: Optional datetime override. If None, uses datetime.now().
-        suffix: Optional unique suffix string to append (e.g. hex or counter).
+        suffix: Optional unique suffix to append (e.g. hex or counter).
+        is_taken: Optional predicate reporting whether a candidate ID is already in use.
+            When it returns True, a random hex suffix is appended so two sessions
+            created in the same second never share an ID.
 
     Returns:
         Canonical session identifier string.
     """
-    ts = (now or datetime.now()).strftime("%Y%m%d_%H%M%S")
-    if suffix:
-        clean_suffix = (suffix).strip("_")
-        if clean_suffix:
-            return f"{ts}_{clean_suffix}"
-    return ts
+    session_id = (now or datetime.now()).strftime("%Y%m%d_%H%M%S")
+    clean_suffix = str(suffix).strip("_") if suffix is not None else ""
+    if clean_suffix:
+        session_id = f"{session_id}_{clean_suffix}"
+    if is_taken is not None and is_taken(session_id):
+        session_id = f"{session_id}_{uuid4().hex}"
+    return session_id
 
 
 def relative_time(session_name: str) -> str:

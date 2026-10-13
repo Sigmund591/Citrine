@@ -76,9 +76,18 @@ def test_get_system_info(tmp_path: Path):
     assert info["disabled_skills"] == ["git"]
     assert "memory" in info
     assert "murmurs" in info
-    assert "git" in info
-    assert info["git"]["branch"] is None
-    assert info["git"]["dirty_files"] is None
+    assert "git" not in info
+
+
+def test_get_system_info_does_not_spawn_git(tmp_path: Path):
+    """get_system_info is called synchronously from async web handlers; it must not run git."""
+    (tmp_path / ".git").mkdir()
+    (tmp_path / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+
+    with patch("subprocess.run") as mock_run:
+        get_system_info(workspace_root=tmp_path, tool_registry=MagicMock())
+    git_calls = [c for c in mock_run.call_args_list if c.args and c.args[0][:1] == ["git"]]
+    assert git_calls == []
 
 
 def test_get_git_status_non_git_directory(tmp_path: Path):
@@ -174,13 +183,21 @@ def test_get_git_status_error_and_timeout(tmp_path: Path):
         assert dirty is None
 
 
-def test_get_git_status_default_workspace():
+def test_get_git_status_default_workspace(tmp_path: Path):
     """Verify get_git_status defaults to WORKSPACE_ROOT when workspace_root is None."""
-    branch, dirty = get_git_status(None)
-    assert branch is not None
-    assert isinstance(branch, str)
-    assert dirty is not None
-    assert isinstance(dirty, int)
+    (tmp_path / ".git").mkdir()
+    (tmp_path / ".git" / "HEAD").write_text("ref: refs/heads/default-root\n", encoding="utf-8")
+
+    with (
+        patch("src.core.probes.WORKSPACE_ROOT", tmp_path),
+        patch("subprocess.run") as mock_run,
+    ):
+        mock_run.return_value = MagicMock(returncode=0, stdout=" M a.py\n")
+        branch, dirty = get_git_status(None)
+
+    assert branch == "default-root"
+    assert dirty == 1
+    assert mock_run.call_args.kwargs["cwd"] == str(tmp_path)
 
 
 @pytest.mark.asyncio

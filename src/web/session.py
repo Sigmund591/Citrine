@@ -57,7 +57,9 @@ class WebSession:
     """
 
     def __init__(self, session_id: str | None = None) -> None:
-        self.session_id = session_id or generate_session_id()
+        self.session_id = session_id or generate_session_id(
+            is_taken=lambda s_id: get_session_dir(WORKSPACE_ROOT, s_id).exists(),
+        )
         self.bridge = WebUIBridge()
 
         self.llm = LLMAdapter()

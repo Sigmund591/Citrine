@@ -6,7 +6,6 @@
 import asyncio
 import logging
 import re
-from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException
 
@@ -83,9 +82,9 @@ async def api_get_session_history(session_id: str):
 async def api_create_session():
     """Generate a new session ID for a fresh conversation."""
     _require_open()
-    new_id = generate_session_id()
-    if new_id in ACTIVE_SESSIONS or new_id in state.DELETED_SESSION_IDS:
-        new_id = generate_session_id(suffix=uuid4().hex)
+    new_id = generate_session_id(
+        is_taken=lambda s_id: s_id in ACTIVE_SESSIONS or s_id in state.DELETED_SESSION_IDS,
+    )
     return {"sessionId": new_id}
 
 

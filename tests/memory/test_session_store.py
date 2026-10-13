@@ -34,6 +34,29 @@ def test_generate_session_id():
     assert generate_session_id(now=fixed, suffix="preview") == "20261013_053045_preview"
     assert generate_session_id(now=fixed, suffix="_abc_") == "20261013_053045_abc"
     assert generate_session_id(now=fixed, suffix="") == "20261013_053045"
+    assert generate_session_id(now=fixed, suffix=7) == "20261013_053045_7"
+
+
+def test_generate_session_id_collision_guard(tmp_path: Path):
+    fixed = datetime(2026, 10, 13, 5, 30, 45)
+    base = "20261013_053045"
+
+    # Free ID is returned untouched and the predicate sees the exact candidate
+    seen: list[str] = []
+    assert generate_session_id(now=fixed, is_taken=lambda s: seen.append(s) or False) == base
+    assert seen == [base]
+
+    # Taken ID gets a random hex suffix that still parses as a session timestamp
+    taken = generate_session_id(now=fixed, is_taken=lambda s: s == base)
+    assert re.match(rf"^{base}_[0-9a-f]{{32}}$", taken)
+    assert relative_time(taken) != taken
+
+    # Disk-backed predicate (TUI / WebSession usage)
+    sessions_dir = tmp_path / ".citrine" / "sessions"
+    (sessions_dir / base).mkdir(parents=True)
+    on_disk = generate_session_id(now=fixed, is_taken=lambda s: (sessions_dir / s).exists())
+    assert on_disk != base
+    assert on_disk.startswith(f"{base}_")
 
 
 def test_relative_time_formatting():

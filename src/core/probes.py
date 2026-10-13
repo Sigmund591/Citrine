@@ -266,9 +266,6 @@ def get_system_info(
     # Model
     model = citrine_config.get_active_model()
 
-    # Git
-    git_branch, git_dirty = get_git_status(root)
-
     return {
         "version": __version__,
         "model": model,
@@ -280,10 +277,6 @@ def get_system_info(
         "disabled_skills": disabled_skills,
         "murmurs": murmurs,
         "memory": get_memory_metrics(root, inst),
-        "git": {
-            "branch": git_branch,
-            "dirty_files": git_dirty,
-        },
     }
 
 
