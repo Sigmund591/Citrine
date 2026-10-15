@@ -49,7 +49,39 @@ async def test_session_controller_load_session_syncs_turn_count(tmp_path):
     with patch("src.memory.memory_scribe.MemoryScribe.initialize", new_callable=AsyncMock):
         await controller.load_session("test_session_01")
 
-    # Assert turn count was restored and synchronized across UI
-    assert app.turn_count == 2
+    # turn_count holds the last persisted turn; the submit path increments it
+    # when the log has events, so the next prompt lands on turn 2.
+    assert app.turn_count == 1
     app._sync_turn_count.assert_called_once()
     app.update_status.assert_called_with("Idle")
+
+
+@pytest.mark.asyncio
+async def test_session_controller_resume_next_prompt_is_consecutive_turn(tmp_path):
+    """Resuming a 3-turn session must put the next prompt on turn 4, not 5.
+
+    Mirrors the TUI submit rule (`if session_log.events: _increment_turn()`)
+    and matches WebSession resume, which sets turn_count to the last turn.
+    """
+    app = MagicMock()
+    app.workspace_context = MagicMock()
+    app.workspace_context.workspace_root = tmp_path
+    app.agent = MagicMock()
+    app._timeline = MagicMock()
+    app._timeline.mount = AsyncMock()
+
+    turn_dir = tmp_path / ".citrine" / "sessions" / "resume_3turns" / "turns" / "turn_3"
+    turn_dir.mkdir(parents=True)
+    events = ",".join(
+        f'{{"kind": "user", "turn": {n}, "content": "q{n}", "timestamp": "12:00:0{n}"}}'
+        for n in (1, 2, 3)
+    )
+    (turn_dir / "chat_history.json").write_text(
+        f'{{"schema_version": 2, "events": [{events}]}}', encoding="utf-8"
+    )
+
+    controller = SessionController(app)
+    with patch("src.memory.memory_scribe.MemoryScribe.initialize", new_callable=AsyncMock):
+        await controller.load_session("resume_3turns")
+
+    assert app.turn_count == 3

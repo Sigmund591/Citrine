@@ -35,6 +35,7 @@ from textual.widgets import Button, Footer, Label, TextArea
 
 from src.agents.session_log import SessionLog
 from src.memory import clear_scratchpad
+from src.memory.session_store import set_session_title
 
 if TYPE_CHECKING:
     from src.agents.agent_loop import ReActAgent
@@ -428,8 +429,7 @@ class CitrineOS(UIBridgeMixin, MessageHandlersMixin, App):
             # (Session dirs are lazily created, so the first prompt must materialise it.)
             if self.scribe:
                 self.scribe.session_dir.mkdir(parents=True, exist_ok=True)
-            title = user_input[:36] + ("…" if len(user_input) > 36 else "")
-            self._session_panel._title_cache[self.session_id] = title
+            set_session_title(self.session_id, user_input)
             self._session_panel.load_sessions()
 
         # Dismiss welcome banner on first input
