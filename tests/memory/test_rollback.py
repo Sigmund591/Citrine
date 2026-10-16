@@ -177,3 +177,27 @@ def test_rollback_prunes_directory_by_suffix_fallback(tmp_path: Path):
     assert res["success"] is True
     assert not turn2_dir.exists()
     assert turn1_dir.exists()
+
+
+def test_resolve_undo_target():
+    from src.memory.rollback import resolve_undo_target
+
+    # Direct numeric arguments
+    assert resolve_undo_target("3") == 3
+    assert resolve_undo_target("  5  ") == 5
+    assert resolve_undo_target("2 extra text") == 2
+    assert resolve_undo_target("0") == 1  # clamped to >= 1
+
+    # Populated session log
+    log = SessionLog()
+    log.append("user", "turn 1", "2026-10-15 12:00:00", 1)
+    log.append("user", "turn 2", "2026-10-15 12:01:00", 2)
+    log.append("user", "turn 3", "2026-10-15 12:02:00", 3)
+
+    assert resolve_undo_target("", session_log=log, current_turn=4) == 3
+    assert resolve_undo_target("not_a_number", session_log=log, current_turn=4) == 3
+
+    # Empty session log falls back to current_turn
+    empty_log = SessionLog()
+    assert resolve_undo_target("", session_log=empty_log, current_turn=2) == 2
+    assert resolve_undo_target("", session_log=None, current_turn=5) == 5

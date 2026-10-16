@@ -72,6 +72,11 @@ class SessionLog:
     def __init__(self, events: list[TurnEvent] | None = None):
         self.events: list[TurnEvent] = events or []
 
+    @property
+    def latest_turn(self) -> int:
+        """The turn index of the latest recorded event, or 0 if empty."""
+        return self.events[-1].turn if self.events else 0
+
     def append(
         self,
         kind: Literal["user", "assistant", "tool", "system_notice"],

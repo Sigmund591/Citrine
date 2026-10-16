@@ -383,7 +383,7 @@ class ReActAgent:
                 self.ui.print_simple_telemetry(response_telemetry)
 
                 timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-                current_turn = session_log.events[-1].turn if session_log.events else 0
+                current_turn = session_log.latest_turn
 
                 await self.scribe.log_raw_response(raw_text, current_turn, tool_calls)
 

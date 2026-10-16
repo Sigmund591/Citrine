@@ -10,7 +10,7 @@ from src.memory.database import (
 )
 from src.memory.memory_scribe import MemoryScribe, clear_scratchpad
 from src.memory.paths import get_scratchpad_path, get_session_dir
-from src.memory.rollback import rollback_turn_state
+from src.memory.rollback import resolve_undo_target, rollback_turn_state
 from src.memory.session_store import (
     PersistedEvent,
     PersistedSessionHistory,
@@ -49,6 +49,7 @@ __all__ = [
     "load_session_log",
     "migrate_persisted_events",
     "relative_time",
+    "resolve_undo_target",
     "rollback_turn_state",
     "sanitize_fts5_query",
     "save_persisted_session",

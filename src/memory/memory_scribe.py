@@ -357,7 +357,7 @@ class MemoryScribe:
         # The full history is preserved in chat_history.json for session restoration.
         current_turn_events = None
         if session_log and session_log.events:
-            max_turn = max((e.turn for e in session_log.events), default=0)
+            max_turn = session_log.latest_turn
             current_turn_events = [
                 e for e in session_log.events if e.turn == max_turn
             ]

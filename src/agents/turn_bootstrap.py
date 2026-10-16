@@ -164,7 +164,7 @@ async def bootstrap_turn(
                 now = datetime.now().astimezone()
 
         now_iso = now.strftime("%Y-%m-%dT%H:%M:%S%z")
-        current_turn = session_log.events[-1].turn if session_log and session_log.events else 0
+        current_turn = session_log.latest_turn if session_log and session_log.events else 0
 
         turn_telemetry = {
             "current_time": now_iso,

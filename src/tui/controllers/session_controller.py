@@ -136,7 +136,7 @@ class SessionController:
                         await timeline.mount(tool_msg)
 
             # Last persisted turn; on_history_input_submitted increments before the next prompt.
-            self.app.turn_count = self.app.session_log.events[-1].turn
+            self.app.turn_count = self.app.session_log.latest_turn
             self.app._sync_turn_count()
             if timeline:
                 timeline.scroll_end(animate=False)

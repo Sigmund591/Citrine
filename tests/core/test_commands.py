@@ -270,8 +270,32 @@ def test_websession_handle_command_full_dispatch():
     assert sess.handle_command("/sb") is True
     sess.bridge.toggle_sidebar.assert_called_once()
 
+    # /clear resets active mode to agent
+    sess._active_mode = "plan"
+    assert sess.handle_command("/clear") is True
+    assert sess._active_mode == "agent"
+
     # TUI-only command rejected on web
     assert sess.handle_command("/exit") is False
     assert sess.handle_command("/copy") is False
     assert sess.handle_command("/unknown") is False
     assert sess.handle_command("just a prompt") is False
+
+
+def test_resolve_mode():
+    from src.core.commands import MODE_DESCRIPTIONS, SUPPORTED_MODES, resolve_mode
+
+    for mode in SUPPORTED_MODES:
+        assert mode in MODE_DESCRIPTIONS
+        res = resolve_mode(mode)
+        assert res is not None
+        assert res[0] == mode
+        assert res[1] == MODE_DESCRIPTIONS[mode]
+
+    # Case-insensitive and whitespace-tolerant
+    assert resolve_mode("  PLAN  ") == ("plan", MODE_DESCRIPTIONS["plan"])
+    assert resolve_mode("Chat") == ("chat", MODE_DESCRIPTIONS["chat"])
+
+    # Unsupported modes
+    assert resolve_mode("unknown") is None
+    assert resolve_mode("") is None

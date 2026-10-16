@@ -551,6 +551,23 @@ async def test_append_tool_result_kwargs_precedence_over_execution_result():
     assert event.elapsed_ms == 99
 
 
+def test_session_log_latest_turn():
+    log = SessionLog()
+    assert log.latest_turn == 0
+
+    log.append("user", "first", _ts(), turn=1)
+    assert log.latest_turn == 1
+
+    log.append("assistant", "response 1", _ts(), turn=1)
+    assert log.latest_turn == 1
+
+    log.append("user", "second", _ts(), turn=2)
+    assert log.latest_turn == 2
+
+    log.append("user", "third", _ts(), turn=5)
+    assert log.latest_turn == 5
+
+
 
 
 

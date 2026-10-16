@@ -24,15 +24,18 @@ from src.agents.session_log import SessionLog
 from src.core import config as citrine_config
 from src.core.checkpoint import checkpoint_mgr
 from src.core.commands import (
+    MODE_DESCRIPTIONS,
     SUPPORTED_MODES,
     CommandAction,
     CommandScope,
     get_help_text,
     resolve_command,
+    resolve_mode,
 )
 from src.core.paths import get_session_dir
 from src.core.probes import get_memory_metrics, get_system_info
 from src.memory.memory_scribe import MemoryScribe, clear_scratchpad
+from src.memory.rollback import resolve_undo_target
 from src.memory.session_store import load_session_log
 from src.web.bridge import WebUIBridge
 from src.web.session_store import (
@@ -135,8 +138,8 @@ class WebSession:
         loaded_log = load_session_log(WORKSPACE_ROOT, self.session_id)
         if loaded_log is not None:
             self.session_log = loaded_log
-            if self.session_log.events:
-                self.turn_count = self.session_log.events[-1].turn
+            if self.session_log.latest_turn:
+                self.turn_count = self.session_log.latest_turn
                 logger.info(
                     "Loaded %d events from disk for session %s (turn %d)",
                     len(self.session_log.events),
@@ -280,39 +283,27 @@ class WebSession:
         if resolved.action == CommandAction.CLEAR:
             self.session_log = SessionLog()
             self.turn_count = 1
+            self._active_mode = "agent"
             clear_scratchpad(self.scribe)
             self.bridge.clear_timeline()
             self.bridge.info("Cognitive timeline cleared.")
             return True
 
         if resolved.action == CommandAction.UNDO:
-            parts = resolved.args.split()
-            if parts and parts[0].isdigit():
-                target = int(parts[0])
-            else:
-                target = self.turn_count
-                if self.session_log.events:
-                    target = max((e.turn for e in self.session_log.events), default=1)
+            target = resolve_undo_target(resolved.args, self.session_log, self.turn_count)
             res = self.rollback_turn(target)
             rev_count = len(res.get("reverted_files", []))
             self.bridge.info(f"Rolled back turn {target} ({rev_count} files reverted).")
             return True
 
         if resolved.action == CommandAction.MODE_SWITCH:
-            mode = (resolved.action_arg or resolved.args).strip().lower()
-            if mode == "agent":
-                self._active_mode = "agent"
-                self.bridge.info("Mode: Agent — full agentic execution with tools.")
-                return True
-            if mode == "chat":
-                self._active_mode = "chat"
-                self.bridge.info("Mode: Conversational — direct response, no tools.")
-                return True
-            if mode == "plan":
-                self._active_mode = "plan"
-                self.bridge.info("Mode: Planning — produce a structured plan before acting.")
-                return True
-            self.bridge.warn(f"Unknown mode: {mode}. Supported modes: {', '.join(SUPPORTED_MODES)}.")
+            target = (resolved.action_arg or resolved.args).strip()
+            mode_info = resolve_mode(target)
+            if mode_info:
+                self._active_mode, desc = mode_info
+                self.bridge.info(desc)
+            else:
+                self.bridge.warn(f"Unknown mode: {target}. Supported modes: {', '.join(SUPPORTED_MODES)}.")
             return True
 
         if resolved.action == CommandAction.SIDEBAR_TOGGLE:

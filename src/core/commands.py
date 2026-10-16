@@ -1,9 +1,9 @@
 # Citrine
 # src/core/commands.py
 # Purpose: Single source of truth for slash commands, aliases, scoping, and dispatch.
-#          `COMMAND_REGISTRY`, `SUPPORTED_MODES`, and `resolve_command()` define canonical
-#          slash commands, aliases, scoping (`CommandScope`), supported execution modes,
-#          and action dispatch across TUI and Web.
+#          `COMMAND_REGISTRY`, `SUPPORTED_MODES`, `MODE_DESCRIPTIONS`, `resolve_mode()`, and `resolve_command()`
+#          define canonical slash commands, aliases, scoping (`CommandScope`), supported execution modes,
+#          mode descriptions, and action dispatch across TUI and Web.
 
 from __future__ import annotations
 
@@ -20,6 +20,27 @@ class CommandScope(str, Enum):
 
 
 SUPPORTED_MODES: tuple[str, ...] = ("agent", "chat", "plan")
+
+MODE_DESCRIPTIONS: dict[str, str] = {
+    "agent": "Mode: Agent — full agentic execution with tools.",
+    "plan": "Mode: Planning — produce a structured plan before acting.",
+    "chat": "Mode: Conversational — direct response, no tools.",
+}
+
+
+def resolve_mode(mode_candidate: str) -> tuple[str, str] | None:
+    """Validate and resolve a target execution mode candidate.
+
+    Args:
+        mode_candidate: Raw mode string (e.g. 'agent', 'Chat', ' PLAN ').
+
+    Returns:
+        Tuple of (canonical_mode, description) if valid, or None if unsupported.
+    """
+    clean = mode_candidate.strip().lower()
+    if clean in MODE_DESCRIPTIONS:
+        return clean, MODE_DESCRIPTIONS[clean]
+    return None
 
 
 class CommandAction(str, Enum):

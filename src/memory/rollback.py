@@ -1,8 +1,9 @@
 # Citrine
 # src/memory/rollback.py
-# Purpose: Single source of truth for session state rollback (`rollback_turn_state()`).
+# Purpose: Single source of truth for session state rollback (`rollback_turn_state()`)
+#          and undo target turn resolution (`resolve_undo_target()`).
 #          Sole engine for Git checkpoint restoration, turn pruning, and history reserialization.
-# Primary: rollback_turn_state
+# Primary: rollback_turn_state, resolve_undo_target
 #
 
 from __future__ import annotations
@@ -20,6 +21,40 @@ from src.memory.memory_scribe import clear_scratchpad
 from src.memory.paths import get_session_dir
 
 logger = logging.getLogger("citrine.memory.rollback")
+
+
+def resolve_undo_target(
+    arg: str,
+    session_log: Any | None = None,
+    current_turn: int = 1,
+) -> int:
+    """Resolve the target turn number for an undo or rollback operation.
+
+    Parses an optional turn number from command arguments. If omitted or not a
+    valid digit, defaults to the latest turn in session_log, falling back to
+    current_turn.
+
+    Args:
+        arg: Command argument string (e.g. "2", "   ", "2 extra").
+        session_log: Optional active SessionLog instance.
+        current_turn: Fallback turn number when session_log has no turns.
+
+    Returns:
+        Integer turn target (always >= 1).
+    """
+    parts = arg.strip().split()
+    if parts and parts[0].isdigit():
+        return max(1, int(parts[0]))
+
+    if session_log is not None:
+        latest = getattr(session_log, "latest_turn", None)
+        if latest is not None and latest > 0:
+            return latest
+        events = getattr(session_log, "events", None)
+        if events:
+            return max((e.turn for e in events), default=max(1, current_turn))
+
+    return max(1, current_turn)
 
 
 def rollback_turn_state(

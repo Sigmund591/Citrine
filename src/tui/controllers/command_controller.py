@@ -18,14 +18,16 @@ from rich.table import Table
 from src.core import workspace_manifest
 from src.core.commands import (
     COMMAND_REGISTRY,
+    MODE_DESCRIPTIONS,
     SUPPORTED_MODES,
     CommandAction,
     CommandScope,
     ResolvedCommand,
     get_command_matches,
     resolve_command,
+    resolve_mode,
 )
-from src.memory.rollback import rollback_turn_state
+from src.memory.rollback import resolve_undo_target, rollback_turn_state
 from src.tui import theme
 
 if TYPE_CHECKING:
@@ -89,13 +91,12 @@ class CommandController:
         return get_command_matches(prefix, scope=CommandScope.TUI)
 
     def _handle_mode_switch(self, resolved: ResolvedCommand) -> None:
-        target = (resolved.action_arg or resolved.args).strip().lower()
-        if target == "agent":
-            self._cmd_agent("")
-        elif target == "plan":
-            self._cmd_plan("")
-        elif target == "chat":
-            self._cmd_chat("")
+        target = (resolved.action_arg or resolved.args).strip()
+        mode_info = resolve_mode(target)
+        if mode_info:
+            mode, desc = mode_info
+            self.app._active_mode = mode
+            self.app.info(desc)
         else:
             self.app.warn(f"Unknown mode: {target}. Available modes: {', '.join(SUPPORTED_MODES)}.")
 
@@ -134,15 +135,15 @@ class CommandController:
 
     def _cmd_agent(self, _arg: str) -> None:
         self.app._active_mode = "agent"
-        self.app.info("Mode: Agent — full agentic execution with tools.")
+        self.app.info(MODE_DESCRIPTIONS["agent"])
 
     def _cmd_plan(self, _arg: str) -> None:
         self.app._active_mode = "plan"
-        self.app.info("Mode: Planning — produce a structured plan before acting.")
+        self.app.info(MODE_DESCRIPTIONS["plan"])
 
     def _cmd_chat(self, _arg: str) -> None:
         self.app._active_mode = "chat"
-        self.app.info("Mode: Conversational — direct response, no tools.")
+        self.app.info(MODE_DESCRIPTIONS["chat"])
 
     # ── Skill activation ───────────────────────────────────────────────────────
 
@@ -199,12 +200,8 @@ class CommandController:
             app.warn("No active session to undo.")
             return
 
-        # Resolve target turn
-        target = app.turn_count
-        if app.session_log.events:
-            target = max((e.turn for e in app.session_log.events), default=1)
-        if arg.strip().isdigit():
-            target = int(arg.strip())
+        # Resolve target turn via canonical helper
+        target = resolve_undo_target(arg, app.session_log, app.turn_count)
 
         # Checkpoint and turn state rollback
         workspace_root = (
