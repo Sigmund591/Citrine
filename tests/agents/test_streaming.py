@@ -27,7 +27,6 @@ async def test_stream_handler_dispatches_to_ui():
         llm=llm,
         ui=ui,
         citrine_model="test-model",
-        context_window=4096,
         on_tts_speak=lambda text: tts_spoken.append(text),
         stream_flush_ms=0,
     )
@@ -78,7 +77,6 @@ async def test_stream_handler_handles_ollama_tool_call_syntax_error_accurately()
         llm=llm,
         ui=ui,
         citrine_model="test-model",
-        context_window=4096,
         on_tts_speak=lambda text: None,
         stream_flush_ms=0,
     )
@@ -97,7 +95,7 @@ async def test_stream_handler_handles_ollama_tool_call_syntax_error_accurately()
     tc = tool_calls[0]
     func_name = tc.get("function", {}).get("name")
     assert func_name == "final_answer", f"Expected 'final_answer', got '{func_name}'"
-    citrine_err = tc.get("_citrine_error", "")
+    citrine_err = str(tc.get("_citrine_error", ""))
     assert "malformed XML" not in citrine_err
     assert "JSON" in citrine_err or "arguments" in citrine_err
 
@@ -131,7 +129,6 @@ async def test_stream_handler_live_tps_counts_tokens_not_chunks():
         llm=llm,
         ui=ui,
         citrine_model="test-model",
-        context_window=4096,
         stream_flush_ms=0,
         stream_telemetry_interval=1,
     )

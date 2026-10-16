@@ -314,22 +314,15 @@ class ToolDispatcher:
                     elapsed_ms=0,
                 )
             if decision.modified_args:
-                mod_args = decision.modified_args
-                if isinstance(mod_args, str):
-                    try:
-                        mod_args = json.loads(mod_args)
-                    except (json.JSONDecodeError, TypeError):
-                        pass
-                if isinstance(mod_args, dict):
-                    effective_args = mod_args
-                    if tool_name == "call_tool":
-                        args = {"name": effective_tool, "arguments": effective_args}
-                    else:
-                        args = effective_args
-                    target = resolve_target(effective_args, tool_name=effective_tool)
-                    if isinstance(tc, dict) and "function" in tc:
-                        tc["function"]["arguments"] = json.dumps(args)
-                        tc["_parsed_arguments"] = args
+                effective_args = decision.modified_args
+                if tool_name == "call_tool":
+                    args = {"name": effective_tool, "arguments": effective_args}
+                else:
+                    args = effective_args
+                target = resolve_target(effective_args, tool_name=effective_tool)
+                if isinstance(tc, dict) and "function" in tc:
+                    tc["function"]["arguments"] = json.dumps(args)
+                    tc["_parsed_arguments"] = args
 
         start_time = time.perf_counter()
         tool_result = self.tool_registry.dispatch(tool_name, args)  # type: ignore

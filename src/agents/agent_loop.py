@@ -97,7 +97,6 @@ class ReActAgent:
             llm=self.llm,
             ui=self.ui,
             citrine_model=self.citrine_model,
-            context_window=self.context_window,
             on_tts_speak=(lambda text: self._speak(text)) if self.enable_tts else None,
             stream_flush_ms=int(config.get("agent.stream_flush_ms", 150)),
             stream_telemetry_interval=int(

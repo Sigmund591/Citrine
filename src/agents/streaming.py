@@ -61,7 +61,6 @@ class StreamHandler:
         llm: LLMAdapter,
         ui: AgentUIBridge,
         citrine_model: str,
-        context_window: int,
         on_tts_speak: Callable[[str], None] | None = None,
         stream_flush_ms: int = 150,
         stream_telemetry_interval: int = 10,
@@ -69,7 +68,6 @@ class StreamHandler:
         self.llm = llm
         self.ui = ui
         self.citrine_model = citrine_model
-        self.context_window = context_window
         self.on_tts_speak = on_tts_speak
         self.stream_flush_ms = stream_flush_ms
         self.stream_telemetry_interval = stream_telemetry_interval
