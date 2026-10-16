@@ -6,18 +6,9 @@ import { useState, useCallback, memo } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeHighlight from 'rehype-highlight'
-import InteractiveWidget from './InteractiveWidget'
-import ChartWidget from './ChartWidget'
-import WidgetErrorBoundary from './WidgetErrorBoundary'
-import CodeBlock from './CodeBlock'
 import { useTextToSpeech } from '../hooks/useTextToSpeech'
-
-import {
-  classifyWidget,
-  isWidgetPre,
-  extractTextFromChildren,
-  sanitizeMarkdownContent,
-} from '../utils/widgetMatcher'
+import { sanitizeMarkdownContent } from '../utils/widgetMatcher'
+import { MARKDOWN_COMPONENTS_FINALIZED } from '../utils/markdownComponents'
 
 interface AgentMessageProps {
   id?: string
@@ -37,46 +28,7 @@ interface AgentMessageProps {
 
 const REMARK_PLUGINS = [remarkGfm]
 const REHYPE_PLUGINS = [rehypeHighlight]
-
-const MARKDOWN_COMPONENTS = {
-  table: ({ node, ...props }: any) => (
-    <div className="my-3 overflow-x-auto max-w-full rounded-lg border border-rule bg-bg/40 shadow-inner">
-      <table className="min-w-full border-collapse text-left" {...props} />
-    </div>
-  ),
-  pre: ({ node, children, ...props }: any) => {
-    if (isWidgetPre(children)) {
-      return <div className="not-prose my-1">{children}</div>
-    }
-    return <CodeBlock {...props}>{children}</CodeBlock>
-  },
-  code: ({ node, className, children, ...props }: any) => {
-    const codeString = extractTextFromChildren(children).replace(/\n$/, '')
-    const widget = classifyWidget(className, codeString)
-
-    if (widget.kind === 'chart') {
-      return (
-        <WidgetErrorBoundary rawContent={codeString} fallbackTitle="Chart Rendering Error">
-          <ChartWidget specJson={codeString} />
-        </WidgetErrorBoundary>
-      )
-    }
-
-    if (widget.kind === 'interactive') {
-      return (
-        <WidgetErrorBoundary rawContent={codeString} fallbackTitle="Interactive Widget Error">
-          <InteractiveWidget htmlContent={codeString} title={widget.title} />
-        </WidgetErrorBoundary>
-      )
-    }
-
-    return (
-      <code className={className} {...props}>
-        {children}
-      </code>
-    )
-  },
-}
+const MARKDOWN_COMPONENTS = MARKDOWN_COMPONENTS_FINALIZED
 
 function AgentMessage({
   id,
