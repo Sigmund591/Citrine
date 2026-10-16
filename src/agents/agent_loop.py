@@ -142,12 +142,17 @@ class ReActAgent:
         )
 
     def set_model(self, model_name: str) -> None:
-        """Update model identity across agent, dispatcher, and stream handler."""
+        """Update model identity and token limits across agent, dispatcher, and stream handler."""
         self.citrine_model = model_name
         if hasattr(self, "stream_handler"):
             self.stream_handler.citrine_model = model_name
         if hasattr(self, "dispatcher"):
             self.dispatcher.citrine_model = model_name
+
+        llm_cfg = getattr(self.llm, "config", None)
+        if llm_cfg:
+            self.context_window = config.get_active_context_window(llm_cfg)
+            self.max_output_tokens = config.get_active_max_output_tokens(llm_cfg)
 
     async def execute_turn(
         self,

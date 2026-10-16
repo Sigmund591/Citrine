@@ -568,6 +568,22 @@ def test_session_log_latest_turn():
     assert log.latest_turn == 5
 
 
+def test_session_log_approx_tokens():
+    """Verify approx_tokens aggregates token counts including per-message overhead."""
+    log = SessionLog()
+    assert log.approx_tokens == 0
+
+    log.append("user", "hello world", _ts(), turn=1)
+    # "hello world" is ~2-3 tokens + 50 overhead = ~52-53 tokens
+    tokens_user = log.approx_tokens
+    assert tokens_user > 50
+
+    log.append("assistant", "response", _ts(), turn=1, tool_calls=[{"id": "call_1"}])
+    # assistant message with tool_calls has 50 + 100 = 150 overhead
+    tokens_both = log.approx_tokens
+    assert tokens_both > tokens_user + 150
+
+
 
 
 

@@ -3,8 +3,8 @@
 # Purpose: Single source of truth for application configuration, active model selection
 #          (`get_active_model()`), active backend resolution (`get_active_backend()`,
 #          `resolve_backend_for_model()`), context window and output limits
-#          (`get_active_context_window()`, `get_active_max_output_tokens()`), backend
-#          configurations (`get_backend_config()`, `get_backends_config()`), base URLs,
+#          (`get_active_context_window()`, `get_active_max_output_tokens()`, `get_model_limits()`),
+#          backend configurations (`get_backend_config()`, `get_backends_config()`), base URLs,
 #          and reasoning parameters (`apply_model_selection()`) across TUI widgets,
 #          Web sessions, probes, and turn bootstrap.
 
@@ -227,6 +227,21 @@ def get_active_max_output_tokens(override_cfg: dict[str, Any] | None = None) -> 
     return DEFAULT_MAX_OUTPUT_TOKENS
 
 
+def get_model_limits(override_cfg: dict[str, Any] | None = None) -> dict[str, int]:
+    """Return dictionary with canonical active context_window and max_output_tokens limits.
+
+    Args:
+        override_cfg: Optional private LLM configuration dictionary.
+
+    Returns:
+        Dict containing "context_window" and "max_output_tokens" values.
+    """
+    return {
+        "context_window": get_active_context_window(override_cfg),
+        "max_output_tokens": get_active_max_output_tokens(override_cfg),
+    }
+
+
 def get_backends_config(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     """Extract backends configuration mapping from a config dictionary or global config."""
     c = cfg if cfg is not None else raw().get("llm", {})
@@ -339,11 +354,14 @@ def apply_model_selection(
     backend: str | None = None,
     reasoning_effort: str | None = None,
     reasoning_tokens: int | None = None,
+    context_window: int | None = None,
+    max_output_tokens: int | None = None,
 ) -> dict[str, Any]:
     """Pure service function to apply model, backend, and reasoning parameters to an LLM config dict.
 
     Normalizes reasoning effort, derives enable_model_thinking, prevents stale
-    reasoning carry-over across model changes, and synchronizes backend selection.
+    reasoning carry-over across model changes, synchronizes backend selection, and
+    sets context window / max output token limits.
 
     Args:
         llm_cfg: The LLM configuration dict (e.g. session.llm.config or config.raw()["llm"]).
@@ -351,6 +369,8 @@ def apply_model_selection(
         backend: Optional backend name. If None, resolved via resolve_backend_for_model.
         reasoning_effort: Optional reasoning effort ("low", "medium", "high", "max", "none", "off").
         reasoning_tokens: Optional reasoning token budget.
+        context_window: Optional context window token limit.
+        max_output_tokens: Optional max output tokens token limit.
 
     Returns:
         The updated llm_cfg dictionary.
@@ -408,5 +428,11 @@ def apply_model_selection(
         llm_cfg["reasoning_tokens"] = reasoning_tokens
     elif model_changed:
         llm_cfg.pop("reasoning_tokens", None)
+
+    if context_window is not None:
+        llm_cfg["context_window"] = context_window
+
+    if max_output_tokens is not None:
+        llm_cfg["max_output_tokens"] = max_output_tokens
 
     return llm_cfg

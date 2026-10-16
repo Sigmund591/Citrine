@@ -182,7 +182,22 @@ async def bootstrap_turn(
                 turn_telemetry["time_since_last_activity"] = idle
 
         # Context Budget & Token Utilization
-        approx_tokens = llm_utils.estimate_tokens(str(session_log.to_disk())) if session_log else 0
+        if session_log and getattr(session_log, "events", None):
+            approx_tokens = getattr(session_log, "approx_tokens", None)
+            if not isinstance(approx_tokens, int):
+                from src.agents.history import estimate_tokens as _estimate_msg_tokens
+
+                approx_tokens = sum(
+                    _estimate_msg_tokens(
+                        {
+                            "content": getattr(e, "content", ""),
+                            **({"tool_calls": getattr(e, "tool_calls", None)} if getattr(e, "tool_calls", None) else {}),
+                        }
+                    )
+                    for e in session_log.events
+                )
+        else:
+            approx_tokens = 0
         pct = min(100, round((approx_tokens / max(1, context_limit)) * 100))
 
         turn_telemetry["context_tokens_used"] = approx_tokens

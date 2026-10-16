@@ -151,6 +151,19 @@ class SessionLog:
                 return event.display_text
         return ""
 
+    @property
+    def approx_tokens(self) -> int:
+        """Estimate total tokens across all events including per-message overhead."""
+        from src.agents.history import estimate_tokens as _estimate_msg_tokens
+
+        total = 0
+        for e in self.events:
+            msg: dict[str, Any] = {"content": e.content}
+            if e.tool_calls:
+                msg["tool_calls"] = e.tool_calls
+            total += _estimate_msg_tokens(msg)
+        return total
+
     async def append_tool_result(
         self,
         tool_name: str,
@@ -401,25 +414,24 @@ class SessionLog:
         `_stamped_prefix`) is re-attached outside the `<context_document>`
         block so telemetry/scratchpad stay visible to the model instead
         of being buried inside the user's data payload."""
-        from src.utils.llm_utils import estimate_tokens as _estimate_tokens_str
+        from src.agents.history import estimate_tokens as _estimate_msg_tokens
 
         for msg in payload:
             if msg.get("_kind") != "user":
                 continue
             prefix = msg.pop("_stamped_prefix", "")
             content = msg["content"]
-            tokens = _estimate_tokens_str(prefix + content) + 50
+            msg["content"] = f"{prefix}{content}"
+            tokens = _estimate_msg_tokens(msg)
             if tokens > payload_token_threshold and "<context_document" not in content:
-                content = (
+                framed_content = (
                     f"{prefix}<context_document>\n{content}\n</context_document>\n\n"
                     "<system_notice>\nThe user has provided a large data payload above. "
                     "Please analyze the document and fulfill any instructions provided within the text.\n</system_notice>"
                 )
-                msg["content"] = content
-                msg["_tokens"] = _estimate_tokens_str(content) + 50
-            else:
-                msg["content"] = f"{prefix}{content}"
-                msg["_tokens"] = tokens
+                msg["content"] = framed_content
+                msg.pop("_tokens", None)
+                _estimate_msg_tokens(msg)
 
     def _cleanup_internal_fields(self, payload: list[dict[str, Any]]) -> None:
         """Strip transient pipeline-only keys before the payload is returned."""

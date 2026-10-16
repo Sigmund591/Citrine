@@ -277,3 +277,19 @@ async def test_persisted_tool_calls_keep_string_arguments_no_internal_leak():
         for tc in msg.get("tool_calls") or []:
             assert isinstance(tc["function"]["arguments"], str)
             assert not any(k.startswith("_") for k in tc)
+
+
+def test_react_agent_set_model_synchronizes_limits():
+    """Verify ReActAgent.set_model updates citrine_model and token limits from llm.config."""
+    agent = _make_agent()
+    agent.stream_handler = MagicMock()
+    agent.dispatcher = MagicMock()
+
+    agent.llm.config = {"context_window": 32768, "max_output_tokens": 8192}
+    agent.set_model("new-model")
+    assert agent.citrine_model == "new-model"
+    assert agent.stream_handler.citrine_model == "new-model"
+    assert agent.dispatcher.citrine_model == "new-model"
+    assert agent.context_window == 32768
+    assert agent.max_output_tokens == 8192
+

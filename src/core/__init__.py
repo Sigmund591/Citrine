@@ -19,6 +19,7 @@ from src.core.config import (
     get_active_context_window,
     get_active_max_output_tokens,
     get_active_model,
+    get_model_limits,
     resolve_backend_for_model,
 )
 from src.core.paths import (
@@ -76,6 +77,7 @@ __all__ = [
     "get_active_context_window",
     "get_active_max_output_tokens",
     "get_active_model",
+    "get_model_limits",
     "get_citrine_dir",
     "get_db_path",
     "get_git_status",

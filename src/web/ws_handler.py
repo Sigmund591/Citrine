@@ -115,13 +115,14 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
         # Send the session ID, command list, memory state, and capability states back
         info = get_system_info(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
         is_busy = bool(session._active_task and not session._active_task.done())
+        limits = citrine_config.get_model_limits(session.llm.config)
         await ws.send_json({
             "type": "session_init",
             "session_id": session.session_id,
             "model": session.llm.config.get("citrine_model", "unknown"),
             "backend": session.llm.backend,
-            "context_window": citrine_config.get_active_context_window(session.llm.config),
-            "max_output_tokens": citrine_config.get_active_max_output_tokens(session.llm.config),
+            "context_window": limits["context_window"],
+            "max_output_tokens": limits["max_output_tokens"],
             "reasoning_effort": session.llm.config.get("reasoning_effort"),
             "commands": [
                 {
@@ -259,13 +260,14 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
                             context_window=msg.context_window,
                             max_output_tokens=msg.max_output_tokens,
                         )
+                        limits = citrine_config.get_model_limits(session.llm.config)
                         await ws.send_json({
                             "type": "model_changed",
                             "model": model_name,
                             "backend": session.llm.backend,
                             "reasoning_effort": msg.reasoning_effort,
-                            "context_window": citrine_config.get_active_context_window(session.llm.config),
-                            "max_output_tokens": citrine_config.get_active_max_output_tokens(session.llm.config),
+                            "context_window": limits["context_window"],
+                            "max_output_tokens": limits["max_output_tokens"],
                         })
 
                 elif isinstance(msg, WSToggleToolMessage):

@@ -383,6 +383,23 @@ def test_apply_model_selection_resets_stale_effort():
     assert cfg["enable_model_thinking"] is True
 
 
+def test_apply_model_selection_token_limits():
+    from src.core.config import apply_model_selection, get_model_limits
+
+    cfg: dict[str, Any] = {}
+    cfg = apply_model_selection(
+        cfg,
+        model="test-model",
+        context_window=32768,
+        max_output_tokens=8192,
+    )
+    assert cfg["context_window"] == 32768
+    assert cfg["max_output_tokens"] == 8192
+
+    limits = get_model_limits(cfg)
+    assert limits == {"context_window": 32768, "max_output_tokens": 8192}
+
+
 def test_get_backends_config_hierarchy():
     from src.core.config import get_backends_config
 

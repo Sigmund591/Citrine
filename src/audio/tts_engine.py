@@ -1,8 +1,9 @@
 # Citrine
 # src/audio/tts_engine.py
-# Purpose: Single source of truth for text-to-speech synthesis caching and pipeline prewarming.
-#          Owns `_TTS_CACHE`, `_tts_cache_key`, and `prewarm_tts()` across runtimes; defines
-#          canonical streaming contracts (`TTSStreamChunk`, `TTSChunkResult`).
+# Purpose: Single source of truth for text-to-speech synthesis caching, pipeline prewarming,
+#          and PCM WAV encoding. Owns `_TTS_CACHE`, `_tts_cache_key`, `_float_to_wav_bytes()`,
+#          and `prewarm_tts()` across runtimes; defines canonical streaming contracts
+#          (`TTSStreamChunk`, `TTSChunkResult`).
 
 import hashlib
 import logging
@@ -27,6 +28,35 @@ class TTSChunkResult:
 
     sentence: str
     wav_bytes: bytes
+
+
+def _float_to_wav_bytes(arr: Any, samplerate: int) -> bytes:
+    """Encode float audio samples into 16-bit mono PCM WAV bytes.
+
+    Args:
+        arr: 1D array-like with audio samples in [-1.0, 1.0].
+        samplerate: Audio sample rate in Hz.
+
+    Returns:
+        Encoded WAV file bytes.
+    """
+    import io
+    import wave
+
+    import numpy as np
+
+    clipped = np.clip(arr, -1.0, 1.0)
+    pcm_16 = (clipped * 32767).astype(np.int16)
+
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wav_file:
+        wav_file.setnchannels(1)  # Mono
+        wav_file.setsampwidth(2)  # 16-bit PCM = 2 bytes
+        wav_file.setframerate(samplerate)
+        raw_bytes = pcm_16.tobytes() if hasattr(pcm_16, "tobytes") else bytes(pcm_16)
+        wav_file.writeframes(raw_bytes)
+
+    return buf.getvalue()
 
 
 class KokoroTTS:
@@ -414,18 +444,7 @@ class KokoroTTS:
             if chunk.size == 0:
                 return None
 
-            clipped = np.clip(chunk, -1.0, 1.0)
-            pcm_16 = (clipped * 32767).astype(np.int16)
-
-            buf = io.BytesIO()
-            with wave.open(buf, "wb") as wav_file:
-                wav_file.setnchannels(1)  # Mono
-                wav_file.setsampwidth(2)  # 16-bit PCM = 2 bytes
-                wav_file.setframerate(self.samplerate)
-                raw_bytes = pcm_16.tobytes() if hasattr(pcm_16, "tobytes") else bytes(pcm_16)
-                wav_file.writeframes(raw_bytes)
-
-            return buf.getvalue()
+            return _float_to_wav_bytes(chunk, self.samplerate)
         except Exception as e:
             logger.error(f"_chunk_to_wav failed: {e}", exc_info=True)
             return None
@@ -523,19 +542,7 @@ class KokoroTTS:
             if full_audio.size == 0:
                 return None
 
-            # Clip float32 to [-1.0, 1.0] and scale to 16-bit PCM
-            clipped = np.clip(full_audio, -1.0, 1.0)
-            pcm_16 = (clipped * 32767).astype(np.int16)
-
-            buf = io.BytesIO()
-            with wave.open(buf, "wb") as wav_file:
-                wav_file.setnchannels(1)  # Mono
-                wav_file.setsampwidth(2)  # 16-bit PCM = 2 bytes
-                wav_file.setframerate(self.samplerate)
-                raw_bytes = pcm_16.tobytes() if hasattr(pcm_16, "tobytes") else bytes(pcm_16)
-                wav_file.writeframes(raw_bytes)
-
-            return buf.getvalue()
+            return _float_to_wav_bytes(full_audio, self.samplerate)
         except Exception as e:
             logger.error(f"synthesize_wav failed: {e}", exc_info=True)
             return None

@@ -347,15 +347,9 @@ class WebSession:
             backend=backend,
             reasoning_effort=reasoning_effort,
             reasoning_tokens=reasoning_tokens,
+            context_window=context_window,
+            max_output_tokens=max_output_tokens,
         )
-        if context_window is not None:
-            self.llm.config["context_window"] = context_window
-            if self.agent:
-                self.agent.context_window = context_window
-        if max_output_tokens is not None:
-            self.llm.config["max_output_tokens"] = max_output_tokens
-            if self.agent:
-                self.agent.max_output_tokens = max_output_tokens
 
         resolved_backend = self.llm.config.get("backend") or self.llm.backend
         if resolved_backend:
@@ -364,7 +358,7 @@ class WebSession:
         if self.agent:
             if hasattr(self.agent, "set_model"):
                 self.agent.set_model(model_name)
-            else:
+            elif hasattr(self.agent, "citrine_model"):
                 self.agent.citrine_model = model_name
                 if hasattr(self.agent, "stream_handler"):
                     self.agent.stream_handler.citrine_model = model_name
