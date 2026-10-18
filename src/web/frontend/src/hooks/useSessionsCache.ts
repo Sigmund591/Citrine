@@ -70,7 +70,7 @@ export function useSessionsCache({ enabled = true }: UseSessionsCacheOptions = {
   const snapshot = sessionsCache.useResource({ enabled })
 
   const refetch = useCallback(() => sessionsCache.fetch(true), [])
-  const invalidate = useCallback(() => sessionsCache.invalidate(), [])
+  const invalidate = useCallback((options?: { force?: boolean }) => sessionsCache.invalidate(options), [])
   const removeSession = useCallback((id: string) => deleteSession(id), [])
   const mutate = useCallback((updater: (prev: SessionItemInfo[]) => SessionItemInfo[]) => mutateSessionsCache(updater), [])
 

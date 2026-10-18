@@ -48,9 +48,16 @@ def _float_to_wav_bytes(arr: Any, samplerate: int) -> bytes:
     clipped = np.clip(arr, -1.0, 1.0)
     pcm_16 = (clipped * 32767).astype(np.int16)
 
+    ndim = getattr(arr, "ndim", None)
+    if isinstance(ndim, int) and ndim == 2:
+        shape = getattr(arr, "shape", ())
+        channels = int(shape[1]) if len(shape) > 1 and isinstance(shape[1], int) else 1
+    else:
+        channels = 1
+
     buf = io.BytesIO()
     with wave.open(buf, "wb") as wav_file:
-        wav_file.setnchannels(1)  # Mono
+        wav_file.setnchannels(channels)
         wav_file.setsampwidth(2)  # 16-bit PCM = 2 bytes
         wav_file.setframerate(samplerate)
         raw_bytes = pcm_16.tobytes() if hasattr(pcm_16, "tobytes") else bytes(pcm_16)
@@ -253,22 +260,7 @@ class KokoroTTS:
     def _audio_array_to_wav(self, data: Any, samplerate: int) -> bytes | None:
         """Convert numpy audio array to 16-bit PCM WAV bytes."""
         try:
-            import io
-            import wave
-
-            import numpy as np
-
-            clipped = np.clip(data, -1.0, 1.0)
-            pcm_16 = (clipped * 32767).astype(np.int16)
-            buf = io.BytesIO()
-            with wave.open(buf, "wb") as wav_file:
-                channels = 1 if getattr(data, "ndim", 1) == 1 else data.shape[1]
-                wav_file.setnchannels(channels)
-                wav_file.setsampwidth(2)
-                wav_file.setframerate(samplerate)
-                raw_bytes = pcm_16.tobytes() if hasattr(pcm_16, "tobytes") else bytes(pcm_16)
-                wav_file.writeframes(raw_bytes)
-            return buf.getvalue()
+            return _float_to_wav_bytes(data, samplerate)
         except Exception as e:
             logger.debug(f"_audio_array_to_wav failed: {e}")
             return None
@@ -431,9 +423,6 @@ class KokoroTTS:
     def _chunk_to_wav(self, chunk: Any) -> bytes | None:
         """Convert a single float32 audio chunk from KPipeline to 16-bit PCM WAV bytes."""
         try:
-            import io
-            import wave
-
             import numpy as np
 
             if hasattr(chunk, "cpu"):
@@ -516,9 +505,6 @@ class KokoroTTS:
             return None
 
         try:
-            import io
-            import wave
-
             import numpy as np
 
             generator = self.pipeline(

@@ -151,8 +151,9 @@ class ReActAgent:
 
         llm_cfg = getattr(self.llm, "config", None)
         if llm_cfg:
-            self.context_window = config.get_active_context_window(llm_cfg)
-            self.max_output_tokens = config.get_active_max_output_tokens(llm_cfg)
+            limits = config.get_model_limits(llm_cfg)
+            self.context_window = limits["context_window"]
+            self.max_output_tokens = limits["max_output_tokens"]
 
     async def execute_turn(
         self,

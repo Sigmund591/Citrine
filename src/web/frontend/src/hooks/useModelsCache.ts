@@ -54,7 +54,7 @@ export function useModelsCache({ enabled = true }: UseModelsCacheOptions = {}) {
   const snapshot = modelsCache.useResource({ enabled })
 
   const refetch = useCallback(() => modelsCache.fetch(true), [])
-  const invalidate = useCallback(() => modelsCache.invalidate(), [])
+  const invalidate = useCallback((options?: { force?: boolean }) => modelsCache.invalidate(options), [])
 
   return {
     models: snapshot.models,

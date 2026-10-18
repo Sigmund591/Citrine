@@ -24,7 +24,6 @@ from src.agents.session_log import SessionLog
 from src.core import config as citrine_config
 from src.core.checkpoint import checkpoint_mgr
 from src.core.commands import (
-    MODE_DESCRIPTIONS,
     SUPPORTED_MODES,
     CommandAction,
     CommandScope,
@@ -35,13 +34,13 @@ from src.core.commands import (
 from src.core.paths import get_session_dir
 from src.core.probes import get_memory_metrics, get_system_info
 from src.memory.memory_scribe import MemoryScribe, clear_scratchpad
-from src.memory.rollback import resolve_undo_target
-from src.memory.session_store import load_session_log
 from src.web.bridge import WebUIBridge
 from src.web.session_store import (
     CITRINE_INSTALL_DIR,
     WORKSPACE_ROOT,
     generate_session_id,
+    load_session_log,
+    resolve_undo_target,
     rollback_session,
     set_session_title,
 )
@@ -297,13 +296,13 @@ class WebSession:
             return True
 
         if resolved.action == CommandAction.MODE_SWITCH:
-            target = (resolved.action_arg or resolved.args).strip()
-            mode_info = resolve_mode(target)
+            mode_target = (resolved.action_arg or resolved.args).strip()
+            mode_info = resolve_mode(mode_target)
             if mode_info:
                 self._active_mode, desc = mode_info
                 self.bridge.info(desc)
             else:
-                self.bridge.warn(f"Unknown mode: {target}. Supported modes: {', '.join(SUPPORTED_MODES)}.")
+                self.bridge.warn(f"Unknown mode: {mode_target}. Supported modes: {', '.join(SUPPORTED_MODES)}.")
             return True
 
         if resolved.action == CommandAction.SIDEBAR_TOGGLE:

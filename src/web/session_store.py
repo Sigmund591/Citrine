@@ -21,7 +21,7 @@ from src.core.paths import (
     WORKSPACE_ROOT,
     get_sessions_dir,
 )
-from src.memory.rollback import rollback_turn_state
+from src.memory.rollback import resolve_undo_target, rollback_turn_state
 
 if TYPE_CHECKING:
     from src.web.session import WebSession
@@ -67,6 +67,7 @@ __all__ = [
     "load_session_history",
     "load_session_log",
     "os",
+    "resolve_undo_target",
     "rollback_turn_state",
     "save_presentation_snapshot",
     "set_session_title",

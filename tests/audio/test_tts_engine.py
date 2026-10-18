@@ -467,4 +467,34 @@ def test_chunk_to_wav_delegation(clean_tts):
         mock_encode.assert_called_once()
 
 
+def test_audio_array_to_wav_delegation(clean_tts):
+    """Verify _audio_array_to_wav delegates to _float_to_wav_bytes."""
+    dummy_data = MagicMock()
+    with patch("src.audio.tts_engine._float_to_wav_bytes", return_value=b"RIFF_DELEGATED_WAV") as mock_encode:
+        res = clean_tts._audio_array_to_wav(dummy_data, 22050)
+        assert res == b"RIFF_DELEGATED_WAV"
+        mock_encode.assert_called_once_with(dummy_data, 22050)
+
+
+def test_float_to_wav_bytes_multichannel():
+    """Verify _float_to_wav_bytes supports multi-channel audio."""
+    from src.audio.tts_engine import _float_to_wav_bytes
+
+    mock_arr = MagicMock()
+    mock_arr.ndim = 2
+    mock_arr.shape = (100, 2)
+    mock_clipped = MagicMock()
+    mock_pcm16 = MagicMock()
+    mock_pcm16.tobytes.return_value = b"\x00\x00\x01\x00" * 2
+    mock_clipped.__mul__.return_value.astype.return_value = mock_pcm16
+    mock_clipped.ndim = 2
+    mock_clipped.shape = (100, 2)
+    mock_np.clip.return_value = mock_clipped
+
+    wav_bytes = _float_to_wav_bytes(mock_arr, samplerate=48000)
+    assert wav_bytes.startswith(b"RIFF")
+    assert b"WAVE" in wav_bytes
+
+
+
 

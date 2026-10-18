@@ -1,6 +1,6 @@
-// Purpose: Reusable external store factory for shared, deduplicated query caches in Citrine Web UI.
-//          Centralizes listener management, generation counters, AbortController lifecycle,
-//          consumer refcounting, and background fetch cancellation across resource hooks.
+// Purpose: Single source of truth for query deduplication, consumer refcounting, generation tracking,
+//          and AbortController lifecycle across shared resource hooks in Citrine Web UI.
+//          Centralizes external store subscriptions and background fetch cancellation across resource hooks.
 
 import { useSyncExternalStore, useEffect } from 'react'
 
