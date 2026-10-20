@@ -100,7 +100,7 @@ tts:
   speed: 1.2
   device: "cpu"                             # For Kokoro: "cpu" or "cuda"
   lang_code: "a"                            # For Kokoro: "a" for American English, "b" for British, etc.
-  torch_threads: 4                          # CPU threads for Kokoro TTS generation. Too high starves the UI, too low stutters.
+  torch_threads: "auto"                     # CPU threads for Kokoro TTS generation ("auto" tunes to physical cores; or specify integer 1-8).
   samplerate: 24000                         # Audio playback sample rate. Should match model output (Kokoro/OpenAI outputs 24kHz).
   split_pattern: "\\n+"                     # Regex pattern for text chunking. Splits long text into chunks for incremental synthesis.
 

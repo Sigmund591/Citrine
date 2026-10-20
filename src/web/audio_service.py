@@ -156,16 +156,47 @@ async def api_synthesize_tts_stream(req: TTSRequest):
             if completed_cleanly and collected_chunks:
                 try:
                     pcm_frames = []
+                    all_standard = True
                     for c in collected_chunks:
-                        with wave.open(io.BytesIO(c), "rb") as wf:
-                            pcm_frames.append(wf.readframes(wf.getnframes()))
-                    out_buf = io.BytesIO()
-                    with wave.open(out_buf, "wb") as out_wf:
-                        out_wf.setnchannels(1)
-                        out_wf.setsampwidth(2)
-                        out_wf.setframerate(tts.samplerate)
-                        out_wf.writeframes(b"".join(pcm_frames))
-                    _tts_cache_put(cache_key, out_buf.getvalue())
+                        if len(c) >= 44 and c.startswith(b"RIFF") and c[36:40] == b"data":
+                            pcm_frames.append(c[44:])
+                        else:
+                            all_standard = False
+                            break
+
+                    if all_standard and pcm_frames:
+                        import struct
+
+                        raw_pcm = b"".join(pcm_frames)
+                        data_size = len(raw_pcm)
+                        header = struct.pack(
+                            "<4sI4s4sIHHIIHH4sI",
+                            b"RIFF",
+                            data_size + 36,
+                            b"WAVE",
+                            b"fmt ",
+                            16,
+                            1,
+                            1,
+                            tts.samplerate,
+                            tts.samplerate * 2,
+                            2,
+                            16,
+                            b"data",
+                            data_size,
+                        )
+                        _tts_cache_put(cache_key, header + raw_pcm)
+                    else:
+                        for c in collected_chunks:
+                            with wave.open(io.BytesIO(c), "rb") as wf:
+                                pcm_frames.append(wf.readframes(wf.getnframes()))
+                        out_buf = io.BytesIO()
+                        with wave.open(out_buf, "wb") as out_wf:
+                            out_wf.setnchannels(1)
+                            out_wf.setsampwidth(2)
+                            out_wf.setframerate(tts.samplerate)
+                            out_wf.writeframes(b"".join(pcm_frames))
+                        _tts_cache_put(cache_key, out_buf.getvalue())
                 except Exception as cache_err:
                     logger.debug(
                         "Failed to cache combined streaming WAV: %s", cache_err

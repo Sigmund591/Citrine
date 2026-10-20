@@ -208,6 +208,73 @@ def test_iter_synthesize_wav_success(clean_tts):
     assert b"WAVE" in result.wav_bytes
 
 
+def test_iter_synthesize_wav_lock_released_during_yield(clean_tts):
+    """Verify self._inference_lock is released before each chunk is yielded to prevent HOL blocking."""
+    clean_tts.pipeline = MagicMock()
+    mock_chunk = MagicMock()
+    mock_chunk.size = 50
+
+    lock_states_during_inference = []
+
+    def mock_pipeline_call(seg, **kwargs):
+        lock_states_during_inference.append(clean_tts._inference_lock.locked())
+        return [(seg, "ps", mock_chunk)]
+
+    clean_tts.pipeline.side_effect = mock_pipeline_call
+
+    mock_pcm = MagicMock()
+    mock_pcm.tobytes.return_value = b"\x00\x00" * 50
+    mock_clipped = MagicMock()
+    mock_clipped.__mul__.return_value.astype.return_value = mock_pcm
+    mock_np.clip.return_value = mock_clipped
+
+    gen = clean_tts.iter_synthesize_wav("First sentence. Second sentence.")
+
+    # Yield chunk 0
+    chunk0 = next(gen)
+    assert chunk0 is not None
+    # Crucial assertion: Lock MUST be released while paused at yield boundary!
+    assert clean_tts._inference_lock.locked() is False
+
+    # Yield chunk 1
+    chunk1 = next(gen)
+    assert chunk1 is not None
+    # Lock MUST be released again while paused
+    assert clean_tts._inference_lock.locked() is False
+
+    # Verify lock was held during both forward passes
+    assert lock_states_during_inference == [True, True]
+
+
+def test_progressive_split_first_chunk():
+    """Verify progressive first-chunk splitting isolates an initial clause for long sentences."""
+    # Short sentence remains intact
+    short_sent = "The quick brown fox jumps over the lazy dog."
+    c0, rem = KokoroTTS._progressive_split_first_chunk(short_sent)
+    assert c0 == short_sent
+    assert rem is None
+
+    # Long sentence with clause connector gets progressively split
+    long_sent = (
+        "Performance optimization in modern neural text-to-speech architectures requires an "
+        "end-to-end understanding of both software runtimes and numerical pipelines."
+    )
+    c0, rem = KokoroTTS._progressive_split_first_chunk(long_sent)
+    assert c0 == "Performance optimization in modern neural text-to-speech architectures"
+    assert rem == "requires an end-to-end understanding of both software runtimes and numerical pipelines."
+    assert len(c0.split()) == 7
+    assert len(c0) == 70
+
+    # Long sentence with clause punctuation
+    punct_sent = (
+        "When building complex autonomous distributed systems, engineers must carefully balance asynchronous message passing."
+    )
+    c0_p, rem_p = KokoroTTS._progressive_split_first_chunk(punct_sent)
+    assert c0_p == "When building complex autonomous distributed systems,"
+    assert rem_p == "engineers must carefully balance asynchronous message passing."
+
+
+
 def test_tts_chunk_result_dataclass():
     """Verify TTSChunkResult dataclass attributes and immutability."""
     from dataclasses import FrozenInstanceError
@@ -494,6 +561,70 @@ def test_float_to_wav_bytes_multichannel():
     wav_bytes = _float_to_wav_bytes(mock_arr, samplerate=48000)
     assert wav_bytes.startswith(b"RIFF")
     assert b"WAVE" in wav_bytes
+
+
+def test_detect_optimal_torch_threads(clean_tts):
+    """Verify _detect_optimal_torch_threads detects and bounds thread count."""
+    with patch("os.process_cpu_count", return_value=16):
+        assert clean_tts._detect_optimal_torch_threads() == 8
+
+    with patch("os.process_cpu_count", return_value=1):
+        assert clean_tts._detect_optimal_torch_threads() == 2
+
+    with patch("os.process_cpu_count", return_value=6):
+        assert clean_tts._detect_optimal_torch_threads() == 6
+
+
+def test_load_tts_config_auto_threads(clean_tts):
+    """Verify _load_tts_config resolves 'auto' or '0' to optimal threads."""
+    with patch("src.core.config.get", side_effect=lambda k, d: "auto" if k == "tts.torch_threads" else d), \
+         patch.object(clean_tts, "_detect_optimal_torch_threads", return_value=8):
+        clean_tts._load_tts_config()
+        assert clean_tts.torch_threads == 8
+
+
+def test_resolve_voice_pack_caching_and_blending(clean_tts):
+    """Verify _resolve_voice_pack handles blending syntax and caches results."""
+    mock_pipeline = MagicMock()
+    mock_pipeline.voices = {}
+    mock_pack1 = MagicMock()
+    mock_pack1.to.return_value = mock_pack1
+    mock_pack2 = MagicMock()
+    mock_pack2.to.return_value = mock_pack2
+
+    def load_single_mock(v):
+        if v == "af_heart":
+            return mock_pack1
+        if v == "af_nicole":
+            return mock_pack2
+        return MagicMock()
+
+    mock_pipeline.load_single_voice.side_effect = load_single_mock
+    clean_tts.pipeline = mock_pipeline
+
+    # Test single voice
+    res1 = clean_tts._resolve_voice_pack("af_heart")
+    assert res1 == mock_pack1
+    assert "af_heart" in clean_tts._voice_cache
+
+    # Subsequent call hits cache without calling pipeline
+    mock_pipeline.load_single_voice.reset_mock()
+    res1_cached = clean_tts._resolve_voice_pack("af_heart")
+    assert res1_cached == mock_pack1
+    mock_pipeline.load_single_voice.assert_not_called()
+
+    # Test weighted blend
+    blend_res = clean_tts._resolve_voice_pack("af_heart(1)+af_nicole(3)")
+    assert "af_heart(1)+af_nicole(3)" in clean_tts._voice_cache
+    assert blend_res is not None
+
+
+def test_tts_inference_lock_present(clean_tts):
+    """Verify _inference_lock is initialized and can be acquired."""
+    import threading
+    assert hasattr(clean_tts, "_inference_lock")
+    assert isinstance(clean_tts._inference_lock, type(threading.Lock()))
+
 
 
 

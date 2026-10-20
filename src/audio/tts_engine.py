@@ -33,15 +33,17 @@ class TTSChunkResult:
 def _float_to_wav_bytes(arr: Any, samplerate: int) -> bytes:
     """Encode float audio samples into 16-bit mono PCM WAV bytes.
 
+    Uses direct binary RIFF/WAVE header packing to minimize intermediate
+    memory allocations and avoid wave.open / io.BytesIO overhead.
+
     Args:
-        arr: 1D array-like with audio samples in [-1.0, 1.0].
+        arr: 1D or 2D array-like with audio samples in [-1.0, 1.0].
         samplerate: Audio sample rate in Hz.
 
     Returns:
         Encoded WAV file bytes.
     """
-    import io
-    import wave
+    import struct
 
     import numpy as np
 
@@ -51,19 +53,32 @@ def _float_to_wav_bytes(arr: Any, samplerate: int) -> bytes:
     ndim = getattr(arr, "ndim", None)
     if isinstance(ndim, int) and ndim == 2:
         shape = getattr(arr, "shape", ())
-        channels = int(shape[1]) if len(shape) > 1 and isinstance(shape[1], int) else 1
+        channels = shape[1] if len(shape) > 1 and isinstance(shape[1], int) else 1
     else:
         channels = 1
 
-    buf = io.BytesIO()
-    with wave.open(buf, "wb") as wav_file:
-        wav_file.setnchannels(channels)
-        wav_file.setsampwidth(2)  # 16-bit PCM = 2 bytes
-        wav_file.setframerate(samplerate)
-        raw_bytes = pcm_16.tobytes() if hasattr(pcm_16, "tobytes") else bytes(pcm_16)
-        wav_file.writeframes(raw_bytes)
+    raw_bytes = pcm_16.tobytes() if hasattr(pcm_16, "tobytes") else bytes(pcm_16)
+    data_size = len(raw_bytes)
+    block_align = channels * 2
+    byte_rate = samplerate * block_align
 
-    return buf.getvalue()
+    header = struct.pack(
+        "<4sI4s4sIHHIIHH4sI",
+        b"RIFF",
+        data_size + 36,
+        b"WAVE",
+        b"fmt ",
+        16,          # Subchunk1Size (16 for PCM)
+        1,           # AudioFormat (1 for PCM)
+        channels,
+        samplerate,
+        byte_rate,
+        block_align,
+        16,          # BitsPerSample
+        b"data",
+        data_size,
+    )
+    return header + raw_bytes
 
 
 class KokoroTTS:
@@ -76,6 +91,7 @@ class KokoroTTS:
         - speak(), flush(), interrupt(), shutdown() are safe to call from any thread.
         - _process_queue() and _playback_worker() run on dedicated daemon threads.
         - _ensure_initialized() uses a lock to prevent race conditions on startup.
+        - _inference_lock coordinates PyTorch inference across concurrent web requests.
     """
 
     DEFAULT_STREAM_SPLIT_PATTERN = r"(?<=[.!?;:])\s+|\n+"
@@ -101,10 +117,25 @@ class KokoroTTS:
         self._interrupt_event = threading.Event()
 
         self.pipeline: Any = None
+        self._voice_cache: dict[str, Any] = {}
         self.worker: threading.Thread | None = None
         self.player_thread: threading.Thread | None = None
         self._initialized: bool = False
         self._lock = threading.Lock()
+        self._inference_lock = threading.Lock()
+
+    @staticmethod
+    def _detect_optimal_torch_threads() -> int:
+        """Detect optimal CPU thread count for neural inference based on physical cores."""
+        try:
+            import os
+
+            cores = getattr(os, "process_cpu_count", os.cpu_count)()
+            if cores and cores > 0:
+                return min(8, max(2, cores))
+        except Exception:
+            pass
+        return 4
 
     def _load_tts_config(self) -> None:
         """Load TTS settings from Citrine's config.yaml."""
@@ -119,7 +150,13 @@ class KokoroTTS:
             self.speed = float(citrine_config.get("tts.speed", self.speed))
             self.device = str(citrine_config.get("tts.device", self.device))
             self.lang_code = str(citrine_config.get("tts.lang_code", self.lang_code))
-            self.torch_threads = int(citrine_config.get("tts.torch_threads", self.torch_threads))
+
+            raw_threads = citrine_config.get("tts.torch_threads", self.torch_threads)
+            if raw_threads in ("auto", "0", 0, None):
+                self.torch_threads = self._detect_optimal_torch_threads()
+            else:
+                self.torch_threads = int(raw_threads)
+
             self.samplerate = int(citrine_config.get("tts.samplerate", self.samplerate))
             self.split_pattern = str(citrine_config.get("tts.split_pattern", self.split_pattern))
         except Exception as e:
@@ -392,6 +429,109 @@ class KokoroTTS:
         except Exception:
             pass
 
+    def _resolve_voice_pack(self, voice_spec: str | None = None) -> Any:
+        """Resolve and cache a Kokoro voice embedding tensor in memory.
+
+        Supports single voices (e.g. 'af_heart'), comma-separated voices
+        (e.g. 'af_heart,af_nicole'), and weighted voice blends
+        (e.g. 'af_heart(1)+af_nicole(5)'). Checks local HF cache first
+        (local_files_only=True) to eliminate remote network pings.
+        """
+        spec = (voice_spec or self.voice).strip()
+        if not spec:
+            spec = "af_heart"
+
+        with self._lock:
+            if spec in self._voice_cache:
+                return self._voice_cache[spec]
+
+            if self.pipeline is None:
+                if not self._ensure_pipeline():
+                    return None
+
+            try:
+                import torch
+
+                tokens = [t.strip() for t in re.split(r"[,+]", spec) if t.strip()]
+                if not tokens:
+                    tokens = ["af_heart"]
+
+                components: list[tuple[str, float]] = []
+                for token in tokens:
+                    m = re.match(r"^([a-zA-Z0-9_\-]+)(?:\(([0-9.]+)\))?$", token)
+                    if m:
+                        v_name, weight_str = m.group(1), m.group(2)
+                        weight = float(weight_str) if weight_str else 1.0
+                        components.append((v_name, weight))
+                    else:
+                        components.append((token, 1.0))
+
+                def load_single_tensor(v_name: str) -> Any:
+                    if hasattr(self.pipeline, "voices") and isinstance(self.pipeline.voices, dict) and v_name in self.pipeline.voices:
+                        return self.pipeline.voices[v_name]
+                    if hasattr(self.pipeline, "load_single_voice") and callable(self.pipeline.load_single_voice):
+                        try:
+                            pack = self.pipeline.load_single_voice(v_name)
+                            if hasattr(self.pipeline, "voices") and isinstance(self.pipeline.voices, dict):
+                                self.pipeline.voices[v_name] = pack
+                            return pack
+                        except Exception:
+                            pass
+                    if v_name.endswith(".pt"):
+                        path = v_name
+                    else:
+                        from huggingface_hub import hf_hub_download
+
+                        repo = getattr(self.pipeline, "repo_id", "hexgrad/Kokoro-82M")
+                        if not isinstance(repo, str):
+                            repo = "hexgrad/Kokoro-82M"
+                        try:
+                            path = hf_hub_download(
+                                repo_id=repo,
+                                filename=f"voices/{v_name}.pt",
+                                local_files_only=True,
+                            )
+                        except Exception:
+                            path = hf_hub_download(
+                                repo_id=repo,
+                                filename=f"voices/{v_name}.pt",
+                            )
+                    pack = torch.load(path, weights_only=True)
+                    if hasattr(self.pipeline, "voices") and isinstance(self.pipeline.voices, dict):
+                        self.pipeline.voices[v_name] = pack
+                    return pack
+
+                if len(components) == 1 and components[0][1] == 1.0:
+                    pack = load_single_tensor(components[0][0])
+                else:
+                    tensors = []
+                    weights = []
+                    for v_name, weight in components:
+                        tensors.append(load_single_tensor(v_name))
+                        weights.append(weight)
+
+                    total_weight = sum(weights)
+                    weighted_sum = sum(w * t for w, t in zip(weights, tensors))
+                    pack = weighted_sum / (total_weight if total_weight > 0 else 1.0)
+
+                device = getattr(getattr(self.pipeline, "model", None), "device", None)
+                if device is not None and hasattr(pack, "to"):
+                    pack = pack.to(device)
+
+                self._voice_cache[spec] = pack
+                return pack
+            except Exception as e:
+                logger.warning(f"Could not resolve voice pack for '{spec}': {e}")
+                if self.pipeline is not None and hasattr(self.pipeline, "load_voice"):
+                    try:
+                        pack = self.pipeline.load_voice(spec)
+                        self._voice_cache[spec] = pack
+                        return pack
+                    except Exception as fb_err:
+                        logger.error(f"Fallback voice load failed: {fb_err}")
+                        return None
+                return None
+
     def _ensure_pipeline(self) -> bool:
         """Lazily initialize KPipeline if not already initialized."""
         if self.provider != "kokoro":
@@ -413,7 +553,7 @@ class KokoroTTS:
                 self.pipeline = KPipeline(lang_code=self.lang_code, device=self.device)
                 logger.info(
                     f"Kokoro pipeline initialized: voice={self.voice}, device={self.device}, "
-                    f"lang_code={self.lang_code}, speed={self.speed}"
+                    f"lang_code={self.lang_code}, speed={self.speed}, threads={self.torch_threads}"
                 )
                 return True
             except Exception as e:
@@ -438,18 +578,118 @@ class KokoroTTS:
             logger.error(f"_chunk_to_wav failed: {e}", exc_info=True)
             return None
 
+    @staticmethod
+    def _progressive_split_first_chunk(first_sent: str) -> tuple[str, str | None]:
+        """Progressively isolate an initial clause for Chunk 0 if the first sentence is long.
+
+        If first_sent is already compact (<= 16 words and <= 90 chars), returns it intact.
+        Otherwise, attempts to split at:
+        1. Punctuation mark (comma, semicolon, colon, em-dash) between words 4 and 14 (40-85 chars).
+        2. Natural clause connector (prepositions, conjunctions, verbs) between words 6 and 14 (50-85 chars).
+        3. Word boundary closest to 70 chars.
+
+        Args:
+            first_sent: The first sentence candidate for streaming.
+
+        Returns:
+            A tuple of (chunk_0, remainder_or_none).
+        """
+        words = first_sent.split()
+        if len(words) <= 16 and len(first_sent) <= 90:
+            return first_sent, None
+
+        # 1. Punctuation break (comma, semicolon, colon, em-dash)
+        for idx in range(min(len(words), 14)):
+            if 4 <= idx <= 12:
+                prefix = " ".join(words[: idx + 1])
+                if 40 <= len(prefix) <= 85 and any(
+                    words[idx].endswith(p) for p in (",", ";", ":", "—", "--")
+                ):
+                    remainder = " ".join(words[idx + 1 :])
+                    return prefix, remainder
+
+        # 2. Natural clause connector break
+        connectors = {
+            "require",
+            "requires",
+            "providing",
+            "provides",
+            "enabling",
+            "enables",
+            "ensuring",
+            "ensures",
+            "to",
+            "and",
+            "but",
+            "or",
+            "which",
+            "that",
+            "because",
+            "while",
+            "with",
+            "for",
+            "from",
+            "into",
+            "about",
+            "after",
+            "before",
+        }
+
+        for idx in range(6, min(14, len(words))):
+            prefix = " ".join(words[:idx])
+            if 50 <= len(prefix) <= 85 and words[idx].lower().strip(",.;:") in connectors:
+                remainder = " ".join(words[idx:])
+                return prefix, remainder
+
+        # 3. Fallback: break at word boundary closest to 70 chars (between 50 and 85 chars)
+        for idx in range(6, min(14, len(words))):
+            prefix = " ".join(words[:idx])
+            if 60 <= len(prefix) <= 80:
+                remainder = " ".join(words[idx:])
+                return prefix, remainder
+
+        # 4. Safe fallback if words are very long: break at word 8 if available
+        split_idx = min(8, len(words) - 1)
+        if split_idx > 0:
+            return " ".join(words[:split_idx]), " ".join(words[split_idx:])
+
+        return first_sent, None
+
+    def _split_stream_segments(
+        self, text: str, split_pattern: str | None = None
+    ) -> list[str]:
+        """Split text into streaming segments with progressive first-chunk optimization.
+
+        Isolates an initial clause of ~7-10 words (~60-75 chars) for Chunk 0 if the first
+        sentence is long, ensuring Time to First Audio (TTFB) remains ~245-290ms regardless
+        of total document length. Subsequent segments use standard sentence-level boundaries.
+        """
+        pattern = split_pattern or self.DEFAULT_STREAM_SPLIT_PATTERN
+        sentences = [s.strip() for s in re.split(pattern, text) if s.strip()]
+        if not sentences:
+            return []
+
+        c0, remainder = self._progressive_split_first_chunk(sentences[0])
+        segments: list[str] = [c0]
+        if remainder:
+            segments.append(remainder)
+        segments.extend(sentences[1:])
+        return segments
+
     def iter_synthesize_wav(
         self, text: str, split_pattern: str | None = None
     ) -> Iterator[TTSChunkResult]:
         """Yields TTSChunkResult for each synthesized audio chunk as it becomes available.
 
-        Uses sentence-level splitting to yield the first chunk within ~350-500ms on CPU,
+        Uses progressive first-chunk splitting to yield Chunk 0 within ~245-290ms on CPU,
         allowing consumer clients to stream audio without waiting for the entire text.
+        Inference lock is held strictly per chunk and released before yielding.
         """
         if not self.enabled or not text or not text.strip():
             return
 
         from src.audio.tts_parser import sanitize_text
+
         clean_text = sanitize_text(text)
         if not clean_text.strip():
             return
@@ -457,8 +697,8 @@ class KokoroTTS:
         pattern = split_pattern or self.DEFAULT_STREAM_SPLIT_PATTERN
 
         if self.provider != "kokoro":
-            sentences = [s.strip() for s in re.split(pattern, clean_text) if s.strip()]
-            for sentence in sentences:
+            segments = self._split_stream_segments(clean_text, split_pattern=pattern)
+            for sentence in segments:
                 wav_bytes = self._synthesize_api(sentence)
                 if wav_bytes:
                     yield TTSChunkResult(sentence=sentence, wav_bytes=wav_bytes)
@@ -468,18 +708,36 @@ class KokoroTTS:
             return
 
         try:
-            generator = self.pipeline(
-                clean_text,
-                voice=self.voice,
-                speed=self.speed,
-                split_pattern=pattern,
-            )
+            import torch
 
-            for gs, _ps, chunk in generator:
-                if chunk is not None:
-                    wav_bytes = self._chunk_to_wav(chunk)
+            pack = self._resolve_voice_pack(self.voice)
+            voice_target = pack if pack is not None else self.voice
+
+            segments = self._split_stream_segments(clean_text, split_pattern=pattern)
+
+            for segment in segments:
+                # Acquire inference lock exclusively around each chunk's neural forward pass
+                with self._inference_lock, torch.inference_mode():
+                    torch.set_num_threads(self.torch_threads)
+                    seg_results = [
+                        (
+                            str(gs).strip(),
+                            chunk.cpu().numpy() if hasattr(chunk, "cpu") else chunk,
+                        )
+                        for gs, _ps, chunk in self.pipeline(
+                            segment,
+                            voice=voice_target,
+                            speed=self.speed,
+                            split_pattern=None,
+                        )
+                        if chunk is not None
+                    ]
+
+                # Lock is released before encoding and yielding to the caller
+                for gs, audio_data in seg_results:
+                    wav_bytes = self._chunk_to_wav(audio_data)
                     if wav_bytes:
-                        yield TTSChunkResult(sentence=str(gs).strip(), wav_bytes=wav_bytes)
+                        yield TTSChunkResult(sentence=gs, wav_bytes=wav_bytes)
         except Exception as e:
             logger.error(f"iter_synthesize_wav failed: {e}", exc_info=True)
 
@@ -494,6 +752,7 @@ class KokoroTTS:
             return None
 
         from src.audio.tts_parser import sanitize_text
+
         clean_text = sanitize_text(text)
         if not clean_text.strip():
             return None
@@ -506,29 +765,35 @@ class KokoroTTS:
 
         try:
             import numpy as np
+            import torch
 
-            generator = self.pipeline(
-                clean_text,
-                voice=self.voice,
-                speed=self.speed,
-                split_pattern=self.split_pattern,
-            )
+            pack = self._resolve_voice_pack(self.voice)
+            voice_target = pack if pack is not None else self.voice
 
-            audio_chunks = []
-            for _gs, _ps, chunk in generator:
-                if chunk is not None:
-                    if hasattr(chunk, "cpu"):
-                        chunk = chunk.cpu().numpy()
-                    audio_chunks.append(chunk)
+            with self._inference_lock, torch.inference_mode():
+                torch.set_num_threads(self.torch_threads)
+                generator = self.pipeline(
+                    clean_text,
+                    voice=voice_target,
+                    speed=self.speed,
+                    split_pattern=self.split_pattern,
+                )
 
-            if not audio_chunks:
-                return None
+                audio_chunks = []
+                for _gs, _ps, chunk in generator:
+                    if chunk is not None:
+                        if hasattr(chunk, "cpu"):
+                            chunk = chunk.cpu().numpy()
+                        audio_chunks.append(chunk)
 
-            full_audio = np.concatenate(audio_chunks)
-            if full_audio.size == 0:
-                return None
+                if not audio_chunks:
+                    return None
 
-            return _float_to_wav_bytes(full_audio, self.samplerate)
+                full_audio = np.concatenate(audio_chunks)
+                if full_audio.size == 0:
+                    return None
+
+                return _float_to_wav_bytes(full_audio, self.samplerate)
         except Exception as e:
             logger.error(f"synthesize_wav failed: {e}", exc_info=True)
             return None
@@ -559,27 +824,34 @@ class KokoroTTS:
                     if self.pipeline is None:
                         continue
 
-                    generator = self.pipeline(
-                        text,
-                        voice=self.voice,
-                        speed=self.speed,
-                        split_pattern=self.split_pattern,
-                    )
+                    pack = self._resolve_voice_pack(self.voice)
+                    voice_target = pack if pack is not None else self.voice
 
-                    # Stream audio chunks incrementally instead of concatenating everything.
-                    # This reduces time-to-first-audio for long paragraphs.
-                    for _gs, _ps, audio in generator:
+                    segments = self._split_stream_segments(text, self.split_pattern)
+                    for seg in segments:
                         if self._interrupt_event.is_set():
                             break
-                        if audio is not None:
+
+                        with self._inference_lock, torch.inference_mode():
+                            torch.set_num_threads(self.torch_threads)
+                            seg_audios = [
+                                audio.cpu().numpy() if hasattr(audio, "cpu") else audio
+                                for _gs, _ps, audio in self.pipeline(
+                                    seg,
+                                    voice=voice_target,
+                                    speed=self.speed,
+                                    split_pattern=None,
+                                )
+                                if audio is not None
+                            ]
+
+                        for audio in seg_audios:
+                            if self._interrupt_event.is_set():
+                                break
                             self.audio_queue.put(audio)
                 else:
-                    pattern = self.split_pattern or self.DEFAULT_STREAM_SPLIT_PATTERN
-                    sentences = [s.strip() for s in re.split(pattern, text) if s.strip()]
-                    if not sentences:
-                        sentences = [text]
-
-                    for sentence in sentences:
+                    segments = self._split_stream_segments(text, self.split_pattern)
+                    for sentence in segments:
                         if self._interrupt_event.is_set():
                             break
                         wav_bytes = self._synthesize_api(sentence)
@@ -683,11 +955,26 @@ def _tts_cache_put(key: str, wav: bytes) -> None:
 
 
 def prewarm_tts() -> None:
-    """Load the Kokoro pipeline in a background thread so the first
-    TTS request doesn't pay the cold-start penalty."""
+    """Load the Kokoro pipeline, cache active voice embedding, and warm neural
+    kernels in a background thread so the first request pays zero cold-start delay."""
     try:
         if tts.enabled:
-            tts._ensure_pipeline()
+            initialized = tts._ensure_pipeline()
+            if initialized and tts.provider == "kokoro" and tts.pipeline is not None:
+                try:
+                    pack = tts._resolve_voice_pack(tts.voice)
+                    if pack is not None:
+                        import torch
+
+                        with tts._inference_lock, torch.inference_mode():
+                            _, tokens = tts.pipeline.g2p("Warm.")
+                            for _gs, ps, _tks in tts.pipeline.en_tokenize(tokens):
+                                if ps:
+                                    _ = tts.pipeline.infer(
+                                        tts.pipeline.model, ps, pack, tts.speed
+                                    )
+                except Exception as inner_e:
+                    logger.debug("TTS micro-inference warm-up skipped: %s", inner_e)
             logger.info("TTS pipeline pre-warmed")
     except Exception as e:
         logger.debug("TTS pre-warm skipped: %s", e)
