@@ -250,54 +250,81 @@ for _abbr, _expansion in sorted(_ABBREVIATIONS.items(), key=lambda x: -len(x[0])
 
 # ── Currency Symbols ────────────────────────────────────────────────────────────
 
-_CURRENCY_MAP = {
-    "$": "dollars",
-    "€": "euros",
-    "£": "pounds",
-    "¥": "yen",
-    "₹": "rupees",
-    "₩": "won",
-    "₿": "bitcoin",
+_CURRENCY_MAP: dict[str, tuple[str, str]] = {
+    "$": ("dollar", "dollars"),
+    "€": ("euro", "euros"),
+    "£": ("pound", "pounds"),
+    "¥": ("yen", "yen"),
+    "₹": ("rupee", "rupees"),
+    "₩": ("won", "won"),
+    "₿": ("bitcoin", "bitcoin"),
+}
+
+_MAGNITUDE_MAP: dict[str, str] = {
+    "k": "thousand",
+    "m": "million",
+    "b": "billion",
+    "t": "trillion",
 }
 
 
 def _expand_currency(text: str) -> str:
-    """Expand currency symbols with amounts to spoken form."""
+    """Expand currency symbols with amounts and magnitude suffixes to spoken form.
+
+    Handles whole amounts ($10 -> ten dollars), decimals ($10.50 -> ten dollars and fifty cents),
+    and magnitude suffixes ($4M -> four million dollars, $2.5B -> two point five billion dollars,
+    $500K -> five hundred thousand dollars, $4 million -> four million dollars).
+    """
+    currency_symbols = re.escape("".join(_CURRENCY_MAP.keys()))
+    pattern = rf"([{currency_symbols}])\s*(\d[\d,]*\.?\d*)\s*(?:([kmbtKMBT])\b|(thousand|million|billion|trillion)\b)?"
+
     def replace_currency(match: re.Match) -> str:
         symbol = match.group(1)
         amount_str = match.group(2).replace(",", "")
-        currency_name = _CURRENCY_MAP.get(symbol, "units")
+        suffix = match.group(3)
+        scale_word = match.group(4)
+        sing, plur = _CURRENCY_MAP.get(symbol, ("unit", "units"))
 
         try:
+            if suffix or scale_word:
+                magnitude = _MAGNITUDE_MAP.get(suffix.lower()) if suffix else scale_word.lower()
+                if "." in amount_str:
+                    parts = amount_str.split(".", 1)
+                    main_val = int(parts[0]) if parts[0] else 0
+                    main_words = _int_to_words(main_val)
+                    if parts[1]:
+                        dec_digits = " ".join(_ONES[int(d)] if d != "0" else "zero" for d in parts[1])
+                        return f"{main_words} point {dec_digits} {magnitude} {plur}"
+                    return f"{main_words} {magnitude} {plur}"
+                else:
+                    val = int(amount_str)
+                    return f"{_int_to_words(val)} {magnitude} {plur}"
+
             if "." in amount_str:
                 parts = amount_str.split(".", 1)
                 main = int(parts[0]) if parts[0] else 0
                 cents = int(parts[1][:2]) if parts[1] else 0  # Truncate to 2 decimal places
                 main_words = _int_to_words(main)
+                cur_word = sing if main == 1 else plur
                 if cents > 0:
                     cents_words = _int_to_words(cents)
                     if symbol == "$":
-                        return f"{main_words} dollars and {cents_words} cents"
+                        return f"{main_words} {cur_word} and {cents_words} cents"
                     elif symbol == "€":
-                        return f"{main_words} euros and {cents_words} cents"
+                        return f"{main_words} {cur_word} and {cents_words} cents"
                     elif symbol == "£":
-                        return f"{main_words} pounds and {cents_words} pence"
+                        return f"{main_words} {cur_word} and {cents_words} pence"
                     else:
-                        return f"{main_words} point {cents_words} {currency_name}"
-                return f"{main_words} {currency_name}"
+                        return f"{main_words} point {cents_words} {plur}"
+                return f"{main_words} {cur_word}"
             else:
                 amount = int(amount_str)
-                return f"{_int_to_words(amount)} {currency_name}"
+                cur_word = sing if amount == 1 else plur
+                return f"{_int_to_words(amount)} {cur_word}"
         except ValueError:
             return match.group(0)
 
-    # Match currency symbol followed by a number
-    currency_symbols = re.escape("".join(_CURRENCY_MAP.keys()))
-    return re.sub(
-        rf"([{currency_symbols}])\s*(\d[\d,]*\.?\d*)",
-        replace_currency,
-        text,
-    )
+    return re.sub(pattern, replace_currency, text, flags=re.IGNORECASE)
 
 
 # ── Fractions ───────────────────────────────────────────────────────────────────

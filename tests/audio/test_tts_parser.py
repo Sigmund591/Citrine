@@ -71,10 +71,20 @@ def test_abbreviation_expansion():
 def test_currency_expansion():
     """Verify monetary symbols and values expand to words."""
     assert sanitize_text("$10") == "ten dollars"
+    assert sanitize_text("$1") == "one dollar"
     assert sanitize_text("$10.50") == "ten dollars and fifty cents"
     assert sanitize_text("€5.99") == "five euros and ninety nine cents"
     assert sanitize_text("£100") == "one hundred pounds"
     assert sanitize_text("¥500") == "five hundred yen"
+    # Magnitude suffixes and scale words
+    assert sanitize_text("$4M") == "four million dollars"
+    assert sanitize_text("$4m") == "four million dollars"
+    assert sanitize_text("$4 million") == "four million dollars"
+    assert sanitize_text("$10B") == "ten billion dollars"
+    assert sanitize_text("$500K") == "five hundred thousand dollars"
+    assert sanitize_text("$2.5M") == "two point five million dollars"
+    assert sanitize_text("€5M") == "five million euros"
+    assert sanitize_text("£200K") == "two hundred thousand pounds"
 
 
 def test_percentages_and_fractions():
