@@ -107,7 +107,7 @@ class KokoroTTS:
         self.lang_code: str = "a"
         self.torch_threads: int = 4
         self.samplerate: int = 24000
-        self.split_pattern: str = r"\n+"
+        self.split_pattern: str = self.DEFAULT_STREAM_SPLIT_PATTERN
         self.enabled: bool = True
         self._load_tts_config()
 
@@ -158,7 +158,11 @@ class KokoroTTS:
                 self.torch_threads = int(raw_threads)
 
             self.samplerate = int(citrine_config.get("tts.samplerate", self.samplerate))
-            self.split_pattern = str(citrine_config.get("tts.split_pattern", self.split_pattern))
+            raw_pattern = citrine_config.get("tts.split_pattern")
+            if raw_pattern and str(raw_pattern).strip() not in (r"\n+", "\\n+"):
+                self.split_pattern = str(raw_pattern)
+            else:
+                self.split_pattern = self.DEFAULT_STREAM_SPLIT_PATTERN
         except Exception as e:
             logger.warning(f"Could not load TTS config: {e}")
 

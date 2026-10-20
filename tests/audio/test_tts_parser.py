@@ -211,3 +211,60 @@ newword: newerword
         tts_parser._LAST_MODIFIED_TIME = orig_mtime
 
 
+def test_markdown_heading_formatting():
+    """Verify markdown headings gain terminal punctuation and paragraph isolation."""
+    assert sanitize_text("# Overview\nThis is paragraph one.") == "Overview.\n\nThis is paragraph one."
+    assert sanitize_text("### Why Citrine?\nBecause it is fast.") == "Why Sihtreen?\n\nBecause it is fast."
+    assert sanitize_text("## Conclusion.") == "Conclusion."
+
+
+def test_markdown_list_formatting():
+    """Verify bulleted and numbered list items end with punctuation and separate cleanly."""
+    input_list = "- First item\n- Second item.\n- Third item!"
+    expected = "First item.\n\nSecond item.\n\nThird item!"
+    assert sanitize_text(input_list) == expected
+
+    numbered_list = "1. Plan the task\n2. Execute the code\n3. Verify results."
+    expected_num = "Plan the task.\n\nExecute the code.\n\nVerify results."
+    assert sanitize_text(numbered_list) == expected_num
+
+
+def test_markdown_table_formatting():
+    """Verify markdown tables are replaced with a spoken placeholder."""
+    table = "| Tool | Version |\n| --- | --- |\n| Kokoro | 82M |\n| Python | 3.13 |"
+    result = sanitize_text(table)
+    assert result == "Table provided."
+
+
+def test_full_essay_cadence():
+    """Verify complex markdown essays retain natural spoken boundaries and pauses."""
+    essay = (
+        "### System Overview\n"
+        "Here is the high-level architecture:\n"
+        "- **FastAPI Backend:** Handles HTTP and WebSocket connections.\n"
+        "- **SQLite Database:** Stores session state and turn history.\n"
+        "\n"
+        "| Component | Status |\n"
+        "| --- | --- |\n"
+        "| Audio | Active |\n"
+        "\n"
+        "This wraps up\n"
+        "the architectural summary."
+    )
+    result = sanitize_text(essay)
+
+    # Verify heading is punctuated
+    assert "System Overview." in result
+    # Verify bullets are separate paragraphs with terminal periods
+    assert "FastAPI Backend: Handles HTTP and WebSocket connections." in result
+    assert "sequel lite Database: Stores session state and turn history." in result
+    # Verify table placeholder
+    assert "Table provided." in result
+    # Verify soft line wraps in prose are joined into single line
+    assert "This wraps up the architectural summary." in result
+    # Verify chunks split cleanly on double newlines
+    chunks = [c.strip() for c in result.split("\n\n") if c.strip()]
+    assert len(chunks) >= 5
+
+
+

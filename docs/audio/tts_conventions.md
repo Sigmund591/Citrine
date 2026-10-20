@@ -1,180 +1,168 @@
 # TTS Conventions
 
-How Citrine converts text to speech using [Kokoro TTS](https://github.com/hexgrad/kokoro).
+How Citrine converts text to speech using Kokoro TTS and external speech APIs.
 
 ## Architecture
 
-The text-to-speech system runs across three separate threads: the main UI thread queues text, a worker thread runs neural inference, and a dedicated playback thread drives audio hardware via `sounddevice`. This guarantees that audio generation never freezes the terminal UI or drops WebSocket frames.
+The text-to-speech system runs across three separate threads. The caller queues text, a worker thread runs neural inference, and a player thread streams audio to hardware through `sounddevice`. Audio generation never freezes the terminal UI or drops WebSocket frames.
 
 ```text
 src/audio/
-├── tts_engine.py    ← KokoroTTS singleton, LRU synthesis cache, prewarming, and worker manager
-├── tts_parser.py    ← 19-stage deterministic text normalization pipeline
-└── tts_filter.py    ← Code-block filter preventing raw markdown from being spoken
+├── tts_engine.py    # KokoroTTS singleton, LRU cache, thread workers, and streaming chunker
+├── tts_parser.py    # 20-stage text normalization and structural cadence pipeline
+└── tts_filter.py    # Code-block filter replacing syntax fences with spoken stubs
 
 src/web/
-└── audio_service.py ← Server-side TTS endpoint and NDJSON streaming adapter
+└── audio_service.py # Server-side TTS endpoint and NDJSON streaming adapter
 ```
 
 ### Data Pipeline
 
-1. **Submission:** UI events, streaming handlers, or final turn handlers call `tts.speak(text)`. Text is normalized and queued immediately without blocking the caller.
-2. **Inference Worker:** Consumes text from the queue, executes Kokoro synthesis on CPU or CUDA, and places generated audio chunks into the playback queue.
-3. **Playback Worker:** Pulls raw audio buffers from the playback queue and streams them to the system audio device.
+1. **Submission:** UI events, streaming handlers, or final turn handlers call `tts.speak(text)`. The parser normalizes text, splits it into paragraph chunks, and queues them immediately.
+2. **Inference Worker (`TTS_Worker`):** Dequeues text chunks, splits them into sentence segments via `split_pattern`, executes Kokoro synthesis on CPU or CUDA, and pushes audio buffers to the playback queue.
+3. **Playback Worker (`TTS_Player`):** Dequeues raw audio buffers and streams them to the system audio device via `sounddevice`.
+
+For web clients, `tts.iter_synthesize_wav(text)` yields sentence-by-sentence WAV frames directly to an NDJSON or WebSocket stream without touching system audio drivers.
 
 ---
 
-## The TTS Singleton (`tts_engine.py`)
+## The TTS Engine (`src/audio/tts_engine.py`)
 
-A single `KokoroTTS` instance is initialized at module scope (`tts = KokoroTTS()`).
+A single `KokoroTTS` instance lives at module scope (`tts = KokoroTTS()`).
 
-### Core Methods & Caching
+### Core Methods and Cache
 
-| Method / Symbol | Behavior |
-| --- | --- |
-| `speak(text)` | Normalizes text, splits into paragraphs, and queues for playback. |
-| `speak_raw(text)` | Queues text directly without running regex normalization (used when text is pre-sanitized). |
-| `flush()` | Clears pending text and audio queues while preserving active worker threads. |
-| `interrupt()` | Immediately halts active audio playback and discards pending work (bound to the `Escape` key). |
-| `shutdown()` | Gracefully joins worker threads during application shutdown. |
-| `synthesize_wav(text)` | Generates complete WAV bytes in memory. |
-| `iter_synthesize_wav(text)` | Yields sentence-by-sentence WAV frames (used by the Web API). |
-| `prewarm_tts()` | Eagerly initializes Kokoro pipeline on a background thread to eliminate first-request cold starts. |
-| `_TTS_CACHE` | Thread-safe 32-entry LRU cache keyed by SHA-256 hash of input text (`_tts_cache_get`, `_tts_cache_put`). |
+| Method or Symbol | Purpose |
+| :--- | :--- |
+| `speak(text)` | Normalizes text, splits on double newlines, and queues paragraphs for playback. |
+| `speak_raw(text)` | Queues text directly without running `sanitize_text()`. Used when text is already clean. |
+| `flush()` | Empties pending text and audio queues without stopping background worker threads. |
+| `interrupt()` | Stops playback immediately and clears pending audio. Bound to `Escape` in the TUI. |
+| `shutdown()` | Joins worker threads cleanly during process exit. |
+| `synthesize_wav(text)` | Synthesizes speech for complete text and returns WAV bytes in memory. |
+| `iter_synthesize_wav(text)` | Yields `TTSChunkResult` objects per sentence for HTTP and WebSocket streams. |
+| `prewarm_tts()` | Runs a micro-inference on a background thread during boot to eliminate first-request delay. |
+| `_TTS_CACHE` | Thread-safe 32-entry LRU cache keyed by SHA-256 hash of normalized text. |
 
-### Lazy Model Loading
+### Lazy Initialization
 
-Imports for heavy numerical and audio libraries (`torch`, `sounddevice`, `kokoro`) are deferred until the inference worker initializes. This keeps CLI startup fast, avoids loading ML runtimes when TTS is disabled, and prevents ALSA driver initialization warnings from corrupting the terminal screen during boot.
+Heavy dependencies (`torch`, `kokoro`, `sounddevice`) load only when the engine initializes its pipeline. This keeps CLI startup fast, avoids loading ML runtimes when TTS is disabled, and prevents ALSA driver initialization warnings from corrupting terminal output during boot.
 
 ---
 
-## The Text Normalization Pipeline (`tts_parser.py`)
+## The Normalization Pipeline (`src/audio/tts_parser.py`)
 
-Raw LLM output contains markdown formatting, emojis, mathematical notations, and code blocks that degrade speech synthesis. Text passes through a deterministic 19-stage normalization pipeline before hitting Kokoro:
+LLM responses contain markdown formatting, code blocks, tables, and developer jargon. Feeding raw markdown to Kokoro causes breathless run-on sentences, missing pauses, and mispronounced syntax.
+
+Text runs through a deterministic 20-stage pipeline in [`sanitize_text()`](file:///mnt/970_Evo/Projects/Citrine/src/audio/tts_parser.py#L628):
 
 ```text
- Stage │ Transformation                          │ Rationale
+ Stage │ Transformation                          │ Purpose
 ───────┼────────────────────────────────────────┼────────────────────────────────────────
-   1   │ Strip XML/HTML tags                    │ Eliminates <system_notice>, <tool_result>, etc.
-   2   │ Expand dates                           │ Runs before symbol handling so hyphens and slashes in dates survive
-   3   │ Expand URLs, emails, hashtags, @users  │ Runs before markdown stripping removes the symbols (#, @)
-   4   │ Strip markdown formatting              │ Keeps link text and inline code; replaces code blocks with a spoken stub
-   5   │ Strip emojis                           │ Removes Unicode emojis that crash tokenizers
-   6   │ Expand symbols                         │ ° → degrees, & → and, C++ → C plus plus
-   7   │ Strip unsafe characters                │ Runs after symbol expansion so ° and & are retained
-   8   │ Expand abbreviations                   │ e.g. → for example, Dr. → Doctor
-   9   │ Expand currency                        │ $10.50 → ten dollars and fifty cents
-  10   │ Expand percentages                     │ 15% → fifteen percent
-  11   │ Expand fractions                       │ 1/2 → one half
-  12   │ Expand times                           │ 3:30 PM → three thirty P M
-  13   │ Expand units                           │ 5kg → 5 kilograms
-  14   │ Expand ordinals                        │ 1st → first
-  15   │ Expand numbers and years               │ 1,234,567 → one million two hundred thirty-four thousand...; 2026 → twenty twenty-six
-  16   │ Convert Roman numerals                 │ Chapter VII → Chapter seven
-  17   │ Apply pronunciation dictionary         │ daemon → daymon (must run after all content expansions)
-  18   │ Replace underscores                    │ file_name → file name
-  19   │ Normalize whitespace                   │ Collapses extra whitespace and converts single newlines
+   1   │ Strip XML/HTML tags                    │ Drops internal agent tags (<system_notice>, <tool_result>).
+   2   │ Format markdown structure (cadence)    │ Adds periods to headings and lists; replaces tables with "Table provided."
+   3   │ Expand dates                           │ Expands ISO and US dates before symbol filters touch hyphens or slashes.
+   4   │ Extract semantic tokens                │ Expands URLs, emails, #hashtags, and @mentions before markdown stripping.
+   5   │ Strip markdown formatting              │ Replaces code blocks with "Code snippet provided."; strips bold and italics.
+   6   │ Strip emojis                           │ Drops Unicode emojis that crash tokenizers.
+   7   │ Expand symbols                         │ Converts °, &, C++, C# to spoken equivalents before unsafe character filter.
+   8   │ Strip unsafe characters                │ Drops math operators and structural delimiters (#, |, =, •).
+   9   │ Expand abbreviations                   │ Expands e.g., i.e., Dr., vs., w/, w/o to full words.
+  10   │ Expand currency                        │ Converts $10.50 to ten dollars and fifty cents.
+  11   │ Expand percentages                     │ Converts 15% to fifteen percent.
+  12   │ Expand fractions                       │ Converts 1/2 to one half, 3/4 to three quarters.
+  13   │ Expand times                           │ Converts 3:30 PM to three thirty P M.
+  14   │ Expand units                           │ Converts 5kg to 5 kilograms, 2.5GB to 2.5 gigabytes.
+  15   │ Expand ordinals                        │ Converts 1st to first, 22nd to twenty second.
+  16   │ Expand numbers and years               │ Converts 1,234 to words; leaves 1000-2099 formatted as calendar years.
+  17   │ Convert Roman numerals                 │ Replaces numerals with words when preceded by context (Chapter IV → Chapter four).
+  18   │ Apply pronunciation dictionary         │ Applies overrides from .citrine/pronunciations.yaml.
+  19   │ Replace underscores                    │ Converts snake_case identifiers to space-separated words.
+  20   │ Normalize whitespace                   │ Collapses soft wraps to spaces while keeping paragraph boundaries intact.
 ```
 
-### Ordering Rules
+### Essay Structure and Cadence
 
-- **Hashtags before Markdown:** Markdown stripping converts `#Tag` to `Tag` before the hashtag expander can parse it. Extract special symbols first.
-- **Symbols before Unsafe Stripping:** Expanding `&` to `and` must precede the unsafe character filter, or ampersands are deleted silently.
-- **Pronunciations Last:** Pronunciation replacements rely on word boundaries (`\b`) and must run on final, normalized tokens.
+Reading long technical essays aloud requires proper punctuation. Kokoro uses punctuation to trigger pitch drops and breathing pauses:
+
+1. **Headings:** Headings like `### Architecture Overview` gain a trailing period and are wrapped in double newlines (`\n\n`). Kokoro drops pitch at the period and takes a natural breath before reading the next paragraph.
+2. **Lists:** Bullet markers (`- `, `* `, `+ `) and numbers (`1. `) are stripped. Each item gains a terminal period and is placed on its own paragraph boundary. Items sound like deliberate statements rather than an uninterrupted stream of words.
+3. **Tables:** Markdown tables convert to `"Table provided."` instead of reading ASCII pipe characters and dashes aloud.
 
 ---
 
-## TTS Providers & API Services
+## Sentence Chunking and Prosody (`split_pattern`)
 
-Citrine supports both local neural synthesis and cloud/custom TTS API services through LiteLLM. Configure your choice under `tts:` in `.citrine/config.yaml`:
+Kokoro's StyleTTS2 acoustic model has a maximum context window of 510 tokens. Feeding an entire multi-paragraph essay into a single forward pass causes style drift, where pitch, pace, and vocal tone wander mid-paragraph.
+
+Citrine configures `split_pattern` to break text on sentence terminators:
+
+```yaml
+tts:
+  split_pattern: "(?<=[.!?;:])\\s+|\\n+"
+```
+
+- Each chunk passed to Kokoro contains 1 to 2 complete sentences (15 to 35 words).
+- Chunks stay well below the 510-token limit, keeping voice timbre stable.
+- The player thread consumes audio buffers from `audio_queue` gaplessly while the inference worker prepares upcoming sentences in the background.
+
+---
+
+## Pronunciation Overrides (`.citrine/pronunciations.yaml`)
+
+Kokoro uses the **Misaki** G2P frontend. Misaki already knows how to pronounce standard English words, common abbreviations, and technical acronyms (`API`, `CLI`, `HTTP`, `HTTPS`, `SSH`, `SSL`, `TLS`, `DNS`, `TCP`, `UDP`).
+
+Do not add phonetic respellings for words Misaki already handles. For example, replacing `API` with `A P I` causes Misaki to read `A` as the indefinite article `/ɐ/`, producing *"uh-pee-eye"*.
+
+### What Belongs in `pronunciations.yaml`
+
+Use overrides strictly for:
+
+1. **Terms Misaki spells out as letters instead of words:**
+   - `JSON`: `"jay son"` (Misaki defaults to J-S-O-N)
+   - `CUDA`: `"koodah"` (Misaki defaults to C-U-D-A)
+   - `YAML`: `"yammel"` (Misaki defaults to Y-A-M-L)
+   - `TOML`: `"tommel"` (Misaki defaults to T-O-M-L)
+   - `daemon`: `"daymon"` (Misaki defaults to demon)
+   - `SQLite`: `"sequel lite"` (Misaki defaults to S-Q-Lite)
+2. **Proper names and foreign phrases:**
+   - `amor fati`: `"amor fah-tee"`
+   - `Kokoro`: `"ko-ko-roh"`
+   - `Misaki`: `"Mee-sah-kee"`
+3. **Exact bracket IPA notation:**
+   Kokoro supports passing phonemes directly to bypass G2P:
+   ```yaml
+   "Kokoro": "[Kokoro/kˈOkəɹO/]"
+   ```
+
+### Hot Reloading
+
+[`src/audio/tts_parser.py`](file:///mnt/970_Evo/Projects/Citrine/src/audio/tts_parser.py#L25) checks the modification time (`mtime`) of `.citrine/pronunciations.yaml`. Edits to the file take effect on the next turn without restarting Citrine.
+
+---
+
+## TTS Providers
+
+Citrine supports local Kokoro synthesis and cloud API providers through LiteLLM. Configure your choice under `tts:` in `.citrine/config.yaml`:
 
 | Provider | `tts.provider` | Default Voice | Requirements |
-| --- | --- | --- | --- |
+| :--- | :--- | :--- | :--- |
 | **Kokoro (Local)** | `"kokoro"` | `"af_heart"` | `citrine[voice]` (`torch`, `kokoro`, `sounddevice`) |
 | **OpenRouter** | `"openrouter"` | `"alloy"` | `OPENROUTER_API_KEY` in `.env` |
 | **OpenAI** | `"openai"` | `"alloy"` | `OPENAI_API_KEY` in `.env` |
 | **ElevenLabs** | `"elevenlabs"` | Voice ID | `ELEVENLABS_API_KEY` in `.env` |
 | **OpenAI-Compatible** | `"openai"` | Custom | `tts.api_base` pointing to local server (Speaches, LocalAI) |
 
-### API Configuration Examples
+All providers share the exact same 20-stage normalization pipeline and code filter before synthesis.
 
-#### OpenRouter Audio / Speech
+### Voice Blending (Kokoro)
 
-```yaml
-tts:
-  enabled: true
-  provider: "openrouter"
-  model: "openai/tts-1"   # or "openai/tts-1-hd"
-  voice: "nova"           # alloy, echo, fable, onyx, nova, shimmer
-```
-
-#### OpenAI Audio / Speech
-
-```yaml
-tts:
-  enabled: true
-  provider: "openai"
-  model: "tts-1"       # or "tts-1-hd"
-  voice: "nova"        # alloy, echo, fable, onyx, nova, shimmer
-```
-
-#### ElevenLabs
-
-```yaml
-tts:
-  enabled: true
-  provider: "elevenlabs"
-  model: "eleven_multilingual_v2"
-  voice: "21m00Tcm4TlvDq8ikWAM"
-```
-
-#### Local OpenAI-Compatible Server (Speaches, openedai-speech)
-
-```yaml
-tts:
-  enabled: true
-  provider: "openai"
-  model: "tts-1"
-  api_base: "http://127.0.0.1:8000/v1"
-  voice: "alloy"
-```
-
-Regardless of provider, all synthesis requests pass through the exact same 19-stage normalization pipeline ([tts_parser.py](../../src/audio/tts_parser.py)) and code-fence filter ([tts_filter.py](../../src/audio/tts_filter.py)) to prevent wasting API credits or speaking raw markdown blocks.
-
----
-
-## Voice Profiles & Blending (Kokoro)
-
-When using the `"kokoro"` provider, Citrine supports discrete voice targets and weighted voice blending via `tts.voice` in `.citrine/config.yaml`:
+When using the `"kokoro"` provider, Citrine supports single voices and weighted combinations in `config.yaml`:
 
 - **Single Voice:** `"af_heart"`, `"af_bella"`, `"af_sarah"`, `"am_adam"`, `"am_michael"`.
-- **Weighted Blending:** Combine multiple voice embeddings with scalar weights:
-
+- **Weighted Blending:** Combine embeddings using weights:
   ```yaml
   tts:
     voice: "af_heart(1)+af_nicole(5)"
   ```
-
-  During initialization, Kokoro loads the specified voice vectors, applies linear weighting, and normalizes the resulting embedding for synthesis.
-
----
-
-## Pronunciation Dictionary (`pronunciations.yaml`)
-
-Custom phonetic corrections are defined in `.citrine/pronunciations.yaml`. The dictionary supports standard word replacements or Kokoro phoneme bracket notation:
-
-```yaml
-"daemon": "daymon"
-"PyTorch": "pie torch"
-"CUDA": "koodah"
-"Kokoro": "[Kokoro/kˈOkəɹO/]"
-```
-
-- **Word Boundary Matching:** Matches enforce strict regex word boundaries (`\b`), preventing short acronyms like `"API"` from corrupting substrings inside words like `"rapid"`.
-- **Live Hot-Reloading:** `src/audio/tts_parser.py` monitors the file modification time (`os.path.getmtime`). When `pronunciations.yaml` is edited and saved on disk, the parser automatically clears `_PRONUNCIATION_CACHE`, recompiles all regex patterns, and applies the new pronunciations on the next turn without restarting the application.
-
----
-
-## Code Block Filtering (`tts_filter.py`)
-
-`TTSContentFilter` intercepts real-time token streams. When an opening markdown code fence (` ``` `) is detected, code content is discarded and replaced with `" Code snippet provided. "`. Natural speech resumes upon receiving the closing fence.
+  The engine loads both voice tensors, computes the weighted sum, and normalizes the vector on device.

@@ -29,9 +29,9 @@ speak() → text_queue → [Worker Thread: KPipeline] → audio_queue → [Playe
 
 | File | Responsibility |
 | :--- | :--- |
-| `src/core/tts_engine.py` | `KokoroTTS` singleton. Queue-based producer/consumer with `speak()`, `flush()`, `interrupt()`, `shutdown()`. |
-| `src/core/tts_parser.py` | 19-stage text normalization pipeline and pronunciation dictionary loader. |
-| `src/agents/streaming.py` | Real-time TTS buffering during streaming agent output. Imports `clean_for_tts` from `tts_parser`. |
+| `src/audio/tts_engine.py` | `KokoroTTS` singleton. Queue-based producer/consumer with `speak()`, `flush()`, `interrupt()`, `shutdown()`. |
+| `src/audio/tts_parser.py` | 20-stage text normalization pipeline and pronunciation dictionary loader. |
+| `src/agents/streaming.py` | Real-time TTS buffering during streaming agent output. |
 | `src/agents/agent_loop.py` | Invokes `tts.speak()` on `final_answer` tool calls. |
 | `.citrine/config.yaml` | `tts:` section: `enabled`, `voice`, `speed`, `device`, `lang_code`, `torch_threads`, `samplerate`, `split_pattern`. |
 | `.citrine/pronunciations.yaml` | User pronunciation overrides. Supports respelling and Kokoro bracket IPA notation. |
@@ -65,30 +65,31 @@ Do not use this skill for:
 
 ## Text Normalization Pipeline
 
-The `sanitize_text()` function in `tts_parser.py` applies 19 ordered stages. Text flows through every stage sequentially. The order matters.
+The `sanitize_text()` function in `tts_parser.py` applies 20 ordered stages. Text flows through every stage sequentially. The order matters.
 
 ### Stage Order (Critical)
 
 ```
 1.  Strip XML/HTML tags
-2.  Extract #hashtags, @usernames, URLs, emails (before markdown strips # and @)
-3.  Strip markdown (code blocks → "Code snippet provided.", formatting → removed)
-4.  Strip emojis
-5.  Expand symbols (°→degrees, &→and, C++→C plus plus)
-6.  Strip remaining Kokoro-unsafe characters (#, <, =, \, |, •, math symbols)
-7.  Expand abbreviations (e.g.→for example, Dr.→Doctor)
-8.  Expand currencies ($10.50 → ten dollars and fifty cents)
-9.  Expand percentages (15% → fifteen percent)
-10. Expand fractions (1/2 → one half)
-11. Expand times (3:30 PM → three thirty P M)
-12. Expand units (5kg → 5 kilograms, 100mph → 100 miles per hour)
-13. Expand ordinals (1st → first, 21st → twenty first)
-14. Expand large numbers (1,234,567 → one million...)
-15. Expand years (2026 → twenty twenty six)
-16. Replace Roman numerals in context (Chapter VII → Chapter seven)
-17. Apply pronunciation dictionary (precompiled regex, case-insensitive)
-18. Replace underscores with spaces
-19. Normalize whitespace
+2.  Format markdown structure (adds terminal periods to headings and list items; replaces tables with "Table provided.")
+3.  Expand dates
+4.  Extract #hashtags, @usernames, URLs, emails (before markdown strips # and @)
+5.  Strip markdown (code blocks → "Code snippet provided.", formatting → removed)
+6.  Strip emojis
+7.  Expand symbols (°→degrees, &→and, C++→C plus plus)
+8.  Strip remaining Kokoro-unsafe characters (#, <, =, \, |, •, math symbols)
+9.  Expand abbreviations (e.g.→for example, Dr.→Doctor)
+10. Expand currencies ($10.50 → ten dollars and fifty cents)
+11. Expand percentages (15% → fifteen percent)
+12. Expand fractions (1/2 → one half)
+13. Expand times (3:30 PM → three thirty P M)
+14. Expand units (5kg → 5 kilograms, 100mph → 100 miles per hour)
+15. Expand ordinals (1st → first, 21st → twenty first)
+16. Expand numbers and years (1,234 → one thousand...; 2026 → twenty twenty six)
+17. Replace Roman numerals in context (Chapter VII → Chapter seven)
+18. Apply pronunciation dictionary (precompiled regex, case-insensitive)
+19. Replace underscores with spaces
+20. Normalize whitespace while preserving paragraph boundaries
 ```
 
 ### Adding New Normalization Rules
@@ -155,7 +156,7 @@ When deciding how to respell a word, think as a phonetician:
 
 - **espeak-ng fallback**: Words not in Misaki's lexicon fall back to espeak-ng, which uses rule-based G2P. Quality varies by language of origin.
 - **Compound words**: Misaki may split or fail to split compounds incorrectly. Add explicit entries.
-- **Acronyms**: 2-4 letter all-caps strings may be read as words instead of spelled out (e.g., "GUI" → "gooey" vs "G U I"). Add explicit entries for the desired form.
+- **Acronyms**: Misaki already spells out standard acronyms (API, CLI, HTTP, HTTPS, SSH, SSL, TLS, DNS, TCP, UDP, MCP) with natural letter stress. Never add letter-spaced overrides like `"API": "A P I"`; Misaki treats standalone `"A"` as the indefinite article `/ɐ/` (*"uh"*), producing *"uh-pee-eye"*. For acronyms that Misaki incorrectly reads as words (like `TUI` → *"too-ee"*), use hyphenated letters (`"T-U-I"`).
 - **Numbers in words**: "GPT4" may not split correctly. Pre-normalize to "GPT 4" in the parser.
 
 ## Voice Configuration

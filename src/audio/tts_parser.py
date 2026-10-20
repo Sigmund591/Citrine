@@ -571,6 +571,52 @@ _MARKDOWN_LINK_PATTERN = re.compile(r"\[([^\]]+)\]\([^\)]+\)")
 _MARKDOWN_FORMATTING = re.compile(r"[*~`]+")
 _CODE_BLOCK_PATTERN = re.compile(r"```.*?```", re.DOTALL)
 _INLINE_CODE_PATTERN = re.compile(r"`[^`]+`")
+_MARKDOWN_TABLE_PATTERN = re.compile(
+    r"^\s*\|.+\|\s*\n\s*\|[-:| ]+\|\s*\n(?:\s*\|.+\|\s*(?:\n|$))+",
+    re.MULTILINE,
+)
+_MARKDOWN_HEADING_PATTERN = re.compile(
+    r"^(#{1,6})\s+(.+?)\s*$",
+    re.MULTILINE,
+)
+_MARKDOWN_LIST_ITEM_PATTERN = re.compile(
+    r"^\s*(?:[-*+]|\d+[\.)])\s+(.+?)\s*$",
+    re.MULTILINE,
+)
+
+
+def _format_markdown_structure(text: str) -> str:
+    """Format markdown headings, lists, and tables into punctuated spoken prose.
+
+    Ensures that headings and list items end with terminal punctuation and are
+    separated by paragraph boundaries so Kokoro breathes and drops pitch naturally
+    between sections rather than rushing through run-on clauses.
+    """
+    # 1. Replace tables with spoken placeholder
+    text = _MARKDOWN_TABLE_PATTERN.sub("\n\nTable provided.\n\n", text)
+
+    # 2. Convert headings to punctuated statements
+    def replace_heading(match: re.Match) -> str:
+        title = match.group(2).strip()
+        if not title:
+            return ""
+        if title[-1] not in ".!?:;":
+            title += "."
+        return f"\n\n{title}\n\n"
+
+    text = _MARKDOWN_HEADING_PATTERN.sub(replace_heading, text)
+
+    # 3. Convert list items to punctuated sentences
+    def replace_list_item(match: re.Match) -> str:
+        item = match.group(1).strip()
+        if not item:
+            return ""
+        if item[-1] not in ".!?:;":
+            item += "."
+        return f"\n\n{item}\n\n"
+
+    text = _MARKDOWN_LIST_ITEM_PATTERN.sub(replace_list_item, text)
+    return text
 
 # ── Unsafe Characters for Kokoro / Misaki ────────────────────────────────────────
 # NOTE: Do NOT strip characters that have spoken equivalents (°, &, %, +).
@@ -586,23 +632,24 @@ def sanitize_text(text: str) -> str:
 
     Applies all transformations in the correct order:
     1. Strip XML/HTML tags
-    2. Strip markdown formatting and links
-    3. Strip emojis
-    4. Expand symbols (°, &, C++, etc.) — BEFORE stripping unsafe chars
-    5. Strip remaining unsafe characters for Kokoro/Misaki
-    6. Expand abbreviations
-    7. Expand currencies
-    8. Expand percentages
-    9. Expand fractions
-    10. Expand times (3:30 PM → three thirty P M)
-    11. Expand hashtags and usernames
-    12. Expand units and measurements
-    13. Handle URLs and emails
-    14. Expand ordinals and numbers
-    15. Replace Roman numerals in context
-    16. Apply user pronunciation dictionary
-    17. Replace underscores with spaces
-    18. Normalize whitespace
+    2. Format markdown structural elements (headings, lists, tables) into punctuated sentences
+    3. Strip markdown formatting and links
+    4. Strip emojis
+    5. Expand symbols (°, &, C++, etc.) — BEFORE stripping unsafe chars
+    6. Strip remaining unsafe characters for Kokoro/Misaki
+    7. Expand abbreviations
+    8. Expand currencies
+    9. Expand percentages
+    10. Expand fractions
+    11. Expand times (3:30 PM → three thirty P M)
+    12. Expand hashtags and usernames
+    13. Expand units and measurements
+    14. Handle URLs and emails
+    15. Expand ordinals and numbers
+    16. Replace Roman numerals in context
+    17. Apply user pronunciation dictionary
+    18. Replace underscores with spaces
+    19. Normalize whitespace while preserving paragraph breaks
     """
     if not text or not text.strip():
         return text
@@ -612,10 +659,13 @@ def sanitize_text(text: str) -> str:
     # 1. Strip XML/HTML tags
     result = _XML_TAG_PATTERN.sub("", result)
 
+    # 2. Format markdown structural cadence (headings, lists, tables)
+    result = _format_markdown_structure(result)
+
     # Expand dates before symbols to ensure hyphens/slashes in dates aren't stripped
     result = _expand_dates(result)
 
-    # 2. Extract semantic content from # and @ BEFORE markdown stripping removes them
+    # 3. Extract semantic content from # and @ BEFORE markdown stripping removes them
     result = _expand_urls(result)
     result = _expand_emails(result)
     result = _expand_hashtags(result)
@@ -687,8 +737,10 @@ def sanitize_text(text: str) -> str:
     # 18. Replace underscores with spaces (for identifiers read aloud)
     result = result.replace("_", " ")
 
-    # 19. Normalize whitespace
+    # 19. Normalize whitespace while preserving paragraph breaks
+    result = re.sub(r"[ \t]+", " ", result)
     result = re.sub(r"(?<!\n)\n(?!\n)", " ", result)  # Single newlines → spaces
+    result = re.sub(r"\n{3,}", "\n\n", result)  # Collapse excessive blank lines
     result = re.sub(r" {2,}", " ", result)  # Collapse multiple spaces
     result = result.strip()
 

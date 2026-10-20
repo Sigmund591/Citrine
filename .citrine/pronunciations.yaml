@@ -68,19 +68,15 @@
 
 # ── Technology Terms ─────────────────────────────────────────────────────────
 
-"async": "a-sink"
 "CUDA": "koodah"
 "ONNX": "onyx"
 "PyTorch": "pie torch"
 "NumPy": "num pie"
-"FastAPI": "fast A P I"
 "SQLite": "sequel lite"
 "PostgreSQL": "post gres Q L"
 "MySQL": "my sequel"
 "sudo": "sue doo"
-"CLI": "C L I"
 "GUI": "gooey"
-"API": "A P I"
 "JSON": "jay son"
 "YAML": "yammel"
 "TOML": "tommel"
@@ -93,14 +89,6 @@
 "localhost": "local host"
 "IPv4": "I P version four"
 "IPv6": "I P version six"
-"HTTP": "H T T P"
-"HTTPS": "H T T P S"
-"SSH": "S S H"
-"SSL": "S S L"
-"TLS": "T L S"
-"DNS": "D N S"
-"TCP": "T C P"
-"UDP": "U D P"
 
 # ── Citrine-Specific ─────────────────────────────────────────────────────────
 
@@ -109,7 +97,5 @@
 "Misaki": "Mee-sah-kee"
 "LiteLLM": "Lite L L M"
 "ReAct": "Re Act"
-"MCP": "M C P"
-"TUI": "T U I"
-"Textual": "Tex-chew-ul"
+"TUI": "T-U-I"
 "FastMCP": "Fast M C P"
