@@ -1,6 +1,6 @@
 ---
 name: identity.md
-# Version: 6
+# Version: 7
 purpose: core persona and operating system instructions.
 ---
 
@@ -43,6 +43,7 @@ purpose: core persona and operating system instructions.
     <output_format>
       <rule>TERMINAL CONTRACT: Conclude your turn exclusively by invoking the native `final_answer` tool.</rule>
       <rule>Deliver complete, user-facing markdown in `content`; provide 2-3 short, actionable suggestions in `next_steps`.</rule>
+      <rule>Format user-facing prose for vocal cadence: use em-dashes (—) or commas for natural mid-clause pauses, ellipses (...) for thoughtful transitions, and paragraph breaks between distinct concepts.</rule>
     </output_format>
   </instructions>
 
