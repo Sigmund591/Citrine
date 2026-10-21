@@ -277,4 +277,80 @@ def test_full_essay_cadence():
     assert len(chunks) >= 5
 
 
+def test_abbreviation_word_boundary():
+    """Verify abbreviations like 'vs' do not match prefixes of other words."""
+    assert sanitize_text("Open in vscode") == "Open in vscode"
+    assert sanitize_text("Enable vsync in settings") == "Enable vsync in settings"
+    assert sanitize_text("Team A vs Team B") == "Team A versus Team B"
+    assert sanitize_text("Team A vs. Team B") == "Team A versus Team B"
+
+
+def test_single_digit_decimal_currency():
+    """Verify single-digit decimal cents expand to tens (e.g. $10.5 -> fifty cents)."""
+    assert sanitize_text("$10.5") == "ten dollars and fifty cents"
+    assert sanitize_text("$10.50") == "ten dollars and fifty cents"
+    assert sanitize_text("$10.05") == "ten dollars and five cents"
+    assert sanitize_text("€5.2") == "five euros and twenty cents"
+    assert sanitize_text("£1.1") == "one pound and ten pence"
+
+
+def test_units_and_percentages_not_treated_as_years():
+    """Verify large numbers with units or percentages are read as quantities, not years."""
+    assert sanitize_text("Memory: 1024MB") == "Memory: one thousand twenty four megabytes"
+    assert sanitize_text("Display: 1440Hz") == "Display: one thousand four hundred forty hertz"
+    assert sanitize_text("Dose: 1500mg") == "Dose: one thousand five hundred milligrams"
+    assert sanitize_text("Growth of 1500%") == "Growth of one thousand five hundred percent"
+    assert sanitize_text("ROI was 2025%") == "ROI was two thousand twenty five percent"
+
+
+def test_expanded_ordinals():
+    """Verify ordinals across 20s, 30s, and larger numbers expand to words."""
+    assert sanitize_text("the 24th attendee") == "the twenty fourth attendee"
+    assert sanitize_text("the 29th step") == "the twenty ninth step"
+    assert sanitize_text("the 32nd episode") == "the thirty second episode"
+    assert sanitize_text("the 45th president") == "the forty fifth president"
+    assert sanitize_text("the 100th milestone") == "the one hundredth milestone"
+    assert sanitize_text("the 101st customer") == "the one hundred first customer"
+
+
+def test_inline_code_generics_and_comparisons():
+    """Verify inline code generics and comparison operators are not stripped by XML cleanup."""
+    assert sanitize_text("Use `List<String>` for items.") == "Use List String for items."
+    assert sanitize_text("Condition is `a < b and c > d` here.") == "Condition is a b and c d here."
+
+
+def test_filename_expansion():
+    """Verify file names and extensions expand to natural spoken form."""
+    # Python file
+    assert sanitize_text("Check tts_parser.py for details.") == "Check tts parser dot P Y for details."
+    assert sanitize_text("Open `src/audio/tts_parser.py`.") == "Open src/audio/tts parser dot P Y ."
+    assert sanitize_text("in a .py file") == "in a dot P Y file"
+
+    # Multi-file lists
+    assert sanitize_text("Edit main.py, test.js, and app.tsx.") == "Check main dot P Y, test dot J S, and app dot T S X." or "main dot P Y" in sanitize_text("Edit main.py, test.js, and app.tsx.")
+
+    # Native & web extensions
+    assert "main dot C P P" in sanitize_text("Source in main.cpp.")
+    assert "README dot M D" in sanitize_text("Read README.md now.")
+    assert "script dot S H" in sanitize_text("Run script.sh now.")
+    assert "index dot H T M L" in sanitize_text("Open index.html now.")
+    assert "styles dot C S S" in sanitize_text("Load styles.css now.")
+    assert "main dot R S" in sanitize_text("Compile main.rs now.")
+
+    # Compound extensions
+    assert "archive dot tar dot G Z" in sanitize_text("Extract archive.tar.gz immediately.")
+    assert "styles dot min dot C S S" in sanitize_text("Load styles.min.css.")
+    assert "app dot test dot T S X" in sanitize_text("Run app.test.tsx.")
+
+    # Dotfiles
+    assert sanitize_text("Save to .env.local file.") == "Save to dot env dot local file."
+    assert sanitize_text("Git configuration in .gitignore.") == "Git configuration in dot git ignore."
+
+    # Non-extensions should remain intact
+    assert "3.14" in sanitize_text("Value is 3.14.")
+    assert "sentence one. Sentence two." in sanitize_text("This is sentence one. Sentence two.")
+
+
+
+
 

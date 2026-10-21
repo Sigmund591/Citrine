@@ -626,6 +626,61 @@ def test_tts_inference_lock_present(clean_tts):
     assert isinstance(clean_tts._inference_lock, type(threading.Lock()))
 
 
+def test_resolve_voice_pack_reentrant_lock(clean_tts):
+    """Verify _resolve_voice_pack does not deadlock when pipeline is None."""
+    import threading
+
+    clean_tts.pipeline = None
+    clean_tts._ensure_pipeline = MagicMock(return_value=False)
+
+    # Calling _resolve_voice_pack must acquire self._lock and invoke _ensure_pipeline
+    # without deadlocking on reentrant acquisition
+    res = clean_tts._resolve_voice_pack("af_heart")
+    assert res is None
+    clean_tts._ensure_pipeline.assert_called_once()
+    assert isinstance(clean_tts._lock, type(threading.RLock()))
+
+
+def test_tts_cache_key_differentiation():
+    """Verify _tts_cache_key produces distinct hashes when configuration changes."""
+    from src.audio.tts_engine import _tts_cache_key
+
+    text = "Identical spoken response text."
+    k1 = _tts_cache_key(text, voice="af_heart", speed=1.0, provider="kokoro", model="tts-1")
+    k2 = _tts_cache_key(text, voice="af_nicole", speed=1.0, provider="kokoro", model="tts-1")
+    k3 = _tts_cache_key(text, voice="af_heart", speed=1.2, provider="kokoro", model="tts-1")
+    k4 = _tts_cache_key(text, voice="af_heart", speed=1.0, provider="openai", model="tts-1")
+    k5 = _tts_cache_key(text, voice="af_heart", speed=1.0, provider="kokoro", model="tts-1-hd")
+
+    assert len({k1, k2, k3, k4, k5}) == 5
+
+
+def test_float_to_wav_bytes_planar_multichannel():
+    """Verify _float_to_wav_bytes detects planar (channels, samples) and transposes."""
+    from src.audio.tts_engine import _float_to_wav_bytes
+
+    mock_arr = MagicMock()
+    mock_arr.ndim = 2
+    mock_arr.shape = (2, 500)  # Planar stereo (C=2, N=500)
+    mock_arr.__array__ = MagicMock()
+    mock_clipped = MagicMock()
+    mock_pcm16 = MagicMock()
+    mock_pcm16.ndim = 2
+    mock_pcm16.shape = (2, 500)
+    mock_pcm16.T = MagicMock()
+    mock_pcm16.T.shape = (500, 2)
+    mock_pcm16.tobytes.return_value = b"\x00\x00\x01\x00" * 500
+    mock_clipped.__mul__.return_value.astype.return_value = mock_pcm16
+    mock_np.clip.return_value = mock_clipped
+    mock_np.ascontiguousarray.return_value = mock_pcm16
+
+    wav_bytes = _float_to_wav_bytes(mock_arr, samplerate=24000)
+    assert wav_bytes.startswith(b"RIFF")
+    assert b"WAVE" in wav_bytes
+    mock_np.ascontiguousarray.assert_called_once()
+
+
+
 
 
 

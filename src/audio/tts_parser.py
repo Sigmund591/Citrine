@@ -1,6 +1,6 @@
 # Citrine
 # src/audio/tts_parser.py
-# Purpose: Comprehensive text normalization and pronunciation override pipeline for Kokoro TTS.
+# Purpose: SSOT for comprehensive text normalization and pronunciation override pipeline for Kokoro TTS.
 # Handles: numbers, currencies, abbreviations, URLs, emails, emojis, markdown,
 #           Roman numerals, pronunciation dictionary with Kokoro bracket notation support,
 #           and unsafe character stripping.
@@ -8,6 +8,7 @@
 import logging
 import os
 import re
+import threading
 
 import yaml
 
@@ -20,6 +21,7 @@ logger = logging.getLogger("citrine.tts_parser")
 _PRONUNCIATION_CACHE: dict = {}
 _COMPILED_PATTERNS: list[tuple[re.Pattern, str]] = []
 _LAST_MODIFIED_TIME: float = 0.0
+_pronunciation_lock = threading.Lock()
 
 
 def get_pronunciations() -> dict:
@@ -31,22 +33,23 @@ def get_pronunciations() -> dict:
     if not config_path.exists():
         return {}
 
-    try:
-        current_mtime = os.path.getmtime(config_path)
-        if current_mtime > _LAST_MODIFIED_TIME:
-            with open(config_path, "r", encoding="utf-8") as f:
-                data = yaml.safe_load(f)
-                if isinstance(data, dict):
-                    _PRONUNCIATION_CACHE = data
-                else:
-                    _PRONUNCIATION_CACHE = {}
-            _LAST_MODIFIED_TIME = current_mtime
-            # Precompile regex patterns for all dictionary entries
-            _COMPILED_PATTERNS = _compile_pronunciation_patterns(_PRONUNCIATION_CACHE)
-    except Exception as e:
-        logger.warning(f"Could not load pronunciations.yaml: {e}")
+    with _pronunciation_lock:
+        try:
+            current_mtime = os.path.getmtime(config_path)
+            if current_mtime > _LAST_MODIFIED_TIME:
+                with open(config_path, "r", encoding="utf-8") as f:
+                    data = yaml.safe_load(f)
+                    if isinstance(data, dict):
+                        _PRONUNCIATION_CACHE = data
+                    else:
+                        _PRONUNCIATION_CACHE = {}
+                _LAST_MODIFIED_TIME = current_mtime
+                # Precompile regex patterns for all dictionary entries
+                _COMPILED_PATTERNS = _compile_pronunciation_patterns(_PRONUNCIATION_CACHE)
+        except Exception as e:
+            logger.warning(f"Could not load pronunciations.yaml: {e}")
 
-    return _PRONUNCIATION_CACHE
+        return _PRONUNCIATION_CACHE
 
 
 def _compile_pronunciation_patterns(
@@ -144,9 +147,36 @@ _ORDINAL_MAP = {
     "13th": "thirteenth", "14th": "fourteenth", "15th": "fifteenth",
     "16th": "sixteenth", "17th": "seventeenth", "18th": "eighteenth",
     "19th": "nineteenth", "20th": "twentieth", "21st": "twenty first",
-    "22nd": "twenty second", "23rd": "twenty third", "30th": "thirtieth",
+    "22nd": "twenty second", "23rd": "twenty third", "24th": "twenty fourth",
+    "25th": "twenty fifth", "26th": "twenty sixth", "27th": "twenty seventh",
+    "28th": "twenty eighth", "29th": "twenty ninth", "30th": "thirtieth",
     "31st": "thirty first",
 }
+
+
+def _int_to_ordinal_words(n: int) -> str:
+    """Convert an integer to its English ordinal words (e.g. 24 -> twenty fourth)."""
+    if n <= 0:
+        return _int_to_words(n)
+    cardinal = _int_to_words(n)
+    words = cardinal.split()
+    last = words[-1]
+    special = {
+        "one": "first",
+        "two": "second",
+        "three": "third",
+        "five": "fifth",
+        "eight": "eighth",
+        "nine": "ninth",
+        "twelve": "twelfth",
+    }
+    if last in special:
+        words[-1] = special[last]
+    elif last.endswith("ty"):
+        words[-1] = last[:-1] + "ieth"
+    else:
+        words[-1] = last + "th"
+    return " ".join(words)
 
 
 # ── Roman Numeral Conversion ────────────────────────────────────────────────────
@@ -244,6 +274,8 @@ for _abbr, _expansion in sorted(_ABBREVIATIONS.items(), key=lambda x: -len(x[0])
     # Use word boundary where appropriate; abbreviations ending in "/" need special handling
     if _abbr.endswith("/"):
         _ABBREV_PATTERNS.append((re.compile(rf"{_escaped}"), _expansion + " "))
+    elif _abbr[-1].isalnum():
+        _ABBREV_PATTERNS.append((re.compile(rf"\b{_escaped}\b"), _expansion))
     else:
         _ABBREV_PATTERNS.append((re.compile(rf"\b{_escaped}"), _expansion))
 
@@ -303,7 +335,7 @@ def _expand_currency(text: str) -> str:
             if "." in amount_str:
                 parts = amount_str.split(".", 1)
                 main = int(parts[0]) if parts[0] else 0
-                cents = int(parts[1][:2]) if parts[1] else 0  # Truncate to 2 decimal places
+                cents = int(parts[1][:2].ljust(2, "0")) if parts[1] else 0  # Truncate/pad to 2 decimal places
                 main_words = _int_to_words(main)
                 cur_word = sing if main == 1 else plur
                 if cents > 0:
@@ -369,9 +401,7 @@ def _expand_percentages(text: str) -> str:
             return f"{num_str} percent"  # Leave decimal for Kokoro
         try:
             num = int(num_str)
-            if num <= 100:
-                return f"{_int_to_words(num)} percent"
-            return f"{num_str} percent"
+            return f"{_int_to_words(num)} percent"
         except ValueError:
             return f"{num_str} percent"
     return _PERCENT_PATTERN.sub(replace_pct, text)
@@ -478,6 +508,12 @@ def _expand_units(text: str) -> str:
         num = match.group(1)
         unit = match.group(2)
         spoken_unit = _UNIT_MAP.get(unit, unit)
+        if "." not in num:
+            try:
+                num_words = _int_to_words(int(num))
+                return f"{num_words} {spoken_unit}"
+            except ValueError:
+                pass
         return f"{num} {spoken_unit}"
     return _UNIT_PATTERN.sub(replace_unit, text)
 
@@ -532,6 +568,137 @@ def _expand_emails(text: str) -> str:
         return email
     return _EMAIL_PATTERN.sub(replace_email, text)
 
+
+# ── File Extension and Filename Expansion ───────────────────────────────────────
+
+_FILE_EXTENSION_MAP: dict[str, str] = {
+    # Multi-part compound extensions
+    "tar.gz": "dot tar dot G Z",
+    "tar.bz2": "dot tar dot B Z two",
+    "tar.xz": "dot tar dot X Z",
+    "test.ts": "dot test dot T S",
+    "test.js": "dot test dot J S",
+    "test.tsx": "dot test dot T S X",
+    "test.jsx": "dot test dot J S X",
+    "spec.ts": "dot spec dot T S",
+    "spec.js": "dot spec dot J S",
+    "spec.tsx": "dot spec dot T S X",
+    "spec.jsx": "dot spec dot J S X",
+    "min.js": "dot min dot J S",
+    "min.css": "dot min dot C S S",
+    "env.local": "dot env dot local",
+    # Python
+    "py": "dot P Y",
+    "pyw": "dot P Y W",
+    "ipynb": "dot I Python notebook",
+    # JavaScript / TypeScript / Web
+    "js": "dot J S",
+    "mjs": "dot M J S",
+    "cjs": "dot C J S",
+    "ts": "dot T S",
+    "mts": "dot M T S",
+    "cts": "dot C T S",
+    "tsx": "dot T S X",
+    "jsx": "dot J S X",
+    "html": "dot H T M L",
+    "htm": "dot H T M",
+    "css": "dot C S S",
+    "scss": "dot S C S S",
+    "sass": "dot SASS",
+    "less": "dot LESS",
+    # Config / Data / Serialization
+    "json": "dot json",
+    "jsonc": "dot J S O N C",
+    "yaml": "dot yaml",
+    "yml": "dot yaml",
+    "toml": "dot toml",
+    "xml": "dot X M L",
+    "csv": "dot C S V",
+    "tsv": "dot T S V",
+    "sql": "dot sequel",
+    "env": "dot env",
+    "ini": "dot ini",
+    "cfg": "dot config",
+    "conf": "dot config",
+    # Systems / Native Languages
+    "rs": "dot R S",
+    "go": "dot go",
+    "c": "dot C",
+    "h": "dot H",
+    "cpp": "dot C P P",
+    "cc": "dot C C",
+    "cxx": "dot C X X",
+    "hpp": "dot H P P",
+    "hh": "dot H H",
+    "cs": "dot C sharp",
+    "java": "dot Java",
+    "kt": "dot K T",
+    "kts": "dot K T S",
+    "swift": "dot Swift",
+    "rb": "dot Ruby",
+    "php": "dot P H P",
+    "lua": "dot Lua",
+    "r": "dot R",
+    "dart": "dot Dart",
+    "wasm": "dot wasm",
+    "proto": "dot proto",
+    # Shell / Scripting
+    "sh": "dot S H",
+    "bash": "dot bash",
+    "zsh": "dot Z S H",
+    "bat": "dot bat",
+    "cmd": "dot command",
+    "ps1": "dot P S one",
+    # Documentation / Plaintext
+    "md": "dot M D",
+    "markdown": "dot markdown",
+    "rst": "dot R S T",
+    "txt": "dot text",
+    "log": "dot log",
+    "pdf": "dot P D F",
+    # Dotfiles / Tools
+    "gitignore": "dot git ignore",
+    "dockerignore": "dot docker ignore",
+    "eslintrc": "dot E S lint R C",
+    "prettierrc": "dot prettier R C",
+    # Archives & Media
+    "tar": "dot tar",
+    "gz": "dot G Z",
+    "zip": "dot zip",
+    "svg": "dot S V G",
+    "png": "dot P N G",
+    "jpg": "dot J P G",
+    "jpeg": "dot J P E G",
+    "gif": "dot GIF",
+    "webp": "dot web P",
+}
+
+_FILE_EXT_PATTERN = re.compile(
+    rf"(^|[\s\w\-\/])\.({'|'.join(sorted((re.escape(k) for k in _FILE_EXTENSION_MAP), key=lambda x: -len(x)))})\b",
+    re.IGNORECASE,
+)
+
+
+def _expand_filenames(text: str) -> str:
+    """Expand file extensions and dotfiles to natural spoken form.
+
+    Converts extensions like .py, .js, .ts into 'dot P Y', 'dot J S', etc.,
+    preventing Kokoro from misinterpreting periods as sentence terminators
+    with artificial pitch drops and long inter-sentence breath pauses.
+    """
+    def replace_ext(m: re.Match) -> str:
+        prefix = m.group(1)
+        ext = m.group(2).lower()
+        spoken = _FILE_EXTENSION_MAP.get(ext)
+        if not spoken:
+            return m.group(0)
+        if not prefix or prefix.isspace() or prefix == "/":
+            return f"{prefix}{spoken}"
+        return f"{prefix} {spoken}"
+
+    return _FILE_EXT_PATTERN.sub(replace_ext, text)
+
+
 # ── Date Expansion ──────────────────────────────────────────────────────────────
 
 _DATE_PATTERN_ISO = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
@@ -542,15 +709,9 @@ _MONTHS = [
 ]
 
 def _day_to_ordinal(day: int) -> str:
-    if day in {1, 21, 31}:
-        return _ORDINAL_MAP.get(f"{day}st", str(day))
-    if day in {2, 22}:
-        return _ORDINAL_MAP.get(f"{day}nd", str(day))
-    if day in {3, 23}:
-        return _ORDINAL_MAP.get(f"{day}rd", str(day))
-    if 24 <= day <= 29:
-        return "twenty " + _ORDINAL_MAP.get(f"{day - 20}th", str(day - 20))
-    return _ORDINAL_MAP.get(f"{day}th", str(day))
+    if 1 <= day <= 31:
+        return _int_to_ordinal_words(day)
+    return str(day)
 
 def _expand_dates(text: str) -> str:
     """Expand ISO and US dates to spoken form."""
@@ -593,7 +754,7 @@ _EMOJI_PATTERN = re.compile(
 
 # ── Markdown / Markup Stripping ─────────────────────────────────────────────────
 
-_XML_TAG_PATTERN = re.compile(r"<[^>]+>")
+_XML_TAG_PATTERN = re.compile(r"</?[a-zA-Z][a-zA-Z0-9_\-:]*(?:\s+[^>]*)?/?>")
 _MARKDOWN_LINK_PATTERN = re.compile(r"\[([^\]]+)\]\([^\)]+\)")
 _MARKDOWN_FORMATTING = re.compile(r"[*~`]+")
 _CODE_BLOCK_PATTERN = re.compile(r"```.*?```", re.DOTALL)
@@ -658,88 +819,135 @@ def sanitize_text(text: str) -> str:
     """Full text normalization pipeline for TTS.
 
     Applies all transformations in the correct order:
-    1. Strip XML/HTML tags
-    2. Format markdown structural elements (headings, lists, tables) into punctuated sentences
-    3. Strip markdown formatting and links
-    4. Strip emojis
-    5. Expand symbols (°, &, C++, etc.) — BEFORE stripping unsafe chars
-    6. Strip remaining unsafe characters for Kokoro/Misaki
-    7. Expand abbreviations
-    8. Expand currencies
-    9. Expand percentages
-    10. Expand fractions
-    11. Expand times (3:30 PM → three thirty P M)
-    12. Expand hashtags and usernames
-    13. Expand units and measurements
-    14. Handle URLs and emails
-    15. Expand ordinals and numbers
-    16. Replace Roman numerals in context
-    17. Apply user pronunciation dictionary
-    18. Replace underscores with spaces
-    19. Normalize whitespace while preserving paragraph breaks
+    1. Strip code blocks
+    2. Protect inline code content
+    3. Strip XML/HTML tags
+    4. Format markdown structural elements (headings, lists, tables) into punctuated sentences
+    5. Expand dates
+    6. Expand URLs, emails, hashtags, usernames
+    7. Strip markdown formatting and links
+    8. Restore protected inline code
+    9. Strip emojis
+    10. Expand filenames and extensions (e.g. tts_parser.py -> tts_parser dot P Y)
+    11. Expand symbols (°, &, C++, etc.) — BEFORE stripping unsafe chars
+    12. Strip remaining unsafe characters for Kokoro/Misaki
+    13. Expand abbreviations
+    14. Expand currencies
+    15. Expand percentages
+    16. Expand fractions
+    17. Expand times (3:30 PM → three thirty P M)
+    18. Expand units and measurements
+    19. Expand ordinals (1st, 2nd, 3rd, 24th, 45th, 100th, etc.)
+    20. Expand standalone numbers
+    21. Replace Roman numerals in context
+    22. Apply user pronunciation dictionary
+    23. Replace underscores with spaces
+    24. Normalize whitespace while preserving paragraph breaks
     """
     if not text or not text.strip():
         return text
 
     result = text
 
-    # 1. Strip XML/HTML tags
+    # 1. Strip fenced code blocks first so structure/markup inside them is not parsed
+    result = _CODE_BLOCK_PATTERN.sub(" Code snippet provided. ", result)
+
+    # 2. Protect inline code content to prevent XML/markup collision (e.g. `List<String>`)
+    inline_code_tokens: list[str] = []
+
+    def protect_inline_code(match: re.Match) -> str:
+        code_body = match.group(0)[1:-1].replace("<", " ").replace(">", " ")
+        inline_code_tokens.append(code_body)
+        return f"\x00INLINE_CODE_{len(inline_code_tokens) - 1}\x00"
+
+    result = _INLINE_CODE_PATTERN.sub(protect_inline_code, result)
+
+    # 3. Strip XML/HTML tags
     result = _XML_TAG_PATTERN.sub("", result)
 
-    # 2. Format markdown structural cadence (headings, lists, tables)
+    # 4. Format markdown structural cadence (headings, lists, tables)
     result = _format_markdown_structure(result)
 
-    # Expand dates before symbols to ensure hyphens/slashes in dates aren't stripped
+    # 5. Expand dates before symbols to ensure hyphens/slashes in dates aren't stripped
     result = _expand_dates(result)
 
-    # 3. Extract semantic content from # and @ BEFORE markdown stripping removes them
+    # 6. Extract semantic content from # and @ BEFORE markdown stripping removes them
     result = _expand_urls(result)
     result = _expand_emails(result)
     result = _expand_hashtags(result)
     result = _expand_usernames(result)
 
-    # 3. Strip markdown
-    result = _CODE_BLOCK_PATTERN.sub(" Code snippet provided. ", result)
-    result = _INLINE_CODE_PATTERN.sub(lambda m: m.group(0)[1:-1], result)  # Keep inline code content
+    # 7. Strip markdown formatting and links
     result = _MARKDOWN_LINK_PATTERN.sub(r"\1", result)  # Keep link text
     result = _MARKDOWN_FORMATTING.sub("", result)
 
-    # 3. Strip emojis
+    # 8. Restore protected inline code
+    for idx, token_content in enumerate(inline_code_tokens):
+        result = result.replace(f"\x00INLINE_CODE_{idx}\x00", f" {token_content} ")
+
+    # 9. Strip emojis
     result = _EMOJI_PATTERN.sub("", result)
 
-    # 4. Expand symbols BEFORE stripping unsafe chars (so °, &, ++ get spoken equivalents)
+    # 10. Expand filenames and extensions (e.g. tts_parser.py -> tts_parser dot P Y)
+    result = _expand_filenames(result)
+
+    # 11. Expand symbols BEFORE stripping unsafe chars (so °, &, ++ get spoken equivalents)
     result = _expand_symbols(result)
 
-    # 5. Strip remaining unsafe characters
+    # 12. Strip remaining unsafe characters
     result = _UNSAFE_CHARS.sub(" ", result)
 
-    # 6. Expand abbreviations
+    # 13. Expand abbreviations
     for pattern, expansion in _ABBREV_PATTERNS:
         result = pattern.sub(expansion, result)
 
-    # 7. Expand currencies
+    # 14. Expand currencies
     result = _expand_currency(result)
 
-    # 8. Expand percentages (before number expansion to avoid conflicts)
+    # 15. Expand percentages (before number expansion to avoid conflicts)
     result = _expand_percentages(result)
 
-    # 9. Expand fractions
+    # 16. Expand fractions
     result = _expand_fractions(result)
 
-    # 10. Expand time notation
+    # 17. Expand time notation
     result = _expand_times(result)
 
-    # 12. Expand units and measurements
+    # 18. Expand units and measurements
     result = _expand_units(result)
 
-    # 14. Expand ordinals (1st, 2nd, 3rd, etc.)
+    # 19. Expand ordinals (1st, 2nd, 3rd, 24th, 45th, 100th, etc.)
     def replace_ordinal(match: re.Match) -> str:
-        ordinal = match.group(0).lower()
-        return _ORDINAL_MAP.get(ordinal) or ordinal
+        digits_str = match.group(1)
+        suffix = match.group(2).lower()
+        try:
+            num = int(digits_str.replace(",", ""))
+            mod100 = num % 100
+            mod10 = num % 10
+            if 11 <= mod100 <= 13:
+                expected = "th"
+            elif mod10 == 1:
+                expected = "st"
+            elif mod10 == 2:
+                expected = "nd"
+            elif mod10 == 3:
+                expected = "rd"
+            else:
+                expected = "th"
+            if suffix == expected:
+                return _int_to_ordinal_words(num)
+        except ValueError:
+            pass
+        return match.group(0)
 
-    result = re.sub(r"\b\d{1,2}(?:st|nd|rd|th)\b", replace_ordinal, result, flags=re.IGNORECASE)
+    result = re.sub(
+        r"\b(\d{1,3}(?:,\d{3})*|\d+)(st|nd|rd|th)\b",
+        replace_ordinal,
+        result,
+        flags=re.IGNORECASE,
+    )
 
-    # 15. Expand standalone numbers (with or without commas) — except years
+    # 20. Expand standalone numbers (with or without commas) — except years
     def replace_number(match: re.Match) -> str:
         num_str = match.group(0).replace(",", "")
         try:
@@ -753,18 +961,20 @@ def sanitize_text(text: str) -> str:
 
     result = re.sub(r"(?<!\.)\b\d{1,3}(?:,\d{3})+\b|(?<!\.)\b\d+\b(?!\.)", replace_number, result)
 
-    # 16. Replace Roman numerals in context
+    # 21. Replace Roman numerals in context
     result = _replace_roman_numerals(result)
 
-    # 17. Apply user pronunciation dictionary (precompiled patterns)
+    # 22. Apply user pronunciation dictionary (precompiled patterns)
     _ = get_pronunciations()  # Ensure cache is fresh
-    for pattern, replacement in _COMPILED_PATTERNS:
+    with _pronunciation_lock:
+        patterns = list(_COMPILED_PATTERNS)
+    for pattern, replacement in patterns:
         result = pattern.sub(replacement, result)
 
-    # 18. Replace underscores with spaces (for identifiers read aloud)
+    # 23. Replace underscores with spaces (for identifiers read aloud)
     result = result.replace("_", " ")
 
-    # 19. Normalize whitespace while preserving paragraph breaks
+    # 24. Normalize whitespace while preserving paragraph breaks
     result = re.sub(r"[ \t]+", " ", result)
     result = re.sub(r"(?<!\n)\n(?!\n)", " ", result)  # Single newlines → spaces
     result = re.sub(r"\n{3,}", "\n\n", result)  # Collapse excessive blank lines

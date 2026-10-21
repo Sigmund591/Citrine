@@ -31,10 +31,11 @@ class TTSChunkResult:
 
 
 def _float_to_wav_bytes(arr: Any, samplerate: int) -> bytes:
-    """Encode float audio samples into 16-bit mono PCM WAV bytes.
+    """Encode float audio samples into 16-bit mono or multi-channel PCM WAV bytes.
 
     Uses direct binary RIFF/WAVE header packing to minimize intermediate
-    memory allocations and avoid wave.open / io.BytesIO overhead.
+    memory allocations and avoid wave.open / io.BytesIO overhead. Enforces
+    little-endian 16-bit PCM for RIFF compliance across all CPU architectures.
 
     Args:
         arr: 1D or 2D array-like with audio samples in [-1.0, 1.0].
@@ -47,13 +48,22 @@ def _float_to_wav_bytes(arr: Any, samplerate: int) -> bytes:
 
     import numpy as np
 
-    clipped = np.clip(arr, -1.0, 1.0)
-    pcm_16 = (clipped * 32767).astype(np.int16)
+    arr_np = np.asarray(arr) if not hasattr(arr, "ndim") else arr
+    clipped = np.clip(arr_np, -1.0, 1.0)
+    pcm_16 = (clipped * 32767).astype("<i2")
 
-    ndim = getattr(arr, "ndim", None)
+    ndim = getattr(pcm_16, "ndim", None)
     if isinstance(ndim, int) and ndim == 2:
-        shape = getattr(arr, "shape", ())
-        channels = shape[1] if len(shape) > 1 and isinstance(shape[1], int) else 1
+        shape = getattr(pcm_16, "shape", ())
+        if len(shape) == 2:
+            # Check for planar (channels, samples) where channels <= 8 vs interleaved (samples, channels)
+            if shape[0] <= 8 and shape[0] < shape[1]:
+                channels = shape[0]
+                pcm_16 = np.ascontiguousarray(pcm_16.T)
+            else:
+                channels = shape[1]
+        else:
+            channels = 1
     else:
         channels = 1
 
@@ -121,8 +131,9 @@ class KokoroTTS:
         self.worker: threading.Thread | None = None
         self.player_thread: threading.Thread | None = None
         self._initialized: bool = False
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._inference_lock = threading.Lock()
+        self._generation: int = 0
 
     @staticmethod
     def _detect_optimal_torch_threads() -> int:
@@ -372,7 +383,8 @@ class KokoroTTS:
 
         self._ensure_initialized()
 
-        # Clear any previous interrupt so new speech can flow
+        # Invalidate previous generation and clear interrupt flag for new speech
+        self._generation += 1
         self._interrupt_event.clear()
 
         # Run through the unified text normalization pipeline
@@ -403,7 +415,8 @@ class KokoroTTS:
 
         self._ensure_initialized()
 
-        # Clear any previous interrupt so new speech can flow
+        # Invalidate previous generation and clear interrupt flag for new speech
+        self._generation += 1
         self._interrupt_event.clear()
 
         # Split on paragraph boundaries and queue each chunk
@@ -425,6 +438,7 @@ class KokoroTTS:
 
         Use this when the user presses Escape/abort.
         """
+        self._generation += 1
         self._interrupt_event.set()
         self.flush()
         try:
@@ -722,7 +736,6 @@ class KokoroTTS:
             for segment in segments:
                 # Acquire inference lock exclusively around each chunk's neural forward pass
                 with self._inference_lock, torch.inference_mode():
-                    torch.set_num_threads(self.torch_threads)
                     seg_results = [
                         (
                             str(gs).strip(),
@@ -775,7 +788,6 @@ class KokoroTTS:
             voice_target = pack if pack is not None else self.voice
 
             with self._inference_lock, torch.inference_mode():
-                torch.set_num_threads(self.torch_threads)
                 generator = self.pipeline(
                     clean_text,
                     voice=voice_target,
@@ -819,8 +831,9 @@ class KokoroTTS:
             except queue.Empty:
                 continue
 
-            # Skip if interrupted while waiting
-            if self._interrupt_event.is_set():
+            active_gen = self._generation
+            # Skip if interrupted while waiting or superseded
+            if self._interrupt_event.is_set() or self._generation != active_gen:
                 continue
 
             try:
@@ -833,11 +846,10 @@ class KokoroTTS:
 
                     segments = self._split_stream_segments(text, self.split_pattern)
                     for seg in segments:
-                        if self._interrupt_event.is_set():
+                        if self._interrupt_event.is_set() or self._generation != active_gen:
                             break
 
                         with self._inference_lock, torch.inference_mode():
-                            torch.set_num_threads(self.torch_threads)
                             seg_audios = [
                                 audio.cpu().numpy() if hasattr(audio, "cpu") else audio
                                 for _gs, _ps, audio in self.pipeline(
@@ -850,16 +862,20 @@ class KokoroTTS:
                             ]
 
                         for audio in seg_audios:
-                            if self._interrupt_event.is_set():
+                            if self._interrupt_event.is_set() or self._generation != active_gen:
                                 break
                             self.audio_queue.put(audio)
                 else:
                     segments = self._split_stream_segments(text, self.split_pattern)
                     for sentence in segments:
-                        if self._interrupt_event.is_set():
+                        if self._interrupt_event.is_set() or self._generation != active_gen:
                             break
                         wav_bytes = self._synthesize_api(sentence)
-                        if wav_bytes and not self._interrupt_event.is_set():
+                        if (
+                            wav_bytes
+                            and not self._interrupt_event.is_set()
+                            and self._generation == active_gen
+                        ):
                             decoded = self._wav_to_audio_array(wav_bytes)
                             if decoded is not None:
                                 self.audio_queue.put(decoded)
@@ -877,8 +893,9 @@ class KokoroTTS:
             except queue.Empty:
                 continue
 
-            # Skip playback if interrupted
-            if self._interrupt_event.is_set():
+            active_gen = self._generation
+            # Skip playback if interrupted or superseded by a new utterance
+            if self._interrupt_event.is_set() or self._generation != active_gen:
                 continue
 
             try:
@@ -891,7 +908,7 @@ class KokoroTTS:
                 # Poll for completion so we can respond to interrupts quickly
                 stream = sd.get_stream()
                 while stream is not None and stream.active:
-                    if self._interrupt_event.is_set():
+                    if self._interrupt_event.is_set() or self._generation != active_gen:
                         sd.stop()
                         break
                     self._stop_event.wait(timeout=0.05)
@@ -938,9 +955,20 @@ _TTS_CACHE_MAX = 32
 _tts_cache_lock = threading.Lock()
 
 
-def _tts_cache_key(text: str) -> str:
-    """Derive SHA-256 cache key for input text."""
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+def _tts_cache_key(
+    text: str,
+    voice: str | None = None,
+    speed: float | None = None,
+    provider: str | None = None,
+    model: str | None = None,
+) -> str:
+    """Derive SHA-256 cache key for input text and synthesis parameters."""
+    v = voice if voice is not None else getattr(tts, "voice", "af_heart")
+    s = speed if speed is not None else getattr(tts, "speed", 1.2)
+    p = provider if provider is not None else getattr(tts, "provider", "kokoro")
+    m = model if model is not None else getattr(tts, "model", "tts-1")
+    payload = f"{p}|{m}|{v}|{s:.2f}|{text}"
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def _tts_cache_get(key: str) -> bytes | None:

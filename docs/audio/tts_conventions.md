@@ -54,31 +54,35 @@ Heavy dependencies (`torch`, `kokoro`, `sounddevice`) load only when the engine 
 
 LLM responses contain markdown formatting, code blocks, tables, and developer jargon. Feeding raw markdown to Kokoro causes breathless run-on sentences, missing pauses, and mispronounced syntax.
 
-Text runs through a deterministic 20-stage pipeline in [`sanitize_text()`](file:///mnt/970_Evo/Projects/Citrine/src/audio/tts_parser.py#L628):
+Text runs through a deterministic 24-stage pipeline in [`sanitize_text()`](file:///mnt/970_Evo/Projects/Citrine/src/audio/tts_parser.py):
 
 ```text
  Stage │ Transformation                          │ Purpose
 ───────┼────────────────────────────────────────┼────────────────────────────────────────
-   1   │ Strip XML/HTML tags                    │ Drops internal agent tags (<system_notice>, <tool_result>).
-   2   │ Format markdown structure (cadence)    │ Adds periods to headings and lists; replaces tables with "Table provided."
-   3   │ Expand dates                           │ Expands ISO and US dates before symbol filters touch hyphens or slashes.
-   4   │ Extract semantic tokens                │ Expands URLs, emails, #hashtags, and @mentions before markdown stripping.
-   5   │ Strip markdown formatting              │ Replaces code blocks with "Code snippet provided."; strips bold and italics.
-   6   │ Strip emojis                           │ Drops Unicode emojis that crash tokenizers.
-   7   │ Expand symbols                         │ Converts °, &, C++, C# to spoken equivalents before unsafe character filter.
-   8   │ Strip unsafe characters                │ Drops math operators and structural delimiters (#, |, =, •).
-   9   │ Expand abbreviations                   │ Expands e.g., i.e., Dr., vs., w/, w/o to full words.
-  10   │ Expand currency                        │ Converts $10.50 to ten dollars and fifty cents.
-  11   │ Expand percentages                     │ Converts 15% to fifteen percent.
-  12   │ Expand fractions                       │ Converts 1/2 to one half, 3/4 to three quarters.
-  13   │ Expand times                           │ Converts 3:30 PM to three thirty P M.
-  14   │ Expand units                           │ Converts 5kg to 5 kilograms, 2.5GB to 2.5 gigabytes.
-  15   │ Expand ordinals                        │ Converts 1st to first, 22nd to twenty second.
-  16   │ Expand numbers and years               │ Converts 1,234 to words; leaves 1000-2099 formatted as calendar years.
-  17   │ Convert Roman numerals                 │ Replaces numerals with words when preceded by context (Chapter IV → Chapter four).
-  18   │ Apply pronunciation dictionary         │ Applies overrides from .citrine/pronunciations.yaml.
-  19   │ Replace underscores                    │ Converts snake_case identifiers to space-separated words.
-  20   │ Normalize whitespace                   │ Collapses soft wraps to spaces while keeping paragraph boundaries intact.
+   1   │ Strip fenced code blocks               │ Replaces blocks with "Code snippet provided." before parsing structure.
+   2   │ Protect inline code tokens             │ Shields inline expressions (e.g. `List<String>`) from XML/markup cleanup.
+   3   │ Strip XML/HTML tags                    │ Drops internal agent tags (<system_notice>, <tool_result>).
+   4   │ Format markdown structure (cadence)    │ Adds periods to headings and lists; replaces tables with "Table provided."
+   5   │ Expand dates                           │ Expands ISO and US dates before symbol filters touch hyphens or slashes.
+   6   │ Extract semantic tokens                │ Expands URLs, emails, #hashtags, and @mentions before markdown stripping.
+   7   │ Strip markdown formatting & links      │ Strips bold/italics syntax while retaining markdown link display text.
+   8   │ Restore protected inline code          │ Reinserts cleaned inline code tokens for downstream expansions.
+   9   │ Strip emojis                           │ Drops Unicode emojis that crash tokenizers.
+  10   │ Expand filenames and extensions        │ Converts file extensions (.py, .ts, etc.) to natural spoken words ("dot P Y").
+  11   │ Expand symbols                         │ Converts °, &, C++, C# to spoken equivalents before unsafe character filter.
+  12   │ Strip unsafe characters                │ Drops math operators and structural delimiters (#, |, =, •).
+  13   │ Expand abbreviations                   │ Expands e.g., i.e., Dr., vs., w/, w/o to full words.
+  14   │ Expand currency                        │ Converts $10.50 to ten dollars and fifty cents.
+  15   │ Expand percentages                     │ Converts 15% to fifteen percent.
+  16   │ Expand fractions                       │ Converts 1/2 to one half, 3/4 to three quarters.
+  17   │ Expand times                           │ Converts 3:30 PM to three thirty P M.
+  18   │ Expand units                           │ Converts 5kg to 5 kilograms, 2.5GB to 2.5 gigabytes.
+  19   │ Expand ordinals                        │ Converts 1st to first, 22nd to twenty second, 100th to one hundredth.
+  20   │ Expand numbers and years               │ Converts 1,234 to words; leaves 1000-2099 formatted as calendar years.
+  21   │ Convert Roman numerals                 │ Replaces numerals with words when preceded by context (Chapter IV → Chapter four).
+  22   │ Apply pronunciation dictionary         │ Applies overrides from .citrine/pronunciations.yaml.
+  23   │ Replace underscores                    │ Converts snake_case identifiers to space-separated words.
+  24   │ Normalize whitespace                   │ Collapses soft wraps to spaces while keeping paragraph boundaries intact.
 ```
 
 ### Essay Structure and Cadence

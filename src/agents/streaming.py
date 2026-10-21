@@ -137,10 +137,12 @@ class StreamHandler:
                     # then close the old panel and open a new one.
                     flush_pending()
 
-                    if current_kind == "agent" and tts_buffer.strip():
-                        if self.on_tts_speak:
-                            self.on_tts_speak(tts_buffer)
-                        tts_buffer = ""
+                    if current_kind == "agent":
+                        tts_buffer += tts_filter.flush()
+                        if tts_buffer.strip():
+                            if self.on_tts_speak:
+                                self.on_tts_speak(tts_buffer)
+                            tts_buffer = ""
 
                     if current_kind == "tool_call":
                         pending_text += "\n```"
@@ -222,6 +224,7 @@ class StreamHandler:
             # End of stream — flush.
             flush_pending()
 
+            tts_buffer += tts_filter.flush()
             if tts_buffer.strip() and self.on_tts_speak:
                 self.on_tts_speak(tts_buffer)
                 tts_buffer = ""
