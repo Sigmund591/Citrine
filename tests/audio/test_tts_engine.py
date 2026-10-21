@@ -65,34 +65,37 @@ def test_speak_enqueues_correctly(mock_sanitize, clean_tts):
     assert clean_tts._ensure_initialized.call_count == 1
     assert not clean_tts._interrupt_event.is_set()
     
-    # Check that chunks were split and queued
-    assert clean_tts.text_queue.get_nowait() == "Hello world"
-    assert clean_tts.text_queue.get_nowait() == "This is paragraph two."
+    # Check that chunks were split and queued with generation tag
+    assert clean_tts.text_queue.get_nowait() == (0, "Hello world")
+    assert clean_tts.text_queue.get_nowait() == (0, "This is paragraph two.")
     assert clean_tts.text_queue.empty()
 
 
 def test_flush_semantics(clean_tts):
-    """Verify flush drains both text and audio queues."""
-    clean_tts.text_queue.put("Chunk 1")
-    clean_tts.audio_queue.put(MagicMock())
-    
+    """Verify flush drains both text and audio queues and increments generation."""
+    clean_tts.text_queue.put((0, "Chunk 1"))
+    clean_tts.audio_queue.put((0, MagicMock()))
+
     assert not clean_tts.text_queue.empty()
     assert not clean_tts.audio_queue.empty()
-    
+    assert clean_tts._generation == 0
+
     clean_tts.flush()
-    
+
     assert clean_tts.text_queue.empty()
     assert clean_tts.audio_queue.empty()
+    assert clean_tts._generation == 1
 
 
 def test_interrupt_semantics(clean_tts):
-    """Verify interrupt sets flag, flushes queues, and calls sounddevice stop."""
-    clean_tts.text_queue.put("Stale text")
-    clean_tts.audio_queue.put(MagicMock())
-    
+    """Verify interrupt sets flag, increments generation, flushes queues, and calls sounddevice stop."""
+    clean_tts.text_queue.put((0, "Stale text"))
+    clean_tts.audio_queue.put((0, MagicMock()))
+
     clean_tts.interrupt()
-    
+
     assert clean_tts._interrupt_event.is_set()
+    assert clean_tts._generation >= 1
     assert clean_tts.text_queue.empty()
     assert clean_tts.audio_queue.empty()
     assert mock_sd.stop.call_count >= 1
@@ -100,12 +103,12 @@ def test_interrupt_semantics(clean_tts):
 
 def test_shutdown_semantics(clean_tts):
     """Verify shutdown signals termination, flushes, and stops playback."""
-    clean_tts.text_queue.put("Stale text")
+    clean_tts.text_queue.put((0, "Stale text"))
     clean_tts.worker = MagicMock()
     clean_tts.player_thread = MagicMock()
-    
+
     clean_tts.shutdown()
-    
+
     assert clean_tts._stop_event.is_set()
     assert clean_tts.text_queue.empty()
     assert clean_tts.worker.join.call_count == 1
@@ -124,8 +127,39 @@ def test_speak_raw_skips_sanitize(mock_sanitize, clean_tts):
     mock_sanitize.assert_not_called()
 
     assert clean_tts._ensure_initialized.call_count == 1
-    assert clean_tts.text_queue.get_nowait() == "Already clean text"
-    assert clean_tts.text_queue.get_nowait() == "Paragraph two."
+    assert clean_tts.text_queue.get_nowait() == (0, "Already clean text")
+    assert clean_tts.text_queue.get_nowait() == (0, "Paragraph two.")
+    assert clean_tts.text_queue.empty()
+
+
+def test_sequential_speak_preserves_generation(clean_tts):
+    """Verify sequential speak() calls share the same generation and do not cut off queued audio."""
+    clean_tts._ensure_initialized = MagicMock()
+
+    clean_tts.speak_raw("Sentence one.")
+    clean_tts.speak_raw("Sentence two.")
+
+    # Both items must share generation 0
+    assert clean_tts._generation == 0
+    assert clean_tts.text_queue.get_nowait() == (0, "Sentence one.")
+    assert clean_tts.text_queue.get_nowait() == (0, "Sentence two.")
+    assert clean_tts.text_queue.empty()
+
+
+def test_empty_sanitized_input_does_not_abort_active_speech(clean_tts):
+    """Verify empty or emoji-only inputs do not bump generation or clear interrupt state."""
+    clean_tts._ensure_initialized = MagicMock()
+
+    clean_tts.speak_raw("Valid initial speech.")
+    gen_before = clean_tts._generation
+
+    # Speak whitespace and emoji-only strings
+    clean_tts.speak("   ")
+    clean_tts.speak("🎯💡")
+
+    assert clean_tts._generation == gen_before
+    # Only the initial valid speech was queued
+    assert clean_tts.text_queue.get_nowait() == (gen_before, "Valid initial speech.")
     assert clean_tts.text_queue.empty()
 
 

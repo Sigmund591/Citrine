@@ -308,7 +308,7 @@ def _expand_currency(text: str) -> str:
     $500K -> five hundred thousand dollars, $4 million -> four million dollars).
     """
     currency_symbols = re.escape("".join(_CURRENCY_MAP.keys()))
-    pattern = rf"([{currency_symbols}])\s*(\d[\d,]*\.?\d*)\s*(?:([kmbtKMBT])\b|(thousand|million|billion|trillion)\b)?"
+    pattern = rf"([{currency_symbols}])\s*(\d[\d,]*(?:\.\d+)?)\s*(?:([kmbtKMBT])\b|(thousand|million|billion|trillion)\b)?"
 
     def replace_currency(match: re.Match) -> str:
         symbol = match.group(1)
@@ -390,7 +390,7 @@ def _expand_fractions(text: str) -> str:
 
 # ── Percentages ─────────────────────────────────────────────────────────────────
 
-_PERCENT_PATTERN = re.compile(r"(\d+\.?\d*)\s*%")
+_PERCENT_PATTERN = re.compile(r"(\d+(?:\.\d+)?)\s*%")
 
 
 def _expand_percentages(text: str) -> str:
@@ -496,7 +496,7 @@ _UNIT_MAP: dict[str, str] = {
 # Build pattern matching number+unit (e.g., 5kg, 100mph, 2.5GB)
 # Sort by length descending so "MHz" matches before "Hz"
 _UNIT_PATTERN = re.compile(
-    r"(\d+\.?\d*)\s*(" + "|".join(
+    r"(\d+(?:\.\d+)?)\s*(" + "|".join(
         re.escape(u) for u in sorted(_UNIT_MAP.keys(), key=len, reverse=True)
     ) + r")\b"
 )
@@ -673,8 +673,22 @@ _FILE_EXTENSION_MAP: dict[str, str] = {
     "webp": "dot web P",
 }
 
-_FILE_EXT_PATTERN = re.compile(
-    rf"(^|[\s\w\-\/])\.({'|'.join(sorted((re.escape(k) for k in _FILE_EXTENSION_MAP), key=lambda x: -len(x)))})\b",
+_DOTFILES = {"gitignore", "dockerignore", "eslintrc", "prettierrc", "env", "env.local"}
+_SINGLE_LETTER_EXTS = {"c", "h", "r"}
+_MULTI_EXTS = {k for k in _FILE_EXTENSION_MAP if k not in _DOTFILES and k not in _SINGLE_LETTER_EXTS}
+
+_DOTFILE_PATTERN = re.compile(
+    rf"(^|[\s\/])\.({'|'.join(sorted((re.escape(k) for k in _DOTFILES), key=lambda x: -len(x)))})\b",
+    re.IGNORECASE,
+)
+
+_SINGLE_LETTER_PATTERN = re.compile(
+    rf"\b([a-zA-Z0-9_\-]{{2,}})\.({'|'.join(sorted(re.escape(k) for k in _SINGLE_LETTER_EXTS))})\b",
+    re.IGNORECASE,
+)
+
+_MULTI_EXT_PATTERN = re.compile(
+    rf"\b([a-zA-Z0-9_\-]+)\.({'|'.join(sorted((re.escape(k) for k in _MULTI_EXTS), key=lambda x: -len(x)))})\b",
     re.IGNORECASE,
 )
 
@@ -686,7 +700,7 @@ def _expand_filenames(text: str) -> str:
     preventing Kokoro from misinterpreting periods as sentence terminators
     with artificial pitch drops and long inter-sentence breath pauses.
     """
-    def replace_ext(m: re.Match) -> str:
+    def replace_dotfile(m: re.Match) -> str:
         prefix = m.group(1)
         ext = m.group(2).lower()
         spoken = _FILE_EXTENSION_MAP.get(ext)
@@ -696,7 +710,18 @@ def _expand_filenames(text: str) -> str:
             return f"{prefix}{spoken}"
         return f"{prefix} {spoken}"
 
-    return _FILE_EXT_PATTERN.sub(replace_ext, text)
+    def replace_ext(m: re.Match) -> str:
+        stem = m.group(1)
+        ext = m.group(2).lower()
+        spoken = _FILE_EXTENSION_MAP.get(ext)
+        if not spoken:
+            return m.group(0)
+        return f"{stem} {spoken}"
+
+    text = _DOTFILE_PATTERN.sub(replace_dotfile, text)
+    text = _SINGLE_LETTER_PATTERN.sub(replace_ext, text)
+    text = _MULTI_EXT_PATTERN.sub(replace_ext, text)
+    return text
 
 
 # ── Date Expansion ──────────────────────────────────────────────────────────────
@@ -755,7 +780,7 @@ _EMOJI_PATTERN = re.compile(
 # ── Markdown / Markup Stripping ─────────────────────────────────────────────────
 
 _XML_TAG_PATTERN = re.compile(r"</?[a-zA-Z][a-zA-Z0-9_\-:]*(?:\s+[^>]*)?/?>")
-_MARKDOWN_LINK_PATTERN = re.compile(r"\[([^\]]+)\]\([^\)]+\)")
+_MARKDOWN_LINK_PATTERN = re.compile(r"\[([^\]]+)\]\((?:[^\(\)]|\([^\(\)]*\))+\)")
 _MARKDOWN_FORMATTING = re.compile(r"[*~`]+")
 _CODE_BLOCK_PATTERN = re.compile(r"```.*?```", re.DOTALL)
 _INLINE_CODE_PATTERN = re.compile(r"`[^`]+`")
@@ -810,7 +835,7 @@ def _format_markdown_structure(text: str) -> str:
 # NOTE: Do NOT strip characters that have spoken equivalents (°, &, %, +).
 # Those are handled by dedicated expansion functions above.
 
-_UNSAFE_CHARS = re.compile(r"[#<=\\|•→←↑↓≥≤≠±×÷∞∑∏∫√∂∇∈∉⊂⊃∪∩]+")
+_UNSAFE_CHARS = re.compile(r"[#<=>\\|•→←↑↓≥≤≠±×÷∞∑∏∫√∂∇∈∉⊂⊃∪∩]+")
 
 
 # ── Core Pipeline ────────────────────────────────────────────────────────────────
@@ -824,8 +849,8 @@ def sanitize_text(text: str) -> str:
     3. Strip XML/HTML tags
     4. Format markdown structural elements (headings, lists, tables) into punctuated sentences
     5. Expand dates
-    6. Expand URLs, emails, hashtags, usernames
-    7. Strip markdown formatting and links
+    6. Strip markdown links (preserving link text) before bare URL expansion
+    7. Expand bare URLs, emails, hashtags, usernames, and strip markdown formatting
     8. Restore protected inline code
     9. Strip emojis
     10. Expand filenames and extensions (e.g. tts_parser.py -> tts_parser dot P Y)
@@ -871,14 +896,14 @@ def sanitize_text(text: str) -> str:
     # 5. Expand dates before symbols to ensure hyphens/slashes in dates aren't stripped
     result = _expand_dates(result)
 
-    # 6. Extract semantic content from # and @ BEFORE markdown stripping removes them
+    # 6. Strip markdown links BEFORE bare URL expansion so target URLs with parens aren't mangled
+    result = _MARKDOWN_LINK_PATTERN.sub(r"\1", result)  # Keep link text
+
+    # 7. Extract semantic content from bare URLs, emails, #, @, and strip markdown formatting
     result = _expand_urls(result)
     result = _expand_emails(result)
     result = _expand_hashtags(result)
     result = _expand_usernames(result)
-
-    # 7. Strip markdown formatting and links
-    result = _MARKDOWN_LINK_PATTERN.sub(r"\1", result)  # Keep link text
     result = _MARKDOWN_FORMATTING.sub("", result)
 
     # 8. Restore protected inline code
@@ -959,7 +984,11 @@ def sanitize_text(text: str) -> str:
         except ValueError:
             return match.group(0)
 
-    result = re.sub(r"(?<!\.)\b\d{1,3}(?:,\d{3})+\b|(?<!\.)\b\d+\b(?!\.)", replace_number, result)
+    result = re.sub(
+        r"(?<!\.)\b\d{1,3}(?:,\d{3})+\b(?!\.\d)|(?<![.,\d])\b\d+\b(?![.,]\d)",
+        replace_number,
+        result,
+    )
 
     # 21. Replace Roman numerals in context
     result = _replace_roman_numerals(result)

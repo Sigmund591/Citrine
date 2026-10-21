@@ -121,7 +121,7 @@ class KokoroTTS:
         self.enabled: bool = True
         self._load_tts_config()
 
-        self.text_queue: queue.Queue[str] = queue.Queue()
+        self.text_queue: queue.Queue[tuple[int, str]] = queue.Queue()
         self.audio_queue: queue.Queue[Any] = queue.Queue()
         self._stop_event = threading.Event()
         self._interrupt_event = threading.Event()
@@ -381,12 +381,6 @@ class KokoroTTS:
         if not self.enabled or not text.strip():
             return
 
-        self._ensure_initialized()
-
-        # Invalidate previous generation and clear interrupt flag for new speech
-        self._generation += 1
-        self._interrupt_event.clear()
-
         # Run through the unified text normalization pipeline
         from src.audio.tts_parser import sanitize_text
         safe_text = sanitize_text(text)
@@ -394,11 +388,15 @@ class KokoroTTS:
         if not safe_text.strip():
             return
 
-        # Split on paragraph boundaries and queue each chunk
-        for chunk in re.split(r"\n\n+", safe_text):
-            chunk = chunk.strip()
-            if chunk:
-                self.text_queue.put(chunk)
+        self._ensure_initialized()
+
+        with self._lock:
+            gen = self._generation
+            self._interrupt_event.clear()
+            for chunk in re.split(r"\n\n+", safe_text):
+                chunk = chunk.strip()
+                if chunk:
+                    self.text_queue.put((gen, chunk))
 
     def speak_raw(self, text: str) -> None:
         """Push pre-sanitized text directly to the TTS pipeline.
@@ -415,21 +413,21 @@ class KokoroTTS:
 
         self._ensure_initialized()
 
-        # Invalidate previous generation and clear interrupt flag for new speech
-        self._generation += 1
-        self._interrupt_event.clear()
-
-        # Split on paragraph boundaries and queue each chunk
-        for chunk in re.split(r"\n\n+", text):
-            chunk = chunk.strip()
-            if chunk:
-                self.text_queue.put(chunk)
+        with self._lock:
+            gen = self._generation
+            self._interrupt_event.clear()
+            for chunk in re.split(r"\n\n+", text):
+                chunk = chunk.strip()
+                if chunk:
+                    self.text_queue.put((gen, chunk))
 
     def flush(self) -> None:
         """Clear all pending text and audio without stopping the threads.
 
         Use this when the user starts a new turn and old speech is no longer relevant.
         """
+        with self._lock:
+            self._generation += 1
         self._drain_queue(self.text_queue)
         self._drain_queue(self.audio_queue)
 
@@ -438,8 +436,8 @@ class KokoroTTS:
 
         Use this when the user presses Escape/abort.
         """
-        self._generation += 1
-        self._interrupt_event.set()
+        with self._lock:
+            self._interrupt_event.set()
         self.flush()
         try:
             import sounddevice as sd
@@ -827,13 +825,17 @@ class KokoroTTS:
 
         while not self._stop_event.is_set():
             try:
-                text = self.text_queue.get(timeout=0.5)
+                item = self.text_queue.get(timeout=0.5)
             except queue.Empty:
                 continue
 
-            active_gen = self._generation
-            # Skip if interrupted while waiting or superseded
-            if self._interrupt_event.is_set() or self._generation != active_gen:
+            if isinstance(item, tuple):
+                item_gen, text = item
+            else:
+                item_gen, text = self._generation, item
+
+            # Skip if interrupted while waiting or superseded by a newer generation
+            if self._interrupt_event.is_set() or self._generation != item_gen:
                 continue
 
             try:
@@ -846,7 +848,7 @@ class KokoroTTS:
 
                     segments = self._split_stream_segments(text, self.split_pattern)
                     for seg in segments:
-                        if self._interrupt_event.is_set() or self._generation != active_gen:
+                        if self._interrupt_event.is_set() or self._generation != item_gen:
                             break
 
                         with self._inference_lock, torch.inference_mode():
@@ -862,23 +864,23 @@ class KokoroTTS:
                             ]
 
                         for audio in seg_audios:
-                            if self._interrupt_event.is_set() or self._generation != active_gen:
+                            if self._interrupt_event.is_set() or self._generation != item_gen:
                                 break
-                            self.audio_queue.put(audio)
+                            self.audio_queue.put((item_gen, audio))
                 else:
                     segments = self._split_stream_segments(text, self.split_pattern)
                     for sentence in segments:
-                        if self._interrupt_event.is_set() or self._generation != active_gen:
+                        if self._interrupt_event.is_set() or self._generation != item_gen:
                             break
                         wav_bytes = self._synthesize_api(sentence)
                         if (
                             wav_bytes
                             and not self._interrupt_event.is_set()
-                            and self._generation == active_gen
+                            and self._generation == item_gen
                         ):
                             decoded = self._wav_to_audio_array(wav_bytes)
                             if decoded is not None:
-                                self.audio_queue.put(decoded)
+                                self.audio_queue.put((item_gen, decoded))
 
             except Exception as e:
                 logger.error(f"TTS generation failed: {e}")
@@ -889,13 +891,17 @@ class KokoroTTS:
 
         while not self._stop_event.is_set():
             try:
-                audio = self.audio_queue.get(timeout=0.5)
+                item = self.audio_queue.get(timeout=0.5)
             except queue.Empty:
                 continue
 
-            active_gen = self._generation
-            # Skip playback if interrupted or superseded by a new utterance
-            if self._interrupt_event.is_set() or self._generation != active_gen:
+            if isinstance(item, tuple) and len(item) == 2 and isinstance(item[0], int) and not isinstance(item[1], int):
+                item_gen, audio = item
+            else:
+                item_gen, audio = self._generation, item
+
+            # Skip playback if interrupted or superseded by a newer generation
+            if self._interrupt_event.is_set() or self._generation != item_gen:
                 continue
 
             try:
@@ -908,7 +914,7 @@ class KokoroTTS:
                 # Poll for completion so we can respond to interrupts quickly
                 stream = sd.get_stream()
                 while stream is not None and stream.active:
-                    if self._interrupt_event.is_set() or self._generation != active_gen:
+                    if self._interrupt_event.is_set() or self._generation != item_gen:
                         sd.stop()
                         break
                     self._stop_event.wait(timeout=0.05)

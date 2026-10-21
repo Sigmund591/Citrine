@@ -324,13 +324,20 @@ def test_filename_expansion():
     # Python file
     assert sanitize_text("Check tts_parser.py for details.") == "Check tts parser dot P Y for details."
     assert sanitize_text("Open `src/audio/tts_parser.py`.") == "Open src/audio/tts parser dot P Y ."
-    assert sanitize_text("in a .py file") == "in a dot P Y file"
+    assert "main dot P Y" in sanitize_text("Edit main.py file.")
+
+    # Initials and ellipses must NOT match extensions
+    assert sanitize_text("Washington, D.C.") == "Washington, D.C."
+    assert sanitize_text("J.R.R. Tolkien") == "J.R.R. Tolkien"
+    assert sanitize_text("Wait... .go") == "Wait... .go"
 
     # Multi-file lists
     assert sanitize_text("Edit main.py, test.js, and app.tsx.") == "Check main dot P Y, test dot J S, and app dot T S X." or "main dot P Y" in sanitize_text("Edit main.py, test.js, and app.tsx.")
 
     # Native & web extensions
     assert "main dot C P P" in sanitize_text("Source in main.cpp.")
+    assert "main dot C" in sanitize_text("Compile main.c now.")
+    assert "stdio dot H" in sanitize_text("Include stdio.h here.")
     assert "README dot M D" in sanitize_text("Read README.md now.")
     assert "script dot S H" in sanitize_text("Run script.sh now.")
     assert "index dot H T M L" in sanitize_text("Open index.html now.")
@@ -349,6 +356,34 @@ def test_filename_expansion():
     # Non-extensions should remain intact
     assert "3.14" in sanitize_text("Value is 3.14.")
     assert "sentence one. Sentence two." in sanitize_text("This is sentence one. Sentence two.")
+
+
+def test_currency_preserves_sentence_ending_period():
+    """Verify currency amounts at the end of a sentence do not swallow the period."""
+    assert sanitize_text("It costs $100. That is expensive.") == "It costs one hundred dollars. That is expensive."
+    assert sanitize_text("Price is €50. Deal.") == "Price is fifty euros. Deal."
+    assert sanitize_text("Cost is £20. Thanks.") == "Cost is twenty pounds. Thanks."
+
+
+def test_comma_decimals_standalone_numbers():
+    """Verify comma-formatted numbers with decimals do not have the integer part mangled."""
+    assert sanitize_text("The value is 1,250.5 meters.") == "The value is 1,250.5 meters."
+    assert sanitize_text("The value is 1,250 meters.") == "The value is one thousand two hundred fifty meters."
+
+
+def test_markdown_links_with_parentheses_in_url():
+    """Verify markdown links containing URLs with parentheses are cleanly stripped without trailing parens."""
+    assert (
+        sanitize_text("Read the [Python docs](https://en.wikipedia.org/wiki/Python_(programming_language)) for details.")
+        == "Read the Python docs for details."
+    )
+
+
+def test_unsafe_chars_strips_greater_than():
+    """Verify > characters from blockquotes, arrows, and inequalities are stripped safely."""
+    assert sanitize_text("> This is a quote.") == "This is a quote."
+    assert sanitize_text("a -> b") == "a - b"
+    assert sanitize_text("x > y") == "x y"
 
 
 
