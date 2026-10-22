@@ -59,8 +59,12 @@ def _compile_pronunciation_patterns(
     patterns = []
     for word, phonetic in pronunciations.items():
         escaped = re.escape(word)
-        # Use case-insensitive matching by default for natural text
-        pattern = re.compile(rf"\b{escaped}\b", re.IGNORECASE)
+        # Use case-insensitive matching by default for natural text.
+        # Prevent word-level overrides (like 'JSON') from matching file extensions (like '.json').
+        if word.startswith("."):
+            pattern = re.compile(rf"(^|[\s\/]){escaped}\b", re.IGNORECASE)
+        else:
+            pattern = re.compile(rf"(?<![\.\/])\b{escaped}\b", re.IGNORECASE)
         patterns.append((pattern, str(phonetic)))
     return patterns
 
@@ -495,8 +499,9 @@ _UNIT_MAP: dict[str, str] = {
 
 # Build pattern matching number+unit (e.g., 5kg, 100mph, 2.5GB)
 # Sort by length descending so "MHz" matches before "Hz"
+# Negative lookbehind ensures units only match standalone numbers, not identifiers/hashes like a4f8g or 0x10m
 _UNIT_PATTERN = re.compile(
-    r"(\d+(?:\.\d+)?)\s*(" + "|".join(
+    r"(?<![A-Za-z0-9_\.])(\d+(?:\.\d+)?)\s*(" + "|".join(
         re.escape(u) for u in sorted(_UNIT_MAP.keys(), key=len, reverse=True)
     ) + r")\b"
 )
@@ -678,7 +683,7 @@ _SINGLE_LETTER_EXTS = {"c", "h", "r"}
 _MULTI_EXTS = {k for k in _FILE_EXTENSION_MAP if k not in _DOTFILES and k not in _SINGLE_LETTER_EXTS}
 
 _DOTFILE_PATTERN = re.compile(
-    rf"(^|[\s\/])\.({'|'.join(sorted((re.escape(k) for k in _DOTFILES), key=lambda x: -len(x)))})\b",
+    rf"(^|[\s\/])\.({'|'.join(sorted((re.escape(k) for k in _DOTFILES), key=lambda x: -len(x)))})(?:\.([a-zA-Z0-9_\-]+))?\b",
     re.IGNORECASE,
 )
 
@@ -702,13 +707,17 @@ def _expand_filenames(text: str) -> str:
     """
     def replace_dotfile(m: re.Match) -> str:
         prefix = m.group(1)
-        ext = m.group(2).lower()
-        spoken = _FILE_EXTENSION_MAP.get(ext)
-        if not spoken:
-            return m.group(0)
+        base = m.group(2).lower()
+        extra = m.group(3).lower() if m.group(3) else None
+        spoken_base = _FILE_EXTENSION_MAP.get(base, f"dot {base}")
+        if extra:
+            spoken_extra = _FILE_EXTENSION_MAP.get(extra, f"dot {extra}")
+            res = f"{spoken_base} {spoken_extra}"
+        else:
+            res = spoken_base
         if not prefix or prefix.isspace() or prefix == "/":
-            return f"{prefix}{spoken}"
-        return f"{prefix} {spoken}"
+            return f"{prefix}{res}"
+        return f"{prefix} {res}"
 
     def replace_ext(m: re.Match) -> str:
         stem = m.group(1)
@@ -852,6 +861,7 @@ def sanitize_text(text: str) -> str:
     6. Strip markdown links (preserving link text) before bare URL expansion
     7. Expand bare URLs, emails, hashtags, usernames, and strip markdown formatting
     8. Restore protected inline code
+    8.5. Apply user pronunciation dictionary (protecting replacements with placeholders)
     9. Strip emojis
     10. Expand filenames and extensions (e.g. tts_parser.py -> tts_parser dot P Y)
     11. Expand symbols (°, &, C++, etc.) — BEFORE stripping unsafe chars
@@ -863,10 +873,11 @@ def sanitize_text(text: str) -> str:
     17. Expand times (3:30 PM → three thirty P M)
     18. Expand units and measurements
     19. Expand ordinals (1st, 2nd, 3rd, 24th, 45th, 100th, etc.)
-    20. Expand standalone numbers
+    20. Expand standalone numbers (including negative integers)
     21. Replace Roman numerals in context
-    22. Apply user pronunciation dictionary
+    22. (Moved to 8.5 early protection)
     23. Replace underscores with spaces
+    23.5. Restore protected pronunciation overrides
     24. Normalize whitespace while preserving paragraph breaks
     """
     if not text or not text.strip():
@@ -909,6 +920,23 @@ def sanitize_text(text: str) -> str:
     # 8. Restore protected inline code
     for idx, token_content in enumerate(inline_code_tokens):
         result = result.replace(f"\x00INLINE_CODE_{idx}\x00", f" {token_content} ")
+
+    # 8.5. Apply user pronunciation dictionary early, protecting replacements with placeholders
+    # so subsequent steps (filenames, symbols, numbers, units, underscore replacement) do not mutate them.
+    _ = get_pronunciations()  # Ensure cache is fresh
+    with _pronunciation_lock:
+        pron_patterns = list(_COMPILED_PATTERNS)
+
+    pron_tokens: list[str] = []
+
+    def make_protect_pron(replacement_text: str):
+        def _repl(_m: re.Match) -> str:
+            pron_tokens.append(replacement_text)
+            return f"\x00PRONTOKEN{len(pron_tokens) - 1}\x00"
+        return _repl
+
+    for pattern, replacement in pron_patterns:
+        result = pattern.sub(make_protect_pron(replacement), result)
 
     # 9. Strip emojis
     result = _EMOJI_PATTERN.sub("", result)
@@ -972,20 +1000,20 @@ def sanitize_text(text: str) -> str:
         flags=re.IGNORECASE,
     )
 
-    # 20. Expand standalone numbers (with or without commas) — except years
+    # 20. Expand standalone numbers (with or without commas, including negative numbers) — except years
     def replace_number(match: re.Match) -> str:
         num_str = match.group(0).replace(",", "")
         try:
             num = int(num_str)
             # Don't expand 4-digit numbers that look like years (1000-2099)
-            if 1000 <= num <= 2099 and "," not in match.group(0):
+            if 1000 <= num <= 2099 and "," not in match.group(0) and not num_str.startswith("-"):
                 return _year_to_words(num)
             return _int_to_words(num)
         except ValueError:
             return match.group(0)
 
     result = re.sub(
-        r"(?<!\.)\b\d{1,3}(?:,\d{3})+\b(?!\.\d)|(?<![.,\d])\b\d+\b(?![.,]\d)",
+        r"(?<![.,\w])-?\b\d{1,3}(?:,\d{3})+\b(?!\.\d)|(?<![.,\w])-?\b\d+\b(?![.,]\d)",
         replace_number,
         result,
     )
@@ -993,15 +1021,14 @@ def sanitize_text(text: str) -> str:
     # 21. Replace Roman numerals in context
     result = _replace_roman_numerals(result)
 
-    # 22. Apply user pronunciation dictionary (precompiled patterns)
-    _ = get_pronunciations()  # Ensure cache is fresh
-    with _pronunciation_lock:
-        patterns = list(_COMPILED_PATTERNS)
-    for pattern, replacement in patterns:
-        result = pattern.sub(replacement, result)
+    # 22. (Moved to Step 8.5 for early protection against downstream expansions)
 
     # 23. Replace underscores with spaces (for identifiers read aloud)
     result = result.replace("_", " ")
+
+    # 23.5. Restore protected pronunciation overrides
+    for idx, token_content in enumerate(pron_tokens):
+        result = result.replace(f"\x00PRONTOKEN{idx}\x00", token_content)
 
     # 24. Normalize whitespace while preserving paragraph breaks
     result = re.sub(r"[ \t]+", " ", result)

@@ -67,6 +67,7 @@ Text runs through a deterministic 24-stage pipeline in [`sanitize_text()`](file:
    6   │ Extract semantic tokens                │ Expands URLs, emails, #hashtags, and @mentions before markdown stripping.
    7   │ Strip markdown formatting & links      │ Strips bold/italics syntax while retaining markdown link display text.
    8   │ Restore protected inline code          │ Reinserts cleaned inline code tokens for downstream expansions.
+  8.5  │ Apply pronunciation dictionary         │ Applies overrides early, protecting with null-byte tokens (\x00PRON_N\x00).
    9   │ Strip emojis                           │ Drops Unicode emojis that crash tokenizers.
   10   │ Expand filenames and extensions        │ Converts file extensions (.py, .ts, etc.) to natural spoken words ("dot P Y").
   11   │ Expand symbols                         │ Converts °, &, C++, C# to spoken equivalents before unsafe character filter.
@@ -76,12 +77,13 @@ Text runs through a deterministic 24-stage pipeline in [`sanitize_text()`](file:
   15   │ Expand percentages                     │ Converts 15% to fifteen percent.
   16   │ Expand fractions                       │ Converts 1/2 to one half, 3/4 to three quarters.
   17   │ Expand times                           │ Converts 3:30 PM to three thirty P M.
-  18   │ Expand units                           │ Converts 5kg to 5 kilograms, 2.5GB to 2.5 gigabytes.
+  18   │ Expand units                           │ Converts 5kg to 5 kilograms, 2.5GB to 2.5 gigabytes (bounded lookbehind).
   19   │ Expand ordinals                        │ Converts 1st to first, 22nd to twenty second, 100th to one hundredth.
-  20   │ Expand numbers and years               │ Converts 1,234 to words; leaves 1000-2099 formatted as calendar years.
+  20   │ Expand numbers and years               │ Converts 1,234 and negative numbers (-5) to words; leaves calendar years.
   21   │ Convert Roman numerals                 │ Replaces numerals with words when preceded by context (Chapter IV → Chapter four).
-  22   │ Apply pronunciation dictionary         │ Applies overrides from .citrine/pronunciations.yaml.
+  22   │ (Early protection at 8.5)              │ Overrides shielded from downstream number, unit, and filename filters.
   23   │ Replace underscores                    │ Converts snake_case identifiers to space-separated words.
+ 23.5  │ Restore pronunciation overrides        │ Reinserts protected pronunciation tokens before whitespace normalization.
   24   │ Normalize whitespace                   │ Collapses soft wraps to spaces while keeping paragraph boundaries intact.
 ```
 

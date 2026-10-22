@@ -439,11 +439,14 @@ class KokoroTTS:
         with self._lock:
             self._interrupt_event.set()
         self.flush()
-        try:
-            import sounddevice as sd
-            sd.stop()
-        except Exception:
-            pass
+        # If playback thread is active, it exclusively owns sd.stop() within its 15ms polling loop,
+        # preventing cross-thread PortAudio race conditions. If not active, safely ensure hardware is stopped.
+        if not (self.player_thread and self.player_thread.is_alive()):
+            try:
+                import sounddevice as sd
+                sd.stop()
+            except Exception:
+                pass
 
     def _resolve_voice_pack(self, voice_spec: str | None = None) -> Any:
         """Resolve and cache a Kokoro voice embedding tensor in memory.
@@ -917,7 +920,7 @@ class KokoroTTS:
                     if self._interrupt_event.is_set() or self._generation != item_gen:
                         sd.stop()
                         break
-                    self._stop_event.wait(timeout=0.05)
+                    self._stop_event.wait(timeout=0.015)
                     stream = sd.get_stream()
             except Exception as e:
                 # sounddevice may raise if no output device is available

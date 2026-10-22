@@ -386,6 +386,67 @@ def test_unsafe_chars_strips_greater_than():
     assert sanitize_text("x > y") == "x y"
 
 
+def test_unit_pattern_not_matching_identifiers():
+    """Verify units do not match numbers glued to the end of identifiers or hashes."""
+    assert sanitize_text("Commit hash a4f8g is verified.") == "Commit hash a4f8g is verified."
+    assert sanitize_text("Pointer 0x10m was allocated.") == "Pointer 0x10m was allocated."
+    assert sanitize_text("Version v1.2m released.") == "Version v1.2m released."
+    # Real units should still expand properly
+    assert sanitize_text("Weighs 8g in total.") == "Weighs eight grams in total."
+    assert sanitize_text("Walked 10m today.") == "Walked ten meters today."
+
+
+def test_compound_dotfiles_expansion():
+    """Verify compound dotfiles expand both parts without sentence termination."""
+    assert sanitize_text("Configured in .env.production file.") == "Configured in dot env dot production file."
+    assert sanitize_text("Configured in .env.local file.") == "Configured in dot env dot local file."
+    assert sanitize_text("Lint config in .eslintrc.json.") == "Lint config in dot E S lint R C dot json."
+    assert sanitize_text("Module config in .eslintrc.cjs.") == "Module config in dot E S lint R C dot C J S."
+    assert sanitize_text("Ignore list in .gitignore.") == "Ignore list in dot git ignore."
+
+
+def test_negative_numbers_expansion():
+    """Verify negative integers expand to 'negative X' without mangling hyphenated words or ranges."""
+    assert sanitize_text("Temperature is -5 degrees.") == "Temperature is negative five degrees."
+    assert sanitize_text("Offset is -40.") == "Offset is negative forty."
+    assert sanitize_text("Range is 10-20 items.") == "Range is ten-twenty items."
+    assert sanitize_text("Item-5 is ready.") == "Item-five is ready."
+
+
+def test_early_pronunciation_protection():
+    """Verify pronunciation overrides run early and are protected from subsequent filters."""
+    import src.audio.tts_parser as tts_parser
+    orig_cache = tts_parser._PRONUNCIATION_CACHE
+    orig_patterns = tts_parser._COMPILED_PATTERNS
+
+    try:
+        # Register overrides that would otherwise be clobbered by downstream steps:
+        # 1. k8s (has a number)
+        # 2. my_func (has underscore in replacement / phoneme)
+        # 3. README.md (would otherwise be expanded by _expand_filenames)
+        test_prons = {
+            "k8s": "koobernetees",
+            "my_func": "[my_function/mˈaɪ fˈʌŋkʃən/]",
+            "README.md": "the read me guide",
+        }
+        tts_parser._PRONUNCIATION_CACHE = test_prons
+        tts_parser._COMPILED_PATTERNS = tts_parser._compile_pronunciation_patterns(test_prons)
+
+        # k8s should not have 8 expanded or stripped
+        assert sanitize_text("Deploy to k8s cluster.") == "Deploy to koobernetees cluster."
+
+        # my_func's replacement with underscores must NOT have its underscores stripped by Step 23
+        res = sanitize_text("Call my_func now.")
+        assert "[my_function/mˈaɪ fˈʌŋkʃən/]" in res
+
+        # README.md should match pronunciation override before filename expansion
+        assert sanitize_text("Read the README.md please.") == "Read the the read me guide please."
+    finally:
+        tts_parser._PRONUNCIATION_CACHE = orig_cache
+        tts_parser._COMPILED_PATTERNS = orig_patterns
+
+
+
 
 
 
