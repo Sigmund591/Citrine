@@ -1,0 +1,19 @@
+{
+  "citrine-voice": {
+    "enabled": true,
+    "Stop": [
+      {
+        "type": "command",
+        "command": "uv run python ../scripts/speak_turn_summary.py --event stop",
+        "timeout": 30
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "uv run python ../scripts/speak_turn_summary.py --event pre-invocation",
+        "timeout": 10
+      }
+    ]
+  }
+}
