@@ -1,6 +1,6 @@
 # Citrine
 # src/web/audio_service.py
-# Purpose: On-demand and streaming TTS endpoints with in-memory LRU caching.
+# Purpose: Streaming TTS endpoints with in-memory LRU caching.
 
 import asyncio
 import base64
@@ -10,7 +10,7 @@ import threading
 import wave
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import StreamingResponse
 
 from src.audio.tts_engine import (
     _TTS_CACHE,
@@ -34,42 +34,6 @@ __all__ = [
 
 
 router = APIRouter(tags=["tts"])
-
-
-@router.post("/api/tts")
-async def api_synthesize_tts(req: TTSRequest):
-    """Synthesize speech on demand using Kokoro and return WAV audio bytes.
-
-    Results are cached in-memory (keyed on SHA-256 of the input text) so that
-    repeated clicks of the "Read" button return instantly.
-    """
-    text = req.text.strip()
-    if not text:
-        raise HTTPException(status_code=400, detail="Text cannot be empty")
-    try:
-        from src.audio.tts_engine import tts
-
-        if not tts.enabled:
-            raise HTTPException(status_code=503, detail="TTS is disabled")
-
-        cache_key = _tts_cache_key(text)
-        cached = _tts_cache_get(cache_key)
-        if cached is not None:
-            return Response(content=cached, media_type="audio/wav")
-
-        wav_bytes = await asyncio.to_thread(tts.synthesize_wav, text)
-        if not wav_bytes:
-            raise HTTPException(
-                status_code=503, detail="TTS synthesis failed or unavailable"
-            )
-
-        _tts_cache_put(cache_key, wav_bytes)
-        return Response(content=wav_bytes, media_type="audio/wav")
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error("TTS synthesis error: %s", e, exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.post("/api/tts/stream")

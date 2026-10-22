@@ -1,6 +1,6 @@
 # Citrine
 # src/web/api_router.py
-# Purpose: REST API endpoints for sessions, commands, models, and capabilities.
+# Purpose: REST API endpoints for sessions, models, and capabilities.
 #          Owns capability toggle fan-out across `ACTIVE_SESSIONS.values()`.
 
 import asyncio
@@ -10,9 +10,7 @@ import re
 from fastapi import APIRouter, HTTPException
 
 from src.core import config as citrine_config
-from src.core.commands import COMMAND_REGISTRY, CommandScope
 from src.core.probes import (
-    get_memory_metrics,
     get_pulled_models,
     get_system_info,
 )
@@ -146,33 +144,10 @@ async def api_rollback_session(session_id: str, req: RollbackSessionRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.get("/api/commands")
-async def api_list_commands():
-    """List registered slash commands with description and aliases."""
-    return [
-        {
-            "name": cmd.name,
-            "description": cmd.description,
-            "aliases": list(cmd.aliases),
-            "arg_spec": cmd.arg_spec,
-        }
-        for cmd in COMMAND_REGISTRY
-        if cmd.applies_to(CommandScope.WEB)
-    ]
-
-
 @router.get("/api/system/info")
 async def api_get_system_info():
     """System information, murmurs, tools, and skills for dashboard banner."""
     return get_system_info(WORKSPACE_ROOT, CITRINE_INSTALL_DIR)
-
-
-@router.get("/api/system/state")
-async def api_get_system_state():
-    """Live system state including memory metrics."""
-    return {
-        "memory": get_memory_metrics(WORKSPACE_ROOT),
-    }
 
 
 def _target_session(session_id: str | None):

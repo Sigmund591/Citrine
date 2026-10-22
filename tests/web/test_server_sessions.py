@@ -696,16 +696,6 @@ class TestSessionFilesystem:
 
 
 class TestRestEndpoints:
-    def test_get_commands(self, client: TestClient):
-        response = client.get("/api/commands")
-        assert response.status_code == 200
-        data = response.json()
-        assert isinstance(data, list)
-        names = [c["name"] for c in data]
-        assert "help" in names
-        assert "clear" in names
-        assert "agent" in names
-
     def test_create_session(self, client: TestClient):
         import re
 
@@ -749,21 +739,16 @@ class TestRestEndpoints:
         assert "user_lines" in data["memory"]
         assert "docs_count" in data["memory"]
 
-    def test_get_system_state(self, client: TestClient):
-        response = client.get("/api/system/state")
-        assert response.status_code == 200
-        data = response.json()
-        assert "memory" in data
-        assert "index_lines" in data["memory"]
-        assert "user_lines" in data["memory"]
-        assert "docs_count" in data["memory"]
-
-    def test_websocket_session_init_includes_memory(self, client: TestClient):
+    def test_websocket_session_init_includes_memory_and_commands(self, client: TestClient):
         with client.websocket_connect("/ws") as ws:
             init_msg = ws.receive_json()
             assert init_msg["type"] == "session_init"
             assert "session_id" in init_msg
             assert "commands" in init_msg
+            cmd_names = [c["name"] for c in init_msg["commands"]]
+            assert "help" in cmd_names
+            assert "clear" in cmd_names
+            assert "agent" in cmd_names
             assert "memory" in init_msg
             assert isinstance(init_msg["memory"]["index_lines"], int)
             assert isinstance(init_msg["memory"]["user_lines"], int)

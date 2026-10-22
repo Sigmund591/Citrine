@@ -87,7 +87,7 @@ Two modules split session responsibilities:
 
   Chunk 0 arrives in ~400ms, enabling low-latency web playback while the rest of the text is generated in the background. Responses are cached by SHA-256 hash in `_TTS_CACHE`.
 - **Capability Scoping & Global Fanout:** `POST /api/system/capabilities/toggle` and `toggle-all` can target a single active session or update default templates for future sessions. When `fanout=True`, default changes are immediately broadcast across all currently live sessions.
-- **Other Routes:** `GET/POST /api/sessions`, `GET /api/sessions/{id}/history`, `GET /api/commands`, `GET /api/system/info`, `GET /api/system/state`, `GET /api/system/capabilities`, `GET /api/models`, `POST /api/models/select` (accepts target `model`, optional `backend`, and `reasoning_effort`), and the non-streaming `POST /api/tts`.
+- **Other Routes:** `GET/POST /api/sessions`, `GET /api/sessions/{id}/history`, `GET /api/system/info`, `GET /api/system/capabilities`, `GET /api/models`, and `POST /api/models/select` (accepts target `model`, optional `backend`, and `reasoning_effort`).
 - **Offline Session Rollback (`POST /api/sessions/{session_id}/rollback`):** Reverts workspace state and session logs for any session on disk, even when the session is closed and not loaded into memory.
 - **Deletion Fencing & Async Shielding (`DELETE /api/sessions/{session_id}`):** When a session is deleted, Citrine adds the ID to `DELETED_SESSION_IDS` to block reconnection attempts, awaits active background writers, and executes the deletion under `asyncio.shield()` so network disconnects do not corrupt the filesystem mid-write.
 

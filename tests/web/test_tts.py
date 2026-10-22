@@ -1,6 +1,6 @@
 # Citrine
 # tests/web/test_tts.py
-# Purpose: Verify on-demand TTS API endpoint and enable_tts=False behavior for web sessions.
+# Purpose: Verify streaming TTS API endpoint and enable_tts=False behavior for web sessions.
 
 import base64
 from unittest.mock import MagicMock, patch
@@ -16,41 +16,6 @@ from src.web.server import app
 @pytest.fixture
 def client():
     return TestClient(app)
-
-
-def test_api_tts_empty_text(client):
-    """POST /api/tts with whitespace or empty text returns 400."""
-    response = client.post("/api/tts", json={"text": "   "})
-    assert response.status_code == 400
-    assert "cannot be empty" in response.json()["detail"]
-
-
-def test_api_tts_disabled(client):
-    """POST /api/tts returns 503 when TTS engine is disabled."""
-    with patch("src.audio.tts_engine.tts.enabled", False):
-        response = client.post("/api/tts", json={"text": "Hello world"})
-        assert response.status_code == 503
-        assert "disabled" in response.json()["detail"]
-
-
-def test_api_tts_synthesis_failed(client):
-    """POST /api/tts returns 503 when synthesize_wav returns None."""
-    with patch("src.audio.tts_engine.tts.enabled", True), \
-         patch("src.audio.tts_engine.tts.synthesize_wav", return_value=None):
-        response = client.post("/api/tts", json={"text": "Hello world"})
-        assert response.status_code == 503
-        assert "unavailable" in response.json()["detail"]
-
-
-def test_api_tts_success(client):
-    """POST /api/tts returns 200, audio/wav media type, and WAV bytes on success."""
-    dummy_wav = b"RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00"
-    with patch("src.audio.tts_engine.tts.enabled", True), \
-         patch("src.audio.tts_engine.tts.synthesize_wav", return_value=dummy_wav):
-        response = client.post("/api/tts", json={"text": "Hello world"})
-        assert response.status_code == 200
-        assert response.headers["content-type"] == "audio/wav"
-        assert response.content == dummy_wav
 
 
 def test_api_tts_stream_empty_text(client):

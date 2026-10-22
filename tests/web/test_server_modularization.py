@@ -120,6 +120,7 @@ def test_routers_mounted_on_app():
     assert api_router is not None
     assert audio_router is not None
     client = TestClient(app)
-    resp = client.get("/api/commands")
+    resp = client.get("/api/sessions")
     assert resp.status_code == 200
-    assert isinstance(resp.json(), list)
+    assert isinstance(resp.json(), dict)
+    assert "sessions" in resp.json()
