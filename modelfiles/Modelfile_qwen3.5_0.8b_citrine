@@ -1,0 +1,14 @@
+FROM qwen3.5:0.8b
+
+# Pre-allocate max context window (256k tokens) for 0.8B Q8_0 on 16GB VRAM (uses ~2.3GB VRAM)
+PARAMETER num_ctx 262144
+
+# Force it fully onto the GPU
+PARAMETER num_gpu 99
+
+# Repetition penalties so litellm doesn't have to send them
+PARAMETER repeat_penalty 1.05
+PARAMETER repeat_last_n 64
+
+# Model EOS stop tokens
+PARAMETER stop "<|im_end|>"
