@@ -3,7 +3,7 @@
 # Purpose: Single source of truth for generation throughput calculation (`generate_stream()`),
 #          OpenRouter reasoning configuration payloads, and backend LLM execution. Sole calculator
 #          of final duration, stream duration, and TPS metrics (with pre-buffered burst detection).
-# Primary: LLMAdapter - Loads model config and normalizes responses into LLMResponse using LiteLLM.
+# Primary: LLMAdapter - Loads model config and streams normalized LLM chunks and telemetry via LiteLLM.
 #
 
 import asyncio
@@ -23,7 +23,7 @@ from litellm.exceptions import (
 )
 
 from src.core import config as citrine_config
-from src.core.schemas import LLMRequest, LLMResponse, ToolCall  # type: ignore
+from src.core.schemas import LLMRequest, ToolCall
 from src.utils.llm_utils import estimate_tokens
 
 logger = logging.getLogger("citrine.agents.llm_adapter")
@@ -321,83 +321,9 @@ class LLMAdapter:
 
         return limit, current_tokens
 
-    async def generate(self, request: LLMRequest) -> LLMResponse:
-        """
-        Sends the request to the configured backend using LiteLLM with automatic retry & backoff.
-        """
-        kwargs, messages = self._prepare_litellm_kwargs(request, stream=False)
-
-        limit, current_tokens = self._calculate_telemetry_metrics(request, messages)
-
-        for attempt in range(self.max_retries + 1):
-            start_time = time.perf_counter()
-            try:
-                response = await litellm.acompletion(**kwargs)  # type: ignore
-                end_time = time.perf_counter()
-                duration = end_time - start_time
-                usage = getattr(response, "usage", None)
-                p_tok = (
-                    usage.prompt_tokens
-                    if usage and hasattr(usage, "prompt_tokens")
-                    else current_tokens
-                )
-                c_tok = (
-                    usage.completion_tokens
-                    if usage and hasattr(usage, "completion_tokens")
-                    else 0
-                )
-
-                choices = getattr(response, "choices", [])
-                choice = choices[0].message if choices else None
-
-                content = choice.content or "" if choice else ""
-                text = content
-
-                # Native tool calling for non-streaming response
-                tool_calls: list[ToolCall] | None = None
-                if (
-                    choice is not None
-                    and hasattr(choice, "tool_calls")
-                    and choice.tool_calls
-                ):
-                    tool_calls = [
-                        {
-                            "id": getattr(tc, "id", f"call_{i}"),
-                            "type": "function",
-                            "function": {
-                                "name": tc.function.name,
-                                "arguments": tc.function.arguments,
-                            },
-                        }
-                        for i, tc in enumerate(choice.tool_calls)
-                    ]
-
-                return LLMResponse(
-                    text=text,
-                    prompt_tokens=p_tok,
-                    completion_tokens=c_tok,
-                    backend="litellm",
-                    context_limit=limit,
-                    duration=duration,
-                    tool_calls=tool_calls,
-                )
-            except Exception as e:
-                if self._is_retryable_error(e) and attempt < self.max_retries:
-                    delay = self._extract_retry_delay(e, attempt)
-                    logging.warning(
-                        f"LLMAdapter transport error ({type(e).__name__}: {e}). "
-                        f"Retrying in {delay:.2f}s (attempt {attempt + 1}/{self.max_retries})..."
-                    )
-                    await asyncio.sleep(delay)
-                    continue
-                raise Exception(f"LiteLLM Transport Failure: {e!s}")
-
-        raise Exception("LiteLLM Transport Failure: Max retries exceeded without response")
-
     async def generate_stream(self, request: LLMRequest):
         """
-        Yields raw text chunks from the model as they are generated.
-        Uses the same kwargs as generate() with stream=True added.
+        Yields raw text chunks from the model as they are generated, followed by a telemetry dict.
         """
         kwargs, messages = self._prepare_litellm_kwargs(request, stream=True)
 

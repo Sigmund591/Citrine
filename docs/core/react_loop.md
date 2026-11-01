@@ -98,7 +98,7 @@ Before calling the model, `manage_context_budget()` ensures the payload fits wit
 
 The engine delegates network transport to `LLMAdapter.generate_stream()`:
 
-- **Core Rule:** LiteLLM handles transport; Citrine handles agent policy. Payloads use strict Pydantic schemas (`LLMRequest`, `LLMResponse`) at the wire boundary.
+- **Core Rule:** LiteLLM handles transport; Citrine handles agent policy. Payloads use strict Pydantic schemas (`LLMRequest`) and typed stream packets at the wire boundary.
 - **Provider Normalization:**
   - **Ollama:** Strips `/v1` from base URLs and prefixes models with `ollama_chat/`. Resolves `keep_alive`, `num_keep`, and options. Fixes Ollama's duplicate `index=0` bug on parallel tool calls by re-indexing dynamically.
   - **Llama.cpp (llama-server):** Prefixes models with `openai/`, points to port `8080/v1`, and forwards sampling parameters (`min_p`, `top_k`, jinja `think`) through LiteLLM's `extra_body`.

@@ -18,7 +18,6 @@ from rich.table import Table
 from src.core import workspace_manifest
 from src.core.commands import (
     COMMAND_REGISTRY,
-    MODE_DESCRIPTIONS,
     SUPPORTED_MODES,
     CommandAction,
     CommandScope,
@@ -130,20 +129,6 @@ class CommandController:
 
     def _cmd_sidebar(self, _arg: str) -> None:
         self.app.action_toggle_sidebar()
-
-    # ── Mode switches ──────────────────────────────────────────────────────────
-
-    def _cmd_agent(self, _arg: str) -> None:
-        self.app._active_mode = "agent"
-        self.app.info(MODE_DESCRIPTIONS["agent"])
-
-    def _cmd_plan(self, _arg: str) -> None:
-        self.app._active_mode = "plan"
-        self.app.info(MODE_DESCRIPTIONS["plan"])
-
-    def _cmd_chat(self, _arg: str) -> None:
-        self.app._active_mode = "chat"
-        self.app.info(MODE_DESCRIPTIONS["chat"])
 
     # ── Skill activation ───────────────────────────────────────────────────────
 

@@ -70,7 +70,6 @@ def test_core_facade():
         "is_tui_available",
         "TurnEvent",
         "LLMRequest",
-        "LLMResponse",
     ]
     for symbol in expected:
         assert symbol in mod.__all__

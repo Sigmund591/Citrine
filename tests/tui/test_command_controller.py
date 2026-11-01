@@ -12,15 +12,15 @@ def test_command_controller_mode_switches():
     app._active_mode = "agent"
     cmd = CommandController(app)
 
-    cmd._cmd_plan("")
+    assert cmd.dispatch("/plan") is True
     assert app._active_mode == "plan"
     app.info.assert_called_with("Mode: Planning — produce a structured plan before acting.")
 
-    cmd._cmd_chat("")
+    assert cmd.dispatch("/chat") is True
     assert app._active_mode == "chat"
     app.info.assert_called_with("Mode: Conversational — direct response, no tools.")
 
-    cmd._cmd_agent("")
+    assert cmd.dispatch("/agent") is True
     assert app._active_mode == "agent"
     app.info.assert_called_with("Mode: Agent — full agentic execution with tools.")
 

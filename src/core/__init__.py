@@ -50,7 +50,7 @@ from src.core.probes import (
     is_web_available,
     load_murmurs,
 )
-from src.core.schemas import LLMRequest, LLMResponse, TurnEvent
+from src.core.schemas import LLMRequest, TurnEvent
 from src.core.version import VERSION, __version__
 
 __all__ = [
@@ -67,7 +67,6 @@ __all__ = [
     "WORKSPACE_ROOT",
     "CommandScope",
     "LLMRequest",
-    "LLMResponse",
     "TurnEvent",
     "WorkspaceCheckpointManager",
     "__version__",

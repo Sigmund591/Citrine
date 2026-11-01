@@ -87,18 +87,32 @@ async def test_malformed_tool_call_stream(llm_adapter):
 async def test_huge_context_token_counter_crash(llm_adapter):
     """Test resilience when litellm.token_counter raises an exception due to unsupported model/huge context."""
     request = LLMRequest(model="unknown_model_123", messages=[{"role": "user", "content": "A" * 100000}], temperature=0, max_output_tokens=100, context_window=4096)
-    
-    # generate doesn't crash, it uses len(str(messages)) / 4
-    with patch("src.agents.llm_adapter.litellm.token_counter", side_effect=Exception("Model not found")), \
-         patch("src.agents.llm_adapter.litellm.get_max_tokens", side_effect=Exception("Model not found")), \
-         patch("src.agents.llm_adapter.litellm.acompletion", new_callable=AsyncMock) as mock_acompletion:
-         
-         mock_response = MagicMock(choices=[MagicMock(message=MagicMock(content="ok", tool_calls=None))])
-         mock_response.usage = None
-         mock_acompletion.return_value = mock_response
-         
-         response = await llm_adapter.generate(request)
-         assert response.text == "ok"
-         # Should fall back to string length heuristic
-         assert response.prompt_tokens > 100
-         assert response.context_limit == 4096 # fallback
+
+    async def fake_stream():
+        yield MagicMock(
+            choices=[
+                MagicMock(
+                    delta=MagicMock(
+                        content="ok",
+                        tool_calls=None,
+                        reasoning_content=None,
+                        thinking=None,
+                    )
+                )
+            ],
+            usage=None,
+        )
+
+    with (
+        patch("src.agents.llm_adapter.litellm.token_counter", side_effect=Exception("Model not found"), create=True),
+        patch("src.agents.llm_adapter.litellm.get_max_tokens", side_effect=Exception("Model not found")),
+        patch("src.agents.llm_adapter.litellm.acompletion", new_callable=AsyncMock) as mock_acompletion,
+    ):
+        mock_acompletion.return_value = fake_stream()
+
+        items = [item async for item in llm_adapter.generate_stream(request)]
+        agent_chunks = [item[1] for item in items if isinstance(item, tuple) and item[0] == "agent"]
+        telemetry = next(item for item in items if isinstance(item, dict))
+        assert "".join(agent_chunks) == "ok"
+        assert telemetry["prompt_tokens"] > 100
+        assert telemetry["context_limit"] == 4096

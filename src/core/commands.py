@@ -159,7 +159,7 @@ COMMAND_REGISTRY: list[CommandDef] = [
         action=CommandAction.MODE_SWITCH,
         scope=CommandScope.ALL,
         action_arg="agent",
-        handler_method="_cmd_agent",
+        handler_method="_handle_mode_switch",
     ),
     CommandDef(
         name="plan",
@@ -168,7 +168,7 @@ COMMAND_REGISTRY: list[CommandDef] = [
         action=CommandAction.MODE_SWITCH,
         scope=CommandScope.ALL,
         action_arg="plan",
-        handler_method="_cmd_plan",
+        handler_method="_handle_mode_switch",
     ),
     CommandDef(
         name="chat",
@@ -177,7 +177,7 @@ COMMAND_REGISTRY: list[CommandDef] = [
         action=CommandAction.MODE_SWITCH,
         scope=CommandScope.ALL,
         action_arg="chat",
-        handler_method="_cmd_chat",
+        handler_method="_handle_mode_switch",
     ),
     CommandDef(
         name="consolidate",

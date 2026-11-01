@@ -104,17 +104,12 @@ async def test_generate_stream_retries_on_rate_limit_with_retry_after(
 
 
 @pytest.mark.asyncio
-async def test_generate_retries_on_connection_error(llm_adapter, sample_request):
-    """Test 2: Mock connection error then success in generate()."""
+async def test_generate_stream_retries_on_connection_error(llm_adapter, sample_request):
+    """Test 2: Mock connection error then success in generate_stream()."""
     conn_err = APIConnectionError(
         message="Connection reset by peer",
         model="google/gemini-3.8-flash",
         llm_provider="openrouter",
-    )
-
-    mock_resp = MagicMock(
-        choices=[MagicMock(message=MagicMock(content="Success response", tool_calls=None))],
-        usage=MagicMock(prompt_tokens=15, completion_tokens=8),
     )
 
     call_count = 0
@@ -124,23 +119,47 @@ async def test_generate_retries_on_connection_error(llm_adapter, sample_request)
         call_count += 1
         if call_count == 1:
             raise conn_err
-        return mock_resp
+
+        async def fake_stream():
+            yield MagicMock(
+                choices=[
+                    MagicMock(
+                        delta=MagicMock(
+                            content="Success response",
+                            tool_calls=None,
+                            reasoning_content=None,
+                            thinking=None,
+                        )
+                    )
+                ],
+                usage=None,
+            )
+            yield MagicMock(
+                choices=[],
+                usage=MagicMock(prompt_tokens=15, completion_tokens=8),
+            )
+
+        return fake_stream()
 
     with (
         patch("src.agents.llm_adapter.litellm.acompletion", new=mock_acompletion),
         patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep,
     ):
-        response = await llm_adapter.generate(sample_request)
+        chunks = [
+            chunk async for chunk in llm_adapter.generate_stream(sample_request)
+        ]
 
         assert call_count == 2
         mock_sleep.assert_awaited_once_with(2.0)  # attempt 0 exponential backoff = 2.0 * (2^0)
-        assert response.text == "Success response"
-        assert response.prompt_tokens == 15
-        assert response.completion_tokens == 8
+        agent_chunks = [c for c in chunks if isinstance(c, tuple) and c[0] == "agent"]
+        assert len(agent_chunks) == 1
+        assert agent_chunks[0][1] == "Success response"
+        telemetry = next(c for c in chunks if isinstance(c, dict))
+        assert telemetry["completion_tokens"] == 8
 
 
 @pytest.mark.asyncio
-async def test_generate_fails_immediately_on_auth_error(llm_adapter, sample_request):
+async def test_generate_stream_fails_immediately_on_auth_error(llm_adapter, sample_request):
     """Test 3: Mock AuthenticationError and verify it fails on attempt 0 without retrying."""
     auth_err = AuthenticationError(
         message="Invalid API Key provided",
@@ -153,7 +172,8 @@ async def test_generate_fails_immediately_on_auth_error(llm_adapter, sample_requ
         patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep,
     ):
         with pytest.raises(Exception, match=r"LiteLLM Transport Failure: .*Invalid API Key provided"):
-            await llm_adapter.generate(sample_request)
+            async for _ in llm_adapter.generate_stream(sample_request):
+                pass
 
         assert mock_acompletion.call_count == 1
         mock_sleep.assert_not_called()

@@ -3,13 +3,13 @@
 # Purpose: Single source of truth for LLM payloads, session event types, and tool contracts.
 #          Governs wire format payloads (`ToolCall`, `SanitizedToolCall`) and execution contracts
 #          (`ToolExecutionResult` consumed by `ToolResultFormatter` and `SessionLog`).
-# Primary: LLMRequest, LLMResponse, TurnEvent, ToolCall, ToolExecutionResult
+# Primary: LLMRequest, TurnEvent, ToolCall, ToolExecutionResult
 
 import json
 from dataclasses import asdict, dataclass, field
 from typing import Any, Literal, TypedDict
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, field_validator
 
 from src.core.config import DEFAULT_CONTEXT_WINDOW, DEFAULT_MAX_OUTPUT_TOKENS
 
@@ -204,18 +204,6 @@ class LLMRequest(BaseModel):
         if hasattr(v, "_mock_name"):
             return "mock"
         return str(v)
-
-
-class LLMResponse(BaseModel):
-    text: str
-    prompt_tokens: int | None = None
-    completion_tokens: int | None = None
-    backend: Literal["litellm"]
-    tool_calls: list[ToolCall] | None = None
-
-    # --- INSTRUMENTATION FIELDS ---
-    context_limit: int = Field(default=0)
-    duration: float = Field(default=0.0)
 
 
 # --- Session Event Types ---
