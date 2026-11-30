@@ -448,4 +448,21 @@ def test_intelligence_facade_exports():
     assert hasattr(intelligence, "ASTManager")
 
 
+def test_python_outline_includes_async_functions_and_methods(tmp_path):
+    """get_file_outline must include both async class methods and top-level async functions."""
+    (tmp_path / "async_mod.py").write_text(
+        "class Worker:\n"
+        "    async def run_async(self, task_id: str) -> None:\n"
+        "        pass\n\n"
+        "async def top_level_async(flag: bool) -> int:\n"
+        "    return 1\n",
+        encoding="utf-8",
+    )
+    outline = ASTManager(tmp_path).get_file_outline("async_mod.py")
+    assert "CLASS Worker" in outline
+    assert "def run_async(self, task_id)" in outline
+    assert "FUNCTION top_level_async(flag)" in outline
+
+
+
 

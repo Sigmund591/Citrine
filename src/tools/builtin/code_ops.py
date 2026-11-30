@@ -30,6 +30,27 @@ def _get_ast_manager():
     return getattr(executor, "ast_manager", None)
 
 
+def _resolve_rel_file_path(path: str, *, allow_missing: bool = False) -> str:
+    """Resolve a file via WorkspaceContext and return its normalized workspace-relative path."""
+    executor = get_executor()
+    try:
+        resolved = executor.resolve_file(path)
+    except FileNotFoundError:
+        if not allow_missing:
+            raise
+        if hasattr(executor, "_resolve_path") and callable(executor._resolve_path):
+            try:
+                resolved = executor._resolve_path(path)
+            except Exception:
+                return path
+        else:
+            return path
+    try:
+        return str(resolved.relative_to(executor.workspace_root))
+    except Exception:
+        return path
+
+
 def _resolve_tool_binary(binary_name: str) -> str | None:
     """Resolve executable from active runtime venv, workspace .venv, or system PATH."""
     exe_dir = Path(sys.executable).parent
@@ -119,13 +140,13 @@ async def get_file_outline(
     ],
 ) -> str:
     try:
-        _ = get_executor().resolve_file(path)
+        rel_path = _resolve_rel_file_path(path)
     except FileNotFoundError as e:
         return str(e)
     ast_mgr = _get_ast_manager()
     if ast_mgr is None:
         return AST_DISABLED_NOTICE
-    return await asyncio.to_thread(ast_mgr.get_file_outline, path)
+    return await asyncio.to_thread(ast_mgr.get_file_outline, rel_path)
 
 
 @toolbox.tool(
@@ -142,13 +163,13 @@ async def read_symbol(
     ],
 ) -> str:
     try:
-        _ = get_executor().resolve_file(path)
+        rel_path = _resolve_rel_file_path(path)
     except FileNotFoundError as e:
         return str(e)
     ast_mgr = _get_ast_manager()
     if ast_mgr is None:
         return AST_DISABLED_NOTICE
-    return await asyncio.to_thread(ast_mgr.read_symbol, path, symbol_name)
+    return await asyncio.to_thread(ast_mgr.read_symbol, rel_path, symbol_name)
 
 
 @toolbox.tool(
@@ -164,13 +185,13 @@ async def get_imports(
     ],
 ) -> str:
     try:
-        _ = get_executor().resolve_file(path)
+        rel_path = _resolve_rel_file_path(path)
     except FileNotFoundError as e:
         return str(e)
     ast_mgr = _get_ast_manager()
     if ast_mgr is None:
         return AST_DISABLED_NOTICE
-    return await asyncio.to_thread(ast_mgr.get_imports, path)
+    return await asyncio.to_thread(ast_mgr.get_imports, rel_path)
 
 
 @toolbox.tool(
@@ -265,14 +286,13 @@ async def check_syntax(
     ] = "",
 ) -> str:
     try:
-        _ = get_executor().resolve_file(path)
+        rel_path = _resolve_rel_file_path(path, allow_missing=bool(code))
     except FileNotFoundError as e:
-        if not code:
-            return str(e)
+        return str(e)
     ast_mgr = _get_ast_manager()
     if ast_mgr is None:
         return AST_DISABLED_NOTICE
-    result = await asyncio.to_thread(ast_mgr.check_syntax, path, code if code else None)
+    result = await asyncio.to_thread(ast_mgr.check_syntax, rel_path, code if code else None)
     if result.valid:
         return f"[SYNTAX OK] {result.file_path} ({result.language}) passed syntax verification."
 
@@ -303,13 +323,13 @@ async def get_symbol_graph(
     ],
 ) -> str:
     try:
-        _ = get_executor().resolve_file(path)
+        rel_path = _resolve_rel_file_path(path)
     except FileNotFoundError as e:
         return str(e)
     ast_mgr = _get_ast_manager()
     if ast_mgr is None:
         return AST_DISABLED_NOTICE
-    graph = await asyncio.to_thread(ast_mgr.get_symbol_graph, path)
+    graph = await asyncio.to_thread(ast_mgr.get_symbol_graph, rel_path)
     if graph.metadata and "error" in graph.metadata:
         return f"[ERROR] {graph.metadata['error']}"
 

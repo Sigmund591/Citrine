@@ -63,6 +63,7 @@ class OpenRouterModel(BaseModel):
 # In-memory singleton cache to prevent redundant disk I/O within the same process
 _MEM_CACHE: list[OpenRouterModel] | None = None
 _MEM_CACHE_TIME: float = 0.0
+_MEM_CACHE_MTIME: float = 0.0
 
 
 def _get_cache_file() -> Path:
@@ -103,21 +104,29 @@ def _parse_model_entry(item: dict[str, Any]) -> OpenRouterModel | None:
             default_enabled=None,
         )
 
+    raw_pricing = item.get("pricing")
     return OpenRouterModel(
         id=model_id,
         name=name,
         context_length=context_length,
         supported_parameters=supported_parameters,
         reasoning=reasoning_spec,
-        pricing=item.get("pricing") if isinstance(item.get("pricing"), dict) else {},
+        pricing=raw_pricing if isinstance(raw_pricing, dict) else {},
         description=str(item.get("description", "")),
         supports_tools=supports_tools,
     )
 
 
-def load_cached_openrouter_models() -> list[OpenRouterModel]:
-    """Synchronously load OpenRouter models from in-memory cache or disk file."""
-    global _MEM_CACHE, _MEM_CACHE_TIME
+def load_cached_openrouter_models(allow_expired: bool = False) -> list[OpenRouterModel]:
+    """Synchronously load OpenRouter models from in-memory cache or disk file.
+
+    Args:
+        allow_expired: When True, returns cached models even if older than CACHE_TTL_SECONDS.
+
+    Returns:
+        List of cached OpenRouterModel instances, or empty list if unavailable or expired.
+    """
+    global _MEM_CACHE, _MEM_CACHE_TIME, _MEM_CACHE_MTIME
 
     now = time.time()
     if _MEM_CACHE is not None and (now - _MEM_CACHE_TIME) < CACHE_TTL_SECONDS:
@@ -128,7 +137,16 @@ def load_cached_openrouter_models() -> list[OpenRouterModel]:
         return []
 
     try:
+        current_mtime = cache_file.stat().st_mtime
+    except OSError:
+        current_mtime = 0.0
+
+    if _MEM_CACHE is not None and current_mtime > 0.0 and current_mtime == _MEM_CACHE_MTIME:
+        return _MEM_CACHE if allow_expired else []
+
+    try:
         data = json.loads(cache_file.read_text(encoding="utf-8"))
+        saved_at = float(data.get("saved_at", 0.0))
         models_data = data.get("models", [])
         parsed: list[OpenRouterModel] = []
         for item in models_data:
@@ -140,8 +158,10 @@ def load_cached_openrouter_models() -> list[OpenRouterModel]:
                     continue
         if parsed:
             _MEM_CACHE = parsed
-            _MEM_CACHE_TIME = float(data.get("saved_at", now))
-            return parsed
+            _MEM_CACHE_TIME = saved_at
+            _MEM_CACHE_MTIME = current_mtime
+            if allow_expired or (now - saved_at) < CACHE_TTL_SECONDS:
+                return parsed
     except Exception as e:  # noqa: BLE001
         logger.debug("Failed to read OpenRouter model cache: %s", e)
 
@@ -150,7 +170,7 @@ def load_cached_openrouter_models() -> list[OpenRouterModel]:
 
 def _save_openrouter_cache(models: list[OpenRouterModel]) -> None:
     """Atomically persist models to disk cache."""
-    global _MEM_CACHE, _MEM_CACHE_TIME
+    global _MEM_CACHE, _MEM_CACHE_TIME, _MEM_CACHE_MTIME
 
     cache_file = _get_cache_file()
     tmp_file = cache_file.with_suffix(".tmp")
@@ -166,6 +186,10 @@ def _save_openrouter_cache(models: list[OpenRouterModel]) -> None:
         tmp_file.replace(cache_file)
         _MEM_CACHE = models
         _MEM_CACHE_TIME = now
+        try:
+            _MEM_CACHE_MTIME = cache_file.stat().st_mtime
+        except OSError:
+            _MEM_CACHE_MTIME = 0.0
     except Exception as e:  # noqa: BLE001
         logger.warning("Could not persist OpenRouter models cache to %s: %s", cache_file, e)
         if tmp_file.exists():
@@ -217,7 +241,7 @@ async def fetch_openrouter_models(force: bool = False, timeout: float = 6.0) -> 
         logger.debug("Failed to fetch models from OpenRouter: %s", e)
 
     # Fallback to expired cache if available
-    fallback_cached = load_cached_openrouter_models()
+    fallback_cached = load_cached_openrouter_models(allow_expired=True)
     if fallback_cached:
         return fallback_cached
 

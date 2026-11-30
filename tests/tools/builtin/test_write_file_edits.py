@@ -148,3 +148,23 @@ async def test_write_file_blocks_read_only_and_system_prompts(tmp_path):
             edits=[EditOperation(old_str="system", new_str="new system")],
         )
         assert "system prompt" in r2.lower()
+
+
+def test_preview_file_operation_rejects_empty_target_string(tmp_path):
+    """preview_file_operation must treat target='' as an invalid empty edit target rather than a full overwrite."""
+    from src.tools.builtin.file_ops import preview_file_operation
+
+    executor = _make_executor(tmp_path)
+    target_file = tmp_path / "existing.py"
+    target_file.write_text("line1 = 1\nline2 = 2\n", encoding="utf-8")
+
+    with patch("src.tools.builtin.file_ops.get_executor", return_value=executor):
+        diff, err = preview_file_operation(
+            "write_file",
+            {"path": "existing.py", "content": "replacement = 3\n", "target": ""},
+        )
+
+    assert diff is None
+    assert err is not None
+    assert "cannot be empty" in err
+

@@ -121,6 +121,7 @@ async def load_skill(
             # loop drains and attaches to the tool's history entry as structured data;
             # session replay reads that field. The [UNLOCKED_TOOLS: ...] text marker
             # below is DISPLAY-ONLY (model awareness) — nothing parses it.
+            _registry.discovered_skills.add(str(entry.get("name", name)))
             for tool_name in tools_list:
                 _registry.unlock_tool(tool_name.strip())
 

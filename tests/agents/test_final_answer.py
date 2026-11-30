@@ -412,6 +412,70 @@ def test_multi_tool_batch_exception_recovery_preserves_wire_invariants(monkeypat
     assert all("[TOOL ERROR]" in m["content"] for m in tool_msgs)
 
 
+def test_multi_tool_batch_exception_recovery_with_missing_or_duplicate_ids(monkeypatch):
+    """When multiple tool calls share id=None or duplicate IDs and a later call crashes,
+    the finally block must emit a fallback role: 'tool' message for every unexecuted batch index."""
+    import asyncio
+
+    import pytest
+
+    from src.agents.stagnation import StagnationDetector
+    from src.agents.tool_dispatcher import ToolExecutionResult
+    from src.agents.turn_budget import TurnBudget
+
+    agent = _make_agent()
+    log = SessionLog()
+    budget = TurnBudget(soft_limit=10, hard_limit=20, max_iterations=5)
+    stagnation = StagnationDetector()
+
+    tool_calls = [
+        {
+            "id": None,
+            "type": "function",
+            "function": {"name": "read_file", "arguments": json.dumps({"path": "a.txt"})},
+        },
+        {
+            "id": None,
+            "type": "function",
+            "function": {"name": "crash_tool", "arguments": "{}"},
+        },
+    ]
+
+    call_count = 0
+
+    async def _mock_second_crashes(*args, **kwargs):
+        nonlocal call_count
+        call_count += 1
+        if call_count == 1:
+            return ToolExecutionResult(result="ok", is_error=False, elapsed_ms=1)
+        raise RuntimeError("Second call with id=None crashed")
+
+    monkeypatch.setattr(agent, "_execute_single_tool_call", _mock_second_crashes)
+
+    with pytest.raises(RuntimeError, match="Second call with id=None crashed"):
+        asyncio.run(
+            agent._dispatch_tool_calls(
+                session_log=log,
+                tool_calls=tool_calls,
+                clean_text="",
+                budget=budget,
+                stagnation=stagnation,
+                iteration=1,
+                timestamp=TS,
+                current_turn=1,
+                turn_id="turn_test_dup_id_crash",
+                thinking="",
+            )
+        )
+
+    tool_events = [e for e in log.events if e.kind == "tool"]
+    assert len(tool_events) == 2
+    assert tool_events[0].name == "read_file"
+    assert tool_events[1].name == "crash_tool"
+    assert "[TOOL ERROR]" in tool_events[1].content
+
+
+
 def test_final_answer_with_citrine_error_does_not_terminate_on_preamble():
     """Regression: When final_answer carries a _citrine_error (e.g. backend aborted call),
     _dispatch_tool_calls must NOT treat it as a terminal response, must NOT deliver the

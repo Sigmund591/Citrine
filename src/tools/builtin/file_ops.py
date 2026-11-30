@@ -398,7 +398,8 @@ def preview_file_operation(tool_name: str, args: dict) -> tuple[str | None, str 
         return None, f"[ERROR] Workspace executor not available: {e}"
 
     if tool_name == "write_file":
-        target = args.get("target") or args.get("old_str")
+        raw_target = args.get("target")
+        target = raw_target if raw_target is not None else args.get("old_str")
         edits = args.get("edits")
 
         # Edit simulation mode
@@ -482,12 +483,22 @@ async def grep(
 
     def _blocking_grep():
         try:
-            workspace_root = get_executor().workspace_root
+            executor = get_executor()
+            workspace_root = executor.workspace_root
             search_target = path if path else "."
             try:
-                resolved = get_executor().resolve_file(search_target)
+                resolved = executor.resolve_file(search_target)
             except FileNotFoundError:
-                resolved = (workspace_root / search_target).resolve()
+                candidate = (
+                    executor._resolve_path(search_target)
+                    if hasattr(executor, "_resolve_path") and callable(executor._resolve_path)
+                    else None
+                )
+                resolved = (
+                    candidate
+                    if isinstance(candidate, Path)
+                    else (workspace_root / search_target).resolve()
+                )
 
             if not resolved.exists():
                 return f"[ERROR] Search target path does not exist: {path}"

@@ -210,4 +210,29 @@ async def test_dispatch_guard_locked_tool():
     assert "type_check_file" not in registry.unlocked_tools
 
 
+def test_replay_tool_unlocks_preserves_pre_turn_unlocks_and_discovered_skills():
+    """Out-of-band tool unlocks and discovered_skills on ToolRegistry must survive replay_tool_unlocks."""
+    from src.agents.session_log import SessionLog
+    from src.agents.turn_bootstrap import replay_tool_unlocks
+
+    reg = ToolRegistry("test")
+    assert hasattr(reg, "discovered_skills")
+    reg.discovered_skills.add("code-intelligence")
+    reg.unlock_tool("get_file_outline")
+
+    log = SessionLog()
+    log.append("user", "Inspect files", "2026-11-30 00:00:00", 1)
+
+    replay_tool_unlocks(reg, log)
+    assert "get_file_outline" in reg.unlocked_tools
+    assert "code-intelligence" in reg.discovered_skills
+
+    # Subsequent turn replays also preserve the pinned out-of-band unlock
+    log.append("user", "Follow up", "2026-11-30 00:01:00", 2)
+    replay_tool_unlocks(reg, log)
+    assert "get_file_outline" in reg.unlocked_tools
+    assert "code-intelligence" in reg.discovered_skills
+
+
+
 

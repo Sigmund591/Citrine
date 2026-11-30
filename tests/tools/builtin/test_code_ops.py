@@ -245,3 +245,26 @@ async def test_type_check_file(workspace_with_code):
     assert "No issues found." in res
 
 
+@pytest.mark.asyncio
+async def test_code_ops_accept_workspace_prefixed_paths(workspace_with_code):
+    """code_ops tools must pass workspace-normalized relative paths to ASTManager."""
+    ws_name = workspace_with_code.workspace_root.name
+    prefixed = f"{ws_name}/calc.py"
+
+    outline = await get_file_outline(path=prefixed)
+    assert "CLASS Calculator" in outline
+
+    sym = await read_symbol(path=prefixed, symbol_name="Calculator")
+    assert "class Calculator:" in sym
+
+    imports = await get_imports(path=prefixed)
+    assert "import math" in imports
+
+    syntax = await check_syntax(path=prefixed)
+    assert "[SYNTAX OK]" in syntax
+
+    graph = await get_symbol_graph(path=prefixed)
+    assert "[class] Calculator" in graph
+
+
+

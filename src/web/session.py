@@ -427,9 +427,12 @@ class WebSession:
             tools_list = get_skill_allowed_tools(
                 skill_name, WORKSPACE_ROOT, CITRINE_INSTALL_DIR
             )
+            self.tool_registry.discovered_skills.add(skill_name)
             for t in tools_list:
-                self.tool_registry.unlock_tool(t.strip())
-                self.disabled_tools.discard(t.strip())
+                clean_tool = t.strip()
+                self.tool_registry.unlock_tool(clean_tool)
+                self.tool_registry.enable_tool(clean_tool)
+                self.disabled_tools.discard(clean_tool)
         except Exception as e:
             logger.debug("Could not auto-unlock tools for skill %s: %s", skill_name, e)
 

@@ -64,13 +64,41 @@ class TurnSetup:
 def replay_tool_unlocks(tool_registry: Any, session_log: Any) -> None:
     """Reset discovered tools, then replay unlocks from session history.
 
-    Replays ONLY the structured `unlocked_tools` field on prior tool events —
-    never from text markers, which any content flowing through a tool result
-    could forge. (Sessions saved before this field existed simply require
-    load_skill to be called again.) Discards the resulting replay events so
-    they aren't misattributed to this turn's first live tool call.
+    Replays the structured `unlocked_tools` field on prior tool events alongside
+    any out-of-band tools unlocked directly on the registry before the turn
+    started (such as via `/skill` or UI skill toggles). Discards the resulting
+    replay events so they aren't misattributed to this turn's first live tool call.
     """
+    raw_unlock_events = getattr(tool_registry, "_unlock_events", None)
+    pending_out_of_band = (
+        list(raw_unlock_events)
+        if isinstance(raw_unlock_events, (list, set, tuple))
+        else []
+    )
+    raw_pinned = getattr(tool_registry, "_pinned_unlocked_tools", None)
+    pinned_tools = (
+        set(raw_pinned) if isinstance(raw_pinned, (list, set, tuple)) else set()
+    ) | set(pending_out_of_band)
+    raw_discovered = getattr(tool_registry, "discovered_skills", None)
+    raw_disabled = getattr(tool_registry, "disabled_skills", None)
+    disabled_set = (
+        set(raw_disabled) if isinstance(raw_disabled, (list, set, tuple)) else set()
+    )
+    saved_skills = (
+        set(raw_discovered) - disabled_set
+        if isinstance(raw_discovered, (list, set, tuple))
+        else set()
+    )
+
     tool_registry.clear_discovered_tools()
+
+    if isinstance(getattr(tool_registry, "_pinned_unlocked_tools", None), set):
+        tool_registry._pinned_unlocked_tools.update(pinned_tools)
+    if isinstance(getattr(tool_registry, "discovered_skills", None), set):
+        tool_registry.discovered_skills.update(saved_skills)
+
+    for t_name in pinned_tools:
+        tool_registry.unlock_tool(str(t_name))
 
     for event in session_log.events:
         if event.kind == "tool":

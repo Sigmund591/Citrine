@@ -99,6 +99,7 @@ class ToolDispatcher:
         is_final_answer = False
         budget_blown = False
         executed_call_ids: set[str | None] = set()
+        executed_indices: set[int] = set()
 
         tool_result_formatter: ToolResultFormatter | None = None
         if self.archiver is not None:
@@ -140,6 +141,7 @@ class ToolDispatcher:
                         session_log, tc, tool_name, tool_result, timestamp, current_turn, tps=iter_tps
                     )
                     executed_call_ids.add(tc_id)
+                    executed_indices.add(idx)
                     continue
 
                 if tc.get("type") == "error":
@@ -157,6 +159,7 @@ class ToolDispatcher:
                         session_log, tc, tool_name, tool_result, timestamp, current_turn, tps=iter_tps
                     )
                     executed_call_ids.add(tc_id)
+                    executed_indices.add(idx)
                     continue
 
                 # final_answer is the terminal contract deliverable — always honor it immediately,
@@ -184,6 +187,7 @@ class ToolDispatcher:
                             session_log, tc, tool_name, err_msg, timestamp, current_turn, tps=iter_tps
                         )
                         executed_call_ids.add(tc_id)
+                        executed_indices.add(idx)
                         any_errors = True
                         if budget.record_strand_and_check_terminal():
                             budget_blown = True
@@ -203,6 +207,7 @@ class ToolDispatcher:
                         executed_call_ids=executed_call_ids,
                         generation_telemetry=generation_telemetry,
                     )
+                    executed_indices.update(range(idx, len(sanitized)))
                     is_final_answer = True
                     break
 
@@ -222,6 +227,7 @@ class ToolDispatcher:
                         tps=round(iter_tps, 1) if iter_tps is not None else None,
                     )
                     executed_call_ids.add(tc_id)
+                    executed_indices.add(idx)
                     any_errors = True
                     budget_blown = True
                     continue
@@ -246,13 +252,14 @@ class ToolDispatcher:
                     tps=round(iter_tps, 1) if iter_tps is not None else None,
                 )
                 executed_call_ids.add(tc_id)
+                executed_indices.add(idx)
         finally:
             # Wire protocol invariant safeguard:
             # If dispatch was interrupted (exception, cancellation, error in single tool execution),
             # guarantee that every tool_call in this batch receives a matching role: "tool" response.
-            for tc in sanitized:
-                tc_id = tc.get("id") if isinstance(tc, dict) else None
-                if tc_id not in executed_call_ids:
+            for idx, tc in enumerate(sanitized):
+                if idx not in executed_indices:
+                    tc_id = tc.get("id") if isinstance(tc, dict) else None
                     t_name = (
                         tc.get("function", {}).get("name", "unknown")
                         if isinstance(tc, dict)
@@ -266,6 +273,7 @@ class ToolDispatcher:
                         name=t_name,
                         tool_call_id=tc_id,
                     )
+                    executed_indices.add(idx)
                     executed_call_ids.add(tc_id)
 
         if not is_final_answer and not budget_blown:

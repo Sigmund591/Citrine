@@ -103,6 +103,11 @@ class ToolRegistry:
         self.disabled_tools: set[str] = set()
         # Skills manually disabled by the user or policy.
         self.disabled_skills: set[str] = set()
+        # Skills loaded or unlocked in the active session.
+        self.discovered_skills: set[str] = set()
+        # Tools unlocked out-of-band (e.g. via UI skill toggles or /skill command)
+        # that persist across turn replays until clear_discovered_tools() is called directly.
+        self._pinned_unlocked_tools: set[str] = set()
         # Newly unlocked tool names since the last drain_unlock_events() call.
         self._unlock_events: list[str] = []
 
@@ -135,6 +140,8 @@ class ToolRegistry:
         view.unlocked_tools = set(self._base_unlocked)
         view.disabled_tools = set(self.disabled_tools)
         view.disabled_skills = set(self.disabled_skills)
+        view.discovered_skills = set(self.discovered_skills)
+        view._pinned_unlocked_tools = set(self._pinned_unlocked_tools)
         view._unlock_events = []
         return view
 
@@ -262,6 +269,8 @@ class ToolRegistry:
         """Reset the discovered tools set for a new agent turn by reverting to the
         workspace-policy-adjusted base set (not raw DEFAULT_UNLOCKED_TOOLS)."""
         self.unlocked_tools = set(self._base_unlocked)
+        self.discovered_skills.clear()
+        self._pinned_unlocked_tools.clear()
         self._unlock_events.clear()
 
     def disable_tool(self, name: str) -> None:
@@ -293,6 +302,7 @@ class ToolRegistry:
     def disable_skill(self, name: str) -> None:
         """Disable a skill from being used or loaded."""
         self.disabled_skills.add(name)
+        self.discovered_skills.discard(name)
 
     def enable_skill(self, name: str) -> None:
         """Re-enable a previously disabled skill."""
@@ -313,6 +323,7 @@ class ToolRegistry:
         """Disable all skills."""
         if all_skills:
             self.disabled_skills = set(all_skills)
+        self.discovered_skills.clear()
 
     def get_litellm_tools(self) -> list[dict]:
         def _clean_schema(schema: Any, is_root: bool = False, defs: Mapping | None = None) -> Any:

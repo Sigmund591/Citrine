@@ -154,8 +154,10 @@ class CommandController:
             skill_clean, workspace_root, CITRINE_INSTALL_DIR
         )
         if tools_list:
+            tool_registry.discovered_skills.add(skill_clean)
             for t_name in tools_list:
                 tool_registry.unlock_tool(t_name)
+                tool_registry.enable_tool(t_name)
             app.info(
                 f"Active skill switched to {skill_name} ({len(tools_list)} tools unlocked)"
             )

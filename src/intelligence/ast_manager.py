@@ -287,7 +287,7 @@ class ASTManager:
             outline.append(f"FILE DOCSTRING:\n{docstring.strip()}\n")
 
         # Global variables / imports (simplified)
-        imports = []
+        imports: list[str] = []
         for node in tree.body:
             if isinstance(node, ast.Import):
                 imports.extend(alias.name for alias in node.names)
@@ -309,13 +309,13 @@ class ASTManager:
                     outline.append(f'  """{cls_doc.split(chr(10))[0]}..."""')
 
                 for item in node.body:
-                    if isinstance(item, ast.FunctionDef):
+                    if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
                         args = [a.arg for a in item.args.args if a.arg != "self"]
                         outline.append(
                             f"  - def {item.name}(self, {', '.join(args)}) (Line {item.lineno})"
                         )
 
-            elif isinstance(node, ast.FunctionDef):
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 args = [a.arg for a in node.args.args]
                 outline.append(
                     f"\nFUNCTION {node.name}({', '.join(args)}) (Line {node.lineno}):"
@@ -709,7 +709,7 @@ class ASTManager:
                 if isinstance(node, ast.ClassDef):
                     cls_name = node.name
                     cls_doc = ast.get_docstring(node) or ""
-                    cls_end = getattr(node, "end_lineno", node.lineno)
+                    cls_end = node.end_lineno if node.end_lineno is not None else node.lineno
                     symbols.append(
                         SymbolNode(
                             name=cls_name,
@@ -743,7 +743,7 @@ class ASTManager:
                             m_doc = ast.get_docstring(item) or ""
                             args = [a.arg for a in item.args.args]
                             params = f"({', '.join(args)})"
-                            m_end = getattr(item, "end_lineno", item.lineno)
+                            m_end = item.end_lineno if item.end_lineno is not None else item.lineno
                             symbols.append(
                                 SymbolNode(
                                     name=item.name,
@@ -787,7 +787,7 @@ class ASTManager:
                     f_doc = ast.get_docstring(node) or ""
                     args = [a.arg for a in node.args.args]
                     params = f"({', '.join(args)})"
-                    f_end = getattr(node, "end_lineno", node.lineno)
+                    f_end = node.end_lineno if node.end_lineno is not None else node.lineno
                     symbols.append(
                         SymbolNode(
                             name=f_name,

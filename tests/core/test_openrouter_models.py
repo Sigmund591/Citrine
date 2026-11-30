@@ -149,3 +149,45 @@ async def test_fetch_openrouter_models_fallback_on_network_error(tmp_path, monke
     assert len(models) > 0
     # Fallback models should be tool-enabled
     assert all(m.supports_tools for m in models)
+
+
+@pytest.mark.asyncio
+async def test_load_cached_openrouter_models_enforces_disk_ttl(tmp_path, monkeypatch):
+    """Expired disk cache returns empty by default and refreshes via API, while allow_expired=True returns fallback models."""
+    import time
+
+    from src.core.openrouter_models import (
+        CACHE_TTL_SECONDS,
+        load_cached_openrouter_models,
+    )
+
+    monkeypatch.setattr("src.core.openrouter_models.get_cache_dir", lambda _: tmp_path)
+    monkeypatch.setattr("src.core.openrouter_models.WORKSPACE_ROOT", tmp_path)
+    monkeypatch.setattr("src.core.openrouter_models._MEM_CACHE", None)
+    monkeypatch.setattr("src.core.openrouter_models._MEM_CACHE_TIME", 0.0)
+    monkeypatch.setattr("src.core.openrouter_models._MEM_CACHE_MTIME", 0.0)
+
+    expired_payload = {
+        "saved_at": time.time() - CACHE_TTL_SECONDS - 3600.0,
+        "count": 1,
+        "models": [
+            {
+                "id": "expired/model-v1",
+                "name": "Expired Model",
+                "context_length": 32768,
+                "supported_parameters": ["tools"],
+                "supports_tools": True,
+            }
+        ],
+    }
+    cache_file = tmp_path / "openrouter_models.json"
+    cache_file.write_text(json.dumps(expired_payload), encoding="utf-8")
+
+    # Standard load rejects expired disk cache
+    assert load_cached_openrouter_models() == []
+
+    # Fallback mode returns expired disk cache when needed
+    fallback = load_cached_openrouter_models(allow_expired=True)
+    assert len(fallback) == 1
+    assert fallback[0].id == "expired/model-v1"
+

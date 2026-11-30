@@ -153,3 +153,22 @@ tags: [architecture, web]
     assert "`[Architecture]`" in content
     assert "`tags: [architecture, web]`" in content
 
+
+@pytest.mark.asyncio
+async def test_grep_accepts_workspace_prefixed_directory_path(tmp_path):
+    """grep must resolve workspace-prefixed directory paths via WorkspaceContext._resolve_path."""
+    from src.tools.builtin.file_ops import grep
+    from src.tools.workspace_context import WorkspaceContext
+
+    sub = tmp_path / "pkg"
+    sub.mkdir()
+    (sub / "module.py").write_text("UNIQUE_GREP_TOKEN = 42\n", encoding="utf-8")
+    ctx = WorkspaceContext(workspace_root=tmp_path, install_dir=tmp_path)
+
+    with patch("src.tools.builtin.file_ops.get_executor", return_value=ctx):
+        res = await grep(pattern="UNIQUE_GREP_TOKEN", path=f"{tmp_path.name}/pkg")
+
+    assert "UNIQUE_GREP_TOKEN" in res
+    assert "pkg/module.py" in res
+
+
