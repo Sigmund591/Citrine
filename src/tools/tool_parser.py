@@ -42,6 +42,35 @@ _RE_HERMES_PARAM = re.compile(
 )
 
 
+def _parse_hermes_function(
+    text: str, *, anchored: bool = False
+) -> tuple[str, dict[str, str]] | None:
+    """Parse a Hermes/Mythos `<function=name>...</function>` block.
+
+    Args:
+        text: XML snippet to inspect.
+        anchored: When True, require `text` itself to start with `<function=name>`.
+
+    Returns:
+        `(tool_name, arguments)` if a valid Hermes function call is found, else None.
+    """
+    func_match = (
+        _RE_HERMES_FUNCTION.match(text) if anchored else _RE_HERMES_FUNCTION.search(text)
+    )
+    if not func_match:
+        return None
+    name = func_match.group(1).strip()
+    if not name:
+        return None
+    params_text = func_match.group(2)
+    arguments: dict[str, str] = {}
+    for p_match in _RE_HERMES_PARAM.finditer(params_text):
+        p_key = p_match.group(1).strip()
+        p_val = p_match.group(2).strip()
+        arguments[p_key] = p_val
+    return name, arguments
+
+
 def sanitize_json_arguments(tool_calls: list[ToolCall]) -> list[SanitizedToolCall]:
     """Validate and parse each tool call's `function.arguments`.
 
@@ -244,15 +273,9 @@ def extract_xml_tools(
 
                         # 2. Mythos/Hermes format: <function=name> ... </function>
                         if not name:
-                            func_match = _RE_HERMES_FUNCTION.search(inner_content)
-                            if func_match:
-                                name = func_match.group(1).strip()
-                                params_text = func_match.group(2)
-
-                                for p_match in _RE_HERMES_PARAM.finditer(params_text):
-                                    p_key = p_match.group(1).strip()
-                                    p_val = p_match.group(2).strip()
-                                    arguments[p_key] = p_val
+                            hermes = _parse_hermes_function(inner_content)
+                            if hermes:
+                                name, arguments = hermes
 
                         # 3. Standard XML fallback using ET
                         if not name:
@@ -282,6 +305,13 @@ def extract_xml_tools(
                                         arguments = args_text
                             except ET.ParseError:
                                 pass
+                    elif tag_name == "function":
+                        # Bare Hermes/Mythos call emitted without an outer <tool_call> wrapper.
+                        # Kept out of wrapper_tags so benign <function>...</function> prose stays
+                        # intact, and skips the pseudo-tool `next_steps` handled by response_parser.
+                        hermes = _parse_hermes_function(match.group(0), anchored=True)
+                        if hermes and hermes[0].lower() != "next_steps":
+                            name, arguments = hermes
 
                     if name and isinstance(name, str):
                         tc: ToolCall = {

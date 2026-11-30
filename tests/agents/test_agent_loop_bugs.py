@@ -97,3 +97,38 @@ async def test_budget_exhausted_tool_orphan():
     # So the conditional `if tool_calls and not budget.hard_exhausted:` 
     # evaluates to TRUE and processes the tool, appending to history, but the loop ends!
     assert budget.hard_exhausted is False
+
+
+def test_prepare_iteration_messages_merges_ephemeral_budget_notice_with_trailing_user():
+    """Ephemeral budget notices appended after to_request() must merge when the
+    request already ends with a role='user' message (e.g. tool error or recovery)."""
+    agent = ReActAgent(
+        llm=Mock(config={"citrine_model": "test", "chat_temperature": 0}),
+        ui=Mock(),
+        scribe=Mock(),
+        tool_registry=Mock(),
+    )
+    trailing_user = {
+        "role": "user",
+        "content": "<system_notice>\nTOOL EXECUTION FAILED.\n</system_notice>",
+    }
+    request_messages = [
+        {"role": "system", "content": "sys"},
+        {"role": "user", "content": "run check"},
+        {"role": "assistant", "content": "checking"},
+        trailing_user,
+    ]
+
+    budget = TurnBudget(soft_limit=10, hard_limit=20, max_iterations=20)
+    budget.force_exhaust()
+
+    loop_messages, exhausted = agent._prepare_iteration_messages(
+        request_messages, iteration=2, budget=budget
+    )
+
+    assert exhausted is True
+    assert [m["role"] for m in loop_messages] == ["system", "user", "assistant", "user"]
+    assert "TOOL EXECUTION FAILED." in loop_messages[-1]["content"]
+    assert "ABSOLUTE TOOL BUDGET OR MAX ITERATIONS REACHED" in loop_messages[-1]["content"]
+    # Input dict must not be mutated in place
+    assert "ABSOLUTE TOOL BUDGET" not in trailing_user["content"]

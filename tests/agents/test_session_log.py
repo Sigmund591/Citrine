@@ -6,7 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from src.agents.session_log import SessionLog, ToolResultFormatter
+from src.agents.session_log import (
+    SessionLog,
+    ToolResultFormatter,
+    merge_consecutive_user_messages,
+)
 
 
 def test_v1_to_v2_migration(tmp_path: Path):
@@ -582,6 +586,71 @@ def test_session_log_approx_tokens():
     # assistant message with tool_calls has 50 + 100 = 150 overhead
     tokens_both = log.approx_tokens
     assert tokens_both > tokens_user + 150
+
+
+def test_to_request_merges_consecutive_system_notices():
+    """Back-to-back system_notice events (e.g. stagnation + tool error) must merge
+    into a single role='user' message without mutating SessionLog.events."""
+    log = SessionLog()
+    ts = _ts()
+    log.append("user", "Fix the bug", ts, turn=1)
+    log.append(
+        "assistant",
+        "",
+        ts,
+        turn=1,
+        tool_calls=[{"id": "c1", "type": "function", "function": {"name": "read_file", "arguments": "{}"}}],
+    )
+    log.append("tool", "[TOOL ERROR] File not found", ts, turn=1, name="read_file", tool_call_id="c1")
+    log.append("system_notice", "STAGNANT LOOP DETECTED", ts, turn=1)
+    log.append("system_notice", "TOOL EXECUTION FAILED", ts, turn=1)
+
+    messages = log.to_request("sys", 100000, 1500)
+
+    roles = [m["role"] for m in messages]
+    assert roles == ["system", "user", "assistant", "tool", "user"]
+    assert "STAGNANT LOOP DETECTED" in messages[-1]["content"]
+    assert "TOOL EXECUTION FAILED" in messages[-1]["content"]
+    assert "\n\n" in messages[-1]["content"]
+    # Underlying events remain untouched
+    assert len(log.events) == 5
+    assert log.events[-2].kind == "system_notice"
+    assert log.events[-1].kind == "system_notice"
+
+
+def test_to_request_merges_aborted_turn_notice_with_next_user_turn():
+    """A [TURN ABORTED] system_notice followed by the next user turn must not emit
+    two consecutive role='user' messages."""
+    log = SessionLog()
+    ts = _ts()
+    log.append("user", "First attempt", ts, turn=1)
+    log.append("assistant", "Working...", ts, turn=1)
+    log.append("system_notice", "[TURN ABORTED] Context exhausted", ts, turn=1)
+    log.append("user", "Try again with less context", ts, turn=2)
+
+    messages = log.to_request("sys", 100000, 1500)
+
+    roles = [m["role"] for m in messages]
+    assert roles == ["system", "user", "assistant", "user"]
+    assert "[TURN ABORTED]" in messages[-1]["content"]
+    assert "Try again with less context" in messages[-1]["content"]
+    for msg in messages:
+        assert "_kind" not in msg
+        assert "_tokens" not in msg
+
+
+def test_merge_consecutive_user_messages_does_not_mutate_inputs():
+    first = {"role": "user", "content": "Part A"}
+    second = {"role": "user", "content": "Part B"}
+    third = {"role": "user", "content": ""}
+
+    merged = merge_consecutive_user_messages([first, second, third])
+
+    assert len(merged) == 1
+    assert merged[0]["content"] == "Part A\n\nPart B"
+    assert first["content"] == "Part A"
+    assert second["content"] == "Part B"
+
 
 
 

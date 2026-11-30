@@ -184,3 +184,77 @@ def test_extract_xml_tools_multiline_blockquote_shield():
     result_calls, clean_agent, _ = extract_xml_tools(agent_text, "")
     assert result_calls is None or len(result_calls) == 0
 
+
+def test_extract_xml_tools_bare_hermes_function():
+    """Bare <function=name> blocks without an outer <tool_call> wrapper must be parsed."""
+    import json
+
+    agent_text = (
+        "Let me inspect that file.\n"
+        "<function=read_file>\n"
+        "<parameter=path>/workspace/main.py</parameter>\n"
+        "<parameter=start_line>10</parameter>\n"
+        "</function>"
+    )
+    tool_calls, clean_agent, _ = extract_xml_tools(agent_text, "")
+
+    assert tool_calls is not None
+    assert len(tool_calls) == 1
+    assert tool_calls[0]["function"]["name"] == "read_file"
+    args = json.loads(tool_calls[0]["function"]["arguments"])
+    assert args == {"path": "/workspace/main.py", "start_line": "10"}
+    assert "<function=read_file>" not in clean_agent
+    assert clean_agent == "Let me inspect that file."
+
+
+def test_extract_xml_tools_bare_hermes_function_no_params():
+    """Bare <function=name></function> with no parameters parses cleanly."""
+    import json
+
+    agent_text = "<function=list_workspaces></function>"
+    tool_calls, clean_agent, _ = extract_xml_tools(agent_text, "")
+
+    assert tool_calls is not None
+    assert len(tool_calls) == 1
+    assert tool_calls[0]["function"]["name"] == "list_workspaces"
+    assert json.loads(tool_calls[0]["function"]["arguments"]) == {}
+    assert clean_agent == ""
+
+
+def test_extract_xml_tools_bare_hermes_function_respects_shields():
+    """Code blocks, inline backticks, and blockquotes must shield bare <function=name>."""
+    agent_text = (
+        "Example in fence:\n"
+        "```xml\n"
+        "<function=run_bash_command><parameter=command>echo bad</parameter></function>\n"
+        "```\n"
+        "Inline `<function=read_file><parameter=path>x</parameter></function>` mention.\n"
+        "> <function=write_file><parameter=path>pwn</parameter></function>\n"
+    )
+    tool_calls, _, _ = extract_xml_tools(agent_text, "")
+    assert not tool_calls
+
+
+def test_extract_xml_tools_preserves_plain_function_tag():
+    """Benign <function>...</function> without '=name' must stay intact in visible text."""
+    agent_text = "Describe the <function>helper()</function> behavior."
+    tool_calls, clean_agent, _ = extract_xml_tools(agent_text, "")
+
+    assert not tool_calls
+    assert "<function>helper()</function>" in clean_agent
+
+
+def test_extract_xml_tools_ignores_bare_next_steps_pseudo_function():
+    """Bare <function=next_steps> is handled by response_parser, not dispatched as a tool."""
+    agent_text = (
+        "All done.\n"
+        "<function=next_steps>\n"
+        '<parameter=next_steps>["Run tests", "Check diff"]</parameter>\n'
+        "</function>"
+    )
+    tool_calls, clean_agent, _ = extract_xml_tools(agent_text, "")
+
+    assert not tool_calls
+    assert "<function=next_steps>" in clean_agent
+
+

@@ -1,8 +1,9 @@
 # Citrine
 # src/agents/session_log.py
-# Purpose: Single source of truth for in-memory session state, turn events, and tool
-#          event history (`SessionLog.chat_history`). Request messages are derived on demand.
-# Primary: SessionLog
+# Purpose: Single source of truth for in-memory session state, turn events, tool
+#          event history (`SessionLog.chat_history`), and role-alternation-safe
+#          request projection (`merge_consecutive_user_messages()`).
+# Primary: SessionLog, merge_consecutive_user_messages
 
 from __future__ import annotations
 
@@ -33,6 +34,42 @@ class _PipelineMsg(TypedDict, total=False):
     _turn: int | None
     _turn_context: dict[str, Any] | None
     _stamped_prefix: str
+
+
+def merge_consecutive_user_messages(
+    messages: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Collapse adjacent `role == "user"` messages into one message.
+
+    Strict chat-template backends (Anthropic, llama.cpp Gemma templates) reject
+    consecutive user-role messages. Both user turns and `<system_notice>` events
+    project to `role: "user"`, so stagnation notices, tool errors, aborted turns,
+    and ephemeral budget notices can otherwise land back-to-back.
+
+    Args:
+        messages: Ordered list of LiteLLM-format message dicts.
+
+    Returns:
+        New list where consecutive `role == "user"` entries are joined with
+        `\\n\\n`. Input message dicts are never mutated.
+    """
+    merged: list[dict[str, Any]] = []
+    for msg in messages:
+        if (
+            merged
+            and merged[-1].get("role") == "user"
+            and msg.get("role") == "user"
+        ):
+            prev_content = str(merged[-1].get("content", ""))
+            curr_content = str(msg.get("content", ""))
+            if prev_content and curr_content:
+                combined = f"{prev_content}\n\n{curr_content}"
+            else:
+                combined = prev_content or curr_content
+            merged[-1] = {**merged[-1], "content": combined}
+        else:
+            merged.append(msg)
+    return merged
 
 
 class ToolResultFormatter:
@@ -258,7 +295,10 @@ class SessionLog:
              tool results / drops old turns). Callers must not re-trim, and
              anything appended afterwards (ephemeral nudges) must be small
              relative to reserve_tokens.
-          6. `_cleanup_internal_fields` — strips the transient `_kind` /
+          6. `merge_consecutive_user_messages` — collapses adjacent `role == "user"`
+             messages (e.g. stagnation + tool error notices) for strict chat
+             templates.
+          7. `_cleanup_internal_fields` — strips the transient `_kind` /
              `_tokens` keys before the payload leaves this method.
 
         Args:
@@ -303,6 +343,7 @@ class SessionLog:
                     },
                 )
 
+        payload = merge_consecutive_user_messages(payload)
         self._cleanup_internal_fields(payload)
 
         return payload

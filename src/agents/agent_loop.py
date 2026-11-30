@@ -21,7 +21,7 @@ from src.agents.llm_adapter import LLMAdapter
 from src.agents.response_parser import (
     extract_suggested_next_steps_and_clean,
 )
-from src.agents.session_log import SessionLog
+from src.agents.session_log import SessionLog, merge_consecutive_user_messages
 from src.agents.stagnation import StagnationDetector
 from src.agents.streaming import StreamHandler
 from src.agents.tool_dispatcher import ToolDispatcher
@@ -561,7 +561,7 @@ class ReActAgent:
                         ),
                     }
                 )
-        return loop_messages, budget_exhausted
+        return merge_consecutive_user_messages(loop_messages), budget_exhausted
 
     async def _dispatch_tool_calls(self, *args, **kwargs):
         return await self.dispatcher.dispatch_tool_calls(*args, **kwargs)
