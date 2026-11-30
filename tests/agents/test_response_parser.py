@@ -130,3 +130,46 @@ def test_outer_markdown_block_unwrapping():
     assert "```\n┌─────────┐\n│ System  │\n└─────────┘\n```" in cleaned
     assert cleaned.endswith("End of report.")
 
+
+def test_preserves_normal_json_code_blocks_and_trailing_prose():
+    """Regression: normal ```json blocks (without final_answer/next_steps keys) must not be stripped."""
+    from src.agents.response_parser import resolve_final_answer
+
+    raw = (
+        "Here is the configuration you requested:\n\n"
+        "```json\n"
+        '{\n  "host": "localhost",\n  "port": 8080\n}\n'
+        "```\n\n"
+        "Restart the server after saving."
+    )
+    cleaned, steps = resolve_final_answer({"content": raw})
+    assert '"host": "localhost"' in cleaned
+    assert "Restart the server after saving." in cleaned
+    assert steps == []
+
+
+def test_preserves_standalone_json_code_block_response():
+    """Regression: a response consisting solely of a normal ```json block must not clean to empty string."""
+    from src.agents.response_parser import resolve_final_answer
+
+    raw = '```json\n{"host": "localhost", "port": 8080}\n```'
+    cleaned, steps = resolve_final_answer({"content": raw})
+    assert cleaned == raw
+    assert steps == []
+
+
+def test_preserves_leading_markdown_fence_followed_by_other_blocks():
+    """Regression: a leading ```markdown snippet closed mid-response must not strip fences from trailing blocks."""
+    raw = (
+        "```markdown\n"
+        "# Sample Heading\n"
+        "```\n\n"
+        "Above is the markdown heading, and below is Python:\n\n"
+        "```python\n"
+        "print('hello')\n"
+        "```"
+    )
+    cleaned, _ = extract_suggested_next_steps_and_clean(raw)
+    assert cleaned == raw
+
+

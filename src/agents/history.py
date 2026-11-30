@@ -158,19 +158,25 @@ def manage_context_budget(
         return []
 
     # ── Phase 2: drop oldest messages ────────────────────────────────────────
-    # Identify anchors to preserve.
+    # Identify anchors to preserve: system prompt, original user task anchor,
+    # and the latest user message (the active turn's prompt).
     system_idx: int | None = None
     first_user_idx: int | None = None
+    last_user_idx: int | None = None
     for i, m in enumerate(messages):
         role = m.get("role")
         if role == "system" and system_idx is None:
             system_idx = i
-        if role == "user" and first_user_idx is None:
-            first_user_idx = i
-        if system_idx is not None and first_user_idx is not None:
-            break
+        if role == "user":
+            if first_user_idx is None:
+                first_user_idx = i
+            last_user_idx = i
 
-    pinned = {idx for idx in (system_idx, first_user_idx) if idx is not None}
+    pinned = {
+        idx
+        for idx in (system_idx, first_user_idx, last_user_idx)
+        if idx is not None
+    }
 
     evicted: list[str] = []
     i = 0
@@ -239,11 +245,10 @@ def manage_context_budget(
             # orphaned next to the pinned first-user anchor once the budget
             # check stops the loop, producing two adjacent messages of the same
             # role — which breaks the strict user/assistant alternation some
-            # backends (e.g. Anthropic) require. Pairing keeps every eviction
-            # batch role-alternation-safe. The successor is only folded in when
-            # it is itself a plain, unlinked message — a tool message or an
-            # assistant with tool_calls is left for its own dedicated branch
-            # above so its paired sibling(s) are evicted atomically too.
+            # backends (e.g. Anthropic) require. When the immediate successor is
+            # the pinned active user turn (last_user_idx) and an older
+            # first_user_idx anchor exists, pair with first_user_idx instead so
+            # the current user prompt is never dropped in favor of Turn 1.
             else:
                 next_idx = i + 1
                 if next_idx < len(messages) and next_idx not in pinned:
@@ -252,17 +257,62 @@ def manage_context_budget(
                         nxt.get("role") == "assistant" and nxt.get("tool_calls")
                     ):
                         indices_to_remove.add(next_idx)
+                elif (
+                    next_idx == last_user_idx
+                    and first_user_idx is not None
+                    and first_user_idx != last_user_idx
+                    and first_user_idx < i
+                ):
+                    indices_to_remove.add(first_user_idx)
+
+            # Record eviction summaries in chronological (ascending) index order
+            for idx in sorted(indices_to_remove):
+                summary = _eviction_summary(messages[idx])
+                if summary:
+                    evicted.append(summary)
 
             # Atomically evict all identified indices in reverse order to preserve indexing
             for idx in sorted(indices_to_remove, reverse=True):
                 removed = messages.pop(idx)
                 total -= estimate_tokens(removed)
-                summary = _eviction_summary(removed)
-                if summary:
-                    evicted.append(summary)
-                pinned = {p - 1 if p > idx else p for p in pinned}
+                pinned = {p - 1 if p > idx else p for p in pinned if p != idx}
+                if first_user_idx is not None:
+                    if idx == first_user_idx:
+                        first_user_idx = None
+                    elif idx < first_user_idx:
+                        first_user_idx -= 1
+                if last_user_idx is not None:
+                    if idx == last_user_idx:
+                        last_user_idx = None
+                    elif idx < last_user_idx:
+                        last_user_idx -= 1
                 if idx < i:
                     i -= 1
+        elif (
+            last_user_idx is not None
+            and i == last_user_idx
+            and first_user_idx is not None
+            and first_user_idx != last_user_idx
+            and first_user_idx < i
+        ):
+            # All intermediate messages between first_user_idx and last_user_idx
+            # were evicted (e.g. tool-call turns) and total is still over budget:
+            # evict the older first_user_idx anchor so the active user turn survives.
+            removed = messages.pop(first_user_idx)
+            total -= estimate_tokens(removed)
+            summary = _eviction_summary(removed)
+            if summary:
+                evicted.append(summary)
+            pinned = {
+                p - 1 if p > first_user_idx else p
+                for p in pinned
+                if p != first_user_idx
+            }
+            if last_user_idx > first_user_idx:
+                last_user_idx -= 1
+            if first_user_idx < i:
+                i -= 1
+            first_user_idx = None
         else:
             i += 1
 

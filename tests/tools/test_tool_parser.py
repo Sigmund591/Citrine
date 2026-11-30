@@ -258,3 +258,29 @@ def test_extract_xml_tools_ignores_bare_next_steps_pseudo_function():
     assert "<function=next_steps>" in clean_agent
 
 
+def test_unwrap_tool_call_handles_null_and_non_dict_arguments():
+    """Regression: call_tool with arguments=null or non-dict JSON must coerce inner_args to {}."""
+    from src.tools.tool_parser import sanitize_json_arguments, unwrap_tool_call
+
+    name, inner_args = unwrap_tool_call("call_tool", {"name": "write_file", "arguments": None})
+    assert name == "write_file"
+    assert inner_args == {}
+
+    name2, inner_args2 = unwrap_tool_call("call_tool", {"name": "write_file", "arguments": "null"})
+    assert name2 == "write_file"
+    assert inner_args2 == {}
+
+    sanitized = sanitize_json_arguments([
+        {
+            "id": "call_1",
+            "type": "function",
+            "function": {
+                "name": "call_tool",
+                "arguments": '{"name": "write_file", "arguments": null}',
+            },
+        }
+    ])
+    assert sanitized[0]["_parsed_arguments"]["arguments"] == {}
+
+
+

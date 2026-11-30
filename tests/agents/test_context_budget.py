@@ -604,5 +604,25 @@ def test_phase2_pairs_plain_messages_but_leaves_tool_call_pairing_intact():
         ), f"Adjacent same-role messages at indices {i}, {i + 1}: {roles[i]!r}"
 
 
+def test_phase2_preserves_current_user_prompt_and_chronological_eviction_order():
+    """Regression: Phase 2 must never evict the active turn's user prompt in favor
+    of an oversized Turn 1 prompt, and eviction summaries must be in chronological order."""
+    messages = [
+        {"role": "system", "content": "S" * 4000},
+        {"role": "user", "content": "U1 " * 3000},
+        {"role": "assistant", "content": "A1 " * 2000},
+        {"role": "user", "content": "CURRENT TURN 2 QUESTION: What is 2+2?"},
+    ]
+    evicted = manage_context_budget(messages, context_window=5500, reserve_tokens=1500)
+
+    remaining_contents = [m["content"] for m in messages]
+    assert any("CURRENT TURN 2 QUESTION" in c for c in remaining_contents)
+    assert [m["role"] for m in messages] == ["system", "user"]
+    assert len(evicted) == 2
+    assert evicted[0].startswith('[User: "U1')
+    assert evicted[1].startswith('[Assistant: "A1')
+
+
+
 
 

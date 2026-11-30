@@ -103,11 +103,16 @@ def sanitize_json_arguments(tool_calls: list[ToolCall]) -> list[SanitizedToolCal
                 args_str = orjson.dumps(args_str, default=str).decode()
             parsed = orjson.loads(args_str)
             if isinstance(parsed, dict):
-                if tc_copy.get("function", {}).get("name") == "call_tool" and isinstance(parsed.get("arguments"), str):
-                    try:
-                        parsed["arguments"] = orjson.loads(parsed["arguments"])
-                    except (orjson.JSONDecodeError, json.JSONDecodeError, TypeError):
-                        pass
+                if tc_copy.get("function", {}).get("name") == "call_tool":
+                    raw_inner = parsed.get("arguments")
+                    if isinstance(raw_inner, str):
+                        try:
+                            raw_inner = orjson.loads(raw_inner)
+                            parsed["arguments"] = raw_inner
+                        except (orjson.JSONDecodeError, json.JSONDecodeError, TypeError):
+                            pass
+                    if raw_inner is None:
+                        parsed["arguments"] = {}
                 tc_copy["_parsed_arguments"] = parsed
             else:
                 tc_copy["_parsed_arguments"] = {}
@@ -133,9 +138,11 @@ def unwrap_tool_call(tool_name: str, args: dict) -> tuple[str, dict]:
                 inner_args = json.loads(inner_args)
             except (json.JSONDecodeError, TypeError):
                 inner_args = {}
+        if not isinstance(inner_args, dict):
+            inner_args = {}
         if inner_name:
             return inner_name, inner_args
-    return tool_name, args
+    return tool_name, args if isinstance(args, dict) else {}
 
 
 def extract_xml_tools(

@@ -21,7 +21,7 @@ _RE_BRACKETS_CAPTURE = re.compile(r"\[(.*?)\]", re.DOTALL)
 _RE_QUOTED_STRINGS = re.compile(r"['\"]([^'\"]+)['\"]")
 
 _RE_FENCED_FINAL_ANSWER = re.compile(
-    r"```(?:final_answer|tool_code|tool_call|tool|json)?\s*(\{.*?\})\s*(?:```|$)",
+    r"```(final_answer|tool_code|tool_call|tool|json)?\s*(\{.*?\})\s*(?:```|$)",
     re.DOTALL | re.IGNORECASE,
 )
 _RE_NEXT_STEPS_XML = re.compile(
@@ -88,8 +88,54 @@ def _parse_list_payload(payload: str) -> list[str]:
 
 
 _RE_OUTER_MARKDOWN_BLOCK = re.compile(
-    r"^\s*```(?:markdown|md)\s*\n([\s\S]*)$", re.IGNORECASE
+    r"^\s*```(?:markdown|md)\s*\n([\s\S]*?)\n```\s*$", re.IGNORECASE
 )
+_RE_FENCE_LINE = re.compile(r"^\s*```([a-zA-Z0-9_+-]*)\s*$")
+
+
+def _unwrap_outer_markdown_block(text: str) -> str:
+    """Unwrap a spurious outer ```markdown fence only when it wraps the entire response."""
+    m_outer = _RE_OUTER_MARKDOWN_BLOCK.match(text)
+    if not m_outer:
+        return text
+
+    inner = m_outer.group(1)
+    in_inner_fence = False
+    for line in inner.splitlines():
+        m_line = _RE_FENCE_LINE.match(line)
+        if not m_line:
+            continue
+        lang = m_line.group(1).strip()
+        if not in_inner_fence:
+            in_inner_fence = True
+        else:
+            # A closing fence in Markdown never carries a language identifier.
+            # Seeing one while already inside a fence means the earlier bare fence
+            # closed the top-level ```markdown block and this line opened a new block.
+            if lang:
+                return text
+            in_inner_fence = False
+
+    if in_inner_fence:
+        return text
+    return inner
+
+
+_FINAL_ANSWER_DICT_KEYS = frozenset({"content", "next_steps", "steps", "name", "arguments"})
+
+
+def _is_final_or_steps_payload(data: dict, *, explicit_fence: bool = False) -> bool:
+    """Return True when a parsed JSON dict is a final_answer or next_steps payload."""
+    return (
+        explicit_fence
+        or "next_steps" in data
+        or "steps" in data
+        or data.get("name") in ("final_answer", "next_steps")
+        or (
+            "content" in data
+            and set(data.keys()).issubset(_FINAL_ANSWER_DICT_KEYS)
+        )
+    )
 
 
 def extract_suggested_next_steps_and_clean(text: str) -> tuple[str, list[str]]:
@@ -106,23 +152,27 @@ def extract_suggested_next_steps_and_clean(text: str) -> tuple[str, list[str]]:
     if not text:
         return "", []
 
-    cleaned = text
-
-    # Strip spurious outer ```markdown / ```md block wrapping the entire response
-    m_outer = _RE_OUTER_MARKDOWN_BLOCK.match(cleaned)
-    if m_outer:
-        inner = m_outer.group(1)
-        cleaned = re.sub(r"\n```\s*$", "", inner)
+    cleaned = _unwrap_outer_markdown_block(text)
 
     extracted: list[str] = []
 
     # 0. Fenced final_answer / tool_call / json block (closed or unclosed)
-    m_fence = _RE_FENCED_FINAL_ANSWER.search(cleaned)
-    if m_fence:
-        payload = m_fence.group(1).strip()
+    for m_fence in _RE_FENCED_FINAL_ANSWER.finditer(cleaned):
+        fence_lang = (m_fence.group(1) or "").strip().lower()
+        payload = m_fence.group(2).strip()
+        is_explicit_tool_fence = fence_lang in (
+            "final_answer",
+            "tool_code",
+            "tool_call",
+            "tool",
+        )
         try:
             data = json.loads(payload)
             if isinstance(data, dict):
+                if not _is_final_or_steps_payload(
+                    data, explicit_fence=is_explicit_tool_fence
+                ):
+                    continue
                 ns = data.get("next_steps") or data.get("steps") or []
                 if isinstance(ns, list) and not extracted:
                     extracted = [str(x).strip() for x in ns if str(x).strip()][:3]
@@ -131,11 +181,15 @@ def extract_suggested_next_steps_and_clean(text: str) -> tuple[str, list[str]]:
                     cleaned = str(data["content"]).strip()
                 else:
                     cleaned = text_before
+                break
         except Exception:
+            if not is_explicit_tool_fence:
+                continue
             items = _parse_list_payload(payload)
             if items and not extracted:
                 extracted = items
             cleaned = cleaned[: m_fence.start()].strip()
+            break
 
     # 1. Pseudo-tool call or Hermes XML targeting next_steps
     m_xml = _RE_NEXT_STEPS_XML.search(cleaned)
@@ -173,7 +227,7 @@ def extract_suggested_next_steps_and_clean(text: str) -> tuple[str, list[str]]:
         payload = bare_json_match.group(1).strip()
         try:
             data = json.loads(payload)
-            if isinstance(data, dict):
+            if isinstance(data, dict) and _is_final_or_steps_payload(data):
                 ns = data.get("next_steps") or data.get("steps") or []
                 if isinstance(ns, list) and not extracted:
                     extracted = [str(x).strip() for x in ns if str(x).strip()][:3]

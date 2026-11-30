@@ -1,7 +1,8 @@
 # Citrine
 # src/memory/session_store.py
 # Purpose: Single source of truth for session disk persistence, session ID generation
-#          and same-second collision avoidance (`generate_session_id`), metadata queries
+#          and same-second collision avoidance (`generate_session_id`), safe session directory
+#          validation and path-traversal guard (`resolve_safe_session_dir`), metadata queries
 #          (`list_disk_sessions`), session deletion (`delete_disk_session`), title formatting
 #          and caching (`format_session_title`, `set_session_title`, `_SESSION_TITLE_CACHE`),
 #          relative time calculations, presentation snapshots, and persisted event
@@ -441,15 +442,22 @@ def set_session_title(
 
 # ── Derived presentation cache ──────────────────────────────────────────────────
 
+_RE_SAFE_SESSION_ID = re.compile(r"[a-zA-Z0-9_\-]+")
 
-def _presentation_path(workspace_root: Path, session_id: str) -> Path:
-    if not re.fullmatch(r"[a-zA-Z0-9_\-]+", session_id):
+
+def resolve_safe_session_dir(workspace_root: Path, session_id: str) -> Path:
+    """Validate session_id format and resolve its directory strictly inside sessions_dir."""
+    if not _RE_SAFE_SESSION_ID.fullmatch(session_id):
         raise ValueError("Invalid session ID format")
     sessions = get_sessions_dir(workspace_root).resolve()
     directory = (sessions / session_id).resolve()
     if not directory.is_relative_to(sessions):
         raise ValueError("Path traversal attempt detected")
-    return directory / "presentation.json"
+    return directory
+
+
+def _presentation_path(workspace_root: Path, session_id: str) -> Path:
+    return resolve_safe_session_dir(workspace_root, session_id) / "presentation.json"
 
 
 def _history_digest(session_log: Any) -> str:
@@ -601,13 +609,8 @@ def list_disk_sessions(workspace_root: Path) -> list[SessionMetadata]:
 
 def load_session_log(workspace_root: Path, session_id: str) -> Any | None:
     """Load the latest SessionLog directly from the most recent turn directory."""
-    if not re.match(r"^[a-zA-Z0-9_\-]+$", session_id):
-        raise ValueError("Invalid session ID format")
-
-    sessions_dir = get_sessions_dir(workspace_root).resolve()
-    session_dir = (sessions_dir / session_id).resolve()
-
-    if not session_dir.is_relative_to(sessions_dir) or not session_dir.exists():
+    session_dir = resolve_safe_session_dir(workspace_root, session_id)
+    if not session_dir.exists():
         return None
 
     turns_dir = get_turns_dir(session_dir)
@@ -634,14 +637,7 @@ def load_session_log(workspace_root: Path, session_id: str) -> Any | None:
 
 def delete_disk_session(workspace_root: Path, session_id: str) -> bool:
     """Safely delete a session directory from disk and clear its title cache."""
-    if not re.match(r"^[a-zA-Z0-9_\-]+$", session_id):
-        raise ValueError("Invalid session ID format")
-
-    sessions_dir = get_sessions_dir(workspace_root).resolve()
-    target_dir = (sessions_dir / session_id).resolve()
-
-    if not target_dir.is_relative_to(sessions_dir):
-        raise ValueError("Path traversal attempt detected")
+    target_dir = resolve_safe_session_dir(workspace_root, session_id)
 
     if not target_dir.exists():
         return False
@@ -669,6 +665,7 @@ __all__ = [
     "load_session_log",
     "migrate_persisted_events",
     "relative_time",
+    "resolve_safe_session_dir",
     "save_persisted_session",
     "save_presentation_snapshot",
     "set_session_title",

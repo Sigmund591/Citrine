@@ -337,6 +337,27 @@ async def test_list_past_sessions_legacy_v1_chat_history(tmp_path):
     assert "20260810_010000 (1 turn): \"Analyze legacy v1 logs\"" in res
 
 
+@pytest.mark.asyncio
+async def test_read_past_session_blocks_path_traversal_and_active_session(tmp_path):
+    """Regression: read_past_session must reject path traversal in session_id and block active session."""
+    executor = _make_executor(tmp_path)
+    executor.session_id = "20260810_020000"
+
+    sessions_dir = tmp_path / ".citrine" / "sessions"
+    (sessions_dir / "20260810_010000").mkdir(parents=True, exist_ok=True)
+    (sessions_dir / "20260810_020000").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "plan.md").write_text("OUTSIDE_SESSIONS_SECRET_PLAN", encoding="utf-8")
+
+    with patch("src.tools.builtin.session_ops.get_executor", return_value=executor):
+        res_traversal = await read_past_session(session_id="../..")
+        assert "[ERROR]" in res_traversal
+        assert "OUTSIDE_SESSIONS_SECRET_PLAN" not in res_traversal
+
+        res_active = await read_past_session(session_id="20260810_020000")
+        assert "[ERROR]" in res_active
+
+
+
 
 
 

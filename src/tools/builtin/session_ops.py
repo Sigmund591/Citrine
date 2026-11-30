@@ -16,6 +16,7 @@ from src.memory.database import DatabaseManager, sanitize_fts5_query
 from src.memory.session_store import (
     list_disk_sessions,
     load_persisted_session,
+    resolve_safe_session_dir,
 )
 from src.tools.registry import toolbox
 from src.tools.workspace_context import get_executor
@@ -115,7 +116,15 @@ async def read_past_session(
                 return "[SYSTEM NOTICE] No previous sessions found."
 
             if session_id:
-                target_session = sessions_dir / session_id
+                if current_session_id and session_id == current_session_id:
+                    return f"[ERROR] Session '{session_id}' is the current active session."
+                try:
+                    target_session = resolve_safe_session_dir(
+                        get_executor().workspace_root, session_id
+                    )
+                except ValueError:
+                    return f"[ERROR] Invalid session or turn ID format: '{session_id}'."
+
                 if not target_session.exists() or not target_session.is_dir():
                     # Fallback: check if session_id is a turn_id or prefix
                     matched_session = None
