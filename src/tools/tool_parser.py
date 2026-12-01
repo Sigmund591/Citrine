@@ -106,12 +106,15 @@ def sanitize_json_arguments(tool_calls: list[ToolCall]) -> list[SanitizedToolCal
                 if tc_copy.get("function", {}).get("name") == "call_tool":
                     raw_inner = parsed.get("arguments")
                     if isinstance(raw_inner, str):
-                        try:
-                            raw_inner = orjson.loads(raw_inner)
-                            parsed["arguments"] = raw_inner
-                        except (orjson.JSONDecodeError, json.JSONDecodeError, TypeError):
-                            pass
-                    if raw_inner is None:
+                        if not raw_inner.strip():
+                            parsed["arguments"] = {}
+                        else:
+                            try:
+                                raw_inner = orjson.loads(raw_inner)
+                                parsed["arguments"] = {} if raw_inner is None else raw_inner
+                            except (orjson.JSONDecodeError, json.JSONDecodeError, TypeError):
+                                pass
+                    elif raw_inner is None:
                         parsed["arguments"] = {}
                 tc_copy["_parsed_arguments"] = parsed
             else:
@@ -134,10 +137,13 @@ def unwrap_tool_call(tool_name: str, args: dict) -> tuple[str, dict]:
         inner_name = str(args.get("name", ""))
         inner_args = args.get("arguments", {})
         if isinstance(inner_args, str):
-            try:
-                inner_args = json.loads(inner_args)
-            except (json.JSONDecodeError, TypeError):
+            if not inner_args.strip():
                 inner_args = {}
+            else:
+                try:
+                    inner_args = json.loads(inner_args)
+                except (json.JSONDecodeError, TypeError):
+                    inner_args = {}
         if not isinstance(inner_args, dict):
             inner_args = {}
         if inner_name:

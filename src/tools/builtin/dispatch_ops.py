@@ -6,9 +6,35 @@
 import json
 from typing import Annotated, Any
 
-from pydantic import Field
+from pydantic import BeforeValidator, Field
 
 from src.tools.registry import toolbox
+
+
+def _coerce_tool_arguments(value: Any) -> dict[str, Any]:
+    """Normalize None, empty strings, or JSON-encoded objects into a dict."""
+    if value is None:
+        return {}
+    if isinstance(value, dict):
+        return value
+    if isinstance(value, str):
+        stripped = value.strip()
+        if not stripped:
+            return {}
+        try:
+            parsed = json.loads(stripped)
+        except (json.JSONDecodeError, TypeError) as e:
+            raise ValueError(f"Invalid JSON in tool arguments: {e}") from e
+        if parsed is None:
+            return {}
+        if isinstance(parsed, dict):
+            return parsed
+        raise ValueError(
+            f"Tool arguments JSON must decode to an object, got {type(parsed).__name__}."
+        )
+    raise ValueError(
+        f"Tool arguments must be a dict or JSON object string, got {type(value).__name__}."
+    )
 
 
 @toolbox.tool(
@@ -31,6 +57,7 @@ async def call_tool(
     ],
     arguments: Annotated[
         dict[str, Any],
+        BeforeValidator(_coerce_tool_arguments),
         Field(
             default_factory=dict,
             description="Key-value arguments matching the target tool's parameter specification.",
@@ -46,15 +73,10 @@ async def call_tool(
     if name == "call_tool":
         return "[TOOL ERROR] Cannot call 'call_tool' recursively."
 
-    # Parse arguments if passed as a JSON string
-    if isinstance(arguments, str):
-        try:
-            arguments = json.loads(arguments) if arguments else {}
-        except (json.JSONDecodeError, TypeError) as e:
-            return f"[TOOL ERROR] Invalid JSON in tool arguments: {e}"
-
-    if not isinstance(arguments, dict):
-        arguments = {}
+    try:
+        normalized_args = _coerce_tool_arguments(arguments)
+    except ValueError as e:
+        return f"[TOOL ERROR] {e}"
 
     is_policy_allowed = getattr(registry, "_is_policy_allowed", None)
     if callable(is_policy_allowed) and is_policy_allowed(name) is False:
@@ -68,4 +90,4 @@ async def call_tool(
             f"Load the skill that provides this tool first using load_skill."
         )
 
-    return await registry.dispatch(name, arguments)
+    return await registry.dispatch(name, normalized_args)

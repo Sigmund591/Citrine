@@ -10,8 +10,8 @@ import pytest
 
 from src.agents.agent_loop import ReActAgent
 from src.agents.session_log import SessionLog
-from src.tools.tool_allowlist import DEFAULT_UNLOCKED_TOOLS
 from src.tools.registry import discover_builtin_tools, registry
+from src.tools.tool_allowlist import DEFAULT_UNLOCKED_TOOLS
 from src.tools.workspace_context import WorkspaceContext
 
 
@@ -69,9 +69,49 @@ async def test_call_tool_parses_json_string_arguments(tmp_path: Path):
     WorkspaceContext(workspace_root=tmp_path, install_dir=tmp_path)
     registry.unlock_tool("run_bash_command")
 
-    string_args = json.dumps({"command": "echo 'string_parsed_ok'"})
+    string_args = json.dumps({"command": "printf '%s_%s' alpha beta"})
     res = await registry.dispatch("call_tool", {"name": "run_bash_command", "arguments": string_args})
-    assert "string_parsed_ok" in res
+    assert not res.startswith(("[ERROR]", "[TOOL ERROR]")), f"Unexpected error: {res}"
+    assert "alpha_beta" in res
+
+
+@pytest.mark.asyncio
+async def test_call_tool_accepts_empty_and_null_arguments_and_keeps_clean_schema(tmp_path: Path):
+    """call_tool must accept empty/whitespace/None arguments and preserve clean JSON Schema."""
+    from src.tools.tool_parser import sanitize_json_arguments
+
+    WorkspaceContext(workspace_root=tmp_path, install_dir=tmp_path)
+    registry.unlock_tool("get_env")
+
+    for args_payload in (
+        {"name": "get_env", "arguments": ""},
+        {"name": "get_env", "arguments": "   "},
+        {"name": "get_env", "arguments": None},
+        {"name": "get_env"},
+    ):
+        res = await registry.dispatch("call_tool", args_payload)
+        assert not res.startswith(("[ERROR]", "[TOOL ERROR]")), f"Failed for {args_payload!r}: {res}"
+        assert "PATH=" in res
+
+    sanitized = sanitize_json_arguments(
+        [
+            {
+                "id": "c1",
+                "type": "function",
+                "function": {
+                    "name": "call_tool",
+                    "arguments": '{"name": "get_env", "arguments": ""}',
+                },
+            }
+        ]
+    )
+    assert sanitized[0]["_parsed_arguments"]["arguments"] == {}
+
+    tools = registry.get_litellm_tools()
+    call_tool_def = next(t for t in tools if t["function"]["name"] == "call_tool")
+    arg_schema = call_tool_def["function"]["parameters"]["properties"]["arguments"]
+    assert arg_schema["type"] == "object"
+    assert "anyOf" not in arg_schema
 
 
 @pytest.mark.asyncio
