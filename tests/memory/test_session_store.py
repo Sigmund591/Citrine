@@ -442,3 +442,55 @@ def test_list_disk_sessions_v1_legacy_support(tmp_path: Path):
     assert sessions[0].title == "Legacy migration test prompt"
 
 
+def test_migrate_persisted_events_preserves_dict_arg_tool_calls_null_content_and_v1_turns():
+    """Migration must preserve dict-arg / missing-ID tool calls, null content, and legacy v1 turn numbers."""
+    from src.agents.session_log import SessionLog
+    from src.memory.session_store import migrate_persisted_events
+
+    v2_data = {
+        "schema_version": 2,
+        "events": [
+            {"kind": "user", "content": "Inspect foo.py", "turn": 1},
+            {
+                "kind": "assistant",
+                "content": None,
+                "turn": 1,
+                "tool_calls": [
+                    {"id": None, "function": {"name": "read_file", "arguments": {"path": "foo.py"}}}
+                ],
+            },
+            {
+                "kind": "tool",
+                "tool_call_id": "call_0",
+                "name": "read_file",
+                "content": "ok",
+                "turn": 1,
+            },
+        ],
+    }
+
+    persisted = migrate_persisted_events(v2_data)
+    log = SessionLog([e.to_turn_event() for e in persisted])
+    asst_events = [e for e in log.events if e.kind == "assistant"]
+    assert len(asst_events) == 1
+    assert asst_events[0].content == ""
+    assert asst_events[0].tool_calls is not None
+    assert asst_events[0].tool_calls[0]["id"] == "call_0"
+    assert json.loads(asst_events[0].tool_calls[0]["function"]["arguments"]) == {"path": "foo.py"}
+
+    req_msgs = log.to_request("sys", 8000, 1500)
+    roles = [m["role"] for m in req_msgs]
+    assert roles == ["system", "user", "assistant", "tool"]
+
+    v1_no_turn = [
+        {"role": "user", "content": "first"},
+        {"role": "assistant", "content": None},
+        {"role": "user", "content": "second"},
+        {"role": "assistant", "content": "reply"},
+    ]
+    v1_events = migrate_persisted_events(v1_no_turn)
+    assert [e.turn for e in v1_events] == [1, 1, 2, 2]
+    assert v1_events[1].content == ""
+
+
+

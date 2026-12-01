@@ -76,12 +76,30 @@ def _normalize_tool_calls(tool_calls: Any) -> list[ToolCall] | None:
     if not tool_calls or not isinstance(tool_calls, list):
         return None
     normalized: list[ToolCall] = []
-    for tc in tool_calls:
-        if isinstance(tc, dict):
-            item = dict(tc)
-            if "type" not in item:
-                item["type"] = "function"
-            normalized.append(item)  # type: ignore[arg-type]
+    for idx, tc in enumerate(tool_calls):
+        if not isinstance(tc, dict):
+            continue
+        item: dict[str, Any] = dict(tc)
+        raw_id = item.get("id")
+        item["id"] = (
+            str(raw_id)
+            if raw_id is not None and str(raw_id) != ""
+            else f"call_{idx}"
+        )
+        item["type"] = "function"
+        raw_fn = item.get("function")
+        fn: dict[str, Any] = dict(raw_fn) if isinstance(raw_fn, dict) else {}
+        raw_name = fn.get("name")
+        fn["name"] = "" if raw_name is None else str(raw_name)
+        raw_args = fn.get("arguments", "{}")
+        if raw_args is None:
+            fn["arguments"] = "{}"
+        elif isinstance(raw_args, str):
+            fn["arguments"] = raw_args
+        else:
+            fn["arguments"] = json.dumps(raw_args)
+        item["function"] = fn
+        normalized.append(item)  # type: ignore[arg-type]
     return normalized if normalized else None
 
 
@@ -198,12 +216,22 @@ def migrate_persisted_events(data: Any) -> list[PersistedEvent]:
                         kind = item.get("kind") or item.get("role") or "user"
                         if kind not in ("user", "assistant", "tool", "system_notice"):
                             kind = "user"
+                        raw_content = item.get("content")
+                        content_str = (
+                            ""
+                            if raw_content is None
+                            else (raw_content if isinstance(raw_content, str) else str(raw_content))
+                        )
+                        raw_ts = item.get("timestamp")
+                        ts_str = "" if raw_ts is None else str(raw_ts)
+                        raw_turn = item.get("turn")
+                        turn_int = max(1, int(raw_turn)) if raw_turn is not None else 1
                         events.append(
                             PersistedEvent(
                                 kind=kind,
-                                content=str(item.get("content", "")),
-                                timestamp=str(item.get("timestamp", "")),
-                                turn=int(item.get("turn", 1)),
+                                content=content_str,
+                                timestamp=ts_str,
+                                turn=turn_int,
                                 name=item.get("name"),
                                 tool_calls=_normalize_tool_calls(item.get("tool_calls")),
                                 tool_call_id=item.get("tool_call_id"),
@@ -227,12 +255,13 @@ def migrate_persisted_events(data: Any) -> list[PersistedEvent]:
     # If data is a list (legacy v1 or list of events)
     if isinstance(data, list):
         events = []
+        inferred_turn = 0
         for msg in data:
             if not isinstance(msg, dict):
                 continue
 
             role = msg.get("role") or msg.get("kind", "user")
-            content = msg.get("content", "")
+            content = msg.get("content")
             raw_content = msg.get("raw_content")
 
             # Determine kind
@@ -242,10 +271,14 @@ def migrate_persisted_events(data: Any) -> list[PersistedEvent]:
             elif kind not in ("user", "assistant", "tool", "system_notice"):
                 kind = "user"
 
-            # Extract clean content
-            clean_content = raw_content if raw_content is not None else content
-            if not isinstance(clean_content, str):
-                clean_content = str(clean_content)
+            # Extract clean content without coercing None to literal "None"
+            raw_source = raw_content if raw_content is not None else content
+            if raw_source is None:
+                clean_content = ""
+            elif isinstance(raw_source, str):
+                clean_content = raw_source
+            else:
+                clean_content = str(raw_source)
 
             # Strip metadata prefix if present (e.g. [Metadata: ...]\n)
             clean_content = re.sub(r"^\[Metadata:[^\]]*\]\n?", "", clean_content)
@@ -261,13 +294,25 @@ def migrate_persisted_events(data: Any) -> list[PersistedEvent]:
                 clean_content = re.sub(r"\n?</system_notice>$", "", clean_content)
                 clean_content = clean_content.strip()
 
+            raw_ts = msg.get("timestamp")
+            ts_str = "" if raw_ts is None else str(raw_ts)
+
+            raw_turn = msg.get("turn")
+            if raw_turn is not None:
+                turn_int = max(1, int(raw_turn))
+                inferred_turn = max(inferred_turn, turn_int)
+            else:
+                if kind == "user" or inferred_turn == 0:
+                    inferred_turn += 1
+                turn_int = inferred_turn
+
             try:
                 events.append(
                     PersistedEvent(
                         kind=kind,
                         content=clean_content,
-                        timestamp=str(msg.get("timestamp", "")),
-                        turn=int(msg.get("turn", 0)),
+                        timestamp=ts_str,
+                        turn=turn_int,
                         name=msg.get("name"),
                         tool_calls=_normalize_tool_calls(msg.get("tool_calls")),
                         tool_call_id=msg.get("tool_call_id"),
