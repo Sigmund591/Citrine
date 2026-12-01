@@ -144,3 +144,19 @@ async def test_type_validation():
         await run_async_subprocess(["echo", "hi"], is_shell=True)
     with pytest.raises(TypeError):
         await run_async_subprocess("echo hi", is_shell=False)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX process groups only")
+@pytest.mark.asyncio
+async def test_timeout_kills_background_child_after_shell_leader_exits(tmp_path: Path):
+    """Timing out after the shell leader exits early must still kill background descendants."""
+    pid_file = tmp_path / "bg_orphan.pid"
+    cmd = f"sleep 30 & echo $! > {pid_file}; exit 0"
+
+    with pytest.raises(TimeoutError):
+        await run_async_subprocess(cmd, cwd=str(tmp_path), timeout=0.3, is_shell=True)
+
+    bg_pid = await _wait_for_pid_file(pid_file)
+    assert await _wait_for_pid_exit(bg_pid), (
+        f"Orphaned background PID {bg_pid} survived after shell leader exited"
+    )

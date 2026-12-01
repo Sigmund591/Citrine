@@ -177,3 +177,34 @@ async def test_run_bash_command_blocks_redirection_into_sensitive_dirs():
         assert "[TOOL ERROR] Command blocked by security policy." in result
 
 
+@pytest.mark.asyncio
+async def test_is_unshare_supported_terminates_and_reaps_on_timeout():
+    """is_unshare_supported timeout must kill the process group and reap the child process."""
+    import os
+
+    from src.tools.builtin import sys_ops
+
+    sys_ops._unshare_supported = None
+
+    mock_proc = MagicMock()
+    mock_proc.pid = 888888
+    mock_proc.returncode = None
+    mock_proc.communicate = AsyncMock(side_effect=TimeoutError)
+    mock_proc.wait = AsyncMock(return_value=-9)
+    mock_proc.kill = MagicMock()
+
+    with (
+        patch("shutil.which", return_value="/usr/bin/unshare"),
+        patch("asyncio.create_subprocess_exec", new=AsyncMock(return_value=mock_proc)),
+        patch("os.killpg", side_effect=ProcessLookupError) as mock_killpg,
+    ):
+        res = await is_unshare_supported()
+
+    assert res is False
+    if os.name == "posix":
+        mock_killpg.assert_called_once()
+    mock_proc.wait.assert_awaited_once()
+    sys_ops._unshare_supported = None
+
+
+

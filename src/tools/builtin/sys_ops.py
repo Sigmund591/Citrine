@@ -71,7 +71,7 @@ def _is_print_only_script(code: str) -> bool:
     return (print_literal_stmts / total_stmts) >= 0.8
 
 
-_unshare_supported = None
+_unshare_supported: bool | None = None
 
 
 async def is_unshare_supported() -> bool:
@@ -81,24 +81,25 @@ async def is_unshare_supported() -> bool:
         return _unshare_supported
 
     import shutil
+
     unshare_path = shutil.which("unshare")
     if not unshare_path:
         _unshare_supported = False
         return False
 
     try:
-        # Run a quick check command to see if 'unshare -rn' works
-        process = await asyncio.create_subprocess_exec(
-            "unshare", "-rn", "true",
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
+        returncode, _, _ = await run_async_subprocess(
+            ["unshare", "-rn", "true"],
+            timeout=2.0,
+            is_shell=False,
         )
-        await asyncio.wait_for(process.communicate(), timeout=2.0)
-        _unshare_supported = (process.returncode == 0)
+        _unshare_supported = returncode == 0
+    except asyncio.CancelledError:
+        raise
     except Exception:
         _unshare_supported = False
 
-    return _unshare_supported
+    return bool(_unshare_supported)
 
 
 SAFE_ENV_KEYS = {

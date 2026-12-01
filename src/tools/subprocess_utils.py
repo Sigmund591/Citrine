@@ -14,21 +14,22 @@ async def _terminate_and_reap(
     process_group: bool,
 ) -> None:
     """Force-terminate a subprocess (and its POSIX process group) and reap it."""
-    if process.returncode is None:
-        killed = False
-        if process_group and os.name == "posix" and isinstance(process.pid, int):
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-                killed = True
-            except ProcessLookupError:
-                killed = True
-            except OSError:
-                killed = False
-        if not killed:
-            try:
-                process.kill()
-            except ProcessLookupError:
-                pass
+    killed = False
+    if process_group and os.name == "posix" and isinstance(process.pid, int) and process.pid > 0:
+        # Always signal the process group even if the session leader already exited,
+        # because background children can keep stdout/stderr pipes open and survive.
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+            killed = True
+        except ProcessLookupError:
+            killed = True
+        except OSError:
+            killed = False
+    if not killed and process.returncode is None:
+        try:
+            process.kill()
+        except ProcessLookupError:
+            pass
     try:
         await process.wait()
     except ProcessLookupError:
