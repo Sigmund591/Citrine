@@ -304,9 +304,16 @@ def test_get_active_model_and_resolve_backend():
 
     assert citrine_config.get_active_model({"citrine_model": "gpt-4o"}) == "gpt-4o"
     assert citrine_config.resolve_backend_for_model("gpt-4o") == "openai"
+    assert citrine_config.resolve_backend_for_model("o3-mini") == "openai"
     assert citrine_config.resolve_backend_for_model("claude-3-5-sonnet") == "anthropic"
     assert citrine_config.resolve_backend_for_model("gemini-2.0-flash") == "gemini"
     assert citrine_config.resolve_backend_for_model("qwen3.5_9b_citrine:latest") == "ollama"
+
+    # Vendor/model slugs route to OpenRouter (even when not in default fallback catalog)
+    assert citrine_config.resolve_backend_for_model("anthropic/claude-sonnet-4.5") == "openrouter"
+    assert citrine_config.resolve_backend_for_model("anthropic/claude-3.7-sonnet") == "openrouter"
+    assert citrine_config.resolve_backend_for_model("openai/gpt-4o") == "openrouter"
+    assert citrine_config.resolve_backend_for_model("google/gemini-2.5-pro") == "openrouter"
 
     # Verify override_cfg with flat backends dict (B6 fix)
     flat_cfg = {"backends": {"custom_ollama": {"models": ["custom-model"]}}}

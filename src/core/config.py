@@ -273,6 +273,10 @@ def resolve_backend_for_model(model_name: str, override_cfg: dict | None = None)
     name = model_name.lower()
     if name.startswith("openrouter/"):
         return "openrouter"
+    if name.startswith(("ollama/", "ollama_chat/")):
+        return "ollama"
+    if name.startswith("gemini/"):
+        return "gemini"
 
     try:
         from src.core.openrouter_models import find_openrouter_model
@@ -282,11 +286,16 @@ def resolve_backend_for_model(model_name: str, override_cfg: dict | None = None)
     except Exception as e:  # noqa: BLE001
         logger.debug("OpenRouter model resolution skipped: %s", e)
 
-    if name.startswith(("openai/", "gpt-", "o1", "o3")):
+    # OpenRouter model IDs natively use vendor/model slugs (e.g. anthropic/claude-sonnet-4.5,
+    # openai/gpt-4o, google/gemini-2.5-pro), whereas direct native APIs use bare model names.
+    if "/" in name:
+        return "openrouter"
+
+    if name.startswith(("gpt-", "o1", "o3", "o4")):
         return "openai"
-    elif name.startswith(("anthropic/", "claude")):
+    elif name.startswith("claude"):
         return "anthropic"
-    elif name.startswith(("google/", "gemini")):
+    elif name.startswith("gemini"):
         return "gemini"
     return str(
         get("llm.active_backend")
