@@ -187,6 +187,8 @@ class WorkspaceCheckpointManager:
                 logger.error("git diff failed during rollback: %s", diff_res.stderr)
                 return []
 
+            ws_resolved = workspace_root.resolve()
+
             for line in diff_res.stdout.splitlines():
                 line = line.strip()
                 if not line:
@@ -195,42 +197,64 @@ class WorkspaceCheckpointManager:
                 if len(parts) < 2:
                     continue
                 status, rel_path = parts[0], parts[1]
-                target_path = (workspace_root / rel_path).resolve()
+                lexical_path = Path(os.path.normpath(ws_resolved / rel_path))
 
-                # Safety guard: ensure within workspace and ignore .citrine internal directory
-                if not target_path.is_relative_to(workspace_root.resolve()):
+                # Safety guard: ensure lexical path and its resolved parent remain within workspace
+                if lexical_path == ws_resolved or not lexical_path.is_relative_to(ws_resolved):
                     logger.warning("Skipping path traversal attempt in rollback: %s", rel_path)
                     continue
+                try:
+                    if not lexical_path.parent.resolve().is_relative_to(ws_resolved):
+                        logger.warning("Skipping symlinked parent traversal in rollback: %s", rel_path)
+                        continue
+                except OSError:
+                    continue
 
-                if rel_path.startswith((f"{CITRINE_SUBDIR}/", f"{CITRINE_SUBDIR}\\", CITRINE_SUBDIR)):
+                if rel_path == CITRINE_SUBDIR or rel_path.startswith((f"{CITRINE_SUBDIR}/", f"{CITRINE_SUBDIR}\\")):
                     continue
 
                 if status == "A":
-                    # File was added since checkpoint -> remove it
-                    if target_path.is_file() or target_path.is_symlink():
+                    # File was added since checkpoint -> remove it without following symlinks
+                    if lexical_path.is_symlink():
                         try:
-                            target_path.unlink()
+                            lexical_path.unlink()
                             reverted_files.append(rel_path)
                         except OSError as e:
-                            logger.error("Failed to delete created file %s: %s", target_path, e)
-                    elif target_path.is_dir():
-                        try:
-                            shutil.rmtree(target_path)
-                            reverted_files.append(rel_path)
-                        except OSError as e:
-                            logger.error("Failed to delete directory %s: %s", target_path, e)
+                            logger.error("Failed to delete created symlink %s: %s", lexical_path, e)
+                    else:
+                        target_path = lexical_path.resolve()
+                        if not target_path.is_relative_to(ws_resolved):
+                            logger.warning("Skipping path traversal attempt in rollback: %s", rel_path)
+                            continue
+                        if target_path.is_file():
+                            try:
+                                target_path.unlink()
+                                reverted_files.append(rel_path)
+                            except OSError as e:
+                                logger.error("Failed to delete created file %s: %s", target_path, e)
+                        elif target_path.is_dir():
+                            try:
+                                shutil.rmtree(target_path)
+                                reverted_files.append(rel_path)
+                            except OSError as e:
+                                logger.error("Failed to delete directory %s: %s", target_path, e)
 
                     # Prune empty parent directories up to workspace_root
-                    p = target_path.parent
-                    while p != workspace_root.resolve() and p.is_relative_to(workspace_root.resolve()):
+                    p = lexical_path.parent
+                    while p != ws_resolved and p.is_relative_to(ws_resolved) and not p.is_symlink():
                         try:
                             p.rmdir()
                             p = p.parent
                         except OSError:
                             break
 
-                elif status in ("M", "D"):
-                    # File was modified or deleted -> checkout exact state from tree_sha
+                elif status in ("M", "D", "T"):
+                    # File was modified, deleted, or typechanged -> restore exact state from tree_sha
+                    if lexical_path.is_symlink():
+                        try:
+                            lexical_path.unlink()
+                        except OSError:
+                            pass
                     co_res = subprocess.run(
                         ["git", "checkout", tree_sha, "--", rel_path],
                         cwd=workspace_root,

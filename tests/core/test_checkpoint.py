@@ -187,3 +187,32 @@ def test_rollback_preserves_citrine_internal_files_and_user_staging(git_repo: Pa
     ).stdout
     assert "A  user_staged.txt" in st
 
+
+def test_rollback_added_symlinks_do_not_delete_targets_and_typechange_restored(git_repo: Path):
+    outside = git_repo.parent / "outside_keep.txt"
+    outside.write_text("KEEP", encoding="utf-8")
+
+    mgr = WorkspaceCheckpointManager()
+    mgr.create_checkpoint(git_repo, "test_sess_symlink", turn=1)
+
+    (git_repo / "alias_src").symlink_to(git_repo / "src")
+    (git_repo / "alias_hello.txt").symlink_to(git_repo / "hello.txt")
+    (git_repo / "link_outside").symlink_to(outside)
+
+    main_py = git_repo / "src" / "main.py"
+    main_py.unlink()
+    main_py.symlink_to(git_repo / "hello.txt")
+
+    mgr.rollback_to_checkpoint(git_repo, "test_sess_symlink", target_turn=1)
+
+    assert (git_repo / "src").is_dir()
+    assert not (git_repo / "src").is_symlink()
+    assert main_py.is_file()
+    assert not main_py.is_symlink()
+    assert main_py.read_text(encoding="utf-8") == "def run():\n    return 42\n"
+    assert (git_repo / "hello.txt").read_text(encoding="utf-8") == "Hello, world!"
+    assert outside.read_text(encoding="utf-8") == "KEEP"
+    assert not (git_repo / "alias_src").exists() and not (git_repo / "alias_src").is_symlink()
+    assert not (git_repo / "alias_hello.txt").exists() and not (git_repo / "alias_hello.txt").is_symlink()
+    assert not (git_repo / "link_outside").exists() and not (git_repo / "link_outside").is_symlink()
+
