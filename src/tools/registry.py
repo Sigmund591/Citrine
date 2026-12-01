@@ -96,6 +96,7 @@ class ToolRegistry:
         # _base_unlocked is the effective starting set after applying workspace
         # tool policy. It is computed once in initialize() and used by
         # clear_discovered_tools() to reset between turns.
+        self._tool_policy: ToolPolicy = ToolPolicy()
         self._base_unlocked: set[str] = set(DEFAULT_UNLOCKED_TOOLS)
         # Mutable per-session copy: unlock_tool() adds to this at runtime.
         self.unlocked_tools: set[str] = set(DEFAULT_UNLOCKED_TOOLS)
@@ -136,6 +137,7 @@ class ToolRegistry:
         view._mcp_providers = self._mcp_providers
         view._owner = self
         view._initialized = False
+        view._tool_policy = self._tool_policy
         view._base_unlocked = set(self._base_unlocked)
         view.unlocked_tools = set(self._base_unlocked)
         view.disabled_tools = set(self.disabled_tools)
@@ -189,11 +191,39 @@ class ToolRegistry:
                 result = await result
             return str(result)
 
+    def _is_policy_allowed(self, name: str) -> bool:
+        """Return True if the active workspace ToolPolicy allows `name`."""
+        if name == "final_answer":
+            return True
+        policy = getattr(self, "_tool_policy", None)
+        if policy is None:
+            return True
+        if policy.mode == "deny":
+            return name not in policy.names
+        if policy.mode == "allow":
+            return name in policy.names
+        return True
+
+    def _discovered_mcp_tool_names(self) -> set[str]:
+        """Collect concrete tool names from initialized MCP providers."""
+        names: set[str] = set()
+        for provider in self._mcp_providers:
+            raw_names = getattr(provider, "tool_names", None)
+            if isinstance(raw_names, (set, frozenset, list, tuple)):
+                names.update(raw_names)
+        return names
+
     def register_mcp_provider(self, provider: MCPProvider) -> None:
         """Register an external MCP tool provider on the lifecycle owner only."""
         if self.is_session_view:
             raise RuntimeError("Provider registration belongs to the owner registry.")
         self._mcp_providers.append(provider)
+        raw_names = getattr(provider, "tool_names", None)
+        if isinstance(raw_names, (set, frozenset, list, tuple)):
+            for t_name in raw_names:
+                if self._is_policy_allowed(t_name):
+                    self._base_unlocked.add(t_name)
+                    self.unlocked_tools.add(t_name)
 
     async def initialize(self, workspace_root: Path | None = None) -> None:
         """Initialize providers on the owner before forking; views never own I/O."""
@@ -228,24 +258,29 @@ class ToolRegistry:
         # Initialize all registered MCP providers
         if self._mcp_providers:
             await asyncio.gather(*(p.initialize() for p in self._mcp_providers))
+            self.apply_tool_policy(self._tool_policy)
         self._initialized = True
 
     def apply_tool_policy(self, policy: ToolPolicy) -> None:
         """Apply a workspace tool policy to narrow the default unlocked set.
 
-        Called once during initialize(). final_answer is always included
-        as a safety invariant (the agent must be able to terminate).
+        Called during initialize() and preserved across unlock_tool() / dispatch().
+        final_answer is always included as a safety invariant.
         """
+        self._tool_policy = policy
+        mcp_tools = self._discovered_mcp_tool_names()
         if policy.mode == "allow":
             base = set(policy.names) | {"final_answer"}
         elif policy.mode == "deny":
-            base = set(DEFAULT_UNLOCKED_TOOLS) - policy.names
-            base.add("final_answer")  # safety invariant
+            base = ((set(DEFAULT_UNLOCKED_TOOLS) | mcp_tools) - set(policy.names)) | {"final_answer"}
         else:
-            base = set(DEFAULT_UNLOCKED_TOOLS)
+            base = set(DEFAULT_UNLOCKED_TOOLS) | mcp_tools
 
         self._base_unlocked = base
         self.unlocked_tools = set(base)
+        self._pinned_unlocked_tools = {
+            t for t in self._pinned_unlocked_tools if self._is_policy_allowed(t)
+        }
 
     async def shutdown(self) -> None:
         """Only the owner shuts down shared providers, after all sessions stop."""
@@ -256,6 +291,8 @@ class ToolRegistry:
         self._initialized = False
 
     def unlock_tool(self, name: str) -> None:
+        if not self._is_policy_allowed(name):
+            return
         if name not in self.unlocked_tools:
             self._unlock_events.append(name)
         self.unlocked_tools.add(name)
@@ -296,7 +333,7 @@ class ToolRegistry:
 
     def disable_all_tools(self) -> None:
         """Disable all unlocked tools except final_answer."""
-        all_unlocked = set(self.unlocked_tools) | set(self._base_unlocked)
+        all_unlocked = set(self.unlocked_tools) | set(self._base_unlocked) | self._discovered_mcp_tool_names()
         self.disabled_tools = {t for t in all_unlocked if t != "final_answer"}
 
     def disable_skill(self, name: str) -> None:
@@ -403,6 +440,9 @@ class ToolRegistry:
         if not isinstance(args, dict):
             args = {}
 
+        if not self._is_policy_allowed(name):
+            return f"[TOOL ERROR] '{name}' is blocked by workspace tool policy."
+
         # Guard: reject calls to tools that are registered but not yet unlocked.
         # The tool schema includes all native tools for KV cache stability,
         # but execution is gated here until the relevant skill is loaded.
@@ -425,6 +465,11 @@ class ToolRegistry:
             if name in provider.tool_names:
                 if name in self.disabled_tools:
                     return f"[TOOL ERROR] '{name}' is currently disabled."
+                if name not in active_tools:
+                    return (
+                        f"[TOOL ERROR] '{name}' is not yet available. "
+                        f"Load the skill that provides this tool first using load_skill."
+                    )
                 try:
                     with registry_scope(self):
                         return await provider.execute(name, args)

@@ -234,5 +234,49 @@ def test_replay_tool_unlocks_preserves_pre_turn_unlocks_and_discovered_skills():
     assert "code-intelligence" in reg.discovered_skills
 
 
+@pytest.mark.asyncio
+async def test_mcp_tools_unlocked_by_default_and_respect_policy(monkeypatch):
+    from unittest.mock import AsyncMock, MagicMock
+
+    from src.core.workspace_manifest import ToolPolicy
+    from src.tools.builtin.dispatch_ops import call_tool
+    from src.tools.providers.mcp_provider import MCPToolDef
+
+    monkeypatch.setattr("src.core.config.get", lambda *args: [])
+
+    reg = ToolRegistry("MCPTest")
+    reg.tool("call_tool", "Execute unlocked tool")(call_tool)
+
+    fake_mcp = MagicMock()
+    tool_defs = [
+        MCPToolDef(name="mcp_ping", description="Ping", parameters={"type": "object", "properties": {}}),
+        MCPToolDef(name="mcp_danger", description="Danger", parameters={"type": "object", "properties": {}}),
+    ]
+
+    async def fake_init():
+        fake_mcp.tool_names = {"mcp_ping", "mcp_danger"}
+        fake_mcp.list_tools.return_value = tool_defs
+
+    fake_mcp.initialize = AsyncMock(side_effect=fake_init)
+    fake_mcp.tool_names = set()
+    fake_mcp.list_tools.return_value = []
+    fake_mcp.execute = AsyncMock(return_value="pong")
+
+    reg.register_mcp_provider(fake_mcp)
+    reg.apply_tool_policy(ToolPolicy(mode="deny", names=frozenset({"mcp_danger"})))
+    await reg.initialize()
+
+    emitted = {t["function"]["name"] for t in reg.get_litellm_tools()}
+    assert "mcp_ping" in emitted
+    assert "mcp_danger" not in emitted
+
+    assert await reg.dispatch("call_tool", {"name": "mcp_ping", "arguments": {}}) == "pong"
+    danger_res = await reg.dispatch("call_tool", {"name": "mcp_danger", "arguments": {}})
+    assert "[TOOL ERROR]" in danger_res
+
+    reg.disable_all_tools()
+    assert "mcp_ping" in reg.disabled_tools
+
+
 
 

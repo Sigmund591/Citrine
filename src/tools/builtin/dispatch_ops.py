@@ -56,6 +56,10 @@ async def call_tool(
     if not isinstance(arguments, dict):
         arguments = {}
 
+    is_policy_allowed = getattr(registry, "_is_policy_allowed", None)
+    if callable(is_policy_allowed) and is_policy_allowed(name) is False:
+        return f"[TOOL ERROR] '{name}' is blocked by workspace tool policy."
+
     # Verify tool is unlocked and not disabled
     active_tools = (registry.unlocked_tools - registry.disabled_tools) | {"final_answer"}
     if name not in active_tools:

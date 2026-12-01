@@ -5,6 +5,8 @@
 
 from pathlib import Path
 
+import pytest
+
 from src.core.workspace_manifest import (
     ToolPolicy,
     _parse_tool_policy,
@@ -290,6 +292,48 @@ class TestToolRegistryIntegration:
         policy = ToolPolicy()  # mode="default"
         reg.apply_tool_policy(policy)
         assert reg.unlocked_tools == set(DEFAULT_UNLOCKED_TOOLS)
+
+    @pytest.mark.asyncio
+    async def test_policy_enforced_across_unlock_tool_dispatch_and_fork(self, tmp_path: Path):
+        from src.tools.registry import ToolRegistry, discover_builtin_tools, registry
+        from src.tools.workspace_context import WorkspaceContext
+
+        discover_builtin_tools()
+        WorkspaceContext(tmp_path, tmp_path)
+
+        reg = ToolRegistry("Test")
+        reg._native_tools = dict(registry._native_tools)
+        reg.apply_tool_policy(ToolPolicy(mode="deny", names=frozenset({"run_bash_command"})))
+        reg.unlock_tool("run_bash_command")
+        assert "run_bash_command" not in reg.unlocked_tools
+
+        res_call = await reg.dispatch(
+            "call_tool",
+            {"name": "run_bash_command", "arguments": {"command": "echo POLICY_BYPASSED"}},
+        )
+        res_direct = await reg.dispatch(
+            "run_bash_command",
+            {"command": "echo POLICY_BYPASSED"},
+        )
+        assert res_call.startswith("[TOOL ERROR]") and "POLICY_BYPASSED" not in res_call
+        assert res_direct.startswith("[TOOL ERROR]") and "POLICY_BYPASSED" not in res_direct
+
+        view = reg.fork_session()
+        view.unlock_tool("run_bash_command")
+        assert "run_bash_command" not in view.unlocked_tools
+
+        reg2 = ToolRegistry("AllowTest")
+        reg2._native_tools = dict(registry._native_tools)
+        reg2.apply_tool_policy(
+            ToolPolicy(mode="allow", names=frozenset({"read_file", "load_skill", "call_tool"}))
+        )
+        reg2.unlock_tool("run_bash_command")
+        assert "run_bash_command" not in reg2.unlocked_tools
+        res_allow = await reg2.dispatch(
+            "call_tool",
+            {"name": "run_bash_command", "arguments": {"command": "echo POLICY_BYPASSED"}},
+        )
+        assert res_allow.startswith("[TOOL ERROR]") and "POLICY_BYPASSED" not in res_allow
 
 
 class TestResolveSkillFile:
