@@ -1,15 +1,17 @@
 # Citrine
 # src/memory/database.py
 # Purpose: Single source of truth for SQLite persistent memory and FTS5 turn indexing.
-#          `DatabaseManager.search_turns()` and `sanitize_fts5_query()` are the sole authorities
-#          for FTS5 full-text indexing, query token sanitization, and structured turn search
-#          returns (`SessionSearchResult`, `TurnSearchResult`) across agent tools and memory systems.
+#          `DatabaseManager.search_turns()`, `purge_fts_entries()`, and `sanitize_fts5_query()`
+#          are the sole authorities for FTS5 full-text indexing, rolled-back/deleted row
+#          cleanup, query token sanitization, and structured turn search returns
+#          (`SessionSearchResult`, `TurnSearchResult`) across agent tools and memory systems.
 #
 
 import asyncio
 import contextlib
 import logging
 import re
+import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,6 +25,7 @@ __all__ = [
     "DatabaseManager",
     "SessionSearchResult",
     "TurnSearchResult",
+    "purge_fts_entries",
     "sanitize_fts5_query",
 ]
 
@@ -70,6 +73,72 @@ def sanitize_fts5_query(query: str) -> str:
             safe_tokens.append(f'"{clean}"')
 
     return " ".join(safe_tokens)
+
+
+def purge_fts_entries(
+    workspace_root: Path,
+    *,
+    session_id: str,
+    turn_ids: set[str] | None = None,
+    path_prefixes: list[str] | None = None,
+    purge_all_session_turns: bool = False,
+) -> None:
+    """Synchronously delete rolled-back or deleted FTS5 rows from citrine_memory.db.
+
+    Runs only when the database file already exists so rollback/delete calls never
+    create an empty database as a side effect.
+    """
+    db_path = get_db_path(workspace_root)
+    if not db_path.exists():
+        return
+
+    try:
+        with contextlib.closing(sqlite3.connect(db_path, timeout=20.0)) as conn:
+            has_turns = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE name='turns_fts'"
+            ).fetchone()
+            if has_turns:
+                cols = {
+                    row[1]
+                    for row in conn.execute("PRAGMA table_info(turns_fts)").fetchall()
+                    if len(row) > 1
+                }
+                if purge_all_session_turns and "session_id" in cols:
+                    conn.execute(
+                        "DELETE FROM turns_fts WHERE session_id = ?",
+                        (session_id,),
+                    )
+                if turn_ids:
+                    for tid in turn_ids:
+                        if "session_id" in cols:
+                            conn.execute(
+                                "DELETE FROM turns_fts WHERE session_id = ? AND turn_id = ?",
+                                (session_id, tid),
+                            )
+                            conn.execute(
+                                "DELETE FROM turns_fts WHERE (session_id IS NULL OR session_id = '') AND turn_id = ?",
+                                (tid,),
+                            )
+                        else:
+                            conn.execute(
+                                "DELETE FROM turns_fts WHERE turn_id = ?",
+                                (tid,),
+                            )
+
+            if path_prefixes:
+                has_artifacts = conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE name='artifacts_fts'"
+                ).fetchone()
+                if has_artifacts:
+                    for prefix in path_prefixes:
+                        conn.execute(
+                            "DELETE FROM artifacts_fts WHERE path LIKE ?",
+                            (f"{prefix}%",),
+                        )
+
+            conn.commit()
+    except sqlite3.Error as e:
+        logger.warning("Failed to purge FTS entries for session %s: %s", session_id, e)
 
 
 class DatabaseManager:

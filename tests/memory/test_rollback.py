@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import orjson
+import pytest
 
 from src.agents.session_log import SessionLog
 from src.memory.memory_scribe import MemoryScribe
@@ -201,3 +202,68 @@ def test_resolve_undo_target():
     empty_log = SessionLog()
     assert resolve_undo_target("", session_log=empty_log, current_turn=2) == 2
     assert resolve_undo_target("", session_log=None, current_turn=5) == 5
+
+
+@pytest.mark.asyncio
+async def test_rollback_prunes_unfinalized_uuid_turn_dir_and_cleans_fts_and_title_cache(tmp_path: Path):
+    """Rollback and delete must prune unfinalized UUID dirs, prevent FTS duplication, and purge FTS/title cache."""
+    from src.memory.session_store import _SESSION_TITLE_CACHE, delete_disk_session, set_session_title
+
+    session_id = "test_uuid_fts_cleanup"
+    scribe = MemoryScribe(tmp_path, session_id)
+
+    session_log = SessionLog()
+    session_log.append("user", "alphaunique goal", "2026-09-30 10:00:00", 1)
+    session_log.append("assistant", "alphaunique answer", "2026-09-30 10:00:05", 1)
+    turn1_dir = scribe.create_turn_context("11111111-1111-4111-8111-111111111111")
+    await scribe.write_turn(turn1_dir, "11111111-1111-4111-8111-111111111111", "alphaunique goal", session_log)
+
+    session_log.append("user", "betaunique goal", "2026-09-30 10:01:00", 2)
+    session_log.append("assistant", "betaunique answer", "2026-09-30 10:01:05", 2)
+    turn2_dir = scribe.create_turn_context("22222222-2222-4222-8222-222222222222")
+    await scribe.write_turn(turn2_dir, "22222222-2222-4222-8222-222222222222", "betaunique goal", session_log)
+
+    # write_turn must index only that turn's events (no cumulative Turn 1 duplicate in Turn 2)
+    alpha_hits = await scribe.db.search_turns("alphaunique")
+    assert len(alpha_hits.results) == 1
+
+    # Crashed/aborted Turn 3 directory with UUID suffix and no chat_history.json
+    turn3_dir = scribe.create_turn_context("550e8400-e29b-41d4-a716-446655440000")
+    assert not (turn3_dir / "chat_history.json").exists()
+
+    with patch("src.memory.rollback.checkpoint_mgr.rollback_to_checkpoint", return_value=[]):
+        res = rollback_turn_state(
+            workspace_root=tmp_path,
+            session_id=session_id,
+            target_turn=2,
+            session_log=session_log,
+            scribe=scribe,
+        )
+
+    assert not turn2_dir.exists()
+    assert not turn3_dir.exists()
+    assert turn1_dir.exists()
+    assert res["turns"] == [turn1_dir.name]
+
+    beta_hits = await scribe.db.search_turns("betaunique")
+    assert beta_hits.results == []
+
+    # Rollback to turn 1 clears cached title
+    set_session_title(session_id, "Cached Title", force=True)
+    assert session_id in _SESSION_TITLE_CACHE
+    with patch("src.memory.rollback.checkpoint_mgr.rollback_to_checkpoint", return_value=[]):
+        rollback_turn_state(
+            workspace_root=tmp_path,
+            session_id=session_id,
+            target_turn=1,
+            session_log=session_log,
+            scribe=scribe,
+        )
+    assert session_id not in _SESSION_TITLE_CACHE
+
+    # Recreate Turn 1 FTS entry then verify delete_disk_session purges it
+    await scribe.write_turn(turn1_dir, "11111111-1111-4111-8111-111111111111", "alphaunique goal", session_log)
+    assert len((await scribe.db.search_turns("alphaunique")).results) == 1
+    assert delete_disk_session(tmp_path, session_id) is True
+    assert (await scribe.db.search_turns("alphaunique")).results == []
+

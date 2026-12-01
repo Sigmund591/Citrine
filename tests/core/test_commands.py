@@ -4,6 +4,8 @@
 
 from unittest.mock import MagicMock
 
+import pytest
+
 from src.core.commands import (
     COMMAND_REGISTRY,
     CommandAction,
@@ -239,7 +241,8 @@ def test_get_command_matches():
     assert any(m[0] == "/exit" for m in tui_matches)
 
 
-def test_websession_handle_command_full_dispatch():
+@pytest.mark.asyncio
+async def test_websession_handle_command_full_dispatch():
     """Test WebSession.handle_command using canonical action dispatch."""
     from src.web.session import WebSession
 
@@ -248,38 +251,38 @@ def test_websession_handle_command_full_dispatch():
     sess.scribe = MagicMock()
 
     # /help
-    assert sess.handle_command("/help") is True
+    assert await sess.handle_command("/help") is True
     sess.bridge.info.assert_called()
     help_arg = sess.bridge.info.call_args[0][0]
     assert "Available Slash Commands:" in help_arg
     assert "/exit" not in help_arg
 
     # /agent
-    assert sess.handle_command("/agent") is True
+    assert await sess.handle_command("/agent") is True
     assert sess._active_mode == "agent"
 
     # /plan
-    assert sess.handle_command("/p") is True
+    assert await sess.handle_command("/p") is True
     assert sess._active_mode == "plan"
 
     # /chat
-    assert sess.handle_command("/chat") is True
+    assert await sess.handle_command("/chat") is True
     assert sess._active_mode == "chat"
 
     # /sidebar
-    assert sess.handle_command("/sb") is True
+    assert await sess.handle_command("/sb") is True
     sess.bridge.toggle_sidebar.assert_called_once()
 
     # /clear resets active mode to agent
     sess._active_mode = "plan"
-    assert sess.handle_command("/clear") is True
+    assert await sess.handle_command("/clear") is True
     assert sess._active_mode == "agent"
 
     # TUI-only command rejected on web
-    assert sess.handle_command("/exit") is False
-    assert sess.handle_command("/copy") is False
-    assert sess.handle_command("/unknown") is False
-    assert sess.handle_command("just a prompt") is False
+    assert await sess.handle_command("/exit") is False
+    assert await sess.handle_command("/copy") is False
+    assert await sess.handle_command("/unknown") is False
+    assert await sess.handle_command("just a prompt") is False
 
 
 def test_resolve_mode():

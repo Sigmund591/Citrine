@@ -247,7 +247,7 @@ async def test_lifecycle_clear_wipes_scratchpad(tmp_path: Path):
 
     ws = WebSession("test-ws-session")
     ws.scribe = scribe
-    handled = ws.handle_command("/clear")
+    handled = await ws.handle_command("/clear")
     assert handled is True
     assert sp_file.read_text(encoding="utf-8") == ""
 

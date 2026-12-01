@@ -187,6 +187,14 @@ class CommandController:
             app.warn("No active session to undo.")
             return
 
+        worker = getattr(app, "_active_worker", None)
+        if (
+            getattr(app, "_agent_busy", False) is True
+            and worker is not None
+            and not getattr(worker, "is_cancelled", False)
+        ):
+            app.action_abort()
+
         # Resolve target turn via canonical helper
         target = resolve_undo_target(arg, app.session_log, app.turn_count)
 

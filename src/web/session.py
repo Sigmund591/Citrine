@@ -229,13 +229,16 @@ class WebSession:
             self.bridge._put({"type": "turn_complete"})
             self.persist_presentation()
 
-    def rollback_turn(self, target_turn: int) -> dict[str, Any]:
-        """Rollback workspace modifications made during and after target_turn.
+    async def rollback_turn(self, target_turn: int) -> dict[str, Any]:
+        """Abort any active turn, wait for finalization, and rollback state.
 
         Delegates to session_store.rollback_session() for the unified rollback
         implementation, then broadcasts the result to the WebSocket client.
         """
+        task = self._active_task
         self.abort()
+        if task is not None and not task.done():
+            await asyncio.gather(task, return_exceptions=True)
 
         result = rollback_session(WORKSPACE_ROOT, self.session_id, target_turn, active_session=self)
 
@@ -273,7 +276,7 @@ class WebSession:
         """Synchronously fence submissions before any cleanup can yield."""
         self.closing_event.set()
 
-    def handle_command(self, command: str) -> bool:
+    async def handle_command(self, command: str) -> bool:
         """Handle slash commands server-side via canonical action dispatch. Returns True if handled."""
         resolved = resolve_command(command, scope=CommandScope.WEB)
         if not resolved:
@@ -290,7 +293,7 @@ class WebSession:
 
         if resolved.action == CommandAction.UNDO:
             target = resolve_undo_target(resolved.args, self.session_log, self.turn_count)
-            res = self.rollback_turn(target)
+            res = await self.rollback_turn(target)
             rev_count = len(res.get("reverted_files", []))
             self.bridge.info(f"Rolled back turn {target} ({rev_count} files reverted).")
             return True

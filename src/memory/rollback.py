@@ -17,8 +17,9 @@ import orjson
 
 from src.core.checkpoint import checkpoint_mgr
 from src.core.paths import get_turns_dir
+from src.memory.database import purge_fts_entries
 from src.memory.memory_scribe import clear_scratchpad
-from src.memory.paths import get_session_dir
+from src.memory.session_store import _SESSION_TITLE_CACHE, resolve_safe_session_dir
 
 logger = logging.getLogger("citrine.memory.rollback")
 
@@ -88,8 +89,32 @@ def rollback_turn_state(
     )
 
     # 2. Prune disk turn directories
-    session_dir = get_session_dir(session_id, workspace_root=workspace_root)
+    session_dir = resolve_safe_session_dir(workspace_root, session_id)
     turns_dir = get_turns_dir(session_dir)
+    pruned_turn_ids: set[str] = set()
+    pruned_prefixes: list[str] = []
+
+    def _record_and_prune(t_dir: Path) -> None:
+        pruned_prefixes.append(str(t_dir))
+        pruned_prefixes.append(str(t_dir.resolve()))
+        turn_md = t_dir / "turn.md"
+        if turn_md.exists():
+            try:
+                first_line = turn_md.read_text(encoding="utf-8", errors="ignore").splitlines()[0]
+                if first_line.startswith("# Turn "):
+                    tid = first_line[7:].strip()
+                    if tid:
+                        pruned_turn_ids.add(tid)
+            except (OSError, IndexError):
+                pass
+        if t_dir.name.startswith("turn_"):
+            # Folder format is turn_YYYY-MM-DD_HHMMSS_<turn_id> (timestamp contains 1 underscore).
+            parts = t_dir.name.split("_", 3)
+            if len(parts) == 4 and parts[3]:
+                pruned_turn_ids.add(parts[3])
+            else:
+                pruned_turn_ids.add(t_dir.name[5:])
+        shutil.rmtree(t_dir, ignore_errors=True)
 
     if turns_dir.exists():
         for t_dir in sorted(turns_dir.glob("turn_*")):
@@ -118,16 +143,21 @@ def rollback_turn_state(
                             ),
                             default=0,
                         )
-                    if max_t >= target_turn:
-                        shutil.rmtree(t_dir, ignore_errors=True)
+                    if max_t >= target_turn or (max_t == 0 and target_turn <= 1):
+                        _record_and_prune(t_dir)
                 except (OSError, orjson.JSONDecodeError, ValueError) as e:
                     logger.warning(
                         "Error inspecting turn dir %s during rollback: %s", t_dir, e
                     )
             else:
                 parts = t_dir.name.split("_")
-                if parts and parts[-1].isdigit() and int(parts[-1]) >= target_turn:
-                    shutil.rmtree(t_dir, ignore_errors=True)
+                if parts and parts[-1].isdigit():
+                    if int(parts[-1]) >= target_turn:
+                        _record_and_prune(t_dir)
+                else:
+                    # Non-numeric suffix (UUID turn directory) with no finalized chat_history.json
+                    # represents an incomplete or aborted turn and cannot survive rollback.
+                    _record_and_prune(t_dir)
 
     # 3. Truncate session log events
     if session_log is not None and hasattr(session_log, "events") and isinstance(session_log.events, list):
@@ -171,9 +201,23 @@ def rollback_turn_state(
                 "Failed to update chat_history.json in %s: %s", latest_dir, e
             )
 
-    # 5. Reset scratchpad if rolling back to initial turn or prior
+    # 5. Purge FTS index entries for rolled-back turns and reset scratchpad/title cache if <= 1
+    purge_all = target_turn <= 1 or not remaining_turns
+    if purge_all:
+        pruned_prefixes.append(str(session_dir))
+        pruned_prefixes.append(str(session_dir.resolve()))
+    if pruned_turn_ids or pruned_prefixes or purge_all:
+        purge_fts_entries(
+            workspace_root,
+            session_id=session_id,
+            turn_ids=pruned_turn_ids,
+            path_prefixes=pruned_prefixes,
+            purge_all_session_turns=purge_all,
+        )
+
     if target_turn <= 1:
         clear_scratchpad(scribe=scribe, session_dir=session_dir)
+        _SESSION_TITLE_CACHE.pop(session_id, None)
 
     return {
         "success": True,

@@ -27,6 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from src.core.paths import get_sessions_dir, get_turns_dir
 from src.core.schemas import ToolCall, TurnEvent
+from src.memory.database import purge_fts_entries
 
 logger = logging.getLogger("citrine.memory.session_store")
 
@@ -636,14 +637,21 @@ def load_session_log(workspace_root: Path, session_id: str) -> Any | None:
 
 
 def delete_disk_session(workspace_root: Path, session_id: str) -> bool:
-    """Safely delete a session directory from disk and clear its title cache."""
+    """Safely delete a session directory from disk and purge its FTS5/cache entries."""
     target_dir = resolve_safe_session_dir(workspace_root, session_id)
 
     if not target_dir.exists():
         return False
 
+    path_prefixes = [str(target_dir), str(target_dir.resolve())]
     shutil.rmtree(target_dir)
     _SESSION_TITLE_CACHE.pop(session_id, None)
+    purge_fts_entries(
+        workspace_root,
+        session_id=session_id,
+        path_prefixes=path_prefixes,
+        purge_all_session_turns=True,
+    )
     return True
 
 

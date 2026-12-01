@@ -196,7 +196,7 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
                         continue
 
                     # Check for slash commands first
-                    if content.startswith("/") and session.handle_command(content):
+                    if content.startswith("/") and await session.handle_command(content):
                         continue
 
                     if session.is_busy:
@@ -242,10 +242,10 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = ""):
                     session.abort()
 
                 elif isinstance(msg, WSRollbackTurnMessage):
-                    session.rollback_turn(msg.turn_number)
+                    await session.rollback_turn(msg.turn_number)
 
                 elif isinstance(msg, WSCommandAction):
-                    if not session.handle_command(msg.command):
+                    if not await session.handle_command(msg.command):
                         session.bridge.warn(f"Unknown command: {msg.command}")
 
                 elif isinstance(msg, WSSelectModelMessage):

@@ -131,7 +131,7 @@ async def api_rollback_session(session_id: str, req: RollbackSessionRequest):
     _require_open(session_id)
     if session_id in ACTIVE_SESSIONS:
         sess = ACTIVE_SESSIONS[session_id]
-        res = sess.rollback_turn(req.turn_number)
+        res = await sess.rollback_turn(req.turn_number)
         return res
 
     # Offline session rollback

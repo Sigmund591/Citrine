@@ -402,8 +402,8 @@ class MemoryScribe:
 
         try:
             history_text = ""
-            if session_log:
-                history_text = self.format_events(session_log.events)
+            if current_turn_events:
+                history_text = self.format_events(current_turn_events)
             async with self.db.session() as conn:
                 await conn.execute(
                     "INSERT INTO turns_fts (session_id, turn_id, timestamp, user_goal, chat_history) VALUES (?, ?, ?, ?, ?)",
