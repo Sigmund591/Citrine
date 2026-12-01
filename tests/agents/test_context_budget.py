@@ -623,6 +623,90 @@ def test_phase2_preserves_current_user_prompt_and_chronological_eviction_order()
     assert evicted[1].startswith('[Assistant: "A1')
 
 
+def test_phase2_preserves_active_iteration_tool_call_and_result():
+    """Active iteration assistant tool_calls and trailing tool results must survive Phase 2."""
+    from src.agents.session_log import SessionLog
+
+    # 1. Single-turn in-flight tool iteration exceeding budget
+    log = SessionLog()
+    log.append("user", "Read the large config file", "2026-01-01 00:00:00", 1)
+    log.append(
+        "assistant",
+        "",
+        "2026-01-01 00:00:01",
+        1,
+        tool_calls=[
+            {
+                "id": "call_1",
+                "type": "function",
+                "function": {"name": "read_file", "arguments": '{"path":"cfg.txt"}'},
+            }
+        ],
+    )
+    log.append(
+        "tool",
+        "line=value\n" * 1000,
+        "2026-01-01 00:00:02",
+        1,
+        name="read_file",
+        tool_call_id="call_1",
+    )
+
+    req_msgs = log.to_request(
+        system_content="S" * 6000,
+        context_window=6000,
+        reserve_tokens=1500,
+    )
+
+    tool_msgs = [m for m in req_msgs if m.get("role") == "tool" and m.get("tool_call_id") == "call_1"]
+    assert len(tool_msgs) == 1
+    assert any(m.get("role") == "assistant" and m.get("tool_calls") for m in req_msgs)
+    assert "line=value" in tool_msgs[0]["content"]
+    assert "[TRUNCATED" in tool_msgs[0]["content"]
+    assert sum(estimate_tokens(m) for m in req_msgs) <= 4500
+
+    # 2. Multi-turn history with active tool iteration: Turn 1 evicts before Turn 2
+    multi_log = SessionLog()
+    multi_log.append("user", "Turn 1 task " + "A" * 2000, "2026-01-01 00:00:00", 1)
+    multi_log.append("assistant", "Turn 1 done " + "B" * 2000, "2026-01-01 00:00:01", 1)
+    multi_log.append("user", "CURRENT TURN 2 TASK", "2026-01-01 00:01:00", 2)
+    multi_log.append(
+        "assistant",
+        "",
+        "2026-01-01 00:01:01",
+        2,
+        tool_calls=[
+            {
+                "id": "call_2",
+                "type": "function",
+                "function": {"name": "read_file", "arguments": '{"path":"big.txt"}'},
+            }
+        ],
+    )
+    multi_log.append(
+        "tool",
+        "important_key=123\n" * 800,
+        "2026-01-01 00:01:02",
+        2,
+        name="read_file",
+        tool_call_id="call_2",
+    )
+
+    multi_msgs = multi_log.to_request(
+        system_content="S" * 5000,
+        context_window=6000,
+        reserve_tokens=1500,
+    )
+    assert [m["role"] for m in multi_msgs] == ["system", "user", "assistant", "tool"]
+    assert any("CURRENT TURN 2 TASK" in str(m.get("content", "")) for m in multi_msgs)
+    assert not any("B" * 200 in str(m.get("content", "")) for m in multi_msgs)
+    multi_tools = [m for m in multi_msgs if m.get("role") == "tool" and m.get("tool_call_id") == "call_2"]
+    assert len(multi_tools) == 1
+    assert any(m.get("role") == "assistant" and m.get("tool_calls") for m in multi_msgs)
+    assert sum(estimate_tokens(m) for m in multi_msgs) <= 4500
+
+
+
 
 
 

@@ -89,6 +89,27 @@ def _eviction_summary(msg: dict) -> str | None:
     return None
 
 
+def _truncate_active_tool_content(msg: dict, target_tokens: int) -> None:
+    """Truncate an active tool message's content in-place to fit within target_tokens."""
+    content = str(msg.get("content", ""))
+    has_wrapper = content.startswith("<tool_result>\n") and content.endswith("\n</tool_result>")
+    inner = content[14:-15] if has_wrapper else content
+    marker = "\n...[TRUNCATED to fit context window]...\n"
+    if len(inner) <= len(marker) + 40:
+        return
+
+    char_budget = min(len(inner) - len(marker), max(40, (target_tokens - 55) * 3))
+    for _ in range(12):
+        head_len = max(20, int(char_budget * 0.7))
+        tail_len = max(10, char_budget - head_len)
+        truncated = f"{inner[:head_len]}{marker}{inner[-tail_len:]}"
+        msg["content"] = f"<tool_result>\n{truncated}\n</tool_result>" if has_wrapper else truncated
+        msg.pop("_tokens", None)
+        if estimate_tokens(msg) <= target_tokens or char_budget <= 40:
+            break
+        char_budget = max(40, int(char_budget * 0.7))
+
+
 def manage_context_budget(
     messages: list[dict], context_window: int, reserve_tokens: int = 1500
 ) -> list[str]:
@@ -172,11 +193,32 @@ def manage_context_budget(
                 first_user_idx = i
             last_user_idx = i
 
+    # Pin the active iteration's assistant tool_calls + trailing tool responses
+    # so Phase 2 never evicts tool outputs the LLM has not yet seen. Prior
+    # completed turns (before last_user_idx) still evict normally.
+    active_asst_idx = max(
+        (idx for idx, m in enumerate(messages) if m.get("role") == "assistant"),
+        default=-1,
+    )
+    active_tool_group: set[int] = set()
+    if (
+        active_asst_idx >= 0
+        and (last_user_idx is None or active_asst_idx > last_user_idx)
+        and messages[active_asst_idx].get("tool_calls")
+    ):
+        trailing_tools = {
+            idx
+            for idx in range(active_asst_idx + 1, len(messages))
+            if messages[idx].get("role") == "tool"
+        }
+        if trailing_tools:
+            active_tool_group = {active_asst_idx} | trailing_tools
+
     pinned = {
         idx
         for idx in (system_idx, first_user_idx, last_user_idx)
         if idx is not None
-    }
+    } | active_tool_group
 
     evicted: list[str] = []
     i = 0
@@ -315,6 +357,35 @@ def manage_context_budget(
             first_user_idx = None
         else:
             i += 1
+
+    # ── Phase 3: truncate oversized active tool results ──────────────────────
+    # If all unpinned history is gone and active tool outputs still push total
+    # above budget, truncate those tool results in-place rather than dropping
+    # the active tool call pair.
+    notice_headroom = 0
+    if evicted:
+        ledger = "<evicted_history>\n" + "\n".join(evicted[-15:]) + "\n</evicted_history>"
+        notice_headroom = estimate_tokens(
+            {"role": "user", "content": f"<system_notice>\n{ledger}\n</system_notice>"}
+        )
+
+    if total + notice_headroom > budget:
+        cur_last_asst = max(
+            (idx for idx, m in enumerate(messages) if m.get("role") == "assistant"),
+            default=-1,
+        )
+        active_tools = [
+            m
+            for idx, m in enumerate(messages)
+            if idx > cur_last_asst and m.get("role") == "tool"
+        ]
+        if active_tools:
+            non_tool_tokens = total - sum(estimate_tokens(m) for m in active_tools)
+            available_tokens = max(0, budget - notice_headroom - non_tool_tokens)
+            per_tool_budget = max(55, available_tokens // len(active_tools))
+            for tm in active_tools:
+                if estimate_tokens(tm) > per_tool_budget:
+                    _truncate_active_tool_content(tm, per_tool_budget)
 
     return evicted
 
