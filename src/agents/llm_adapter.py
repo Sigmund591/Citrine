@@ -357,6 +357,7 @@ class LLMAdapter:
             # estimate output tokens when the backend never reports usage.
             generated_text_parts: list[str] = []
             tool_calls_buffer: dict[int, ToolCall] = {}
+            synthetic_tool_ids: set[int] = set()
             last_finish_reason = None
 
             async for chunk in response:  # type: ignore
@@ -383,40 +384,66 @@ class LLMAdapter:
                 tool_calls_chunk = getattr(delta, "tool_calls", None)
                 if tool_calls_chunk:
                     for tc in tool_calls_chunk:
-                        idx = getattr(tc, "index", 0)
-                        tc_id = getattr(tc, "id", None)
+                        raw_idx = getattr(tc, "index", 0)
+                        idx = raw_idx if isinstance(raw_idx, int) else 0
+                        raw_tc_id = getattr(tc, "id", None)
+                        tc_id = str(raw_tc_id) if raw_tc_id else None
 
-                        # Fix LiteLLM/Ollama bug where multiple parallel tool calls all get index=0
-                        if (
-                            idx in tool_calls_buffer
-                            and tc_id
-                            and tool_calls_buffer[idx].get("id") != tc_id
-                        ):
-                            idx = max(tool_calls_buffer.keys()) + 1
+                        if idx in tool_calls_buffer and tc_id:
+                            if idx in synthetic_tool_ids:
+                                # Chunk 1 lacked an ID and got a synthetic fallback; upgrade in place.
+                                tool_calls_buffer[idx]["id"] = tc_id
+                                synthetic_tool_ids.discard(idx)
+                            elif tool_calls_buffer[idx].get("id") != tc_id:
+                                # Fix LiteLLM/Ollama bug where multiple parallel tool calls all get index=0.
+                                idx = max(tool_calls_buffer.keys()) + 1
 
                         if idx not in tool_calls_buffer:
-                            # Safely extract name and arguments, checking if function exists
                             func = getattr(tc, "function", None)
-                            name = getattr(func, "name", "") if func else ""
-                            args = getattr(func, "arguments", "") if func else ""
+                            raw_name = getattr(func, "name", None) if func else None
+                            raw_args = getattr(func, "arguments", None) if func else None
+                            name = (
+                                raw_name
+                                if isinstance(raw_name, str)
+                                else (str(raw_name) if raw_name is not None else "")
+                            )
+                            args = (
+                                raw_args
+                                if isinstance(raw_args, str)
+                                else (str(raw_args) if raw_args is not None else "")
+                            )
+                            if tc_id is None:
+                                effective_id = f"call_{idx}"
+                                synthetic_tool_ids.add(idx)
+                            else:
+                                effective_id = tc_id
+
                             tool_calls_buffer[idx] = {
-                                "id": getattr(tc, "id", f"call_{idx}"),
+                                "id": effective_id,
                                 "type": "function",
                                 "function": {"name": name, "arguments": args},
                             }
+                            if name:
+                                generated_text_parts.append(name)
+                            if args:
+                                generated_text_parts.append(args)
                         else:
                             func = getattr(tc, "function", None)
                             if func:
-                                if hasattr(func, "name") and func.name:
-                                    tool_calls_buffer[idx]["function"]["name"] += (
-                                        func.name
-                                    )
-                                if hasattr(func, "arguments") and func.arguments:
-                                    tool_calls_buffer[idx]["function"]["arguments"] += (
-                                        func.arguments
-                                    )
-                                    if isinstance(func.arguments, str):
-                                        generated_text_parts.append(func.arguments)
+                                fn_name = getattr(func, "name", None)
+                                if fn_name:
+                                    fn_name_str = fn_name if isinstance(fn_name, str) else str(fn_name)
+                                    tool_calls_buffer[idx]["function"]["name"] = (
+                                        tool_calls_buffer[idx]["function"]["name"] or ""
+                                    ) + fn_name_str
+                                    generated_text_parts.append(fn_name_str)
+                                fn_args = getattr(func, "arguments", None)
+                                if fn_args:
+                                    fn_args_str = fn_args if isinstance(fn_args, str) else str(fn_args)
+                                    tool_calls_buffer[idx]["function"]["arguments"] = (
+                                        tool_calls_buffer[idx]["function"]["arguments"] or ""
+                                    ) + fn_args_str
+                                    generated_text_parts.append(fn_args_str)
 
                 thinking_chunk = getattr(delta, "reasoning_content", None) or getattr(
                     delta, "thinking", None

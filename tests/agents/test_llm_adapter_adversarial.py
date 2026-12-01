@@ -116,3 +116,111 @@ async def test_huge_context_token_counter_crash(llm_adapter):
         assert "".join(agent_chunks) == "ok"
         assert telemetry["prompt_tokens"] > 100
         assert telemetry["context_limit"] == 4096
+
+
+@pytest.mark.asyncio
+async def test_generate_stream_none_tool_name_and_id_deltas_and_single_chunk_tps(llm_adapter):
+    """Handle LiteLLM delta objects whose .id / .function.name attributes exist as None."""
+    from litellm.types.utils import (
+        ChatCompletionDeltaToolCall,
+        Delta,
+        Function,
+        ModelResponseStream,
+        StreamingChoices,
+    )
+
+    request = LLMRequest(
+        model="test",
+        messages=[{"role": "user", "content": "hi"}],
+        temperature=0,
+        max_output_tokens=100,
+        context_window=4096,
+    )
+
+    # Part A: Chunk 1 has id=None, Function(name=None, arguments=""); Chunk 2 supplies real id & name
+    async def split_delta_stream():
+        c1 = ModelResponseStream(
+            choices=[
+                StreamingChoices(
+                    index=0,
+                    delta=Delta(
+                        tool_calls=[
+                            ChatCompletionDeltaToolCall(
+                                index=0,
+                                id=None,
+                                type="function",
+                                function=Function(name=None, arguments=""),
+                            )
+                        ]
+                    ),
+                )
+            ]
+        )
+        c2 = ModelResponseStream(
+            choices=[
+                StreamingChoices(
+                    index=0,
+                    delta=Delta(
+                        tool_calls=[
+                            ChatCompletionDeltaToolCall(
+                                index=0,
+                                id="call_real_1",
+                                type="function",
+                                function=Function(name="read_file", arguments='{"path":"a.py"}'),
+                            )
+                        ]
+                    ),
+                    finish_reason="tool_calls",
+                )
+            ]
+        )
+        yield c1
+        await asyncio.sleep(0.01)
+        yield c2
+
+    with patch("src.agents.llm_adapter.litellm.acompletion", new=AsyncMock(return_value=split_delta_stream())):
+        items = [item async for item in llm_adapter.generate_stream(request)]
+        telemetry_a = next(item for item in items if isinstance(item, dict))
+
+    assert telemetry_a["tool_calls"] is not None
+    assert len(telemetry_a["tool_calls"]) == 1
+    tc_a = telemetry_a["tool_calls"][0]
+    assert tc_a["id"] == "call_real_1"
+    assert tc_a["function"]["name"] == "read_file"
+    assert tc_a["function"]["arguments"] == '{"path":"a.py"}'
+
+    # Part B: Single-chunk tool call with id=None, 200-char arguments, usage=None
+    async def single_chunk_stream():
+        await asyncio.sleep(0.01)
+        yield ModelResponseStream(
+            choices=[
+                StreamingChoices(
+                    index=0,
+                    delta=Delta(
+                        tool_calls=[
+                            ChatCompletionDeltaToolCall(
+                                index=0,
+                                id=None,
+                                type="function",
+                                function=Function(
+                                    name="write_file",
+                                    arguments='{"path":"b.py","content":"' + "x" * 200 + '"}',
+                                ),
+                            )
+                        ]
+                    ),
+                    finish_reason="tool_calls",
+                )
+            ],
+            usage=None,
+        )
+
+    with patch("src.agents.llm_adapter.litellm.acompletion", new=AsyncMock(return_value=single_chunk_stream())):
+        items = [item async for item in llm_adapter.generate_stream(request)]
+        telemetry_b = next(item for item in items if isinstance(item, dict))
+
+    assert telemetry_b["tool_calls"] is not None
+    assert telemetry_b["tool_calls"][0]["id"] == "call_0"
+    assert telemetry_b["completion_tokens"] > 0
+    assert telemetry_b["tps"] > 0.0
+
