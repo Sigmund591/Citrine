@@ -227,7 +227,7 @@ async def write_file(
                 return "[ERROR] 'edits' list must not be empty."
 
             resolved = executor.resolve_file(path)
-            executor.resolve_for_write(path)
+            executor.resolve_for_write(str(resolved))
             guard_err = check_path_protection(path, resolved)
             if guard_err:
                 return guard_err
@@ -409,7 +409,7 @@ def preview_file_operation(tool_name: str, args: dict) -> tuple[str | None, str 
 
             try:
                 resolved = executor.resolve_file(path)
-                executor.resolve_for_write(path)
+                executor.resolve_for_write(str(resolved))
                 guard_err = check_path_protection(path, resolved)
                 if guard_err:
                     return None, guard_err

@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import contextvars
+import os
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
@@ -176,18 +177,35 @@ class WorkspaceContext:
         # 2. Fix stray spaces around directory separators (e.g. "Folder / File.md")
         rel_path = rel_path.replace(" / ", "/")
 
+        was_in_workspace_abs = False
         try:
             p = Path(rel_path)
             # 3. If it's an absolute path inside the workspace, make it relative
             if p.is_absolute() and p.is_relative_to(self.workspace_root):
                 rel_path = str(p.relative_to(self.workspace_root))
+                was_in_workspace_abs = True
         except ValueError:
             pass
 
-        # 4. If the agent redundantly included the workspace folder name at the start
+        # 4. Strip a redundant leading "{workspace_name}/" prefix only on reads/lookups
+        # when no real "<workspace_name>" entry exists at the workspace root and the
+        # stripped target actually exists on disk. Never strip on writes or when a
+        # same-named package directory/file exists.
         workspace_name = self.workspace_root.name
-        if rel_path.startswith(f"{workspace_name}/"):
-            rel_path = rel_path[len(workspace_name) + 1:]
+        if (
+            not for_write
+            and not was_in_workspace_abs
+            and workspace_name
+            and rel_path.startswith(f"{workspace_name}/")
+        ):
+            stripped = rel_path[len(workspace_name) + 1 :]
+            if (
+                stripped
+                and not os.path.lexists(self.workspace_root / workspace_name)
+                and not os.path.lexists(self.workspace_root / rel_path)
+                and os.path.lexists(self.workspace_root / stripped)
+            ):
+                rel_path = stripped
 
         resolved = (self.workspace_root / rel_path).resolve()
         if not resolved.is_relative_to(self.workspace_root):
