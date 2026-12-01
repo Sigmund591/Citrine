@@ -21,13 +21,30 @@ __all__ = [
 def iter_workspace_files(root: Path, extensions: tuple[str, ...]) -> Iterator[Path]:
     """Yields files in the workspace matching the given extensions, skipping ignored directories."""
     ext_set = {e.lower() for e in extensions}
+    root_resolved = root.resolve()
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in IGNORED_PARTS]
         p_dir = Path(dirpath)
+        safe_dirs: list[str] = []
+        for d in dirnames:
+            if d in IGNORED_PARTS:
+                continue
+            try:
+                resolved_dir = (p_dir / d).resolve()
+            except OSError:
+                continue
+            if resolved_dir.is_relative_to(root_resolved):
+                safe_dirs.append(d)
+        dirnames[:] = safe_dirs
         for fname in filenames:
             ext = os.path.splitext(fname)[1].lower()
             if ext in ext_set:
-                yield p_dir / fname
+                candidate = p_dir / fname
+                try:
+                    resolved = candidate.resolve()
+                except OSError:
+                    continue
+                if resolved.is_file() and resolved.is_relative_to(root_resolved):
+                    yield candidate
 
 
 def iter_ast_trees(root: Path) -> Iterator[tuple[Path, ast.AST | Exception]]:

@@ -118,7 +118,12 @@ class WorkspaceManager:
 
             prefix = "  " * depth
             for item in filtered:
-                if item.is_dir():
+                try:
+                    if not item.resolve().is_relative_to(self.root):
+                        continue
+                except OSError:
+                    continue
+                if item.is_dir() and not item.is_symlink():
                     lines.append(f"{prefix}- {item.name}/")
                     _scan(item, depth + 1)
                 else:

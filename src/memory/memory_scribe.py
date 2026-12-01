@@ -129,14 +129,23 @@ class MemoryScribe:
             "",
         ]
 
+        memory_root_resolved = global_memory_dir.resolve()
         for folder in staging_dirs:
             folder_path = global_memory_dir / folder
 
             if folder_path.exists() and folder_path.is_dir():
                 md_files = sorted(list(folder_path.rglob("*.md")))
-                if md_files:
+                safe_md_files: list[Path] = []
+                for f in md_files:
+                    try:
+                        resolved_f = f.resolve()
+                    except OSError:
+                        continue
+                    if resolved_f.is_file() and resolved_f.is_relative_to(memory_root_resolved):
+                        safe_md_files.append(f)
+                if safe_md_files:
                     lines.append(f"## {folder.capitalize()} (.citrine/memory/{folder}/)")
-                    for f in md_files:
+                    for f in safe_md_files:
                         rel_path = f.relative_to(folder_path)
                         full_rel_path = f".citrine/memory/{folder}/{rel_path}"
                         try:
@@ -274,11 +283,18 @@ class MemoryScribe:
         non_conformant: dict[str, str] = {}
         total = 0
 
+        memory_root_resolved = global_memory_dir.resolve()
         for folder in staging_dirs:
             folder_path = global_memory_dir / folder
             if folder_path.exists() and folder_path.is_dir():
                 for f in sorted(list(folder_path.rglob("*.md"))):
                     if f.name in ("index.md", "log.md", "MEMORY.md"):
+                        continue
+                    try:
+                        resolved_f = f.resolve()
+                    except OSError:
+                        continue
+                    if not (resolved_f.is_file() and resolved_f.is_relative_to(memory_root_resolved)):
                         continue
                     total += 1
                     rel_path = str(f.relative_to(global_memory_dir))

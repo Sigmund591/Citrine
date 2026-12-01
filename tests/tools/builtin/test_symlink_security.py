@@ -6,8 +6,11 @@ from pathlib import Path
 
 import pytest
 
+from src.core.workspace import WorkspaceManager
+from src.intelligence import ASTManager
 from src.tools.builtin.file_ops import (
     READ_ONLY_ERROR,
+    grep,
     preview_file_operation,
     read_file,
     write_file,
@@ -127,3 +130,45 @@ async def test_symlink_to_git_internals_write_blocked(workspace: Path):
     write_res = await write_file("harmless_link", "EXPLOIT")
     assert write_res == READ_ONLY_ERROR
     assert "[core]" in config_file.read_text(encoding="utf-8")
+
+
+@pytest.mark.asyncio
+async def test_symlink_pointing_outside_workspace_grep_and_ast_denied(workspace: Path, tmp_path: Path):
+    outside_py = tmp_path / "outside_secret.py"
+    outside_py.write_text("def TOP_SECRET_EXTERNAL():\n    return 's3cr3t_val'\n", encoding="utf-8")
+
+    outside_dir = tmp_path / "outside_pkg"
+    outside_dir.mkdir()
+    (outside_dir / "mod.py").write_text("class LeakedExternalClass:\n    pass\n", encoding="utf-8")
+
+    (workspace / "innocent_link.py").symlink_to(outside_py)
+    (workspace / "escaped_pkg").symlink_to(outside_dir)
+
+    (workspace / "identity.md").write_text("SECRET_SYSTEM_IDENTITY", encoding="utf-8")
+    (workspace / "alias_prompt.txt").symlink_to(workspace / "identity.md")
+
+    session_dir = workspace / ".citrine" / "sessions" / "s1"
+    session_dir.mkdir(parents=True)
+    (session_dir / "turn.md").write_text("PAST_SESSION_SECRET", encoding="utf-8")
+    (workspace / "session_link.md").symlink_to(session_dir / "turn.md")
+
+    grep_external = await grep(pattern="TOP_SECRET_EXTERNAL", path=".")
+    assert "(0 matches)" in grep_external
+    assert "s3cr3t_val" not in grep_external
+
+    grep_dir = await grep(pattern="LeakedExternalClass", path=".")
+    assert "(0 matches)" in grep_dir
+
+    grep_prompt = await grep(pattern="SECRET_SYSTEM_IDENTITY", path=".")
+    assert "(0 matches)" in grep_prompt
+
+    grep_session = await grep(pattern="PAST_SESSION_SECRET", path=".")
+    assert "(0 matches)" in grep_session
+
+    ast_mgr = ASTManager(workspace)
+    assert "TOP_SECRET_EXTERNAL" not in ast_mgr.get_project_outline()
+    refs = ast_mgr.find_function_references("TOP_SECRET_EXTERNAL")
+    assert "No references found" in refs and "innocent_link.py" not in refs
+
+    WorkspaceManager(workspace, workspace).generate_local_index()
+    assert "mod.py" not in (workspace / ".citrine" / "FILE_TREE.md").read_text(encoding="utf-8")

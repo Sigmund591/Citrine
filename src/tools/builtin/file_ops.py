@@ -485,6 +485,7 @@ async def grep(
         try:
             executor = get_executor()
             workspace_root = executor.workspace_root
+            ws_resolved = workspace_root.resolve()
             search_target = path if path else "."
             try:
                 resolved = executor.resolve_file(search_target)
@@ -500,6 +501,9 @@ async def grep(
                     else (workspace_root / search_target).resolve()
                 )
 
+            if not resolved.is_relative_to(ws_resolved):
+                return f"[ERROR] Path traversal denied: '{path}' resolves outside workspace root."
+
             if not resolved.exists():
                 return f"[ERROR] Search target path does not exist: {path}"
 
@@ -508,30 +512,34 @@ async def grep(
             sessions_dir = get_sessions_dir(workspace_root).resolve()
             logs_dir = get_logs_dir(workspace_root).resolve()
 
-            is_blocked = False
-            try:
-                if (
-                    resolved == sessions_dir
-                    or resolved.is_relative_to(sessions_dir)
-                    or resolved == logs_dir
-                    or resolved.is_relative_to(logs_dir)
-                ):
-                    is_blocked = True
-            except AttributeError:
-                if (
-                    resolved == sessions_dir
-                    or sessions_dir in resolved.parents
-                    or resolved == logs_dir
-                    or logs_dir in resolved.parents
-                ):
-                    is_blocked = True
+            def _is_blocked_path(target_p: Path) -> bool:
+                try:
+                    return (
+                        target_p == sessions_dir
+                        or target_p.is_relative_to(sessions_dir)
+                        or target_p == logs_dir
+                        or target_p.is_relative_to(logs_dir)
+                    )
+                except AttributeError:
+                    return (
+                        target_p == sessions_dir
+                        or sessions_dir in target_p.parents
+                        or target_p == logs_dir
+                        or logs_dir in target_p.parents
+                    )
 
-            if is_blocked:
+            if _is_blocked_path(resolved):
                 return (
                     "[ERROR] Direct filesystem search of .citrine/sessions or .citrine/logs is "
                     "blocked to prevent context token flooding. Use the 'session-recall' skill "
                     "(load_skill('session-recall') -> search_past_sessions, list_past_sessions, "
                     "read_past_session) for historical session retrieval."
+                )
+
+            if resolved.is_file() and (_is_system_prompt(search_target) or _is_system_prompt(resolved)):
+                return (
+                    "[SYSTEM NOTICE] <error>File content is already injected into the system prompt. "
+                    "Redundant search aborted.</error>"
                 )
 
             import os
@@ -561,14 +569,35 @@ async def grep(
                 target_files.append(resolved)
             else:
                 for root, dirs, files in os.walk(resolved):
-                    dirs[:] = [
-                        d for d in dirs
-                        if d not in IGNORED_DIRECTORIES and not d.startswith(".")
-                    ]
+                    root_path = Path(root)
+                    safe_dirs: list[str] = []
+                    for d in dirs:
+                        if d in IGNORED_DIRECTORIES or d.startswith("."):
+                            continue
+                        try:
+                            resolved_dir = (root_path / d).resolve()
+                        except OSError:
+                            continue
+                        if resolved_dir.is_relative_to(ws_resolved) and not _is_blocked_path(resolved_dir):
+                            safe_dirs.append(d)
+                    dirs[:] = safe_dirs
                     for fname in files:
-                        fpath = Path(root) / fname
-                        if fpath.suffix.lower() not in ignored_extensions:
-                            target_files.append(fpath)
+                        fpath = root_path / fname
+                        if fpath.suffix.lower() in ignored_extensions:
+                            continue
+                        try:
+                            resolved_fpath = fpath.resolve()
+                        except OSError:
+                            continue
+                        if (
+                            not resolved_fpath.is_file()
+                            or not resolved_fpath.is_relative_to(ws_resolved)
+                            or _is_blocked_path(resolved_fpath)
+                            or _is_system_prompt(fpath)
+                            or _is_system_prompt(resolved_fpath)
+                        ):
+                            continue
+                        target_files.append(fpath)
 
             file_matches: list[str] = []
             total_match_count = 0
