@@ -6,8 +6,12 @@
 import asyncio
 import http.client
 import ipaddress
+import os
+import re
+import signal
 import socket
-import threading
+import subprocess
+import sys
 import urllib.parse
 import urllib.request
 from typing import Annotated
@@ -15,6 +19,7 @@ from typing import Annotated
 from pydantic import Field
 
 from src.core import config as citrine_config
+from src.tools.builtin.sys_ops import get_sanitized_env
 from src.tools.registry import toolbox
 from src.utils import llm_utils
 
@@ -141,7 +146,73 @@ async def _web_search(
     return await asyncio.to_thread(_blocking_io)
 
 
-_trafilatura_lock = threading.Lock()
+_TRAFILATURA_TIMEOUT_SECONDS: float = 20.0
+_TRAFILATURA_SCRIPT = (
+    "import sys, trafilatura\n"
+    "html = sys.stdin.buffer.read().decode('utf-8', errors='replace')\n"
+    "out = trafilatura.extract("
+    "html, include_comments=False, include_tables=True, favor_recall=True"
+    ")\n"
+    "if out:\n"
+    "    sys.stdout.buffer.write(out.encode('utf-8'))\n"
+)
+
+
+def _kill_and_reap_sync_proc(proc: subprocess.Popen[bytes], *, use_new_session: bool) -> None:
+    """Force-kill a synchronous child process (and its POSIX process group) and reap it."""
+    killed = False
+    if use_new_session and os.name == "posix" and isinstance(proc.pid, int) and proc.pid > 0:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+            killed = True
+        except ProcessLookupError:
+            killed = True
+        except OSError:
+            killed = False
+    if not killed and proc.poll() is None:
+        try:
+            proc.kill()
+        except ProcessLookupError:
+            pass
+    try:
+        proc.communicate(timeout=2.0)
+    except Exception:
+        try:
+            proc.wait(timeout=2.0)
+        except Exception:
+            pass
+
+
+def _extract_with_trafilatura(html: str, timeout: float | None = None) -> str | None:
+    """Run trafilatura HTML extraction in an isolated child process with hard timeout kill."""
+    effective_timeout = _TRAFILATURA_TIMEOUT_SECONDS if timeout is None else timeout
+    use_new_session = os.name == "posix"
+    proc = subprocess.Popen(
+        [sys.executable, "-c", _TRAFILATURA_SCRIPT],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        start_new_session=use_new_session,
+        env=get_sanitized_env(),
+    )
+    try:
+        stdout_bytes, _ = proc.communicate(
+            input=html.encode("utf-8", errors="replace"),
+            timeout=effective_timeout,
+        )
+    except subprocess.TimeoutExpired as e:
+        _kill_and_reap_sync_proc(proc, use_new_session=use_new_session)
+        raise TimeoutError(
+            f"Trafilatura timed out after {effective_timeout} seconds."
+        ) from e
+    except BaseException:
+        _kill_and_reap_sync_proc(proc, use_new_session=use_new_session)
+        raise
+
+    if proc.returncode != 0:
+        return None
+    extracted = stdout_bytes.decode("utf-8", errors="replace").strip()
+    return extracted or None
 
 
 def validate_url_safety(url: str) -> None:
@@ -253,31 +324,12 @@ def _fetch_url(
             html = raw.decode("utf-8", errors="replace")
 
         try:
-            import concurrent.futures
-
-            import trafilatura
-
-            def _run_trafilatura():
-                with _trafilatura_lock:
-                    return trafilatura.extract(
-                        html, include_comments=False, include_tables=True, favor_recall=True
-                    )
-
-            executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-            future = executor.submit(_run_trafilatura)
-            try:
-                text = future.result(timeout=20)
-            except concurrent.futures.TimeoutError:
-                raise TimeoutError("Trafilatura timed out after 20 seconds.")
-            finally:
-                executor.shutdown(wait=False, cancel_futures=True)
-
-            if not text:
+            extracted = _extract_with_trafilatura(html)
+            if not extracted:
                 raise ValueError("Trafilatura returned empty.")
+            text = extracted
         except Exception:
-            # Fallback to simple regex if trafilatura fails or isn't installed
-            import re
-
+            # Fallback to simple regex if trafilatura fails, times out, or isn't installed
             text = re.sub(
                 r"<(script|style).*?>.*?</\1>",
                 "",
