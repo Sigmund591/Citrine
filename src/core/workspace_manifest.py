@@ -149,7 +149,7 @@ def resolve_skill_file(
 ) -> Path | None:
     """Canonical skill file resolver across skill_ops, command_controller, probes, etc.
 
-    Checks candidates in order:
+    Checks candidates in order (confined to workspace_root or install_dir):
       1. Absolute path if given
       2. workspace_root / ".citrine" / "skills" / rel_path
       3. workspace_root / rel_path
@@ -160,9 +160,25 @@ def resolve_skill_file(
     if not rel_path:
         return None
 
+    ws_resolved = workspace_root.resolve()
+    inst_resolved = install_dir.resolve()
+
+    def _resolve_confined_file(candidate: Path) -> Path | None:
+        try:
+            if not candidate.exists() or candidate.is_dir():
+                return None
+            resolved = candidate.resolve()
+            if resolved.is_dir():
+                return None
+            if resolved.is_relative_to(ws_resolved) or resolved.is_relative_to(inst_resolved):
+                return resolved
+        except OSError:
+            return None
+        return None
+
     p = Path(rel_path)
-    if p.is_absolute() and p.exists():
-        return p
+    if p.is_absolute():
+        return _resolve_confined_file(p)
 
     candidates = [
         get_citrine_dir(workspace_root) / "skills" / rel_path,
@@ -171,8 +187,9 @@ def resolve_skill_file(
         install_dir / rel_path,
     ]
     for candidate in candidates:
-        if candidate.exists():
-            return candidate.resolve()
+        resolved = _resolve_confined_file(candidate)
+        if resolved is not None:
+            return resolved
     return None
 
 

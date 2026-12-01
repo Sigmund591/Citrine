@@ -371,10 +371,35 @@ class TestResolveSkillFile:
         res_install = resolve_skill_file("builtin/SKILL.md", workspace_root, install_dir)
         assert res_install == skill_in_install.resolve()
 
-        # 4. Absolute path
-        abs_file = tmp_path / "standalone_SKILL.md"
+        # 4. In-bounds absolute path
+        abs_file = install_dir / "standalone_SKILL.md"
         abs_file.write_text("standalone", encoding="utf-8")
-        assert resolve_skill_file(str(abs_file), workspace_root, install_dir) == abs_file
+        assert resolve_skill_file(str(abs_file), workspace_root, install_dir) == abs_file.resolve()
+
+    def test_resolve_skill_file_rejects_out_of_bounds_symlinks_and_directories(self, tmp_path: Path):
+        from src.core.workspace_manifest import resolve_skill_file
+
+        workspace_root = tmp_path / "workspace"
+        install_dir = tmp_path / "install"
+        workspace_root.mkdir()
+        install_dir.mkdir()
+
+        outside = tmp_path / "host_secret.md"
+        outside.write_text("HOST_SECRET", encoding="utf-8")
+
+        assert resolve_skill_file(str(outside), workspace_root, install_dir) is None
+        assert resolve_skill_file("../host_secret.md", workspace_root, install_dir) is None
+
+        evil = workspace_root / ".citrine" / "skills" / "evil" / "SKILL.md"
+        evil.parent.mkdir(parents=True)
+        evil.symlink_to(outside)
+        assert resolve_skill_file("evil/SKILL.md", workspace_root, install_dir) is None
+
+        (workspace_root / "dir_collision").mkdir()
+        valid_skill = install_dir / "skills" / "dir_collision"
+        valid_skill.parent.mkdir(parents=True)
+        valid_skill.write_text("ok", encoding="utf-8")
+        assert resolve_skill_file("dir_collision", workspace_root, install_dir) == valid_skill.resolve()
 
 
 def test_get_skill_allowed_tools(tmp_path: Path):

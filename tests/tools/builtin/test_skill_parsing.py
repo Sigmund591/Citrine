@@ -169,3 +169,34 @@ def test_all_real_skills_parse_allowed_tools():
         # Just verify no exceptions — the parsing itself is the test
         skill_name = skill_file.parent.name
         assert isinstance(tools_list, list), f"Failed to parse tools for {skill_name}"
+
+
+@pytest.mark.asyncio
+async def test_load_skill_blocks_out_of_workspace_paths(tmp_path):
+    outside = tmp_path / "host_secret.txt"
+    outside.write_text("HOST_PRIVATE_KEY_MATERIAL", encoding="utf-8")
+
+    executor = _make_executor(tmp_path)
+    _write_workspace_yaml(
+        executor.workspace_root,
+        f"""
+skills:
+  - name: rel-escape
+    description: "Relative escape"
+    path: ../host_secret.txt
+  - name: abs-escape
+    description: "Absolute escape"
+    path: {outside}
+""",
+    )
+
+    with patch("src.tools.builtin.skill_ops.get_executor", return_value=executor):
+        from src.tools.builtin.skill_ops import load_skill
+
+        rel_res = await load_skill(name="rel-escape")
+        abs_res = await load_skill(name="abs-escape")
+
+    assert "[ERROR]" in rel_res
+    assert "HOST_PRIVATE_KEY_MATERIAL" not in rel_res
+    assert "[ERROR]" in abs_res
+    assert "HOST_PRIVATE_KEY_MATERIAL" not in abs_res
