@@ -317,12 +317,12 @@ class ReActAgent:
                         else None
                     ),
                     tools=(
-                        self._get_chat_mode_tools()
-                        if active_mode == "chat"
+                        None
+                        if budget_exhausted
                         else (
-                            self.tool_registry.get_litellm_tools()
-                            if not budget_exhausted
-                            else None
+                            self._get_chat_mode_tools()
+                            if active_mode == "chat"
+                            else self.tool_registry.get_litellm_tools()
                         )
                     ),
                 )
@@ -415,7 +415,37 @@ class ReActAgent:
                         generation_telemetry=response_telemetry,
                     )
 
-                    if is_final_answer or budget_blown:
+                    if is_final_answer:
+                        break
+
+                    if budget_blown:
+                        can_finalize = (
+                            iteration + 1 < budget.max_iterations
+                            and budget.stranded_count <= 3
+                        )
+                        if can_finalize:
+                            budget.force_exhaust()
+                            continue
+
+                        telemetry.emit(
+                            "AGENT_TERMINALLY_STUCK",
+                            turn_id=turn_id,
+                            stranded_count=budget.stranded_count,
+                            finish_reason=finish_reason,
+                        )
+                        self.ui.end_work_group()
+                        abort_reason = (
+                            "Agent terminally stuck: Repeated empty final_answer calls."
+                            if budget.stranded_count > 3
+                            else "Maximum turn iterations and tool budget exhausted before producing a final response."
+                        )
+                        self.ui.error(f"[Turn Aborted] {abort_reason}")
+                        session_log.append(
+                            "system_notice",
+                            f"[TURN ABORTED] {abort_reason}",
+                            timestamp,
+                            current_turn,
+                        )
                         break
 
                     if any_errors:

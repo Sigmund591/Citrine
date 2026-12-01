@@ -293,3 +293,132 @@ def test_react_agent_set_model_synchronizes_limits():
     assert agent.context_window == 32768
     assert agent.max_output_tokens == 8192
 
+
+@pytest.mark.asyncio
+async def test_parallel_batch_crossing_hard_limit_runs_finalization_and_closes_work_group():
+    """Mid-batch hard_limit exhaustion must still run a tools=None finalization pass."""
+    agent = _make_agent()
+    agent.scribe.log_raw_response = AsyncMock()
+    agent.scribe.archive_if_large = AsyncMock(side_effect=lambda name, result, *_: result)
+    agent.tool_registry.is_baseline_or_unlocked.return_value = True
+    agent.tool_registry.execute = AsyncMock(return_value="ok")
+    agent.tool_registry.dispatch = AsyncMock(return_value="ok")
+    agent.tool_registry.drain_unlock_events.return_value = []
+    agent.tool_registry.get_litellm_tools.return_value = [
+        {"type": "function", "function": {"name": "grep"}}
+    ]
+
+    agent.stream_handler = MagicMock()
+    agent.stream_handler.stream_response = AsyncMock(
+        side_effect=[
+            (
+                "",
+                {"tps": 10.0, "finish_reason": "tool_calls"},
+                [{"id": "c1", "type": "function", "function": {"name": "grep", "arguments": '{"pattern":"a"}'}}],
+                "",
+                "",
+            ),
+            (
+                "",
+                {"tps": 10.0, "finish_reason": "tool_calls"},
+                [
+                    {"id": "c2", "type": "function", "function": {"name": "grep", "arguments": '{"pattern":"b"}'}},
+                    {"id": "c3", "type": "function", "function": {"name": "grep", "arguments": '{"pattern":"c"}'}},
+                ],
+                "",
+                "",
+            ),
+            (
+                "Final synthesized answer.",
+                {"tps": 12.0, "finish_reason": "stop"},
+                None,
+                "",
+                "Final synthesized answer.",
+            ),
+        ]
+    )
+
+    log = SessionLog()
+    log.append("user", "Run three greps", TS, 1)
+
+    agent.turn_tool_budget = 1
+    agent.turn_hard_tool_budget = 2
+    agent.turn_max_iterations = 8
+
+    await agent.run_loop(
+        turn_id="t1",
+        turn_dir=Path("/tmp/citrine_bug6_test1"),
+        user_goal="Run three greps",
+        telemetry=MagicMock(),
+        session_log=log,
+        system_content="system",
+        active_mode="agent",
+    )
+
+    assert agent.stream_handler.stream_response.call_count == 3
+    third_request = agent.stream_handler.stream_response.call_args_list[2].args[0]
+    assert third_request.tools is None
+
+    c3_events = [e for e in log.events if e.kind == "tool" and e.tool_call_id == "c3"]
+    assert len(c3_events) == 1
+    assert "[TOOL ERROR] Absolute tool budget exceeded" in c3_events[0].content
+    assert any(
+        call.kwargs.get("tool_call_id") == "c3"
+        for call in agent.ui.print_tool_call.call_args_list
+    )
+
+    assert agent.ui.present_turn_response.called is True
+    assert log.last_response_text() == "Final synthesized answer."
+
+
+@pytest.mark.asyncio
+async def test_terminal_empty_final_answer_closes_work_group_and_emits_abort_error():
+    """Repeated empty final_answer terminal termination must close work group and record abort."""
+    agent = _make_agent()
+    agent.scribe.log_raw_response = AsyncMock()
+    agent.tool_registry.drain_unlock_events.return_value = []
+    agent.tool_registry.get_litellm_tools.return_value = [
+        {"type": "function", "function": {"name": "final_answer"}}
+    ]
+
+    agent.stream_handler = MagicMock()
+    agent.stream_handler.stream_response = AsyncMock(
+        return_value=(
+            "",
+            {"tps": 10.0, "finish_reason": "tool_calls"},
+            [
+                {"id": "fa_1", "type": "function", "function": {"name": "final_answer", "arguments": "{}"}},
+                {"id": "fa_2", "type": "function", "function": {"name": "final_answer", "arguments": "{}"}},
+                {"id": "fa_3", "type": "function", "function": {"name": "final_answer", "arguments": "{}"}},
+                {"id": "fa_4", "type": "function", "function": {"name": "final_answer", "arguments": "{}"}},
+            ],
+            "",
+            "",
+        )
+    )
+
+    agent.turn_tool_budget = 5
+    agent.turn_hard_tool_budget = 10
+    agent.turn_max_iterations = 8
+
+    log = SessionLog()
+    log.append("user", "Say hi", TS, 1)
+
+    await agent.run_loop(
+        turn_id="t-empty-fa",
+        turn_dir=Path("/tmp/citrine_bug6_test2"),
+        user_goal="Say hi",
+        telemetry=MagicMock(),
+        session_log=log,
+        system_content="system",
+        active_mode="agent",
+    )
+
+    assert agent.ui.end_work_group.called is True
+    assert agent.ui.error.called is True
+    assert any(
+        e.kind == "system_notice" and "[TURN ABORTED]" in e.content
+        for e in log.events
+    )
+
+

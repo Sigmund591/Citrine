@@ -215,16 +215,11 @@ class ToolDispatcher:
                     err_msg = (
                         "[TOOL ERROR] Absolute tool budget exceeded. Call aborted."
                     )
-
-                    session_log.append(
-                        "tool",
-                        err_msg,
-                        timestamp,
-                        current_turn,
-                        name=tool_name,
-                        tool_call_id=tc.get("id"),
-                        elapsed_ms=0,
-                        tps=round(iter_tps, 1) if iter_tps is not None else None,
+                    self.render_tool_error(
+                        tc.get("id", ""), tool_name, "Budget", err_msg, budget, tps=iter_tps
+                    )
+                    self.append_tool_error(
+                        session_log, tc, tool_name, err_msg, timestamp, current_turn, tps=iter_tps
                     )
                     executed_call_ids.add(tc_id)
                     executed_indices.add(idx)
