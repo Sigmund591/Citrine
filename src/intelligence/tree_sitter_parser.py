@@ -304,6 +304,16 @@ def _go_receiver_type(rec_node: Node | None) -> str:
     return ""
 
 
+def _is_variable_declarator_func(node: Node) -> bool:
+    """Return True when a JS/TS variable_declarator binds a function value."""
+    value = node.child_by_field_name("value")
+    return value is not None and value.type in (
+        "arrow_function",
+        "function_expression",
+        "generator_function",
+    )
+
+
 def extract_definitions(tree: Tree, lang_key: str) -> list[Symbol]:
     """All named definitions (functions, classes, methods, types) in document order."""
     spec = _DEF_NODES.get(lang_key)
@@ -320,14 +330,8 @@ def extract_definitions(tree: Tree, lang_key: str) -> list[Symbol]:
                 if node.child_by_field_name("body") is None:
                     kind = None
             # JS/TS: variable_declarator only counts when bound to a function value.
-            if node.type == "variable_declarator":
-                value = node.child_by_field_name("value")
-                if value is None or value.type not in (
-                    "arrow_function",
-                    "function_expression",
-                    "generator_function",
-                ):
-                    kind = None
+            if node.type == "variable_declarator" and not _is_variable_declarator_func(node):
+                kind = None
         child_container = container
         # Rust: `impl Point { ... }` or `impl Trait for Point` sets enclosing container to Point
         if lang_key == "rust" and node.type == "impl_item":
@@ -546,7 +550,11 @@ def parse_source(source: str | bytes, lang_key: str) -> tuple[Tree, bytes] | Non
 
 
 def find_syntax_errors(tree: Tree, source_bytes: bytes) -> list[tuple[int, int, str, str]]:
-    """Traverse tree-sitter AST to extract syntax errors and missing tokens.
+    """Traverse tree-sitter AST iteratively via TreeCursor to extract syntax errors and missing tokens.
+
+    Uses `tree.walk()` (`TreeCursor`) rather than materializing `.children` lists on deep ASTs:
+    chained `Node.children` wrappers in `py-tree-sitter` lack CPython trashcan protection and
+    overflow the C stack during `tp_dealloc` when garbage-collecting deeply nested trees.
 
     Returns a list of (line_1based, col_0based, message, snippet) tuples.
     """
@@ -556,29 +564,61 @@ def find_syntax_errors(tree: Tree, source_bytes: bytes) -> list[tuple[int, int, 
     lines = source_bytes.splitlines()
     errors: list[tuple[int, int, str, str]] = []
 
-    def _walk_tree(node: Node) -> None:
+    def _point_coords(node: Node) -> tuple[int, int]:
+        pt = node.start_point
+        # Index `tree_sitter.Point` as a tuple first: py-tree-sitter 0.26 `Point.row`/`Point.column`
+        # `PyMemberDef` offsets read invalid memory for non-cached integers (>= 257).
+        if isinstance(pt, tuple) and len(pt) >= 2:
+            return pt[0], pt[1]
+        return getattr(pt, "row", 0), getattr(pt, "column", 0)
+
+    def _record_error(node: Node) -> bool:
         if getattr(node, "is_missing", False):
-            pt = node.start_point
-            row = getattr(pt, "row", pt[0]) if hasattr(pt, "row") or isinstance(pt, tuple) else 0
-            col = getattr(pt, "column", pt[1]) if hasattr(pt, "column") or isinstance(pt, tuple) else 0
+            row, col = _point_coords(node)
             snippet = lines[row].decode("utf-8", errors="replace").strip() if 0 <= row < len(lines) else ""
             errors.append((row + 1, col, f"Missing expected token: {node.type}", snippet))
-            return
+            return True
 
         if getattr(node, "is_error", False) or node.type == "ERROR":
-            pt = node.start_point
-            row = getattr(pt, "row", pt[0]) if hasattr(pt, "row") or isinstance(pt, tuple) else 0
-            col = getattr(pt, "column", pt[1]) if hasattr(pt, "column") or isinstance(pt, tuple) else 0
+            row, col = _point_coords(node)
             snippet = lines[row].decode("utf-8", errors="replace").strip() if 0 <= row < len(lines) else ""
             raw_text = _text(node).strip()
             msg = f"Syntax error near: {raw_text[:40]!r}" if raw_text else "Syntax error"
             errors.append((row + 1, col, msg, snippet))
-            return
+            return True
 
-        for child in node.children:
-            _walk_tree(child)
+        return False
 
-    _walk_tree(tree.root_node)
+    walk_fn = getattr(tree, "walk", None)
+    if callable(walk_fn):
+        cursor = walk_fn()
+        visited_children = False
+        while True:
+            if not visited_children:
+                cur_node = cursor.node
+                if cur_node is None or _record_error(cur_node):
+                    visited_children = True
+                elif getattr(cur_node, "has_error", True) and cursor.goto_first_child():
+                    continue
+                else:
+                    visited_children = True
+            if cursor.goto_next_sibling():
+                visited_children = False
+            elif not cursor.goto_parent():
+                break
+        return errors
+
+    stack: list[Node] = [tree.root_node]
+    while stack:
+        node = stack.pop()
+        if _record_error(node):
+            continue
+        stack.extend(
+            child
+            for child in reversed(node.children)
+            if getattr(child, "has_error", True)
+        )
+
     return errors
 
 
@@ -624,7 +664,9 @@ def extract_calls(tree: Tree, lang_key: str) -> list[tuple[str, str, int]]:
         ntype = node.type
         kind = spec.get(ntype)
         fn_name = current_fn
-        if kind in FUNC_KINDS:
+        if kind in FUNC_KINDS and (
+            ntype != "variable_declarator" or _is_variable_declarator_func(node)
+        ):
             name = _def_name(node, lang_key, ntype)
             if name:
                 fn_name = name

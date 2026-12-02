@@ -464,5 +464,47 @@ def test_python_outline_includes_async_functions_and_methods(tmp_path):
     assert "FUNCTION top_level_async(flag)" in outline
 
 
+@ts_required
+def test_deep_js_syntax_errors_no_recursion_error_and_call_attribution(tmp_path):
+    """find_syntax_errors must handle deep ASTs iteratively and extract_calls must ignore non-function consts."""
+    if not _pack_installed(".js"):
+        pytest.skip("tree-sitter-javascript not installed")
+
+    from src.intelligence import tree_sitter_parser as tsp
+
+    for deep_code in (
+        "const total = " + ("(" * 1500) + "1" + (")" * 1499) + ";\n",
+        "const total = " + ("1 + " * 1500) + ";\n",
+    ):
+        parsed = tsp.parse_source(deep_code, "javascript")
+        assert parsed is not None
+        tree, source_bytes = parsed
+        errs = tsp.find_syntax_errors(tree, source_bytes)
+        assert len(errs) >= 1
+
+        mgr = ASTManager(tmp_path)
+        syntax_res = mgr.check_syntax("deep.js", code=deep_code)
+        assert syntax_res.valid is False
+        assert len(syntax_res.errors) >= 1
+        assert syntax_res.errors[0].column >= 0
+
+    (tmp_path / "calls.js").write_text(
+        "const topConst = initConfig();\n"
+        "function processOrder(order) {\n"
+        "  const subtotal = computeSubtotal(order);\n"
+        "  let tax = computeTax(subtotal);\n"
+        "  return finalizeOrder(subtotal, tax);\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    graph = mgr.get_symbol_graph("calls.js")
+    call_edges = {(e.source, e.target) for e in graph.edges if e.relation == "calls"}
+    assert ("processOrder", "computeSubtotal") in call_edges
+    assert ("processOrder", "computeTax") in call_edges
+    assert ("processOrder", "finalizeOrder") in call_edges
+    assert not any(src in ("subtotal", "tax", "topConst") for src, _ in call_edges)
+
+
+
 
 
