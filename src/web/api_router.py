@@ -48,11 +48,7 @@ router = APIRouter()
 def _require_open(session_id: str | None = None) -> None:
     if state.SERVER_CLOSING:
         raise HTTPException(status_code=503, detail="Server is closing")
-    if session_id is not None:
-        closing = state.session_unavailable(session_id)
-    else:
-        closing = any(sess.is_closing for sess in ACTIVE_SESSIONS.values())
-    if closing:
+    if session_id is not None and state.session_unavailable(session_id):
         raise HTTPException(status_code=409, detail="Session is closing or deleted")
 
 
@@ -277,6 +273,8 @@ async def api_toggle_capability(req: ToggleCapabilityRequest):
             registry.set_skill_state(req.name, req.enabled)
         if req.fanout:
             for active_sess in ACTIVE_SESSIONS.values():
+                if active_sess.is_closing:
+                    continue
                 if req.kind == "tool":
                     active_sess.toggle_tool(req.name, req.enabled)
                 elif req.kind == "skill":
@@ -314,6 +312,8 @@ async def api_toggle_all_capabilities(req: ToggleAllCapabilitiesRequest):
                 registry.disable_all_skills(skills)
         if req.fanout:
             for active_sess in ACTIVE_SESSIONS.values():
+                if active_sess.is_closing:
+                    continue
                 if kind == "tool":
                     active_sess.toggle_all_tools(req.enabled)
                 elif kind == "skill":

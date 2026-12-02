@@ -366,26 +366,69 @@ async def test_detached_busy_session_is_removed_only_after_turn_done(session):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("operation", ["create", "rollback", "model", "toggle", "toggle_all"])
+@pytest.mark.parametrize("operation", ["rollback", "model", "toggle", "toggle_all"])
 async def test_rest_mutations_reject_closing_session(session, operation):
     state.ACTIVE_SESSIONS[session.session_id] = session
     session.begin_close()
     calls = {
-        "create": lambda: api_router.api_create_session(),
         "rollback": lambda: api_router.api_rollback_session(
             session.session_id, api_router.RollbackSessionRequest(turn_number=1)
         ),
-        "model": lambda: api_router.api_select_model(api_router.SelectModelRequest(model="late")),
+        "model": lambda: api_router.api_select_model(
+            api_router.SelectModelRequest(session_id=session.session_id, model="late")
+        ),
         "toggle": lambda: api_router.api_toggle_capability(
-            api_router.ToggleCapabilityRequest(kind="tool", name="late", enabled=True)
+            api_router.ToggleCapabilityRequest(
+                session_id=session.session_id, kind="tool", name="late", enabled=True
+            )
         ),
         "toggle_all": lambda: api_router.api_toggle_all_capabilities(
-            api_router.ToggleAllCapabilitiesRequest(kind="tools", enabled=True)
+            api_router.ToggleAllCapabilitiesRequest(
+                session_id=session.session_id, kind="tools", enabled=True
+            )
         ),
     }
     with pytest.raises(HTTPException) as error:
         await calls[operation]()
     assert error.value.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_unrelated_closing_session_does_not_block_session_creation_or_home_settings(
+    session, monkeypatch
+):
+    """An unrelated closing session must not block POST /api/sessions or Home-scoped settings."""
+    from copy import deepcopy
+
+    from src.core import config as citrine_config
+    from src.tools.registry import registry
+
+    monkeypatch.setattr(citrine_config, "_cache", deepcopy(citrine_config.raw()))
+    monkeypatch.setattr(registry, "disabled_tools", set())
+
+    state.ACTIVE_SESSIONS[session.session_id] = session
+    session.begin_close()
+
+    created = await api_router.api_create_session()
+    assert created["sessionId"] and created["sessionId"] != session.session_id
+
+    sel = await api_router.api_select_model(
+        api_router.SelectModelRequest(model="home-ok:latest", backend="ollama")
+    )
+    assert sel["status"] == "ok"
+
+    tog = await api_router.api_toggle_capability(
+        api_router.ToggleCapabilityRequest(
+            kind="tool", name="read_file", enabled=False, fanout=True
+        )
+    )
+    assert tog["status"] == "ok"
+    assert "read_file" not in session.disabled_tools
+
+    tog_all = await api_router.api_toggle_all_capabilities(
+        api_router.ToggleAllCapabilitiesRequest(kind="tools", enabled=True, fanout=True)
+    )
+    assert tog_all["status"] == "ok"
 
 
 @pytest.mark.asyncio
