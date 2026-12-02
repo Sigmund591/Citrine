@@ -153,8 +153,8 @@ def get_active_backend(
 
     target_model = model or (get_active_model(override_cfg) if override_cfg else None)
     if target_model:
-        deduced = resolve_backend_for_model(target_model, override_cfg)
-        if deduced and deduced != DEFAULT_BACKEND:
+        deduced = _deduce_explicit_backend_for_model(target_model, override_cfg)
+        if deduced:
             return deduced
 
     val = get("llm.active_backend") or get("llm.backend")
@@ -256,14 +256,12 @@ def get_backends_config(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     return {}
 
 
-def resolve_backend_for_model(model_name: str, override_cfg: dict | None = None) -> str:
-    """Deduce backend provider ('ollama', 'openai', 'gemini', 'anthropic', etc.) from model name or config."""
+def _deduce_explicit_backend_for_model(
+    model_name: str, override_cfg: dict | None = None
+) -> str | None:
+    """Return an explicitly matched backend for `model_name`, or None if unrecognized."""
     if not model_name:
-        return str(
-            get("llm.active_backend")
-            or get("llm.backend")
-            or DEFAULT_BACKEND
-        )
+        return None
 
     backends_cfg = get_backends_config(override_cfg)
     for b_name, b_info in backends_cfg.items():
@@ -293,10 +291,18 @@ def resolve_backend_for_model(model_name: str, override_cfg: dict | None = None)
 
     if name.startswith(("gpt-", "o1", "o3", "o4")):
         return "openai"
-    elif name.startswith("claude"):
+    if name.startswith("claude"):
         return "anthropic"
-    elif name.startswith("gemini"):
+    if name.startswith("gemini"):
         return "gemini"
+    return None
+
+
+def resolve_backend_for_model(model_name: str, override_cfg: dict | None = None) -> str:
+    """Deduce backend provider ('ollama', 'openai', 'gemini', 'anthropic', etc.) from model name or config."""
+    deduced = _deduce_explicit_backend_for_model(model_name, override_cfg)
+    if deduced:
+        return deduced
     return str(
         get("llm.active_backend")
         or get("llm.backend")
@@ -440,8 +446,15 @@ def apply_model_selection(
 
     if context_window is not None:
         llm_cfg["context_window"] = context_window
+    elif model_changed:
+        if om and om.context_length:
+            llm_cfg["context_window"] = om.context_length
+        else:
+            llm_cfg.pop("context_window", None)
 
     if max_output_tokens is not None:
         llm_cfg["max_output_tokens"] = max_output_tokens
+    elif model_changed:
+        llm_cfg.pop("max_output_tokens", None)
 
     return llm_cfg

@@ -485,3 +485,50 @@ async def test_workspace_manager_lifespan_scoping(monkeypatch):
     # WorkspaceManager should NOT be called when already indexed
     assert mock_mgr.call_count == 0
 
+
+@pytest.mark.asyncio
+async def test_model_backend_deduction_limit_reset_and_pulled_models_preserves_home_selection(
+    monkeypatch,
+):
+    """Verify ollama backend deduction, context limit reset on model switch, and get_pulled_models Home preservation."""
+    from unittest.mock import patch
+
+    # 1. Explicit ollama prefix or configured ollama model must deduce 'ollama' even when active_backend is 'openrouter'
+    llm_root = config.raw().setdefault("llm", {})
+    llm_root["active_backend"] = "openrouter"
+    llm_root["backend"] = "openrouter"
+    llm_root["backends"] = {"ollama": {"models": ["qwen3:8b"]}}
+
+    assert config.get_active_backend(model="ollama/llama3:8b") == "ollama"
+    assert config.get_active_backend(model="qwen3:8b") == "ollama"
+
+    # 2. Switching models without explicit context_window/max_output_tokens must clear stale overrides
+    sess_cfg: dict = {}
+    config.apply_model_selection(
+        sess_cfg,
+        model="claude-large",
+        backend="openrouter",
+        context_window=200000,
+        max_output_tokens=16384,
+    )
+    assert sess_cfg["context_window"] == 200000
+    assert sess_cfg["max_output_tokens"] == 16384
+
+    config.apply_model_selection(sess_cfg, model="qwen3:8b", backend="ollama")
+    assert "context_window" not in sess_cfg
+    assert "max_output_tokens" not in sess_cfg
+
+    # 3. Real telemetry.get_pulled_models() must not reload disk config and wipe in-memory Home selection
+    config.apply_model_selection(llm_root, model="home-picked:latest", backend="ollama")
+    assert config.get_active_model() == "home-picked:latest"
+
+    with (
+        patch("httpx.AsyncClient.get", side_effect=OSError("offline")),
+        patch("src.core.openrouter_models.fetch_openrouter_models", new=AsyncMock(return_value=[])),
+    ):
+        models = await telemetry.get_pulled_models()
+
+    assert config.get_active_model() == "home-picked:latest"
+    assert any(m["name"] == "home-picked:latest" for m in models)
+
+

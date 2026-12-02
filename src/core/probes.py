@@ -284,7 +284,6 @@ async def get_pulled_models() -> list[dict[str, Any]]:
     """Query backends configured in config.yaml and local Ollama instance for models."""
     import httpx
 
-    citrine_config.reload()
     current_model = citrine_config.get_active_model()
     active_backend = citrine_config.get_active_backend(model=current_model)
     models: list[dict[str, Any]] = []
