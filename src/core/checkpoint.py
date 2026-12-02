@@ -174,29 +174,37 @@ class WorkspaceCheckpointManager:
                 check=False,
             )
 
-            # Diff current index against target tree_sha
+            # Diff current index against target tree_sha using NUL-delimited raw paths (-z)
+            # so Git never C-quotes or octal-escapes non-ASCII, quoted, or special filenames.
             diff_res = subprocess.run(
-                ["git", "diff", "--name-status", "--no-renames", tree_sha],
+                ["git", "diff", "--name-status", "--no-renames", "-z", tree_sha],
                 cwd=workspace_root,
                 env=env,
                 capture_output=True,
-                text=True,
                 check=False,
             )
             if diff_res.returncode != 0:
-                logger.error("git diff failed during rollback: %s", diff_res.stderr)
+                err_msg = diff_res.stderr.decode("utf-8", errors="replace")
+                logger.error("git diff failed during rollback: %s", err_msg)
                 return []
 
             ws_resolved = workspace_root.resolve()
+            tokens = diff_res.stdout.decode("utf-8", errors="surrogateescape").split("\0")
+            idx = 0
 
-            for line in diff_res.stdout.splitlines():
-                line = line.strip()
-                if not line:
+            while idx + 1 < len(tokens):
+                status = tokens[idx]
+                if not status:
+                    idx += 1
                     continue
-                parts = line.split(maxsplit=1)
-                if len(parts) < 2:
+                if status.startswith(("R", "C")) and idx + 2 < len(tokens):
+                    rel_path = tokens[idx + 2]
+                    idx += 3
+                else:
+                    rel_path = tokens[idx + 1]
+                    idx += 2
+                if not rel_path:
                     continue
-                status, rel_path = parts[0], parts[1]
                 lexical_path = Path(os.path.normpath(ws_resolved / rel_path))
 
                 # Safety guard: ensure lexical path and its resolved parent remain within workspace

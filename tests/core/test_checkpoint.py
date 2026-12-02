@@ -216,3 +216,45 @@ def test_rollback_added_symlinks_do_not_delete_targets_and_typechange_restored(g
     assert not (git_repo / "alias_hello.txt").exists() and not (git_repo / "alias_hello.txt").is_symlink()
     assert not (git_repo / "link_outside").exists() and not (git_repo / "link_outside").is_symlink()
 
+
+def test_rollback_handles_non_ascii_quoted_filenames_and_citrineignore(git_repo: Path):
+    """rollback_to_checkpoint must revert non-ASCII/quoted paths and .citrineignore."""
+    env = os.environ.copy()
+    env["GIT_AUTHOR_NAME"] = "Citrine Test"
+    env["GIT_AUTHOR_EMAIL"] = "test@citrine.local"
+    env["GIT_COMMITTER_NAME"] = "Citrine Test"
+    env["GIT_COMMITTER_EMAIL"] = "test@citrine.local"
+
+    cafe_file = git_repo / "café.py"
+    cafe_file.write_text("x = 1\n", encoding="utf-8")
+    citrine_ignore = git_repo / ".citrineignore"
+    citrine_ignore.write_text("*.tmp\n", encoding="utf-8")
+
+    subprocess.run(["git", "add", "-A"], cwd=git_repo, check=True, capture_output=True)
+    subprocess.run(
+        ["git", "commit", "-m", "Add unicode and citrineignore"],
+        cwd=git_repo,
+        check=True,
+        capture_output=True,
+        env=env,
+    )
+
+    mgr = WorkspaceCheckpointManager()
+    session_id = "test_sess_unicode"
+    mgr.create_checkpoint(git_repo, session_id, turn=1)
+
+    cafe_file.write_text("x = 2\n", encoding="utf-8")
+    citrine_ignore.write_text("*.log\n", encoding="utf-8")
+    added_quoted = git_repo / 'notes "é".txt'
+    added_quoted.write_text("added\n", encoding="utf-8")
+
+    reverted = mgr.rollback_to_checkpoint(git_repo, session_id, target_turn=1)
+
+    assert "café.py" in reverted
+    assert ".citrineignore" in reverted
+    assert 'notes "é".txt' in reverted
+    assert cafe_file.read_text(encoding="utf-8") == "x = 1\n"
+    assert citrine_ignore.read_text(encoding="utf-8") == "*.tmp\n"
+    assert not added_quoted.exists()
+
+
