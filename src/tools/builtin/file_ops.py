@@ -52,15 +52,33 @@ READ_ONLY_ERROR = (
 )
 
 
+def _workspace_relative_parts(path: str | Path) -> tuple[str, ...]:
+    """Return path components relative to workspace_root when `path` lies inside it."""
+    p = Path(path)
+    if p.is_absolute():
+        try:
+            ws_res = get_executor().workspace_root.resolve()
+        except Exception:
+            ws_res = None
+        if ws_res is not None:
+            for candidate in (p, p.resolve()):
+                if candidate.is_relative_to(ws_res):
+                    return candidate.relative_to(ws_res).parts
+    return p.parts
+
+
 def _is_read_only(path: str | Path) -> bool:
     """True for files or directories the agent can read but not modify."""
     p = Path(path)
     if p.name in READ_ONLY_FILES:
         return True
-    parts = p.parts
+    parts = _workspace_relative_parts(p)
     if any(part in READ_ONLY_DIRS for part in parts):
         return True
-    if CITRINE_SUBDIR in parts and "prompts" in parts:
+    if any(
+        parts[i] == CITRINE_SUBDIR and parts[i + 1] == "prompts"
+        for i in range(len(parts) - 1)
+    ):
         return True
     return False
 
@@ -125,6 +143,8 @@ async def read_file(
         try:
             text = resolved.read_text(encoding="utf-8", errors="replace")
             lines = text.splitlines(keepends=True)
+            if not lines and (start_line is None or start_line <= 1) and end_line is None:
+                return f"--- {path} (Empty file, 0 lines) ---\n"
 
             s_idx = max(0, start_line - 1) if start_line is not None else 0
             e_idx = end_line if end_line is not None else len(lines)
@@ -321,7 +341,10 @@ def generate_unified_diff(
             n=context_lines,
         )
     )
-    return "".join(diff_lines).rstrip()
+    return "".join(
+        line if line.endswith("\n") else f"{line}\n"
+        for line in diff_lines
+    ).rstrip("\n")
 
 
 def apply_edits_to_content(

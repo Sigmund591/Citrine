@@ -186,3 +186,34 @@ def test_check_path_protection_allowed(allowed_path: str):
     assert check_path_protection(allowed_path) is None
 
 
+@pytest.mark.asyncio
+async def test_empty_file_read_trailing_newline_diff_and_venv_ancestor_workspace(tmp_path):
+    """0-byte read_file succeeds, unified diff separates lines without EOF newline, and host venv ancestors are allowed."""
+    from src.tools.builtin.file_ops import generate_unified_diff
+
+    # 1. 0-byte file must not return [ERROR]
+    empty_file = tmp_path / "empty_init.py"
+    empty_file.write_text("", encoding="utf-8")
+    read_res = await read_file(path="empty_init.py")
+    assert not read_res.startswith("[ERROR]"), f"Unexpected error on empty file: {read_res}"
+    assert "empty_init.py" in read_res
+
+    # 2. Missing trailing newline must not mash -/+ diff lines onto a single line
+    diff = generate_unified_diff("alpha = 1", "alpha = 2", "cfg.py")
+    assert "-alpha = 1\n+alpha = 2" in diff
+
+    # 3. Workspace located inside a host ancestor named 'venv' must allow normal writes
+    venv_ws = tmp_path / "venv" / "customer_repo"
+    venv_ws.mkdir(parents=True)
+    WorkspaceContext(workspace_root=venv_ws, install_dir=venv_ws)
+
+    ok_res = await write_file(path="src/app.py", content="x = 1\n")
+    assert "SUCCESS" in ok_res
+    assert (venv_ws / "src" / "app.py").read_text(encoding="utf-8") == "x = 1\n"
+
+    # Inside-workspace venv/ directory must still be blocked
+    blocked_res = await write_file(path="venv/evil.py", content="bad\n")
+    assert "read-only" in blocked_res
+
+
+
