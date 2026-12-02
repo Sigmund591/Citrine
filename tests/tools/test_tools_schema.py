@@ -71,3 +71,30 @@ async def test_registry_dispatch_dict_arguments():
     assert isinstance(res_dict, str)
     assert len(res_dict) > 0
 
+
+def test_clean_schema_preserves_title_and_default_parameter_names():
+    """_clean_schema must strip JSON-Schema metadata without deleting tool parameters named title or default."""
+    from src.tools.registry import ToolRegistry
+
+    reg = ToolRegistry("SchemaParamTest")
+
+    @reg.tool(name="create_card", description="Create a card with title and default flag.")
+    def create_card(title: str, default: str = "no", body: str = "") -> str:
+        return f"{title}:{default}:{body}"
+
+    reg._base_unlocked.add("create_card")
+    tools = reg.get_litellm_tools()
+    card_def = next(t for t in tools if t["function"]["name"] == "create_card")
+    params = card_def["function"]["parameters"]
+    props = params["properties"]
+    required = params.get("required", [])
+
+    assert "title" in props
+    assert "default" in props
+    assert "body" in props
+    assert props["title"]["type"] == "string"
+    assert "title" not in props["title"]
+    assert "default" not in props["default"]
+    assert set(required).issubset(props.keys())
+
+

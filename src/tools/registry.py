@@ -383,7 +383,16 @@ class ToolRegistry:
                     if len(non_null) == 1:
                         cleaned.update(_clean_schema(non_null[0], is_root=False, defs=defs))
                         continue
-                if isinstance(v, Mapping):
+                if k == "properties" and isinstance(v, Mapping):
+                    # Keys inside "properties" are tool parameter names (e.g. "title", "default"),
+                    # not JSON-Schema metadata keywords — preserve every parameter key.
+                    cleaned[k] = {
+                        prop_name: _clean_schema(prop_schema, is_root=False, defs=defs)
+                        if isinstance(prop_schema, Mapping)
+                        else prop_schema
+                        for prop_name, prop_schema in v.items()
+                    }
+                elif isinstance(v, Mapping):
                     cleaned[k] = _clean_schema(v, is_root=False, defs=defs)
                 elif isinstance(v, (list, tuple)):
                     cleaned[k] = [_clean_schema(i, is_root=False, defs=defs) if isinstance(i, Mapping) else i for i in v]
