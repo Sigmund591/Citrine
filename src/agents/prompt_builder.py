@@ -8,6 +8,7 @@ from pathlib import Path
 import yaml
 
 from src.core.paths import get_citrine_dir, get_memory_dir, get_prompts_dir
+from src.core.workspace_manifest import split_yaml_frontmatter
 
 
 class PromptBuilder:
@@ -57,12 +58,9 @@ class PromptBuilder:
             return {}
 
     def _strip_frontmatter(self, content: str) -> str:
-        stripped = content.lstrip()
-        if not stripped.startswith("---"):
-            return content
-        parts = stripped.split("---", 2)
-        if len(parts) >= 3:
-            return parts[2].lstrip()
+        frontmatter_raw, body = split_yaml_frontmatter(content)
+        if frontmatter_raw is not None:
+            return body.lstrip()
         return content
 
     def _read_optional(self, path: Path, tag_name: str | None = None) -> str:

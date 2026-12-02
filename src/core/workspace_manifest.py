@@ -1,12 +1,14 @@
 # Citrine
 # src/core/workspace_manifest.py
-# Purpose: Single source of truth for skill file resolution and workspace capability declarations.
+# Purpose: Single source of truth for skill file resolution, markdown YAML frontmatter splitting
+#          (`split_yaml_frontmatter()`), and workspace capability declarations.
 #          Sole resolver for skill file paths (`resolve_skill_file()`), `SKILL.md` frontmatter tool
 #          policy parsing (`parse_skill_allowed_tools()`), and declared allowed tools (`get_skill_allowed_tools()`).
 
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -16,6 +18,22 @@ import yaml
 from src.core.paths import get_citrine_dir, get_workspace_manifest_path
 
 logger = logging.getLogger(__name__)
+
+_RE_YAML_FRONTMATTER = re.compile(
+    r"\A(?:\ufeff)?(?:[ \t]*\r?\n)*---[ \t]*\r?\n(.*?\r?\n)?---[ \t]*(?:\r?\n|\Z)",
+    re.DOTALL,
+)
+
+
+def split_yaml_frontmatter(content: str) -> tuple[str | None, str]:
+    """Split a markdown document into `(frontmatter_yaml, body)` using line-anchored `---` fences.
+
+    Returns `(None, content)` when no valid opening and closing `---` delimiter lines exist.
+    """
+    match = _RE_YAML_FRONTMATTER.match(content)
+    if not match:
+        return None, content
+    return match.group(1) or "", content[match.end() :]
 
 
 # ---------------------------------------------------------------------------
@@ -111,14 +129,11 @@ def _parse_skill_frontmatter(content: str) -> dict[str, Any]:
     """Parse a SKILL.md file's YAML frontmatter block (the `---`-delimited
     header at the top of the file), returning {} if there is none or it
     fails to parse."""
-    stripped = content.lstrip()
-    if not stripped.startswith("---"):
-        return {}
-    parts = stripped.split("---", 2)
-    if len(parts) < 3:
+    frontmatter_raw, _ = split_yaml_frontmatter(content)
+    if frontmatter_raw is None:
         return {}
     try:
-        data = yaml.safe_load(parts[1])
+        data = yaml.safe_load(frontmatter_raw)
     except yaml.YAMLError as e:
         logger.warning("Failed to parse SKILL.md frontmatter: %s", e)
         return {}
@@ -139,8 +154,6 @@ def parse_skill_allowed_tools(content: str) -> list[str]:
         return []
     if isinstance(raw, list):
         return [str(t).strip() for t in raw if str(t).strip()]
-    import re
-
     return re.findall(r"[\w_-]+", str(raw))
 
 

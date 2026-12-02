@@ -20,6 +20,7 @@ import yaml
 
 from src.core.paths import get_memory_dir, get_session_dir, get_turns_dir
 from src.core.schemas import ToolCall
+from src.core.workspace_manifest import split_yaml_frontmatter
 from src.memory.database import DatabaseManager
 from src.memory.paths import get_scratchpad_path
 from src.utils import llm_utils
@@ -94,21 +95,14 @@ class MemoryScribe:
         exists or YAML parsing fails, metadata_dict is empty and body_text is
         the original content.
         """
-        stripped = content.strip()
-        if not stripped.startswith("---"):
+        frontmatter_raw, body = split_yaml_frontmatter(content)
+        if frontmatter_raw is None:
             return {}, content
-
-        parts = stripped.split("---", 2)
-        if len(parts) < 3:
-            return {}, content
-
-        frontmatter_raw = parts[1]
-        body = parts[2].lstrip("\r\n")
 
         try:
             data = yaml.safe_load(frontmatter_raw)
             if isinstance(data, dict):
-                return data, body
+                return data, body.lstrip("\r\n")
         except Exception:
             pass
 

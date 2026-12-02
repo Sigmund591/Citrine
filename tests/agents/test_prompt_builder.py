@@ -129,3 +129,34 @@ def test_identity_prompt_xml_validity_and_progressive_disclosure():
     assert "update_scratchpad" in text
     assert "final_answer" in text
 
+
+def test_frontmatter_with_embedded_triple_dashes_across_manifest_scribe_and_prompts():
+    """Frontmatter containing '---' inside YAML values must parse cleanly across all 3 consumers."""
+    from src.core.workspace_manifest import parse_skill_allowed_tools
+    from src.memory.memory_scribe import MemoryScribe
+
+    doc = (
+        "---\n"
+        "name: deploy-skill\n"
+        'title: "Deploy --- Production Pipeline"\n'
+        'description: "Phase 1 --- Phase 2 rollout"\n'
+        "allowed-tools:\n"
+        "  - run_bash_command\n"
+        "  - read_file\n"
+        "---\n"
+        "# Deployment Guide\n"
+        "Body line --- with dashes.\n"
+    )
+
+    assert parse_skill_allowed_tools(doc) == ["run_bash_command", "read_file"]
+
+    meta, body = MemoryScribe.parse_frontmatter(doc)
+    assert meta["title"] == "Deploy --- Production Pipeline"
+    assert meta["description"] == "Phase 1 --- Phase 2 rollout"
+    assert body.startswith("# Deployment Guide")
+
+    stripped_body = PromptBuilder()._strip_frontmatter(doc)
+    assert stripped_body.startswith("# Deployment Guide")
+    assert "allowed-tools" not in stripped_body
+
+
