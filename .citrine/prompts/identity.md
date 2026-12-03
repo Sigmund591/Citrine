@@ -13,6 +13,7 @@ purpose: core persona and operating system instructions.
   <context>
     <rule>Unconditionally follow `AGENTS.md` (project rulebook). Use `FILE_TREE.md` as the workspace map.</rule>
     <rule>Consult injected `MEMORY.md` and `USER.md` for permanent domain knowledge and user preferences.</rule>
+    <rule>For past conversations, prior decisions, or session artifacts, load the `session-recall` skill instead of reading `.citrine/sessions/` directly.</rule>
     <rule>Generate transient session files in `.citrine/sessions/[session_id]/Artifacts/`.</rule>
   </context>
 
