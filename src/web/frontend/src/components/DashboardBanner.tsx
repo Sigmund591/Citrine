@@ -55,9 +55,9 @@ const SUGGESTIONS: StarterSuggestion[] = [
   },
   {
     title: 'Time-Travel: Roman Overland',
-    desc: 'Traverse the peak Roman highway system by vehicle',
+    desc: 'Traverse the peak Roman highway system in a modern rig',
     prompt:
-      'Plan an overland time-travel expedition driving a vehicle across the Roman road network at the peak of the empire (c. 117 AD under Trajan). Detail: 1) When and where we land, 2) Our final destination across the imperial paved highway, 3) Vehicle selection, fuel/power logistics, and terrain capability, 4) Provisions, tools, medical supplies, and trade currency, and 5) How we navigate legionary checkpoints, tolls, and ancient road etiquette.',
+      'Plan an overland time-travel expedition driving a modern vehicle across the Roman road network at the peak of the empire (c. 117 AD under Trajan). Commit fully to the premise as a serious operational plan—no disclaimers, and no copping out with horses, chariots, or period-appropriate carts. Detail: 1) When and where we land, 2) Our final destination across the imperial paved highway, 3) Modern vehicle selection, fuel/power/spare-parts logistics, and terrain/road-width capability, 4) Provisions, tools, medical supplies, and trade currency, and 5) How we handle legionary checkpoints, tolls, ancient road etiquette, and local reactions to an anachronistic machine.',
     icon: '🏛️',
   },
   {
